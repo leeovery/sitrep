@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-11-28
+
+Answer asks straight from the terminal board with a single keypress, without leaving it.
+
+✨ Added
+- Answer a yes or a choice from the board with its number key, or tap the answer — it is held for two seconds with a filling ring, and `u` takes it back before it goes.
+- Open a row's asks under it with ⏎ — page between asks with `←` `→` or the page dots, and see Claude's recommended pick marked.
+- Ignore an ask with `x`, or snooze just that ask with `z` — its own snooze menu offers the usual times without "Until it moves".
+- `q`, Ctrl-C or Ctrl-Z while an answer is held send it at once before the board leaves or suspends.
+
+🔧 Changed
+- Board rows are now a single line each — name or status, project and time in aligned columns — so more sessions fit on screen.
+- Expanded rows use the same aligned time column, and the key line shows the keys that apply to the open asks, such as `1–3 answer` and `esc close`.
+- Taps on asks and menus wait a short beat after what is under them changes, so a tap never lands on a line that just moved.
+
 ## [0.12.0] - 2026-11-27
 
 Answer and drive the notch's panel from the keyboard, opened with a shortcut from anywhere.
