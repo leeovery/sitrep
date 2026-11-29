@@ -512,7 +512,7 @@ test("a reply sent into a session's inbox, from an older build, whose item Lee d
   expect(await ui.find({ type: 'Text', text: '· not delivered: you dropped it' })).toBeDefined()
 })
 
-test("a held send let go, its only pick-up's item dropped meanwhile, gives its place to the send held behind it, which goes as the same turn ends", async ($, on) => {
+test("a held send let go, its only pick-up's item dropped meanwhile, gives its place to the send held behind it, which goes a second after the same turn ends", async ($, on) => {
   const w = world($, on)
   const { ui } = await besideLedger(w, OPEN)
   const posted = await asked(w, REVIEW)

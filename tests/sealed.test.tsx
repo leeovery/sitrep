@@ -137,7 +137,7 @@ test("a send held for Claude's turn is sealed: a reply after it lands in a queue
   expect(w.state.queue).toEqual([])
 })
 
-test("sent while the first is held, the second queue is a send of its own, held with its own take-back; as Claude's turn ends the first goes in, and the second only once Claude's turn on the first has ended: two prompts, in order", async ($, on) => {
+test("sent while the first is held, the second queue is a send of its own, held with its own take-back; a second after Claude's turn ends the first goes in, and the second only once Claude's turn on the first has ended: two prompts, in order", async ($, on) => {
   const w = world($, on)
   const { paths, ids, ui } = await reviewing(w)
   const [first = '', second = ''] = ids
@@ -180,7 +180,7 @@ test("sent while the first is held, the second queue is a send of its own, held 
   expect(w.state.inFlight).toBeNull()
 })
 
-test("taking back the first send while a second waits puts its replies back among those still to send, in the order replied; the second, held still, goes alone as Claude's turn ends", async ($, on) => {
+test("taking back the first send while a second waits puts its replies back among those still to send, in the order replied; the second, held still, goes alone a second after Claude's turn ends", async ($, on) => {
   const w = world($, on)
   const { paths, ids, ui } = await reviewing(w)
   const [first = '', second = '', third = ''] = ids
@@ -1125,7 +1125,7 @@ const answeredWithImage = ($: Engine) =>
     origin: { kind: 'composer' },
   })
 
-test("an answer going in with an image is a prompt of Lee's going on: the window stays stopped until its turn starts, then the send held goes as that turn ends", async ($, on) => {
+test("an answer going in with an image is a prompt of Lee's going on: the window stays stopped until its turn starts, then the send held goes a second after that turn ends", async ($, on) => {
   const w = world($, on)
   const { paths, ids, ui } = await reviewing(w)
   const [first = ''] = ids
@@ -1388,7 +1388,7 @@ test('a /clear Lee types lifts the stop, and the send held goes into the next co
   expect(repliedIn(w, paths)).toEqual([first])
 })
 
-test("Lee's turn starting between a submit and Claude Code's refusal of it leaves the window unmarked, the send held to go as that turn ends", async ($, on) => {
+test("Lee's turn starting between a submit and Claude Code's refusal of it leaves the window unmarked, the send held to go a second after that turn ends", async ($, on) => {
   const w = world($, on)
   const { paths, ids, ui } = await reviewing(w)
   const [first = ''] = ids

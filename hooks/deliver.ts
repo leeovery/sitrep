@@ -195,6 +195,17 @@ let inputs = 0
 /** How many slash commands Lee typed are running: nothing is submitted meanwhile. */
 let commands = 0
 
+/** A prompt of Lee's on its way to its turn, and the quiet that ends its hold should nothing else. */
+type Arriving = { quiet: Timer }
+
+/**
+ * The prompts of Lee's on their way through their `prompt.submit` hooks,
+ * not yet started, queued or gone nowhere, the oldest first: nothing is
+ * submitted meanwhile, since a submit would queue behind such a prompt's
+ * turn.
+ */
+const arriving: Arriving[] = []
+
 /**
  * The message this load last submitted, or the answer it last let in with
  * Lee's prompt, by its text, while its turn is yet to be heard starting, and
@@ -497,6 +508,52 @@ export const duringCommand = async <T>(task: () => Promise<T>) => {
     return await task()
   } finally {
     commands -= 1
+  }
+}
+
+/**
+ * Ends a prompt's hold, once whatever ends it first: one ended already
+ * ends nothing. Once none is left arriving, the first held goes as it can
+ * (`settled`), after the dispatch that ended it: a submit made inside a
+ * prompt's hook hangs on the prompt it hears (in the test kit).
+ */
+const endArriving = (host: Host, hold: Arriving) => {
+  const at = arriving.indexOf(hold)
+
+  if (at === -1) {
+    return
+  }
+
+  arriving.splice(at, 1)
+  hold.quiet.cancel()
+
+  if (arriving.length === 0) {
+    settleIn(host, 0)
+  }
+}
+
+/** Ends every prompt's hold, as the conversation ends. */
+const endAllArriving = (host: Host) => {
+  for (const hold of [...arriving]) {
+    endArriving(host, hold)
+  }
+}
+
+/**
+ * Runs a prompt of Lee's through its `prompt.submit` hooks, nothing
+ * submitted meanwhile. Its hold ends as its hooks end, as the window's turn
+ * starts (`heardTurn`), as the conversation ends, or once `QUIET_MS` pass,
+ * should a hook beneath never settle: whichever comes first.
+ */
+export const duringPrompt = async <T>(host: Host, task: () => Promise<T>) => {
+  const hold: Arriving = { quiet: host.clock.after(QUIET_MS, () => endArriving(host, hold)) }
+
+  arriving.push(hold)
+
+  try {
+    return await task()
+  } finally {
+    endArriving(host, hold)
   }
 }
 
@@ -875,9 +932,10 @@ const goingNow = async (
  * main conversation have been between turns for `SETTLE_MS` as the window
  * has heard it, so a prompt Lee typed mid-turn starts its turn first; not
  * while a turn runs, stopped on Lee or not, nor while a slash command of
- * his runs. Nor while the window is stopped, Claude Code refusing it until
- * Lee's input, unless `host` is a press of his (`isPress`), whose submit
- * Claude Code takes, and only inside the press, so it waits out no second:
+ * his runs or a prompt of his is on its way to its turn (`duringPrompt`).
+ * Nor while the window is stopped, Claude Code refusing it until Lee's
+ * input, unless `host` is a press of his (`isPress`), whose submit Claude
+ * Code takes, and only inside the press, so it waits out no second:
  * the message is taken first, so no look submits it unvouched as the mark
  * is lifted, then the mark, then the submit, all before the press's hook
  * returns. Any other press waits out the second. One behind a message
@@ -893,7 +951,7 @@ const goingNow = async (
  * lets it go, the next held going in its place, as it goes where a take-back
  * lands first. Whether it submitted one.
  *
- * Run at the claim, as the wait on the second ends (`settleLater`), and at
+ * Run at the claim, as the wait on the second ends (`settled`), and at
  * each look, for a message held between turns: its wait was cut short by a
  * reload, no load ran it, or the message ahead of it ended since.
  */
@@ -913,6 +971,7 @@ export const sendHeld = async (host: Host): Promise<boolean> => {
   const isGoing = (flights: readonly SitrepInFlight[]) =>
     awaiting === undefined &&
     commands === 0 &&
+    arriving.length === 0 &&
     (isPress || !isStopped) &&
     flights[0]?.isHeld === true &&
     isSettled()
@@ -964,24 +1023,55 @@ export const sendHeld = async (host: Host): Promise<boolean> => {
   return true
 }
 
-/**
- * Waits out what is left of `SETTLE_MS` between turns, then submits the
- * first held, as `sendHeld` can then: the wait before cancelled, and none
- * while a turn runs, or once the second has passed. A turn starting
- * meanwhile holds it on: that turn's end waits again. Not the whole carry-on
- * again, which would count a quiet already counting afresh.
- */
-const settleLater = async (host: Host) => {
+/** What is left of `SETTLE_MS` between turns: none while a turn runs, and 0 once it has passed. */
+const leftOfSecond = async (host: Host) => {
   const [settles, now] = await Promise.all([settling(host, SETTLE_MS), host.clock.now()])
   const at = settles()
 
+  return at === undefined ? undefined : Math.max(0, at - now)
+}
+
+/** Waits `ms`, the wait before cancelled, then carries the first held on (`settled`). */
+const settleIn = (host: Host, ms: number) => {
   settle?.cancel()
-  settle =
-    at === undefined || at <= now
-      ? undefined
-      : host.clock.after(at - now, () => {
-          void sendHeld(host).catch(logFailure(host, 'submitting the message'))
-        })
+  settle = host.clock.after(ms, () => {
+    void settled(host).catch(logFailure(host, 'submitting the message'))
+  })
+}
+
+/**
+ * Submits the first held, as `sendHeld` can, once the second is over; a
+ * wait that ended before it, as a timer may fire a little early against the
+ * clock, waits again for what is left. Not the whole carry-on, which would
+ * count a quiet already counting afresh.
+ */
+const settled = async (host: Host) => {
+  const left = await leftOfSecond(host)
+
+  if (left !== undefined && left > 0) {
+    settleIn(host, left)
+
+    return
+  }
+
+  await sendHeld(host)
+}
+
+/**
+ * Waits out what is left of `SETTLE_MS` between turns, then carries the
+ * first held on (`settled`): the wait before cancelled, and none while a
+ * turn runs, or once the second has passed. A turn starting meanwhile holds
+ * it on: that turn's end waits again.
+ */
+const settleLater = async (host: Host) => {
+  const left = await leftOfSecond(host)
+
+  if (left !== undefined && left > 0) {
+    settleIn(host, left)
+  } else {
+    settle?.cancel()
+    settle = undefined
+  }
 }
 
 /**
@@ -1033,9 +1123,10 @@ const aheadOf = (flights: readonly SitrepInFlight[], outgoing: Outgoing) =>
 
 /**
  * Claims a message, held behind any in flight, and sends it at once while it
- * is the first and the main conversation is between turns, else as its turn
- * comes. `claimed` runs once it is claimed, before it is submitted, so it
- * never waits on Claude's turn or on Claude Code taking it. Gives back the
+ * is the first and the main conversation has been between turns a second
+ * (`SETTLE_MS`), else as its turn comes. `claimed` runs once it is claimed,
+ * before it is submitted, so it never waits on Claude's turn or on Claude
+ * Code taking it. Gives back the
  * message in flight it is not claimed behind (`aheadOf`), when there is one,
  * and then claims nothing.
  */
@@ -1246,10 +1337,12 @@ export const letGoHeldOne = (host: Host, delivery: SitrepInFlight) =>
  * logout ends the process. So there each is let go, as a take-back lets it
  * go, and nothing is submitted. One submitted already is Claude Code's, its
  * quiet counted as at a turn's end, an answer that went in with Lee's
- * prompt among them, whatever its hook still waits on.
+ * prompt among them, whatever its hook still waits on. No prompt of Lee's
+ * holds them any longer.
  */
 export const conversationEnded = async (host: Host, isCleared: boolean) => {
   hooked.clear()
+  endAllArriving(host)
 
   if (!isCleared) {
     await letGoHeld(host, () => true)
@@ -1260,14 +1353,21 @@ export const conversationEnded = async (host: Host, isCleared: boolean) => {
 
 /**
  * The window's turn starts: it is no longer quiet, a message submitted
- * whose text it carries has gone in, and none waits on Lee's input, so as it
- * ends the first held goes. Mostly the turn is his input; one that leaves
+ * whose text it carries has gone in, the oldest prompt of Lee's arriving
+ * has gone in too, and none waits on Lee's input, so as it ends the first
+ * held goes. Mostly the turn is his input; one that leaves
  * the refusal standing, as a task's notification's, has the window marked
  * stopped again. After a `/reload-plugins` typed mid-turn the last load's
  * submit never resolves (settled live), and this is all that hears it.
  */
 export const heardTurn = async (host: Host, text: string) => {
   turns += 1
+
+  const [oldest] = arriving
+
+  if (oldest !== undefined) {
+    endArriving(host, oldest)
+  }
 
   if (awaiting?.text === text) {
     stopAwaiting()

@@ -5,7 +5,7 @@
  * two, so a take-back and the turn's end racing never both win, and never
  * lose the message.
  */
-import type { SessionEndReason } from 'claude-code'
+import type { On, SessionEndReason } from 'claude-code'
 import { expect, test, tier } from './kit'
 import type { SessionPaths } from '../core'
 import { QUIET_MS, SETTLE_MS } from '../hooks/deliver'
@@ -19,6 +19,7 @@ import {
   CONVERSATION,
   kindsIn,
   lost,
+  PROMPT,
   sendingIn,
   turnEnded,
   turnSettled,
@@ -45,6 +46,40 @@ const WRITTEN: Record<Source, string[]> = {
 }
 
 type Asking = Awaited<ReturnType<typeof asking>>
+
+/** Lee's prompt typed meanwhile. */
+const TYPED = 'Lee typed this meanwhile.'
+
+/** Lee's prompt typed after that one. */
+const TYPED_NEXT = 'Lee typed this next.'
+
+/**
+ * Lee's prompt (`text`, `TYPED` unless told), slow through the
+ * `prompt.submit` hooks beneath sitrep's own: it waits there until `goOn`
+ * lets it on, or `drop` drops it, as another plugin's hook may; never, if
+ * neither is called. `arrived` once it waits. Set up before the world,
+ * whose own hook answers every prompt.
+ */
+const slowPrompt = (on: On, text = TYPED) => {
+  let arrive = () => {}
+  let open = (isDropped: boolean) => {
+    void isDropped
+  }
+  const arrived = new Promise<void>(resolve => {
+    arrive = resolve
+  })
+  const opened = new Promise<boolean>(resolve => {
+    open = resolve
+  })
+
+  on('prompt.submit', { text }, async ($, e, next) => {
+    arrive()
+
+    return (await opened) ? { drop: 'another plugin dropped it' } : next(e)
+  })
+
+  return { arrived, goOn: () => open(false), drop: () => open(true) }
+}
 
 /**
  * Lee's yes to the review: queued on the board, or in the inbox from another
@@ -88,7 +123,7 @@ const expectHeld = (w: World, source: Source, because: string) => {
 }
 
 for (const source of ['send', 'inbox'] as const) {
-  test(`${source}: claimed while Claude is mid-turn, the message is held, nothing submitted however long the turn runs; as it ends it goes in, written down once`, async ($, on) => {
+  test(`${source}: claimed while Claude is mid-turn, the message is held, nothing submitted however long the turn runs; a second after it ends it goes in, written down once`, async ($, on) => {
     const w = world($, on)
     const { paths, claim } = await replying[source](w)
 
@@ -149,6 +184,163 @@ for (const source of ['send', 'inbox'] as const) {
     expectWrittenOnce(w, paths, source, 'goes as that second ends')
   })
 
+  test(`${source}: a wait on the second that ends a moment early, against the clock, waits again for what is left`, async ($, on) => {
+    let isEarly = false
+
+    // Ahead of the world, whose clock answers every wait.
+    on('clock.after', { ms: SETTLE_MS }, ($, e, next) => next(isEarly ? { ...e, ms: e.ms - 1 } : e))
+
+    const w = world($, on)
+    const { paths, claim } = await replying[source](w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    isEarly = true
+    await turnEnded(w)
+    isEarly = false
+    await w.clock.advance(SETTLE_MS - 1)
+    expectHeld(w, source, 'held through the second, its wait ended early')
+
+    await w.clock.advance(1)
+    expectWrittenOnce(w, paths, source, 'goes as the second ends')
+  })
+
+  test(`${source}: a prompt Lee typed, slow through its hooks past the second after the turn ended, holds the message for its own turn`, async ($, on) => {
+    const typing = slowPrompt(on)
+    const w = world($, on)
+    const { paths, claim } = await replying[source](w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await turnEnded(w)
+
+    const typed = $.prompt.submit({ ...PROMPT, text: TYPED })
+
+    await typing.arrived
+    await w.clock.advance(SETTLE_MS + WATCH_MS)
+    expectHeld(w, source, "held while Lee's prompt is on its way")
+
+    await w.turnStarts(TYPED)
+    typing.goOn()
+    await typed
+    await w.clock.advance(QUIET_MS)
+    expect(w.submitted, "Lee's prompt alone").toEqual([TYPED])
+    expect(w.state.inFlight, "held through its turn").toMatchObject({ isHeld: true })
+
+    await turnSettled(w)
+    expect(w.submitted, 'goes a second after its turn ends').toEqual([TYPED, MESSAGE])
+    expect(kindsIn(w, paths.log(W1))).toEqual(WRITTEN[source])
+  })
+
+  test(`${source}: a prompt Lee typed as the turn ended, dropped beneath, lets the message go a second after the turn's end`, async ($, on) => {
+    const typing = slowPrompt(on)
+    const w = world($, on)
+    const { paths, claim } = await replying[source](w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await turnEnded(w)
+
+    const typed = $.prompt.submit({ ...PROMPT, text: TYPED })
+
+    await typing.arrived
+    typing.drop()
+    await typed
+    await w.clock.advance(SETTLE_MS - 1)
+    expectHeld(w, source, 'held to the end of the second')
+
+    await w.clock.advance(1)
+    expectWrittenOnce(w, paths, source, 'goes as the second ends')
+  })
+
+  test(`${source}: a prompt Lee typed as the turn ended, slow past the second and then dropped beneath, lets the message go at once`, async ($, on) => {
+    const typing = slowPrompt(on)
+    const w = world($, on)
+    const { paths, claim } = await replying[source](w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await turnEnded(w)
+
+    const typed = $.prompt.submit({ ...PROMPT, text: TYPED })
+
+    await typing.arrived
+    await w.clock.advance(SETTLE_MS + 1)
+    expectHeld(w, source, "held while Lee's prompt is on its way")
+
+    typing.drop()
+    await typed
+    await w.clock.settle()
+    expectWrittenOnce(w, paths, source, 'goes as it is dropped, not at the next look')
+  })
+
+  test(`${source}: a prompt Lee typed whose hooks beneath never settle stops holding the message once QUIET_MS pass, and it goes then`, async ($, on) => {
+    const typing = slowPrompt(on)
+    const w = world($, on)
+    const { paths, claim } = await replying[source](w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await turnEnded(w)
+    lost($.prompt.submit({ ...PROMPT, text: TYPED }))
+    await typing.arrived
+    await w.clock.advance(QUIET_MS - 1)
+    expectHeld(w, source, "held while Lee's prompt is on its way")
+
+    await w.clock.advance(1)
+    expectWrittenOnce(w, paths, source, 'goes as the quiet passes')
+  })
+
+  test(`${source}: the window's turn starting ends the hold of a prompt Lee typed, though its hooks beneath never settle: the message goes a second after that turn ends`, async ($, on) => {
+    const typing = slowPrompt(on)
+    const w = world($, on)
+    const { claim } = await replying[source](w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await turnEnded(w)
+    lost($.prompt.submit({ ...PROMPT, text: TYPED }))
+    await typing.arrived
+    await w.turnStarts(TYPED)
+    await turnEnded(w)
+    await w.clock.advance(SETTLE_MS - 1)
+    expectHeld(w, source, 'held through the second after its turn')
+
+    await w.clock.advance(1)
+    expect(w.submitted, 'goes as the second ends, not once the quiet passes').toEqual([MESSAGE])
+  })
+
+  test(`${source}: the hooks of a prompt whose turn started, ending late, take nothing from the hold of the prompt Lee typed next`, async ($, on) => {
+    const typing = slowPrompt(on)
+    const typingNext = slowPrompt(on, TYPED_NEXT)
+    const w = world($, on)
+    const { paths, claim } = await replying[source](w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await turnEnded(w)
+
+    const typed = $.prompt.submit({ ...PROMPT, text: TYPED })
+
+    await typing.arrived
+    await w.turnStarts(TYPED)
+
+    const typedNext = $.prompt.submit({ ...PROMPT, text: TYPED_NEXT })
+
+    await typingNext.arrived
+    typing.goOn()
+    await typed
+    await turnSettled(w)
+    expect(w.submitted, 'the first prompt alone').toEqual([TYPED])
+    expect(w.state.inFlight, 'held while the next is on its way').toMatchObject({ isHeld: true })
+
+    typingNext.drop()
+    await typedNext
+    await w.clock.settle()
+    expect(w.submitted, 'goes as the next is dropped').toEqual([TYPED, MESSAGE])
+    expect(kindsIn(w, paths.log(W1))).toEqual(WRITTEN[source])
+  })
+
   test(`${source}: a subagent's run starting after Claude's turn ended starts no turn of Claude's: the message claimed then goes in at once, and the run's end changes nothing`, async ($, on) => {
     const w = world($, on)
     const { paths, claim } = await replying[source](w)
@@ -164,7 +356,7 @@ for (const source of ['send', 'inbox'] as const) {
     expectWrittenOnce(w, paths, source, "the run's end changes nothing")
   })
 
-  test(`${source}: held mid-turn, the message stays held through a subagent's run starting and ending, and goes as Claude's turn ends`, async ($, on) => {
+  test(`${source}: held mid-turn, the message stays held through a subagent's run starting and ending, and goes a second after Claude's turn ends`, async ($, on) => {
     const w = world($, on)
     const { paths, claim } = await replying[source](w)
 
@@ -175,14 +367,15 @@ for (const source of ['send', 'inbox'] as const) {
     expectHeld(w, source, "held through the subagent's run")
 
     await turnSettled(w)
-    expectWrittenOnce(w, paths, source, "goes as Claude's turn ends")
+    expectWrittenOnce(w, paths, source, "goes a second after Claude's turn ends")
   })
 
   test(`${source}: a turn that starts as the second after the last one ends, before the held message goes, keeps it held to its own end`, async ($, on) => {
     const w = world($, on)
     let isRacing = false
 
-    // As the second's end reads the claim to send it, Lee's next prompt starts a turn.
+    // As the second's end reads the claim to send it, in the update that
+    // ends the hold, Lee's next prompt starts a turn.
     on('state.get', { plugin: 'sitrep', key: ['inFlight'] }, async ($, e, next) => {
       if (isRacing) {
         isRacing = false
@@ -197,13 +390,14 @@ for (const source of ['send', 'inbox'] as const) {
     await w.turnStarts('Carry on.')
     await claim()
     await turnEnded(w)
+    await w.clock.advance(SETTLE_MS - 1)
     isRacing = true
-    await w.clock.advance(SETTLE_MS)
+    await w.clock.advance(1)
     expect(isRacing, 'the turn started as the claim was read').toBe(false)
     expectHeld(w, source, 'held to the new turn')
 
     await turnSettled(w)
-    expectWrittenOnce(w, paths, source, 'goes as that turn ends')
+    expectWrittenOnce(w, paths, source, 'goes a second after that turn ends')
   })
 
   test(`${source}: a turn starting with a held message's own text is some other prompt: nothing is written down until the message goes`, async ($, on) => {
@@ -217,7 +411,7 @@ for (const source of ['send', 'inbox'] as const) {
     expect(kindsIn(w, paths.log(W1))).toEqual(['ask'])
 
     await turnSettled(w)
-    expectWrittenOnce(w, paths, source, 'goes as the turn ends')
+    expectWrittenOnce(w, paths, source, 'goes a second after the turn ends')
   })
 
   test(`${source}: a subagent's turn ending is not the main conversation's: the message stays held`, async ($, on) => {
@@ -230,7 +424,7 @@ for (const source of ['send', 'inbox'] as const) {
     expectHeld(w, source, 'still held')
 
     await turnSettled(w)
-    expectWrittenOnce(w, paths, source, "goes as the main conversation's turn ends")
+    expectWrittenOnce(w, paths, source, "goes a second after the main conversation's turn ends")
   })
 }
 
@@ -297,7 +491,7 @@ test('a turn stopped on a permission prompt or a question is still mid-turn: the
   expectHeld(w, 'send', 'held after the stop')
 
   await turnSettled(w)
-  expectWrittenOnce(w, paths, 'send', 'goes as the turn ends')
+  expectWrittenOnce(w, paths, 'send', 'goes a second after the turn ends')
 })
 
 test("send: while held, Ready to send says it waits for Claude's turn to end, with its take-back; taken back, its replies are back as they were, editable and removable, the heartbeat says them no more, and the ask waits on Lee again", async ($, on) => {
@@ -336,7 +530,7 @@ test("send: while held, Ready to send says it waits for Claude's turn to end, wi
   expect(await asksOnBand(w), 'one on the band').toBe('1 ask')
 
   await turnSettled(w)
-  expect(w.submitted, 'nothing goes as the turn ends').toEqual([])
+  expect(w.submitted, 'nothing goes after the turn ends').toEqual([])
   expect(kindsIn(w, paths.log(W1))).toEqual(['ask'])
 })
 
@@ -359,7 +553,7 @@ test("send: held mid-turn, it is taken back while a subagent's run is under way:
   expect(kindsIn(w, paths.log(W1))).toEqual(['ask'])
 })
 
-test('send: taken back, it can be sent again, held again while Claude is mid-turn, and goes as the turn ends', async ($, on) => {
+test('send: taken back, it can be sent again, held again while Claude is mid-turn, and goes a second after the turn ends', async ($, on) => {
   const w = world($, on)
   const { paths, ui } = await replying.send(w)
 
@@ -370,7 +564,7 @@ test('send: taken back, it can be sent again, held again while Claude is mid-tur
   expectHeld(w, 'send', 'held again')
 
   await turnSettled(w)
-  expectWrittenOnce(w, paths, 'send', 'goes as the turn ends')
+  expectWrittenOnce(w, paths, 'send', 'goes a second after the turn ends')
 })
 
 test('send: held on through the turn of a prompt Lee typed, starting within the second after the last turn ended, it can still be taken back, and nothing goes as that turn ends', async ($, on) => {
@@ -486,7 +680,7 @@ test("a take-back landing before the turn's end it raced: the turn's end finds t
   expect(w.state.board?.waiting).toBe(1)
 })
 
-test('a reload while Claude is mid-turn keeps holding the send, said in the heartbeat, and it goes as the turn ends', async ($, on) => {
+test('a reload while Claude is mid-turn keeps holding the send, said in the heartbeat, and it goes a second after the turn ends', async ($, on) => {
   const w = world($, on)
   const { paths, claim } = await replying.send(w)
 
@@ -500,7 +694,7 @@ test('a reload while Claude is mid-turn keeps holding the send, said in the hear
   expect(w.state.board?.waiting).toBe(0)
 
   await turnSettled(w)
-  expectWrittenOnce(w, paths, 'send', 'goes as the turn ends')
+  expectWrittenOnce(w, paths, 'send', 'goes a second after the turn ends')
 })
 
 test("a load that finds the send held between turns, its last load's going cut short as the turn ended, sends it at once", async ($, on) => {

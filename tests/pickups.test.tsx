@@ -330,7 +330,7 @@ test("Parked's picked up names the session a pick-up went to though the window t
   ])
 })
 
-test("held mid-turn, a pick-up of another session's item is named by its address in the claim and said in no heartbeat; taken back it is as it was, and sent again it goes in as the turn ends", async ($, on) => {
+test("held mid-turn, a pick-up of another session's item is named by its address in the claim and said in no heartbeat; taken back it is as it was, and sent again it goes in a second after the turn ends", async ($, on) => {
   const w = world($, on)
   const { paths, ui } = await besideLedger(w, FINISHED)
   const posted = await asked(w, REVIEW)
