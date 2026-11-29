@@ -2486,9 +2486,17 @@ app (see "The menu bar").
     starts, and they can outlast the second (sitrep's own waits on the
     window's queue), so the message is also held while one is on its way in
     (found in review, 29 November 2026). Each such hold ends once, at the
-    first of: its hooks settling, the window's own turn starting, the
+    first of: its own turn starting, the prompt going nowhere (dropped,
+    failed, or taken by the answering mode) as its hooks settle, the
     conversation ending, or `QUIET_MS` passing, so none can hold the window
-    for good; the last to end carries the message on. The same second holds wherever this section has a message go as
+    for good. A prompt that goes on keeps its hold past its hooks, since its
+    turn starts a few milliseconds either side of them, and one queued
+    behind the running turn keeps it until dequeued. A turn ends the hold of
+    the prompt whose text it starts with, as that prompt reached sitrep's
+    hook or as it entered; failing that, the oldest gone on; and none for a
+    turn no prompt of Lee's started, as a task's notification's. The last
+    hold to end carries the message on, a moment after one gone nowhere,
+    whose dispatch may still be finishing. The same second holds wherever this section has a message go as
     a turn ends or between turns: behind another, at a load, at a look. A
     `/clear` is the exception: the next conversation has no turn ended
     (`endedAt`), so the first held message goes into it at the first look,

@@ -7,7 +7,7 @@
 import { expect, test, tier, type Engine } from './kit'
 import { parseEntries, parsePresence, sessionPaths } from '../core'
 import { CANNOT_RIDE, ELSEWHERE, NOT_TAKEN } from '../hooks/answering'
-import { QUIET_MS, RIDE_LOST } from '../hooks/deliver'
+import { QUIET_MS, RIDE_LOST, SETTLE_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
 import {
   answering,
@@ -422,7 +422,7 @@ test("an answer with an image a reload left, let go with the inbox's replies hel
   expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'yes' }])
 })
 
-test("an answer with an image whose ask a send claims first goes to Claude as any prompt does, and the send carries the yes alone, once Lee's prompt is through its hooks", async ($, on) => {
+test("an answer with an image whose ask a send claims first goes to Claude as any prompt does, and the send carries the yes alone, once Lee's turn has started and ended", async ($, on) => {
   const w = world($, on)
   const riding = writeDoor(on)
 
@@ -455,9 +455,15 @@ test("an answer with an image whose ask a send claims first goes to Claude as an
 
   held.end()
   await typed
-  await w.clock.settle()
+  await w.clock.advance(SETTLE_MS + WATCH_MS)
+  expect(w.submitted, "held after Lee's hooks, his turn not yet started").toEqual([
+    'After the copy pass [Image #1]',
+  ])
 
-  expect(w.submitted).toEqual([
+  await w.turnStarts('After the copy pass [Image #1]')
+  await turnSettled(w)
+
+  expect(w.submitted, 'the send a second after his turn ends').toEqual([
     'After the copy pass [Image #1]',
     `From the board:\n- Give the ok for phase 3 → Go${CLOSES}`,
   ])

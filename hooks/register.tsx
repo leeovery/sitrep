@@ -472,9 +472,9 @@ export const register: Register = on => {
       // hears it. The window stays marked stopped while it may yet start a
       // turn, whose start lifts the mark, so no look puts the board's message
       // in ahead of it; it lifts here only should the prompt go no further.
-      // Where no turn follows, the first held goes once this hook's dispatch
-      // has resolved (`duringPrompt`): a submit made inside this hook hangs
-      // on the prompt it hears (in the test kit).
+      // Where no turn follows, the first held goes a moment after this
+      // hook's dispatch (`duringPrompt`): a submit made inside this hook
+      // hangs on the prompt it hears (in the test kit).
       const wentNowhere = async () => {
         if (isLees) {
           await liftStop(host).catch(logFailure(host, 'ending the wait on your input'))
@@ -526,8 +526,9 @@ export const register: Register = on => {
     }
 
     // Nothing goes from the board while Lee's prompt is on its way to its
-    // turn: it would queue behind that turn, past taking back.
-    return isLees ? duringPrompt(host, enter) : enter()
+    // turn, its hooks and the start of the turn it goes on to: it would
+    // queue behind that turn, past taking back.
+    return isLees ? duringPrompt(host, e.text, enter) : enter()
   }).catch(($, e, next) => next(e))
 
   on('session.end', async ($, e, next) => {

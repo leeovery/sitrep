@@ -33,6 +33,7 @@ import {
   kindsIn,
   postedId,
   PROMPT,
+  promptRan,
   toProject,
   turnSettled,
   world,
@@ -468,14 +469,14 @@ test("a pick-up written down in the session that parked its item is Claude's own
   ]
   const { ui } = await besideLedger(w, { lines, isOpen: true })
 
-  expect((await $.prompt.submit(PROMPT)).context?.[0], 'told of what it parked').toContain(EXPORT)
+  expect((await promptRan(w, $)).context?.[0], 'told of what it parked').toContain(EXPORT)
 
   await pickUpLedgers(ui)
   await ui.press({ key: 'send' })
   expect(w.prompts.at(-1)?.text).toBe(PICKED)
   await w.turnStarts(PICKED)
   await turnSettled(w)
-  expect((await $.prompt.submit(PROMPT)).context, 'its own pick-up').toBeUndefined()
+  expect((await promptRan(w, $)).context, 'its own pick-up').toBeUndefined()
 
   await pickUpLedgers(ui, 'p2')
   w.put(LEDGER_OWN, file(...lines, [T0, park('p3', 'Retry the export')]))
@@ -620,7 +621,7 @@ test("a tool call of Claude's while a pick-up is written down in the session tha
   const { ui } = await besideLedger(w, OPEN)
   let parked: ReturnType<typeof w.call> | undefined
 
-  expect((await $.prompt.submit(PROMPT)).context?.[0], 'told of what it parked').toContain(EXPORT)
+  expect((await promptRan(w, $)).context?.[0], 'told of what it parked').toContain(EXPORT)
 
   await pickUpLedgers(ui)
   w.after('read', LEDGER_LOG, () => {
@@ -640,7 +641,7 @@ test('a prompt while a pick-up is written down in the session that parked its it
   const { ui } = await besideLedger(w, OPEN)
   let prompted: ReturnType<typeof $.prompt.submit> | undefined
 
-  expect((await $.prompt.submit(PROMPT)).context?.[0], 'told of what it parked').toContain(EXPORT)
+  expect((await promptRan(w, $)).context?.[0], 'told of what it parked').toContain(EXPORT)
 
   await pickUpLedgers(ui)
   w.after('list', sessionsDir(ROOT, PROJECT.key), () => {
@@ -707,7 +708,7 @@ test('a pick-up written down is written down though keeping the board as seen af
 
   const { ui } = await besideLedger(w, OPEN)
 
-  expect((await $.prompt.submit(PROMPT)).context?.[0], 'told of what it parked').toContain(EXPORT)
+  expect((await promptRan(w, $)).context?.[0], 'told of what it parked').toContain(EXPORT)
 
   await pickUpLedgers(ui)
   isRefused = true

@@ -29,6 +29,7 @@ export {
   lost,
   openAsk,
   pressYes,
+  promptRan,
   sendingIn,
   toProject,
   turnEnded,
