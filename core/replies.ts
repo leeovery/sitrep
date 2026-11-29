@@ -163,10 +163,11 @@ export const barredBy = (item: Ask | Parked, verdict: Verdict): Barred | undefin
  * What settles a reply on its way, so it goes in no more, as its item
  * stands: the item edited so the reply fits it no more; closed by Claude,
  * whatever the reply; dropped; or closed by Lee's answer delivered first,
- * where the reply is an answer too, a comment going in all the same.
- * Undefined while the item stands to take it, and for an answer barred
- * only by another still on its way: the fold sorts those two out, and
- * should the other go void, this one stands.
+ * where the reply is an answer too, a comment going in all the same unless
+ * Claude resolved the item since, which voids the comments on their way,
+ * as the fold does. Undefined while the item stands to take it, and for an
+ * answer barred only by another still on its way: the fold sorts those two
+ * out, and should the other go void, this one stands.
  */
 export const settledBy = (
   item: Ask | Parked,
@@ -180,7 +181,9 @@ export const settledBy = (
     return item.closedBy === undefined ? undefined : closedReason(item)
   }
 
-  return isAnswer(item, reply.verdict) && item.answer?.id !== reply.id ? 'answered' : undefined
+  const isOther = isAnswer(item, reply.verdict) && item.answer?.id !== reply.id
+
+  return isOther || item.alsoResolvedAt !== undefined ? 'answered' : undefined
 }
 
 /**
@@ -402,13 +405,16 @@ const LEFT_AS = {
   open: `  This leaves the ask open: act on it, then resolve it, or reword it with edit to hand it back to ${USER.name}.`,
 } as const
 
-/** Where a message leaves an ask, from every verdict it carries for it: closed by any answer among them, else by an answer on its way apart from it, else open. */
+/** Where a message leaves an ask, from every verdict it carries for it: closed by any answer among them, else by Lee's answer apart from it, on its way there or delivered and closing it already, else open. */
 const leftAs = (ask: Ask, verdicts: readonly Verdict[]) => {
   if (verdicts.some(verdict => isAnswer(ask, verdict))) {
     return LEFT_AS.closed
   }
 
-  return ask.answerOnItsWay === undefined ? LEFT_AS.open : LEFT_AS.apart
+  const isApart =
+    ask.answerOnItsWay !== undefined || ask.closedBy === 'answer' || ask.closedBy === 'ignore'
+
+  return isApart ? LEFT_AS.apart : LEFT_AS.open
 }
 
 /** A reply a message carries, the item it answers, that item's address, and the reply's line. */

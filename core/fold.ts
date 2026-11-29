@@ -410,6 +410,7 @@ const reopen = (fold: Fold, item: Item, at: number) => {
 
   item.closedAt = undefined
   item.closedBy = undefined
+  item.alsoResolvedAt = undefined
   item.answer = undefined
 
   if (item.type === 'ask') {
@@ -490,6 +491,8 @@ const HANDLERS: { [T in Body['type']]: Handler<T> } = {
       item.state = 'closed'
       item.closedAt = at
       item.closedBy = 'claude'
+    } else if (item.closedBy !== 'claude') {
+      item.alsoResolvedAt = at
     }
 
     voidOnItsWay(fold, item, at, closedReason(item))

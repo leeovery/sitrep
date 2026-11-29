@@ -365,7 +365,7 @@ export const register: Register = on => {
 
       forgetUntold()
 
-      await heardTurnStart(host)
+      await heardTurnStart(host, e.turnId)
       await heardTurn(host, e.text)
     }
 
@@ -373,15 +373,19 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   // The main conversation's turn ending, however it ended, sends the message
-  // the window held for it a second later. A subagent's turn is not the
-  // window's: it ends only what that subagent left.
+  // the window held for it a second later. One heard after the next turn
+  // began, its hook held behind the window's own work, ends nothing and
+  // carries nothing on; its wake stands, the turn having ended. A
+  // subagent's turn is not the window's: it ends only what that subagent left.
   on('turn.complete', async ($, e, next) => {
     const host = hostOf($)
 
     if (e.agentId === undefined) {
       await wakeOnTurnEnd(host)
-      await heardTurnEnd(host)
-      await carryOn(host)
+
+      if (await heardTurnEnd(host, e.turnId)) {
+        await carryOn(host)
+      }
     } else {
       await heardAgentTurnEnd(host, e.agentId)
     }

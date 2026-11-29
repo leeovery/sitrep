@@ -90,13 +90,13 @@ export function conversation(engine: Engine, on: On, cwd: string) {
       await engine.turn.start(start)
     },
 
-    /** The main conversation's turn ending, its answer given; or stopped by Lee; or a subagent's turn, given its id. */
-    turnEnds: (how: { isAborted?: boolean; agentId?: string } = {}) =>
+    /** The main conversation's turn ending, its answer given; or stopped by Lee; or a subagent's turn, given its id. The turn ending is the latest started, unless told which (`turn`, counted from 1). */
+    turnEnds: (how: { isAborted?: boolean; agentId?: string; turn?: number } = {}) =>
       engine.turn.complete({
         answer: 'Done.',
         durationMs: 1_000,
         isAborted: how.isAborted ?? false,
-        turnId: `turn-${turns}`,
+        turnId: `turn-${how.turn ?? turns}`,
         reason: how.isAborted === true ? 'aborted' : 'answer',
         ...(how.agentId === undefined ? {} : { agentId: how.agentId }),
       }),

@@ -19,7 +19,8 @@
  *   start or end the window's.
  * - The call ends, its prompt or question answered: back to what it was.
  * - The turn ends, or Lee stops it: your turn, since then; before any
- *   turn, since the window attached.
+ *   turn, since the window attached. An end is the running turn's by its
+ *   id: one heard late, after the next turn began, ends nothing.
  * - Its Stop lists what the turn left pending that will wake the window
  *   (work.ts): with anything, on its own work, since the turn ended. The
  *   latest Stop's list stands whole, and the next turn's start clears it.
@@ -63,6 +64,8 @@ export type Asked = { call: string; tool: string; input: Digests; agentId?: stri
 export type Activity = {
   /** When the running turn began; none between turns. */
   turnAt?: number
+  /** The running turn's id, as its start carried it; none between turns, and none for a turn an older load heard start, which kept no id. */
+  turnId?: string
   /** When the last turn ended; none before the first. */
   endedAt?: number
   /** The tools the window's own loop runs, the latest started last. */
@@ -92,22 +95,36 @@ const others = (activity: Activity, agentId: string | undefined) => ({
   stops: activity.stops.filter(stop => stop.agentId !== agentId),
 })
 
-/** The window's turn starting: its own loop's tools, candidates and stops are cleared, a subagent's kept, and what was pending is done with: it woke the window, or Lee did. */
-export const turnStarted = (activity: Activity, at: number): Activity => ({
+/** The window's turn starting, `turnId` its id: its own loop's tools, candidates and stops are cleared, a subagent's kept, and what was pending is done with: it woke the window, or Lee did. */
+export const turnStarted = (activity: Activity, at: number, turnId?: string): Activity => ({
   turnAt: at,
+  ...(turnId === undefined ? {} : { turnId }),
   tools: [],
   ...others(activity, undefined),
   watches: activity.watches,
 })
 
-/** The window's turn ending: as its start, the subagents' kept, and what its Stop left pending kept, should the Stop have come first. */
-export const turnEnded = (activity: Activity, at: number): Activity => ({
-  endedAt: at,
-  tools: [],
-  ...others(activity, undefined),
-  ...(activity.work === undefined ? {} : { work: activity.work }),
-  watches: activity.watches,
-})
+/**
+ * Whether the end of the turn `turnId` ends the turn the window has running:
+ * its own end, or any while the window knows no running turn's id, as
+ * between turns, or for a turn an older load heard start. An end of an
+ * earlier turn heard after the next began, as when the window's own work
+ * held its hook, is not.
+ */
+export const isEndOf = (activity: Activity, turnId: string | undefined) =>
+  activity.turnId === undefined || activity.turnId === turnId
+
+/** The window's turn `turnId` ending: as its start, the subagents' kept, and what its Stop left pending kept, should the Stop have come first. An end of another turn than the one running (`isEndOf`) ends nothing. */
+export const turnEnded = (activity: Activity, at: number, turnId?: string): Activity =>
+  isEndOf(activity, turnId)
+    ? {
+        endedAt: at,
+        tools: [],
+        ...others(activity, undefined),
+        ...(activity.work === undefined ? {} : { work: activity.work }),
+        watches: activity.watches,
+      }
+    : activity
 
 /**
  * The window's turn stopping, its Stop not blocked, at `at`: what it lists
@@ -398,6 +415,7 @@ export const parseActivity = (raw: unknown): Activity => {
 
   return {
     ...(isTime(raw.turnAt) ? { turnAt: raw.turnAt } : {}),
+    ...(isTime(raw.turnAt) && isFilled(raw.turnId) ? { turnId: raw.turnId } : {}),
     ...(isTime(raw.endedAt) ? { endedAt: raw.endedAt } : {}),
     tools: listOf(raw.tools, parseRunning),
     asked: listOf(raw.asked, parseAsked),

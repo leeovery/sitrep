@@ -56,6 +56,8 @@ export type SitrepPosted = {
   closedAt?: number
   /** Who closed it: core's `ClosedBy`. */
   closedBy?: 'answer' | 'ignore' | 'claude' | 'drop'
+  /** When Claude resolved it after Lee closed it: core's `Posted`'s. */
+  alsoResolvedAt?: number
   editedAt?: number
   reason?: string
   ref?: string
@@ -157,6 +159,8 @@ export type SitrepStop = { call: string; at: number; agentId?: string } & (
 export type SitrepActivity = {
   loadedAt?: number
   turnAt?: number
+  /** The running turn's id, as its `turn.start` carried it: core's `Activity`'s. None from a load before 29 November 2026. */
+  turnId?: string
   endedAt?: number
   tools: { call: string; tool: SitrepToolShown }[]
   asked: { call: string; tool: string; input: { [argument: string]: string }; agentId?: string }[]

@@ -7,7 +7,7 @@
  */
 import type { SessionEndReason } from 'claude-code'
 import { expect, test, tier } from './kit'
-import type { SessionPaths } from '../core'
+import { parsePresence, type SessionPaths } from '../core'
 import { AFTER_NOWHERE_MS, QUIET_MS, SETTLE_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
 import type { SitrepInFlight } from '../types'
@@ -162,6 +162,38 @@ for (const source of ['send', 'inbox'] as const) {
 
     await w.clock.advance(1)
     expectWrittenOnce(w, paths, source, 'goes as that second ends')
+  })
+
+  test(`${source}: a turn's end heard only after the next turn began, as a prompt Lee typed starting its turn while the window's hook on the end still waited, ends nothing: the message waits for that turn's own end`, async ($, on) => {
+    const w = world($, on)
+    const { paths, claim } = await replying[source](w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await w.turnStarts('Lee typed this meanwhile.')
+    await w.turnEnds({ turn: 1 })
+    await w.clock.advance(QUIET_MS)
+    expectHeld(w, source, "held through the typed prompt's turn")
+    expect(parsePresence(w.text(paths.heartbeat(W1)), W1)?.state?.is, 'working still').toBe(
+      'working',
+    )
+
+    await turnSettled(w)
+    expectWrittenOnce(w, paths, source, 'goes a second after that turn ends')
+  })
+
+  test(`${source}: a turn's end and the next prompt's start dispatched together, the end's hook behind the window's own work, end nothing of the next turn: the message waits for its end`, async ($, on) => {
+    const w = world($, on)
+    const { paths, claim } = await replying[source](w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await Promise.all([w.turnEnds(), w.turnStarts('Lee typed this meanwhile.')])
+    await w.clock.advance(QUIET_MS)
+    expectHeld(w, source, "held through the typed prompt's turn")
+
+    await turnSettled(w)
+    expectWrittenOnce(w, paths, source, 'goes a second after that turn ends')
   })
 
   test(`${source}: a wait on the second that ends a moment early, against the clock, waits again for what is left`, async ($, on) => {

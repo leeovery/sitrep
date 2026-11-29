@@ -53,6 +53,9 @@ const message = (...rounds: number[]) =>
 /** Lee's comment on the first round of review, as his message carries it. */
 const COMMENTED = '- Review round 1 → comment: “After the copy pass”'
 
+/** What a message says of an ask Lee's answer sent apart from it closes. */
+const APART = '\n  An answer from the user to this ask, sent apart from this message, closes it.'
+
 /** The rows a send waiting for Claude's turn draws in Ready to send: its heading, each round's reply frozen, and its line. */
 const held = (...rounds: number[]) => [
   '',
@@ -70,12 +73,16 @@ const reviewing = async (w: World, count: number) => {
   return at
 }
 
-/** Lee approves an ask, opening it first where the board holds it closed. */
-const approve = async (w: World, ui: Board, id: string) => {
+/** Lee opens an ask, where the board holds it closed. */
+const opening = async (w: World, ui: Board, id: string) => {
   if (w.state.pane?.selected !== w.item(id)) {
     await openAsk(w, ui, w.item(id))
   }
+}
 
+/** Lee approves an ask, opening it first where the board holds it closed. */
+const approve = async (w: World, ui: Board, id: string) => {
+  await opening(w, ui, id)
   await pressYes(ui, w.item(id))
 }
 
@@ -305,6 +312,22 @@ for (const [worded, queue] of Object.entries(WORDED)) {
   })
 }
 
+/**
+ * Lee's yes to the ask `id` from the CLI, written just after the claim at
+ * `claimedAt`, and delivered by another window of the session, which writes
+ * `after` after its mark.
+ */
+const answeredElsewhere = (
+  w: World,
+  paths: SessionPaths,
+  id: string,
+  claimedAt: number,
+  ...after: Line[]
+) => {
+  w.put(paths.letters(CLI), file([claimedAt + 1, reply('r9', id, 'yes')]))
+  w.put(paths.log(W2), file([claimedAt + 2, delivered('r9')], ...after))
+}
+
 test("send: Lee's comment held while his answer from elsewhere is delivered first goes in all the same: the answer closed the ask, and a comment on its way still goes in", async ($, on) => {
   const w = world($, on)
   const { paths, id } = await wordsHeld(w, $, commenting)
@@ -313,8 +336,7 @@ test("send: Lee's comment held while his answer from elsewhere is delivered firs
 
   expect(w.flights()).toMatchObject([{ text: comment, isHeld: true }])
 
-  w.put(paths.letters(CLI), file([claimedAt + 1, reply('r9', id, 'yes')]))
-  w.put(paths.log(W2), file([claimedAt + 2, delivered('r9')]))
+  answeredElsewhere(w, paths, id, claimedAt)
   await w.clock.advance(LOOK)
 
   expect(w.state.board?.asks[0]?.state, 'closed by the answer').toBe('closed')
@@ -323,6 +345,47 @@ test("send: Lee's comment held while his answer from elsewhere is delivered firs
 
   expect(w.submitted).toEqual([comment])
   expect(writtenIn(w, paths).replied).toEqual([id])
+})
+
+test("send: Lee's comment held, his answer from elsewhere delivered first, and Claude's resolve of the ask landing after that close: the resolve voids the comment, as the fold voids those on their way, Lee's close standing, and nothing goes in", async ($, on) => {
+  const w = world($, on)
+  const { paths, id } = await wordsHeld(w, $, commenting)
+  const claimedAt = w.flights()[0]?.claimedAt ?? 0
+
+  answeredElsewhere(w, paths, id, claimedAt, [claimedAt + 3, resolve(id, 'Done in the other window')])
+  await w.clock.advance(LOOK)
+
+  expect(w.state.board?.asks[0]?.closedBy, "Lee's close stands").toBe('answer')
+
+  await turnSettled(w)
+
+  expect(w.submitted).toEqual([])
+  expect(w.flights()).toEqual([])
+  expect(w.state.queue).toEqual([])
+})
+
+test("send: of Lee's comment on one ask and his yes to another, the yes Claude's close drops, and his answer from elsewhere closing the first: the message written again says that answer, sent apart, closes the first ask, never that it stands open", async ($, on) => {
+  const w = world($, on)
+  const { paths, ids, ui } = await reviewing(w, 2)
+  const [first = '', second = ''] = ids
+
+  await opening(w, ui, first)
+  await commenting(w, ui, first)
+  await entered(w, $, 'After the copy pass')
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+  await approve(w, ui, second)
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+
+  expect(w.flights()).toMatchObject([
+    { text: `From the board:\n${COMMENTED}${LEAVES_OPEN}\n- Review round 2 → Approve${CLOSES}` },
+  ])
+
+  answeredElsewhere(w, paths, first, w.flights()[0]?.claimedAt ?? 0)
+  await w.call('resolve', { item: second, reason: 'Done in the chat' })
+  await turnSettled(w)
+
+  expect(w.submitted).toEqual([`From the board:\n${COMMENTED}${APART}`])
 })
 
 test('inbox: the session finished while the window holds its inbox replies: they leave the message as the turn ends, which is let go, nothing goes in, and they stay void in the inbox, unmarked', async ($, on) => {

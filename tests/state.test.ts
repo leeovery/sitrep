@@ -151,6 +151,25 @@ test('the conversation settles a given while after its last turn ended; at once 
   expect(settlesAt(turnStarted(ended, T0 + 9_500), 1_000)).toBeUndefined()
 })
 
+test("a turn's end ends the turn running by its id: an earlier turn's, heard after the next began, ends nothing, the next running on, its tools kept; with no running id known, as an older load's turn or between turns, any end ends as before", () => {
+  const next = toolStarted(turnStarted(QUIET, T0 + 9_500, 'turn-2'), bash('t1', 'bun test'), T0 + 9_600)
+  const older = turnStarted(QUIET, T0)
+
+  expect(turnEnded(next, T0 + 9_700, 'turn-1'), 'a late end').toBe(next)
+  expect(settlesAt(turnEnded(next, T0 + 9_700, 'turn-1'), 1_000), 'still running').toBeUndefined()
+  expect(turnEnded(next, T0 + 9_700, 'turn-2'), 'its own end').toEqual({
+    endedAt: T0 + 9_700,
+    tools: [],
+    asked: [],
+    stops: [],
+    watches: [],
+  })
+  expect(settlesAt(turnEnded(older, T0 + 9_000, 'turn-7'), 1_000), 'no id kept').toBe(T0 + 10_000)
+  expect(settlesAt(turnEnded(QUIET, T0 + 9_000, 'turn-7'), 1_000), 'between turns').toBe(
+    T0 + 10_000,
+  )
+})
+
 test("a turn is working since it began, with its own loop's latest tool still running", () => {
   const two = during(
     activity => toolStarted(activity, bash('t1', 'bun test'), T0 + 1_000),
@@ -503,8 +522,9 @@ test('what the window heard reads back from $.state as it was kept', () => {
     activity => toolStarted(activity, question('q1'), T0 + 3_000),
   )
   const ended = turnEnded(busy, T0 + 9_000)
+  const keyed = turnStarted(ended, T0 + 9_500, 'turn-2')
 
-  for (const activity of [QUIET, busy, ended]) {
+  for (const activity of [QUIET, busy, ended, keyed]) {
     expect(parseActivity(JSON.parse(JSON.stringify(activity)))).toEqual(activity)
   }
 })
@@ -522,6 +542,11 @@ test("what an earlier load kept in another shape reads field by field: a field t
     asked: [],
     stops: [],
     watches: [],
+  })
+  expect(parseActivity({ turnId: 'turn-2', tools: [] }), 'an id with no turn running').toEqual(QUIET)
+  expect(parseActivity({ turnAt: T0, turnId: '', tools: [] }), 'an empty id').toEqual({
+    ...QUIET,
+    turnAt: T0,
   })
   expect(
     parseActivity({

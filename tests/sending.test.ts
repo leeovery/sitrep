@@ -400,6 +400,25 @@ test("a reply in flight is settled only by its item as it stands: closed by Clau
     settled(comment, answered, windowOn(W1, sending(comment)), fromTheCli(CLAIMED + 1)),
     'a comment once answered goes in',
   ).toBeUndefined()
+
+  const commented = windowOn(W1, sending(comment))
+  const twice = {
+    [CLI]: file([CLAIMED + 1, reply('r9', 'k1', 'yes')], [CLAIMED + 35_000, reply('r7', 'k1', 'yes')]),
+  }
+
+  expect(
+    settled(comment, [REVIEW, ...whileWaiting(delivered('r9'), resolve('k1'))], commented, twice),
+    "a comment once Claude resolved what Lee's answer closed",
+  ).toBe('answered')
+  expect(
+    settled(
+      comment,
+      [REVIEW, ...whileWaiting(delivered('r9'), resolve('k1'), reopen('k1'), delivered('r7'))],
+      commented,
+      twice,
+    ),
+    'that resolve undone by a reopen, the next answer closing it',
+  ).toBeUndefined()
   expect(
     settled(YES, [REVIEW], said, fromTheCli(CLAIMED - 1)),
     'barred by an answer still on its way',

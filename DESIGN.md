@@ -2013,9 +2013,13 @@ choice with a comment riding along from Ready to send, `This closes the
 ask: nothing more to do with it.`, whatever else the message carries to it;
 a comment alone leaves it open, `This leaves the ask open: act on it, then
 resolve it, or reword it with edit to hand it back to the user.`, unless
-an answer of Lee's to it is on its way apart from the message, when the line says that answer closes it, `An answer from the
+an answer of Lee's to it is on its way apart from the message, or
+delivered already and closing it, when the line says that answer closes it, `An answer from the
 user to this ask, sent apart from this message, closes it.`, saying nothing of
-where or when it arrives. That answer may be in another board's send to
+where or when it arrives. So a held message written again as it goes, a
+comment kept on an ask Lee's answer from elsewhere closed meanwhile, says
+that answer closes it, never that the ask is open (found in review, 29
+November 2026). That answer may be in another board's send to
 the inbox, or the CLI's; in a send already in flight from this window,
 ahead of this one in its queue, which Claude may have already; or in
 another live window's send, which reaches that window's Claude. Its own
@@ -2233,7 +2237,9 @@ leaves the message only for what settles it, its item standing:
 
 - closed by Claude, any reply;
 - closed by Lee's answer delivered first, an answer only: a comment on its
-  way still goes in, as "Which replies go in" says;
+  way still goes in, as "Which replies go in" says, unless Claude has
+  resolved the item since, which voids the comments on their way, as the
+  fold does (see "Claude closing first", under Delivery);
 - dropped;
 - edited so the reply fits it no more;
 - for the inbox's message, in a session finished.
@@ -2506,7 +2512,17 @@ app (see "The menu bar").
     first request went 57 ms after the dequeue, in the same transcript), so
     the message is held on for that turn: still Lee's to take back, and
     judged again as it goes (see "Dropped on the way", under "Ready to
-    send"). A prompt of Lee's runs its `prompt.submit` hooks before its turn
+    send"). A turn's end is keyed to its start by the `turnId` both carry,
+    the window keeping the running turn's: an end heard late, after the
+    next turn began, its hook having waited behind the window's own work,
+    ends nothing, and the message waits for that turn's own end (found in
+    review, 29 November 2026). Read so, the 27 November timings were such
+    an end letting the send go: the window's submit came from the old
+    turn's hook, 64 ms after the dequeue, the typed prompt's turn begun at
+    57 ms. A late end still writes its wake of a snooze until it moves, the
+    old turn having ended, and carries nothing on. A load before this kept
+    no id, so while the window knows no running turn's id, any end ends
+    the turn, as before. A prompt of Lee's runs its `prompt.submit` hooks before its turn
     starts, and they can outlast the second (sitrep's own waits on the
     window's queue), so the message is also held while one is on its way in
     (found in review, 29 November 2026). A hold starts as Lee's prompt
@@ -2538,9 +2554,9 @@ app (see "The menu bar").
     (`endedAt`), so the first held message goes into it at the first look,
     as before. A press of send waits out what is left of the second; a press
     of send or `↑ send now` while the window is stopped goes at once, since
-    only a submit made inside the press is taken then. A prompt Lee sends in
-    the moment between the second ending and the submit still goes first,
-    as before.
+    only a submit made inside the press is taken then. In the moment
+    between the second ending and the submit, the board's submit is first:
+    a prompt Lee sends then queues behind the message.
   - **Behind another** (5 November 2026). Only the first message in flight
     is ever submitted. One behind it stays held, whatever the turn, until
     the one ahead has ended, written down or let go; then it goes as the

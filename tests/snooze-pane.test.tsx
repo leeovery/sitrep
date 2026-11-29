@@ -979,3 +979,21 @@ test("a snooze until it moves, the ask's Claude still working, wakes as the wind
 
   expect(woken(), 'its end alone').toHaveLength(2)
 })
+
+test("a snooze until it moves wakes as the window's turn ends even when that end is heard only after the next turn began, ending nothing of that turn: the turn it waited on has ended", async ($, on) => {
+  const w = fridayWorld($, on)
+  const { paths, id, app } = await posted(w)
+  const woken = () => linesOf(w, paths.log(W1), 'wakeSession')
+
+  await w.turnStarts('Carry on with stage 2.')
+  app(snoozeSession(undefined, id))
+  await w.clock.advance(WATCH_MS)
+  await w.turnStarts('Carry on with stage 3.')
+
+  expect(woken(), 'asleep through the next start').toEqual([])
+
+  await w.turnEnds({ turn: 1 })
+
+  expect(woken()).toHaveLength(1)
+  expect(w.state.board?.waiting).toBe(1)
+})

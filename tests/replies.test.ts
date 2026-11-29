@@ -986,6 +986,29 @@ test("a comment on an ask whose answer is on its way apart from the message says
   )
 })
 
+test("a comment on an ask Lee's answer from elsewhere closed already, delivered, says that answer closes it, as one on its way does, never that the ask is open; so does one on an ask he ignored", () => {
+  for (const verdict of ['yes', 'ignore'] as const) {
+    const session = fold({
+      logs: { [W1]: file(...POSTED, [T0 + 2 * MIN, delivered('r1')]) },
+      inbox: { [SENDER]: file([T0 + MIN, reply('r1', 'k1', verdict)]) },
+    })
+
+    expect(session.items.get('k1'), verdict).toMatchObject({
+      closedBy: verdict === 'yes' ? 'answer' : 'ignore',
+    })
+    expect(
+      boardMessage(session, [{ item: 'k1', verdict: 'comment', note: 'Thinner bars' }])?.text,
+      verdict,
+    ).toBe(
+      [
+        FROM_THE_BOARD,
+        '- Review Tickets & Replies, round 1 → comment: “Thinner bars”',
+        '  An answer from the user to this ask, sent apart from this message, closes it.',
+      ].join('\n'),
+    )
+  }
+})
+
 test("a pick-up of an item another session of the project parked goes in the message read in that session, naming whose it was; one of the session's own names none", () => {
   const session = fold({ logs: { [W1]: file(...POSTED) } })
   const ledger = {
