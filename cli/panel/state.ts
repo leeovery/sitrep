@@ -778,12 +778,12 @@ const closing =
   (state, _, key, drawn) =>
     onKey(closedAsks(state), key, drawn)
 
-/** ↑ ↓ with the asks open: the band moved `by` a row, the asks opened on its new row at the first, as ⏎ opens them, else closed; nothing where the band stays, at the first or last row. */
+/** ↑ ↓ with the asks open: the band moved `by` a row, the asks opened on its new row at the first, as ⏎ opens them, else closed; where the band stays, at the first or last row, the asks as they were, brought back into sight with it. */
 const steppedBy = (state: PanelState, by: number): PanelState => {
   const moved = movedBy(state, by)
 
   if (moved.band === state.band) {
-    return state
+    return settled(kept(state))
   }
 
   return firstAskOn(moved) === undefined ? moved : lookedCloser(moved)

@@ -230,6 +230,22 @@ test('at the first or the last row, where the band stays, ↑ and ↓ do nothing
   expect(pressed(onLast, DOWN)).toEqual(onLast)
 })
 
+test('at the first or the last row, with the view wheeled away, ↑ and ↓ bring the band and its asks back into sight, the asks as they were', () => {
+  const short = { width: 39, height: 10 }
+  const first = pressed(open(board(), short), RIGHT)
+  const wheeled = pressed(first, { kind: 'wheel', by: 4 })
+  const last = feedOfRows([ABOVE, askingRow([THREAD, OFFICE]), ...OTHERS.slice(0, 1)], [], { [ASKING]: [THREAD, OFFICE], [YES]: [ROTA] })
+  const onLast = pressed(onRow(read(last, { ...short, height: 9 }), 2), ENTER)
+  const wheeledUp = pressed(onLast, { kind: 'wheel', by: -9 })
+
+  expect(lineWith(wheeled, 'Help desk redesign'), 'wheeled out of sight').toBe(-1)
+  expect(shown(pressed(wheeled, UP))).toEqual([ASKING, { row: ASKING, ask: 'k2' }])
+  expect(pressed(wheeled, UP).top).toBe(first.top)
+  expect(lineWith(wheeledUp, 'x Ignore'), 'wheeled out of sight').toBe(-1)
+  expect(shown(pressed(wheeledUp, DOWN))).toEqual([YES, { row: YES, ask: 'k1' }])
+  expect(pressed(wheeledUp, DOWN).top).toBe(onLast.top)
+})
+
 test("PgUp, PgDn, Home and End close the asks, then move the band", () => {
   const onYes = pressed(onRow(read(), 1), ENTER)
 
@@ -511,7 +527,17 @@ test("an answer held still goes as ↓ opens the next row's asks, and u still ta
   expect(tickedAt(moved, SEND_MS).write).toEqual(FLAT)
   expect(pressed(moved, U).sending).toBeUndefined()
   expect(frameOf(moved).at(-1)).toBe(' u undo  esc close')
+  expect(lineHolding(moved, 'Ignore'), "the new row's foot is its own").toBe('   x Ignore  z Snooze  o Open')
   expect(frameOf(pressed(moved, U)).at(-1)).toBe(' 1 answer  esc close')
+})
+
+test("↑ ↓ within a board change's beat leave it holding: a digit after the move waits until the beat the board started has passed", () => {
+  const edited = boardedAt(open(), board([{ ...THREAD, title: 'Thread the replies?' }, OFFICE]), 1_000)
+  const moved = pressedAt(edited, 1_050, DOWN)
+
+  expect(shown(moved)).toEqual([YES, { row: YES, ask: 'k1' }])
+  expect(pressedAt(moved, 1_000 + BEAT_MS - 1, digit(1)).sending).toBeUndefined()
+  expect(pressedAt(moved, 1_000 + BEAT_MS, digit(1)).sending?.answer?.words).toBe('Approve')
 })
 
 test("a key right after ↑ ↓ acts at once, the keys having made the change: a digit answers the new row's first ask; a tap waits its beat on what the move drew", () => {
