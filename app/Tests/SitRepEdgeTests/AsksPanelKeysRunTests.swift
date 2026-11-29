@@ -568,10 +568,10 @@ struct AsksPanelKeysRunTests {
 
         try Self.drag(run, 60)
         #expect(run.asking.isFollowing)
-        for key in [PanelKey.digit(1), .ignore, .snooze, .right, .left] {
+        for key in [PanelKey.digit(1), .ignore, .snooze, .right, .left, .down, .up] {
             #expect(Self.press(key, run, pointer) == nil)
         }
-        #expect(run.asksShown?.ask.id == "k1")
+        #expect(run.asksShown?.row == Self.helpDesk && run.asksShown?.ask.id == "k1")
 
         for key in [PanelKey.enter, .open] {
             let (carried, onRow) = try Self.asksOpen()

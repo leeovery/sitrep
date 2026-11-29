@@ -824,8 +824,41 @@ struct NotchKeysRunTests {
         #expect(run.asksShown == nil && Self.lit(run) == Self.ledger)
         #expect(Self.press(.down, run, pointer) == nil)
         #expect(run.asksShown == nil && Self.lit(run) == rows[at + 2])
-        #expect(Self.press(.up, run, pointer) == nil && Self.press(.up, run, pointer) == nil)
+        #expect(Self.press(.up, run, pointer) == nil)
+        #expect(Self.press(.up, run, pointer) == nil)
         #expect(run.asksShown == nil && Self.lit(run) == Self.shifts)
+    }
+
+    /// A move back onto the asks panel's own row, from the row the pointer lights, opens it there afresh: the list's
+    /// scroll since it opened counts from the move, so a scroll of a few points after it leaves it open.
+    @Test func aMoveOntoTheAsksPanelsOwnRowCountsItsScrollFromThere() throws {
+        let ids = (1 ... 30).map { String(format: "sr-nw%04d", $0) }
+        let rows = ids.map { id in
+            WatchLine.Row(session: id, name: id, lines: [.init("ask:\(id):k1", .ask, ask: "k1", first: "Map?")])
+        }
+        let sessions = ids.map { WatchLine.Session(id: $0, name: $0, state: .needsYou, asks: [AsksBoard.mapping]) }
+        let line = WatchLine(
+            at: AsksBoard.at, rows: rows, snoozed: [], projects: [.init(name: "Northwind", sessions: sessions)]
+        )
+        var last = LastBoard()
+
+        _ = last.hear(.line(line.text), at: Date(timeIntervalSince1970: Double(AsksBoard.at) / 1000))
+
+        let setting = Self.setting(), (run, pointer) = try Self.holding("needs:sr-nw0002", board: PanelBoard(last))
+        let nudge = AsksPanel.scrollMost * 0.8
+
+        Self.press(.right, run, pointer)
+        try #require(run.asksShown?.row == "needs:sr-nw0002")
+        run.scroll(by: nudge, Self.at(run, pointer, setting))
+
+        let above = try Self.words("needs:sr-nw0001", run, setting)
+
+        run.step(Self.at(run, above, setting))
+        try #require(run.asksShown != nil && Self.lit(run) == "needs:sr-nw0001")
+        #expect(Self.press(.down, run, above) == .asks)
+        #expect(run.asksShown?.row == "needs:sr-nw0002")
+        run.scroll(by: nudge, Self.at(run, above, setting))
+        #expect(run.asksShown?.row == "needs:sr-nw0002")
     }
 
     /// At the first and last row, where the lit row stays, `↑` and `↓` do nothing: Help desk redesign alone on the

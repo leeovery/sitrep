@@ -82,7 +82,8 @@ extension NotchRun {
     /// acting or not, so the panel holds what the tap holds: the tap alone decides it. So the keys typed after it go to
     /// the window in front, and the shortcut's panel closes where it didn't jump. `o` or `⏎` the tap took ending none,
     /// as `⌘Z` was the asks panel's, where it can't act, acts on nothing, though the beat has passed by the time it is
-    /// heard. A held arrow's repeat, `again`, only pages the asks panel: it never opens it nor closes it.
+    /// heard. A held `←` `→`'s repeat, `again`, only pages the asks panel: it never opens it nor closes it; a held `↓`
+    /// or `↑` walks it along the rows, closing it on the first row with no arrow.
     public func key(_ key: PanelKey, ending number: Int? = nil, again: Bool = false, _ moment: Moment) -> Press? {
         upToNow(moment)
 
@@ -193,8 +194,12 @@ extension NotchRun {
 
     /// `↑` `↓` on the asks panel: the lit row moved, and the asks panel kept open beside it at its first ask, whichever
     /// ask it showed, so Needs you's asks are worked down without opening each; onto a row with no arrow, closed. At
-    /// the first or last row, where the lit row stays, nothing.
+    /// the first or last row, where the lit row stays, nothing; nor while fingers carry its asks, as a page there does.
     private func moveAsks(_ step: Int, in setting: Setting) -> Press? {
+        guard !asking.isFollowing else {
+            return nil
+        }
+
         let from = litRow(in: setting)
 
         guard let to = move(step, from: from, in: setting), to != from else {

@@ -352,7 +352,7 @@ struct AsksPanel {
         keep(isOut: isOut, ground.rows, ground.board)
         slide.run(to: time)
         shown = placed(on: ground, pointer: pointer) { self.layout($0, offersSnooze: offersSnooze) }
-        if opened?.row != shown?.row {
+        if opened?.row != shown?.row || keysMoved {
             opened = shown.map { ($0.row, ground.scroll) }
         }
 
