@@ -107,12 +107,14 @@ export const turnStarted = (activity: Activity, at: number, turnId?: string): Ac
 /**
  * Whether the end of the turn `turnId` ends the turn the window has running:
  * its own end, or any while the window knows no running turn's id, as
- * between turns, or for a turn an older load heard start. An end of an
- * earlier turn heard after the next began, as when the window's own work
- * held its hook, is not.
+ * between turns, or for a turn an older load heard start; and an end that
+ * carries no id, so one the engine sends bare never leaves the window
+ * working for good. An end of an earlier turn heard after the next began,
+ * as when the window's own work held its hook, is not, while that next turn
+ * runs.
  */
 export const isEndOf = (activity: Activity, turnId: string | undefined) =>
-  activity.turnId === undefined || activity.turnId === turnId
+  activity.turnId === undefined || turnId === undefined || activity.turnId === turnId
 
 /** The window's turn `turnId` ending: as its start, the subagents' kept, and what its Stop left pending kept, should the Stop have come first. An end of another turn than the one running (`isEndOf`) ends nothing. */
 export const turnEnded = (activity: Activity, at: number, turnId?: string): Activity =>

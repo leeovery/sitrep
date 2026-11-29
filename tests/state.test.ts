@@ -168,6 +168,7 @@ test("a turn's end ends the turn running by its id: an earlier turn's, heard aft
   expect(settlesAt(turnEnded(QUIET, T0 + 9_000, 'turn-7'), 1_000), 'between turns').toBe(
     T0 + 10_000,
   )
+  expect(settlesAt(turnEnded(next, T0 + 9_700), 1_000), 'an end with no id').toBe(T0 + 10_700)
 })
 
 test("a turn is working since it began, with its own loop's latest tool still running", () => {

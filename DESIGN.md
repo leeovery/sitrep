@@ -2554,9 +2554,11 @@ app (see "The menu bar").
     (`endedAt`), so the first held message goes into it at the first look,
     as before. A press of send waits out what is left of the second; a press
     of send or `↑ send now` while the window is stopped goes at once, since
-    only a submit made inside the press is taken then. In the moment
-    between the second ending and the submit, the board's submit is first:
-    a prompt Lee sends then queues behind the message.
+    only a submit made inside the press is taken then. A prompt of Lee's
+    reaching sitrep's hook while the send reads its session, before the
+    update that takes the message to go, still holds it; one that arrives
+    after that update, in the moment before the submit, queues behind the
+    message.
   - **Behind another** (5 November 2026). Only the first message in flight
     is ever submitted. One behind it stays held, whatever the turn, until
     the one ahead has ended, written down or let go; then it goes as the
