@@ -1211,6 +1211,35 @@ const answeringWhileHeld = async (w: World, ui: Board, ids: readonly string[]) =
   return words
 }
 
+test("an answer going in with an image between turns, its turn starting after its hooks settle, holds the send until that turn starts, through it, and a second after it ends", async ($, on) => {
+  const w = world($, on)
+  const { paths, ids, ui } = await reviewing(w)
+  const [first = ''] = ids
+  const words = await answeringWhileHeld(w, ui, ids)
+
+  await turnEnded(w)
+
+  const held = w.holdPrompts()
+  const typed = answeredWithImage($)
+
+  await held.arrived
+  await w.clock.advance(SETTLE_MS + WATCH_MS)
+  expect(w.submitted, 'held while the answer is in its hooks').toEqual([RODE])
+
+  held.end()
+  await typed
+  await w.clock.advance(SETTLE_MS + WATCH_MS)
+  expect(w.submitted, 'held after its hooks settle, its turn not yet started').toEqual([RODE])
+
+  await w.turnStarts(RODE)
+  await w.clock.advance(QUIET_MS)
+  expect(w.submitted, 'held through its turn').toEqual([RODE])
+
+  await turnSettled(w)
+  expect(w.submitted, 'goes a second after its turn ends').toEqual([RODE, message(1)])
+  expect(repliedIn(w, paths)).toEqual([words, first])
+})
+
 test("an answer going in with an image while a send is held goes ahead of it, and the send goes once the answer's own turn has ended", async ($, on) => {
   const w = world($, on)
   const { paths, ids, ui } = await reviewing(w)

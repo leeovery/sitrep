@@ -2496,9 +2496,11 @@ app (see "The menu bar").
       folds into it starts no turn of its own; and one whose own turn
       started first is that turn.
     - **Gone on between turns:** at the window's next turn starting,
-      whatever its text, since its turn starts a few milliseconds after its
-      hooks settle. A turn that starts and ends while its hooks run, as a
-      task's notification's, ends nothing.
+      whatever its text. Its turn starting and its hooks settling come a
+      few milliseconds apart, either first: a turn started first is still
+      running as they settle (above), and one starting after ends the hold
+      here. A turn that starts and ends while its hooks run, as a task's
+      notification's, ends nothing.
     - **Otherwise:** the conversation ending, or `QUIET_MS` passing from the
       hold's start, so none can hold the window for good.
 
