@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.1] - 2026-11-29
+
+🔧 Changed
+- `↑` `↓` with a row's asks open now move to the next row and open its asks at the first one, so you can work down the list without reopening each — they close only on a row with no asks, and do nothing at the first or last row.
+
 ## [0.13.0] - 2026-11-28
 
 Answer asks straight from the terminal board with a single keypress, without leaving it.
