@@ -57,6 +57,7 @@ export function disk(on: On, clock: MockClock) {
   /** Every path the mod wrote, in the order written. */
   const written: string[] = []
   let isRefused: ((path: string) => boolean) | undefined
+  let isUnreadable: ((path: string) => boolean) | undefined
   /** The plugin's manifest; none, as one that cannot be read. */
   let manifest: string | undefined = manifestOf(PLUGIN_VERSION)
   /** What happens once, right after the mod's next look of a kind at a path is answered. */
@@ -76,6 +77,10 @@ export function disk(on: On, clock: MockClock) {
     path.endsWith(`/${MANIFEST}`) ? manifest : files.get(path)?.text
 
   on('fs.read', ($, e) => {
+    if (isUnreadable?.(e.path)) {
+      return { deny: `EIO: i/o error, read ${e.path}` }
+    }
+
     const text = textAt(e.path)
 
     return answered('read', e.path, text === undefined ? MISSING(e.path) : { value: text })
@@ -182,6 +187,10 @@ export function disk(on: On, clock: MockClock) {
     /** Writes from here on to a path `test` picks fail, as a full disk fails them; given none, they land again. */
     refuseWrites: (test?: (path: string) => boolean) => {
       isRefused = test
+    },
+    /** Reads from here on of a path `test` picks fail, the file there still, as a failing disk fails them; given none, they read again. */
+    refuseReads: (test?: (path: string) => boolean) => {
+      isUnreadable = test
     },
     /** The plugin's manifest from here on is `text`; given none, it cannot be read. */
     manifestGives: (text?: string) => {

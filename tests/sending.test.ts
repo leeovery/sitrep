@@ -15,6 +15,7 @@ import {
   checkAnswer,
   feedOf,
   foldSession,
+  isCarriedVoid,
   leave,
   metaText,
   parsePresence,
@@ -358,6 +359,36 @@ test('an edit leaving the reply in flight unfit leaves it out, the ask waiting o
   expect(askIn(fitAgain, 'k1').answerOnItsWay?.id).toBe('r1')
   expect(needingLee(fitAgain)).toEqual(NONE)
   expect(askIn(written, 'k1').state).toBe('closed')
+})
+
+test("a reply in flight is void where the fold has it so: its window's heartbeat, live, says it at its claim, and its item, closed, edited past it or answered first, holds it on its way no more; one no live heartbeat says, or whose line is written, is no word", () => {
+  const ours = { writer: W1, at: CLAIMED }
+  const said = windowOn(W1, sending(YES))
+  const isVoid = (lines: Line[], presence = said, inbox: Record<string, string> = {}) =>
+    isCarriedVoid(sessionOf(lines, presence, inbox), ours, YES, NOW)
+  const toChoice: Body = {
+    type: 'edit',
+    item: 'k1',
+    changes: { wants: 'choice', options: ['A', 'B'] },
+  }
+  const closed = [REVIEW, ...whileWaiting(resolve('k1'))]
+  const answered = (at: number) => ({ [CLI]: file([at, reply('r9', 'k1', 'yes')]) })
+
+  expect(isVoid([REVIEW]), 'on its way').toBe(false)
+  expect(isVoid(closed), 'its ask closed').toBe(true)
+  expect(isVoid([REVIEW, ...whileWaiting(toChoice)]), 'its ask edited past it').toBe(true)
+  expect(isVoid([REVIEW], said, answered(CLAIMED - 1)), 'answered before its claim').toBe(true)
+  expect(isVoid([REVIEW], said, answered(CLAIMED + 1)), 'answered after its claim').toBe(false)
+  expect(isVoid(closed, windowOn(W1)), 'no heartbeat says it').toBe(false)
+  expect(isVoid(closed, windowOn(W1, sending(YES), { seenAt: NOW - STALE_MS - 1 })), 'stale').toBe(
+    false,
+  )
+  expect(isVoid(closed, windowOn(W1, sending(YES), { leftAt: NOW - MIN })), 'let go').toBe(false)
+  expect(isVoid(closed, windowOn(W1, claimed(CLAIMED - MIN, YES))), 'another claim').toBe(false)
+  expect(isVoid(closed, windowOn(W2, sending(YES))), 'another window').toBe(false)
+  expect(isVoid([...closed, ...writtenDown(reply('r1', 'k1', 'yes'))]), 'its line written').toBe(
+    false,
+  )
 })
 
 test('an answer in flight barred by an inbox answer delivered while the send waits comes back once Claude reopens the ask: the bar is judged as the ask stands, and its lines settle the ask once written', () => {

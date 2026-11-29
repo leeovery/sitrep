@@ -327,7 +327,7 @@ test("an answer reaching the inbox while the window's send waits out Claude's tu
   })
 })
 
-test("an answer landing as the window's send reads the board, unseen by it, goes void once the send is written down: Claude has the send's answer only", async ($, on) => {
+test("an answer landing as the window's send reads the board, unseen by it but written before the claim, bars the send's answer as the send goes: the send is let go, and Claude has the inbox's answer only", async ($, on) => {
   const w = world($, on)
   const { paths } = await w.begin()
   const { posted, ui } = await sidebarAsked(w)
@@ -352,12 +352,12 @@ test("an answer landing as the window's send reads the board, unseen by it, goes
 
   expect(w.state.inFlight).toBeNull()
   expect(w.prompts.map(prompt => prompt.text)).toEqual([
-    `From the board:\n- Keep the sidebar? → Keep it${CLOSES}`,
+    `From the board:\n- Keep the sidebar? → Drop it${CLOSES}`,
   ])
-  expect(w.state.board?.replies.find(each => each.id === 'r9')).toMatchObject({
-    delivery: 'void',
-    voided: 'answered',
-  })
+  expect(w.state.board?.replies.map(each => [each.id, each.delivery])).toEqual([
+    ['r9', 'delivered'],
+  ])
+  expect(w.state.queue, "the send's answer gone from Ready to send").toEqual([])
 })
 
 /** A session no window holds, started by a window gone since, with an ask waiting on Lee. */

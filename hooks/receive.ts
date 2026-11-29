@@ -12,21 +12,24 @@
  * behind a turn of Claude's whose tool calls take that turn too. A message
  * it claims while Claude is mid-turn the window holds until the turn ends,
  * as it holds a send, though with no take-back: Lee sent those replies from
- * elsewhere. While a message is in flight a look takes in nothing more: it
- * writes down one Claude Code took whose writing failed, and sends the first
- * the window still holds once it has been between turns a second, as after
- * a wait on that second a reload cut short, or once the message ahead of it
- * ended. A look finding it held while a turn runs, or within that second,
- * writes nothing. The inbox's message held while the
- * window is stopped, which can wait long, is let go once this window no
- * longer delivers for its session, its replies left in the inbox for the
- * window that does.
+ * elsewhere. Each look first judges again every message the window holds,
+ * a send or the inbox's, the held session as the window last folded it: a
+ * reply gone void leaves it, and one left with nothing is let go
+ * (deliver.ts's `judgeHeld`). While a message is in flight a look takes in
+ * nothing more: it writes down one Claude Code took whose writing failed,
+ * and sends the first the window still holds once it has been between turns
+ * a second, as after a wait on that second a reload cut short, or once the
+ * message ahead of it ended. A look finding it held while a turn runs, or
+ * within that second, writes nothing, its replies all going still. The
+ * inbox's message held while the window is stopped, which can wait long, is
+ * let go once this window no longer delivers for its session, its replies
+ * left in the inbox for the window that does.
  */
 import type { Timer } from 'claude-code'
 import { boardMessage, toDeliver, type Reply, type ReplyBody } from '../core'
 import type { SitrepInFlight } from '../types'
 import { sessionOf } from './board'
-import { deliver, letGoHeldOne, sendHeld, writeTaken } from './deliver'
+import { deliver, judgeHeld, letGoHeldOne, sendHeld, writeTaken } from './deliver'
 import { logFailure, oneAtATime, type Host } from './host'
 import { WATCH_MS } from './window'
 
@@ -72,11 +75,13 @@ const carry = async (host: Host, first: SitrepInFlight) => {
   return (await isStale(host, first)) ? letGoHeldOne(host, first) : sendHeld(host)
 }
 
-/** Submits the inbox replies waiting for the held session, when this window delivers them and no message is in flight; or carries on the first message in flight. */
+/** Submits the inbox replies waiting for the held session, when this window delivers them and no message is in flight; or judges again each message the window holds, and carries on the first in flight. */
 const receive = async (host: Host) => {
   const [first] = await host.state.inFlight.read()
 
   if (first !== undefined) {
+    // Should judging let `first` go, carrying it finds it gone and goes on to the next.
+    await judgeHeld(host)
     await carry(host, first)
 
     return
@@ -100,6 +105,7 @@ const receive = async (host: Host) => {
       session: session.id,
       writer: held.writer,
       text: message.text,
+      lines: message.lines,
       replies: message.replies.map(lineOf),
     })
   }

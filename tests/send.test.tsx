@@ -278,15 +278,22 @@ test('a send taken after Claude moved to another session mid-turn is written int
   expect(w.state.board?.asks[0]?.state).toBe('closed')
 })
 
-test('a yes Claude made a choice while its send waited reaches Claude all the same, settles nothing, and the ask waits on Lee in its new shape', async ($, on) => {
+test('a yes Claude made a choice once its send was submitted, before Claude Code took it, reaches Claude all the same, settles nothing, and the ask waits on Lee in its new shape', async ($, on) => {
   const w = world($, on)
   const { id, ui } = await asking(w)
 
   await ui.press({ key: `yes:${w.item(id)}` })
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
+
+  const turn = w.holdPrompts()
+  const ended = turnSettled(w)
+
+  await turn.arrived
   await w.call('edit', { item: id, wants: 'choice', options: ['Now', 'Later'] })
-  await turnSettled(w)
+  turn.end()
+  await ended
+  await w.clock.settle()
 
   expect(w.submitted).toEqual([
     `From the board:\n- Review Tickets & Replies, round 1 → Approve${CLOSES}`,

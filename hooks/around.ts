@@ -77,7 +77,7 @@ import { logFailure, oneAtATime, rootFor, type Host, type Slot } from './host'
 import { oldList, pickedUpList, projectScope } from './lists'
 import { EVERY_PROJECT, samePlace } from './places'
 import { destinations, isShowing, type Folded } from './queue'
-import { createReader, filedIn, type Reader } from './reader'
+import { createReader, filedIn, type FoldedRead, type Reader } from './reader'
 import { forgetSnooze, snoozeSettings } from './snoozing'
 
 /**
@@ -147,21 +147,33 @@ const keep = (dir: string, read: Reader, files: SessionFiles, now: number) => {
 
 /**
  * A session as its files stand at `now`, in the folder `at` names, read
- * through its reader, `listing` that folder's where the caller has it;
- * undefined when its session.json is missing or torn.
+ * through its reader, `listing` that folder's where the caller has it, and
+ * whether its files read whole; undefined when its session.json is missing
+ * or torn.
  */
+export const readAt = async (
+  host: Host,
+  root: string,
+  at: SitrepSessionRef,
+  now: number,
+  listing?: readonly FsEntry[],
+): Promise<FoldedRead | undefined> => {
+  const paths = sessionPaths(root, at.project, at.session)
+  const read = lastRead.get(paths.dir)?.read ?? createReader()
+  const { isWhole, ...files } = await read(host, paths, listing)
+  const session = keep(paths.dir, read, files, now)
+
+  return session === undefined ? undefined : { session, isWhole }
+}
+
+/** A session as its files stand at `now`, as `readAt` reads it; undefined when its session.json is missing or torn. */
 export const foldAt = async (
   host: Host,
   root: string,
   at: SitrepSessionRef,
   now: number,
   listing?: readonly FsEntry[],
-) => {
-  const paths = sessionPaths(root, at.project, at.session)
-  const read = lastRead.get(paths.dir)?.read ?? createReader()
-
-  return keep(paths.dir, read, await read(host, paths, listing), now)
-}
+) => (await readAt(host, root, at, now, listing))?.session
 
 /** A session as its files stand at `now`, in the folder `at` names, filed under its project; undefined when its session.json is missing or torn. */
 export const filedNow = async (host: Host, root: string, at: SitrepSessionRef, now: number) => {

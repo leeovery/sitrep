@@ -1411,7 +1411,7 @@ show all 4
     another session's item (under Delivery), so another window's, claimed
     before the drop and held for its Claude's turn, would otherwise go in
     after it, minutes later. A held send is read again as it goes
-    (deliver.ts's `goingNow`): each pick-up whose item has left Parked
+    (deliver.ts's `goesNow`): each pick-up whose item has left Parked
     since the claim, dropped, picked up from another window or closed by
     Claude, is left out, and the message written again from the lines
     left, each reply's line kept on the claim (`lines`) as the send makes
@@ -1419,9 +1419,12 @@ show all 4
     so Claude's own close of one mid-hold leaves its pick-up out too. Each
     session the pick-ups name is read once a pass, the folders listed once
     for them all, so the read adds little between the turn's end and the
-    submit. Ready to send, the send carrying it no more, says why at the
-    next look (`· not sent: you dropped it`, `· not sent: Claude closed
-    it`); a send left with nothing is let go, as a take-back lets it go,
+    submit. Since 29 November 2026 the pick-up left out leaves Ready to
+    send too, with no toast, as every reply a held message drops does (see
+    "Dropped on the way", under "Ready to send"); until then Ready to send,
+    the send carrying it no more, said why at the next look (`· not sent:
+    you dropped it`, `· not sent: Claude closed it`). A send left with
+    nothing is let go, as a take-back lets it go,
     and the next held goes in its place, in the same pass. A session that
     does not read at all is no word that its item left, so its pick-ups go
     as claimed; one read in part, a log's read failing, can show an item
@@ -2224,9 +2227,15 @@ reply, at each look and as it goes, against its session as it stands then,
 as the fold reads its replies on their way (see "Which replies go in",
 under Delivery). A reply the fold has void (its item closed by Claude,
 answered by Lee from elsewhere first, dropped, or edited so the reply fits
-it no more, or its session finished) leaves the message, which is written
+it no more; for the inbox's message, its session finished too) leaves the
+message, which is written
 again from the lines left, so Claude is never given it; a pick-up is
-judged as before, by its item still parked. The reply taken out is gone,
+judged as before, by its item still parked. A send to the window's own
+held session goes in finished or not, as the fold has it, since Lee may
+answer a finished held session's asks and its Claude is right there. A
+session read only in part, a log's read failing, can show an item closed
+or gone that is not: no reply is dropped on such a read, and a pick-up is
+held back in Ready to send, as before. The reply taken out is gone,
 out of Ready to send, with no toast, whatever it held: a bare yes, choice,
 ignore or pick-up, or Lee's own words (an answer written, a comment, a
 note going with a yes, a choice or a pick-up). Asked whether his words
@@ -2399,7 +2408,9 @@ app (see "The menu bar").
     be in another project. A message already sent, held for the turn's
     end, goes in as sent, to the conversation Lee pressed send in; taken
     back, its pick-up is in Ready to send again, held back there. Nothing
-    but Lee or a send carrying it takes a pick-up out of Ready to send: one
+    but Lee, a send carrying it, or a held send dropping it as its item
+    left Parked (see "Dropped on the way", under "Ready to send") takes a
+    pick-up out of Ready to send: one
     of another project left it, a toast saying so, as the window took up a
     session, as its session moved, and as a claim ended unwritten, until
     the review of 17 November 2026 found that a reload or a taken-back send
@@ -2463,8 +2474,10 @@ app (see "The menu bar").
   keeps holding it while a turn runs, and submits it at once between turns.
   So does each look (the inbox's, every 1.5 seconds), should the message
   still be held between turns: the update as the turn ended failed, or no
-  load ran it then. A look finding it held while a turn runs, or finding
-  nothing held, writes nothing. A turn's end that no load heard leaves the
+  load ran it then. A look finding it held while a turn runs writes nothing
+  but the replies gone void since (see "Dropped on the way", under "Ready
+  to send"), and one finding nothing held writes nothing. A turn's end that
+  no load heard leaves the
   turn running as the window has heard it, and the message held, until the
   next turn ends; the window's state says the same of it.
   - **A typed prompt goes first** (29 November 2026). On 27 November 2026
