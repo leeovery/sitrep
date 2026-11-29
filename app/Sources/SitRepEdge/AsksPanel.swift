@@ -100,6 +100,8 @@ struct AsksPanel {
     private var readByKeys = false
     private var keysPaged = false
     private var keysPagedSettled = false
+    /// Whether the keys moved it beside another row since it was last placed (`move`), which `Look` tells no change by.
+    private var keysMoved = false
     /// When its sending line last went, other than as the keys paged away from it, which `⌘Z` is its through the beat
     /// after (`takesUndo`).
     private var sentAt = -Double.infinity
@@ -170,6 +172,22 @@ struct AsksPanel {
             return close()
         }
 
+        opening(key, session, on: board)
+    }
+
+    /// Moved by the keys beside the row `key`, at its session's first ask, whichever ask it showed (DESIGN, "Keys"), as
+    /// `toggle` opens it there. The move is the keys' change: where what it showed had `settled`, a key after it waits
+    /// on no beat (`isSettled(forKeysAt:)`), but a click waits out the beat on what it redrew (`isSettled(at:)`); and
+    /// it ends any beat `⌘Z` was its through, as closing it does.
+    mutating func move(to key: String, _ session: Session, on board: PanelBoard, settled: Bool) {
+        opening(key, session, on: board)
+        sentAt = -.infinity
+        keysMoved = true
+        keysPaged = true
+        keysPagedSettled = settled
+    }
+
+    private mutating func opening(_ key: String, _ session: Session, on board: PanelBoard) {
         let asks = asks(of: session, on: board)
 
         open = asks.first.map { Open(row: key, ask: $0.id, page: 0, asks: asks.map(\.id)) }
@@ -339,11 +357,12 @@ struct AsksPanel {
         }
 
         let look = shown.map { Look($0, at: time) }, pointerOn = isOn(pointer)
+        let movedRow = keysMoved && look != nil && look?.row != self.look?.row
 
-        if look?.meansOther(than: self.look, pointerOn: pointerOn) == true {
+        if movedRow || look?.meansOther(than: self.look, pointerOn: pointerOn) == true {
             lookedAt = time
         }
-        if look?.readsOther(than: self.look) == true {
+        if movedRow || look?.readsOther(than: self.look) == true {
             readAt = time
             readByKeys = keysPagedSettled
         }
@@ -353,6 +372,7 @@ struct AsksPanel {
         self.look = look
         keysPaged = false
         keysPagedSettled = false
+        keysMoved = false
     }
 
     /// Its asks at rest at once, wherever their slide had come to, for the next placing to stand it as it rests: as

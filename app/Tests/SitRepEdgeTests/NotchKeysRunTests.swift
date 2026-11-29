@@ -12,8 +12,9 @@ import Testing
 /// over the rows, past eyebrows and folded sections, scrolled into view, the pointer moving taking it back; and each
 /// row key does what its click does: the arrow pointing away from the notch the row's arrow, the arrow back nothing,
 /// `⏎` and `o` the words, `z` the row's Snooze or Wake now, `s` Snoozed's eyebrow, `esc` a click elsewhere. With the
-/// asks panel open, `↑` `↓` move and close it, `esc` closes it, and closed by a key under the pointer, it holds the
-/// panel until the pointer moves; its other keys are `AsksPanelKeysRunTests`'.
+/// asks panel open, `↑` `↓` move it to the next row's first ask, closing it on a row with no arrow, `esc` closes it,
+/// and closed by a key under the pointer, it holds the panel until the pointer moves; its other keys are
+/// `AsksPanelKeysRunTests`'.
 @Suite(.backstop)
 struct NotchKeysRunTests {
     private static let stage = Stage(height: 982, visibleTop: 24, visibleBottom: 982, notchY: 491)
@@ -790,16 +791,56 @@ struct NotchKeysRunTests {
 
     // MARK: With the asks panel open
 
-    @Test(arguments: [PanelKey.down, .up])
-    func withTheAsksPanelOpenUpAndDownMoveTheLitRowAndCloseIt(_ key: PanelKey) throws {
+    /// `↓` and `↑` move the lit row and keep the asks panel open beside it, at the row's first ask whichever ask was
+    /// shown: Help desk redesign's second ask, `↓` to Shift schedules, `↑` back to Help desk redesign's first.
+    @Test func withTheAsksPanelOpenUpAndDownKeepItOpenAtTheNextRowsFirstAsk() throws {
+        let (run, pointer) = try Self.holding(Self.helpDesk)
+        let rows = Self.rows(run)
+
+        try #require(rows.firstIndex(of: Self.shifts) == rows.firstIndex(of: Self.helpDesk).map { $0 + 1 })
+        Self.press(.right, run, pointer)
+        Self.press(.right, run, pointer)
+        try #require(run.asksShown?.row == Self.helpDesk && run.asksShown?.page == 1)
+
+        #expect(Self.press(.down, run, pointer) == .asks)
+        #expect(Self.lit(run) == Self.shifts)
+        #expect(run.asksShown?.row == Self.shifts && run.asksShown?.page == 0 && run.asksShown?.ask.id == "k1")
+        #expect(Self.press(.up, run, pointer) == .asks)
+        #expect(Self.lit(run) == Self.helpDesk)
+        #expect(run.asksShown?.row == Self.helpDesk && run.asksShown?.page == 0 && run.asksShown?.ask.id == "k1")
+        #expect(run.asksShown?.beside == nil && run.asksShown?.slid == 0)
+    }
+
+    /// Onto a row with no arrow, Invoice ledger's stop after Shift schedules, `↓` closes the asks panel, and it stays
+    /// closed: `↓` again moves the lit row on and opens nothing.
+    @Test func withTheAsksPanelOpenUpAndDownCloseItOnARowWithNoArrowAndNeverOpenIt() throws {
         let (run, pointer) = try Self.holding(Self.shifts)
         let rows = Self.rows(run), at = try #require(rows.firstIndex(of: Self.shifts))
 
+        try #require(rows[at + 1] == Self.ledger)
         Self.press(.right, run, pointer)
         try #require(run.asksShown?.row == Self.shifts)
-        #expect(Self.press(key, run, pointer) == .asks)
-        #expect(run.asksShown == nil)
-        #expect(Self.lit(run) == rows[at + (key == .down ? 1 : -1)])
+        #expect(Self.press(.down, run, pointer) == .asks)
+        #expect(run.asksShown == nil && Self.lit(run) == Self.ledger)
+        #expect(Self.press(.down, run, pointer) == nil)
+        #expect(run.asksShown == nil && Self.lit(run) == rows[at + 2])
+        #expect(Self.press(.up, run, pointer) == nil && Self.press(.up, run, pointer) == nil)
+        #expect(run.asksShown == nil && Self.lit(run) == Self.shifts)
+    }
+
+    /// At the first and last row, where the lit row stays, `↑` and `↓` do nothing: Help desk redesign alone on the
+    /// board, its asks panel stays open at its second ask.
+    @Test(arguments: [PanelKey.up, .down])
+    func withTheAsksPanelOpenUpAndDownDoNothingAtTheFirstAndLastRow(_ key: PanelKey) throws {
+        let (run, pointer) = try Self.holding(Self.helpDesk, board: AsksBoard.board(alone: true))
+
+        try #require(Self.rows(run) == [Self.helpDesk])
+        Self.press(.right, run, pointer)
+        Self.press(.right, run, pointer)
+        try #require(run.asksShown?.page == 1)
+        #expect(Self.press(key, run, pointer) == nil)
+        #expect(run.asksShown?.row == Self.helpDesk && run.asksShown?.page == 1)
+        #expect(Self.lit(run) == Self.helpDesk)
     }
 
     @Test func withTheAsksPanelOpenEscClosesItAndThePanelStaysOpen() throws {
