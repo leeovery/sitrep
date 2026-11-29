@@ -185,12 +185,74 @@ test('a tap on a page dot shows its ask, each dot taking its own cells and the s
   expect(pressedAt(opened, BEAT_MS - 1, tap(y, second)).asking?.ask, 'as the asks open').toBe('k1')
 })
 
-test('esc closes the asks, the band kept; ↑ and ↓ close them and move the band, a row a press; at the first row ↑ closes them alone', () => {
-  const opened = open()
+test('esc closes the asks, the band kept', () => {
+  expect(shown(pressed(open(), ESC))).toEqual([ASKING, undefined])
+})
 
-  expect(shown(pressed(opened, ESC))).toEqual([ASKING, undefined])
-  expect(shown(pressed(opened, DOWN))).toEqual([YES, undefined])
-  expect(shown(pressed(opened, UP))).toEqual([ASKING, undefined])
+test("↑ and ↓ move the band a row a press and open the newly chosen row's asks under it at its first, whichever ask was shown, as ⏎ opens them", () => {
+  const later = pressed(open(), RIGHT)
+  const below = pressed(later, DOWN)
+  const back = pressed(below, RIGHT, UP)
+
+  expect(shown(below)).toEqual([YES, { row: YES, ask: 'k1' }])
+  expect(shown(back), 'back up, at the first, not the ask shown before').toEqual([ASKING, { row: ASKING, ask: 'k1' }])
+  expect(back, 'as ⏎ on the row opens them').toEqual(pressed(pressed(below, ESC, UP), ENTER))
+})
+
+test("the asks ↓ opens are kept whole in sight with their row, short of rows, as ⏎ keeps them", () => {
+  const short = { width: 39, height: 10 }
+  const moved = pressed(open(board(), short), DOWN)
+
+  expect(lineWith(open(board(), short), '1 Approve'), 'below the view before the move').toBe(-1)
+  expect(shown(moved)).toEqual([YES, { row: YES, ask: 'k1' }])
+  expect(lineWith(moved, 'Shift schedules')).toBeGreaterThanOrEqual(0)
+  expect(lineWith(moved, '1 Approve')).toBeGreaterThan(lineWith(moved, 'Shift schedules'))
+  expect(moved.top).toBe(pressed(onRow(read(board(), short), 1), ENTER).top)
+})
+
+test('↑ and ↓ onto a row without asks the view answers close the asks, and with them closed never open them: a prompt alone, a turn, a working row', () => {
+  const onYes = pressed(onRow(read(), 1), ENTER)
+
+  expect(shown(pressed(onYes, DOWN))).toEqual([PROMPT, undefined])
+  expect(shown(pressed(onYes, DOWN, DOWN))).toEqual([TURN, undefined])
+  expect(shown(pressed(onYes, DOWN, DOWN, DOWN))).toEqual([WORKING, undefined])
+  expect(shown(pressed(onYes, DOWN, UP)), 'back onto a row with asks, still closed').toEqual([YES, undefined])
+  expect(shown(pressed(onYes, DOWN, UP, UP))).toEqual([ASKING, undefined])
+})
+
+test('at the first or the last row, where the band stays, ↑ and ↓ do nothing: the asks stay open on the ask shown', () => {
+  const opened = pressed(open(), RIGHT)
+  const last = feedOfRows([askingRow([THREAD, OFFICE]), ...OTHERS.slice(0, 1)], [], { [ASKING]: [THREAD, OFFICE], [YES]: [ROTA] })
+  const onLast = pressed(onRow(read(last), 1), ENTER)
+
+  expect(pressed(opened, UP)).toEqual(opened)
+  expect(shown(onLast)).toEqual([YES, { row: YES, ask: 'k1' }])
+  expect(pressed(onLast, DOWN)).toEqual(onLast)
+})
+
+test('at the first or the last row, with the view wheeled away, ↑ and ↓ bring the band and its asks back into sight, the asks as they were', () => {
+  const short = { width: 39, height: 10 }
+  const first = pressed(open(board(), short), RIGHT)
+  const wheeled = pressed(first, { kind: 'wheel', by: 4 })
+  const last = feedOfRows([ABOVE, askingRow([THREAD, OFFICE]), ...OTHERS.slice(0, 1)], [], { [ASKING]: [THREAD, OFFICE], [YES]: [ROTA] })
+  const onLast = pressed(onRow(read(last, { ...short, height: 9 }), 2), ENTER)
+  const wheeledUp = pressed(onLast, { kind: 'wheel', by: -9 })
+
+  expect(lineWith(wheeled, 'Help desk redesign'), 'wheeled out of sight').toBe(-1)
+  expect(shown(pressed(wheeled, UP))).toEqual([ASKING, { row: ASKING, ask: 'k2' }])
+  expect(pressed(wheeled, UP).top).toBe(first.top)
+  expect(lineWith(wheeledUp, 'x Ignore'), 'wheeled out of sight').toBe(-1)
+  expect(shown(pressed(wheeledUp, DOWN))).toEqual([YES, { row: YES, ask: 'k1' }])
+  expect(pressed(wheeledUp, DOWN).top).toBe(onLast.top)
+})
+
+test("PgUp, PgDn, Home and End close the asks, then move the band", () => {
+  const onYes = pressed(onRow(read(), 1), ENTER)
+
+  expect(shown(pressed(open(), press('pageDown')))).toEqual([WORKING, undefined])
+  expect(shown(pressed(onYes, press('pageUp')))).toEqual([ASKING, undefined])
+  expect(shown(pressed(open(), press('end')))).toEqual([WORKING, undefined])
+  expect(shown(pressed(onYes, press('home')))).toEqual([ASKING, undefined])
 })
 
 test('a tap anywhere but the ask closes the asks and does nothing more, beat or none: on the row\'s head, on another row or off the rows; a tap on the ask\'s title does nothing', () => {
@@ -442,14 +504,14 @@ test("a tap on undo lands beat or none, so an undo is never lost; undoing starts
   expect(step(undone, { key: tap(y, 24), at: NOW + 500 + BEAT_MS }).open).toBe(ASKING)
 })
 
-test('while an answer is held, digits and x do nothing, on any ask; every other key acts as ever, and the answer still goes: esc closes the asks, ↓ moves the band, → pages', () => {
+test('while an answer is held, digits and x do nothing, on any ask; every other key acts as ever, and the answer still goes: esc closes the asks, ↓ moves the band and the asks with it, → pages', () => {
   const held = holdingFlat()
 
   expect(pressed(held, digit(1)).sending).toEqual(held.sending)
   expect(pressed(held, X).sending).toEqual(held.sending)
   expect(pressed(held, RIGHT, X).sending).toEqual(held.sending)
   expect(shown(pressed(held, ESC))).toEqual([ASKING, undefined])
-  expect(shown(pressed(held, DOWN))).toEqual([YES, undefined])
+  expect(shown(pressed(held, DOWN))).toEqual([YES, { row: YES, ask: 'k1' }])
   expect(pressed(held, RIGHT).asking?.ask).toBe('k2')
   expect(lineHolding(pressed(held, RIGHT), 'Ignore'), "another ask's foot is its own").toBe('   x Ignore  z Snooze  o Open')
   expect(frameOf(pressed(held, RIGHT)).at(-1)).toBe(' u undo  esc close')
@@ -457,6 +519,36 @@ test('while an answer is held, digits and x do nothing, on any ask; every other 
   for (const keys of [[ESC], [DOWN], [RIGHT], [S], [O]]) {
     expect(tickedAt(pressed(held, ...keys), SEND_MS).write, keys[0]?.kind).toEqual(FLAT)
   }
+})
+
+test("an answer held still goes as ↓ opens the next row's asks, and u still takes it back there; the key line is the new row's, `u undo` held", () => {
+  const moved = pressed(holdingFlat(), DOWN)
+
+  expect(tickedAt(moved, SEND_MS).write).toEqual(FLAT)
+  expect(pressed(moved, U).sending).toBeUndefined()
+  expect(frameOf(moved).at(-1)).toBe(' u undo  esc close')
+  expect(lineHolding(moved, 'Ignore'), "the new row's foot is its own").toBe('   x Ignore  z Snooze  o Open')
+  expect(frameOf(pressed(moved, U)).at(-1)).toBe(' 1 answer  esc close')
+})
+
+test("↑ ↓ within a board change's beat leave it holding: a digit after the move waits until the beat the board started has passed", () => {
+  const edited = boardedAt(open(), board([{ ...THREAD, title: 'Thread the replies?' }, OFFICE]), 1_000)
+  const moved = pressedAt(edited, 1_050, DOWN)
+
+  expect(shown(moved)).toEqual([YES, { row: YES, ask: 'k1' }])
+  expect(pressedAt(moved, 1_000 + BEAT_MS - 1, digit(1)).sending).toBeUndefined()
+  expect(pressedAt(moved, 1_000 + BEAT_MS, digit(1)).sending?.answer?.words).toBe('Approve')
+})
+
+test("a key right after ↑ ↓ acts at once, the keys having made the change: a digit answers the new row's first ask; a tap waits its beat on what the move drew", () => {
+  const moved = pressedAt(open(), 1_000, DOWN)
+  const approve = tapOn(moved, '1 Approve')
+
+  expect(frameOf(moved).at(-1)).toBe(' 1 answer  esc close')
+  expect(pressedAt(moved, 1_001, digit(1)).sending).toMatchObject({ row: YES, ask: 'k1', answer: { words: 'Approve' } })
+  expect(pressedAt(moved, 1_000 + BEAT_MS - 1, approve).sending, 'a tap within the beat').toBeUndefined()
+  expect(pressedAt(moved, 1_000 + BEAT_MS - 1, approve).asking).toEqual({ row: YES, ask: 'k1' })
+  expect(pressedAt(moved, 1_000 + BEAT_MS, approve).sending?.answer?.words).toBe('Approve')
 })
 
 test("the ring fills a quarter each half second of the two, and at two seconds the answer goes as `sitrep answer` takes it, with what its ask wanted as shown", () => {

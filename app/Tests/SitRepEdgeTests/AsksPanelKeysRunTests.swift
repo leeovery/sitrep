@@ -12,8 +12,8 @@ import Testing
 /// next ask and the one pointing back the one before, as the dots lie, sliding as a dot's click does, closing it from
 /// the first ask; `s` does nothing. While an answer is sending, digits and `x` do nothing and `⌘Z` is the sending
 /// line's Undo, every other key acting and the answer still going. The 300ms beat holds a key after a change the keys
-/// didn't make, and none after their own paging. The answers show their keycaps while the panel holds the keys and no
-/// answer is held.
+/// didn't make, and none after their own paging or `↑` `↓` moving it to another row. The answers show their keycaps
+/// while the panel holds the keys and no answer is held.
 @Suite(.backstop)
 struct AsksPanelKeysRunTests {
     private static let stage = Stage(height: 982, visibleTop: 24, visibleBottom: 982, notchY: 491)
@@ -568,10 +568,10 @@ struct AsksPanelKeysRunTests {
 
         try Self.drag(run, 60)
         #expect(run.asking.isFollowing)
-        for key in [PanelKey.digit(1), .ignore, .snooze, .right, .left] {
+        for key in [PanelKey.digit(1), .ignore, .snooze, .right, .left, .down, .up] {
             #expect(Self.press(key, run, pointer) == nil)
         }
-        #expect(run.asksShown?.ask.id == "k1")
+        #expect(run.asksShown?.row == Self.helpDesk && run.asksShown?.ask.id == "k1")
 
         for key in [PanelKey.enter, .open] {
             let (carried, onRow) = try Self.asksOpen()
@@ -699,6 +699,63 @@ struct AsksPanelKeysRunTests {
         alone.heard(Self.held(answering), Self.at(alone, onIt, setting))
         alone.heard(.went(answering), Self.at(alone, onIt, setting))
         #expect(alone.asksShown == nil && alone.keySnapshot == .panel(hold: 1, undoes: false))
+    }
+
+    // MARK: Moving the lit row
+
+    /// An answer sending still goes as `↓` moves the asks panel to Shift schedules: it stays held, and leaves `⌘Z` a
+    /// chord at once, as closing the asks panel does, the sending line showing or in the beat after it went.
+    @Test(arguments: [false, true])
+    func upOrDownLeavesAnAnswerSendingToGo(inTheBeat: Bool) throws {
+        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+
+        run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
+        if inTheBeat {
+            run.heard(.went(Self.threaded), Self.at(run, pointer, setting))
+        }
+        try #require(run.keySnapshot == .panel(hold: 1, undoes: true))
+        #expect(Self.press(.down, run, pointer) == .asks)
+        #expect(run.asksShown?.row == Self.shifts && run.asksShown?.sending == nil)
+        #expect(run.asking.isHolding == !inTheBeat)
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: false))
+        #expect(Self.press(.undo, run, pointer) == nil)
+
+        run.heard(.went(Self.threaded), Self.at(run, pointer, setting))
+        #expect(run.asksShown?.row == Self.shifts && !run.asking.isHolding)
+    }
+
+    /// The move is the keys' change: a key after it acts at once, `1` answering Help desk redesign's first ask after
+    /// `↑` from Shift schedules, while a click on what it redrew waits out the beat.
+    @Test func afterUpOrDownAKeyActsAtOnceAndAClickWaitsOutTheBeat() throws {
+        let (run, pointer) = try Self.asksOpen(Self.shifts), setting = Self.setting()
+
+        #expect(Self.press(.up, run, pointer) == .asks)
+        try #require(run.asksShown?.row == Self.helpDesk && run.asksShown?.ask.id == "k1")
+        #expect(run.press(Self.at(run, try Self.part(.answer(0), run), setting)) == nil)
+        #expect(Self.press(.digit(1), run, pointer) == .answer(Self.threaded))
+
+        let (clicked, onRow) = try Self.asksOpen(Self.shifts)
+
+        Self.press(.up, clicked, onRow)
+
+        let answer = try Self.part(.answer(0), clicked)
+
+        Self.frames(clicked, for: AsksPanel.settle, answer, setting)
+        #expect(clicked.press(Self.at(clicked, answer, setting)) == .answer(Self.threaded))
+    }
+
+    /// Moved within the beat after a change the keys didn't make, the asks panel holds a key still, as paging there
+    /// does: `x` on Shift schedules, after the board's change and `↓`, waits out the beat.
+    @Test func upOrDownWithinTheBeatLeavesItHolding() throws {
+        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let onPanel = try Self.change(.board, run, pointer)
+        let ignore = Answering(.ignore, to: "k1", of: AsksBoard.shifts, wanting: .words)
+
+        #expect(Self.press(.down, run, onPanel) == .asks)
+        try #require(run.asksShown?.row == Self.shifts)
+        #expect(Self.press(.ignore, run, onPanel) == nil)
+        Self.frames(run, for: AsksPanel.settle, onPanel, setting)
+        #expect(Self.press(.ignore, run, onPanel) == .answer(ignore))
     }
 
     // MARK: Keycaps

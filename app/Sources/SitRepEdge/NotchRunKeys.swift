@@ -82,7 +82,8 @@ extension NotchRun {
     /// acting or not, so the panel holds what the tap holds: the tap alone decides it. So the keys typed after it go to
     /// the window in front, and the shortcut's panel closes where it didn't jump. `o` or `⏎` the tap took ending none,
     /// as `⌘Z` was the asks panel's, where it can't act, acts on nothing, though the beat has passed by the time it is
-    /// heard. A held arrow's repeat, `again`, only pages the asks panel: it never opens it nor closes it.
+    /// heard. A held `←` `→`'s repeat, `again`, only pages the asks panel: it never opens it nor closes it; a held `↓`
+    /// or `↑` walks it along the rows, closing it on the first row with no arrow.
     public func key(_ key: PanelKey, ending number: Int? = nil, again: Bool = false, _ moment: Moment) -> Press? {
         upToNow(moment)
 
@@ -168,14 +169,14 @@ extension NotchRun {
         }
     }
 
-    /// On the asks panel, wherever the pointer is on the panel: `↑` `↓` move the lit row and close it, as a menu's
-    /// arrows close its submenu; `esc` closes it; `←` `→` step along its asks (`stepAsks`); `⏎` and `o` go to the lit
-    /// row (`goes`); `s` does nothing; every other key presses its part of it as a click on the part does
+    /// On the asks panel, wherever the pointer is on the panel: `↑` `↓` move the lit row and keep it open
+    /// (`moveAsks`); `esc` closes it; `←` `→` step along its asks (`stepAsks`); `⏎` and `o` go to the lit row
+    /// (`goes`); `s` does nothing; every other key presses its part of it as a click on the part does
     /// (`AsksPanel.key`).
     private func asksKey(_ key: PanelKey, again: Bool, in setting: Setting) -> Press? {
         switch key {
         case .up, .down:
-            move(key == .up ? -1 : 1, from: litRow(in: setting), in: setting)
+            return moveAsks(key == .up ? -1 : 1, in: setting)
         case .escape:
             break
         case .left, .right:
@@ -188,6 +189,28 @@ extension NotchRun {
             return asksPart(pressedBy: key).flatMap { keyAsks($0, in: setting) }
         }
         asking.close()
+        return .asks
+    }
+
+    /// `↑` `↓` on the asks panel: the lit row moved, and the asks panel kept open beside it at its first ask, whichever
+    /// ask it showed, so Needs you's asks are worked down without opening each; onto a row with no arrow, closed. At
+    /// the first or last row, where the lit row stays, nothing; nor while fingers carry its asks, as a page there does.
+    private func moveAsks(_ step: Int, in setting: Setting) -> Press? {
+        guard !asking.isFollowing else {
+            return nil
+        }
+
+        let from = litRow(in: setting)
+
+        guard let to = move(step, from: from, in: setting), to != from else {
+            return nil
+        }
+
+        if let key = arrowRow(to), let session = list.item(to)?.session {
+            asking.move(to: key, session, on: board, settled: asking.isSettled(forKeysAt: time))
+        } else {
+            asking.close()
+        }
         return .asks
     }
 
@@ -341,12 +364,13 @@ extension NotchRun {
 
     /// The lit row moved this many rows over the rows, past the eyebrows, within the first and the last, as the
     /// terminal view moves its band, and scrolled into view; with none lit, the first lit going down, the last going
-    /// up.
-    private func move(_ step: Int, from row: Int?, in setting: Setting) {
+    /// up. The row it lit, by its index; none on a card with no rows.
+    @discardableResult
+    private func move(_ step: Int, from row: Int?, in setting: Setting) -> Int? {
         let rows = list.content.entries.indices.filter { list.content.entries[$0].jumps }
 
         guard !rows.isEmpty else {
-            return
+            return nil
         }
 
         let at = row.flatMap { rows.firstIndex(of: $0) }
@@ -354,6 +378,7 @@ extension NotchRun {
 
         keyLit = list.item(to)?.key
         scrollIntoView(to)
+        return to
     }
 
     /// The content scrolled as little as shows the whole of the item at this index.
