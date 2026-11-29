@@ -23,9 +23,12 @@ import {
   openAsk,
   postedId,
   pressYes,
+  PROMPT,
   sendingIn,
+  slowPrompt,
   turnEnded,
   turnSettled,
+  TYPED,
   world,
   writeDoor,
   type Board,
@@ -936,6 +939,31 @@ for (const [pressed, key] of [
     expect(repliedIn(w, paths)).toEqual([first])
   })
 }
+
+test("send now pressed while the window is stopped goes at once from the press, though a prompt of Lee's is in its hooks", async ($, on) => {
+  const typing = slowPrompt(on)
+  const w = world($, on)
+  const { paths, ids, ui } = await reviewing(w)
+  const [first = ''] = ids
+
+  await holding(w, ui, ids)
+  await interrupted(w)
+
+  const typed = $.prompt.submit({ ...PROMPT, text: TYPED })
+
+  await typing.arrived
+  expect(isStopped(w), 'stopped still, his prompt not yet gone anywhere').toBe(true)
+
+  w.dropPrompts()
+  await ui.press({ key: 'send-now' })
+  await w.clock.settle()
+
+  expect(w.submitted, 'from the press').toEqual([message(1), message(1)])
+  expect(repliedIn(w, paths)).toEqual([first])
+
+  typing.drop()
+  await typed
+})
 
 test('send now shows only while the window is stopped, beside the first send held', async ($, on) => {
   const w = world($, on)

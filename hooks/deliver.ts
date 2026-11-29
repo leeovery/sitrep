@@ -196,20 +196,16 @@ let inputs = 0
 let commands = 0
 
 /**
- * A prompt of Lee's on its way in: the text it is known by, as sitrep's hook
- * saw it going down and, once it went on, as it entered; whether it went on;
- * the texts of the window's turns heard starting meanwhile that ended no
- * hold, its own among them should it have started before its hooks settled
- * with its text rewritten beneath; and the quiet that ends its hold should
- * nothing else.
+ * A prompt of Lee's on its way in: whether it went on, its `next` resolving
+ * with no drop, and the quiet that ends its hold should nothing else.
  */
-type Arriving = { text: string; isGoneOn: boolean; startsSeen: string[]; quiet: Timer }
+type Arriving = { isGoneOn: boolean; quiet: Timer }
 
 /**
- * The prompts of Lee's on their way in, the oldest first: in their
- * `prompt.submit` hooks, or gone on and their turn not yet heard starting.
- * Nothing is submitted meanwhile, since a submit would queue behind such a
- * prompt's turn.
+ * The prompts of Lee's on their way in: in their `prompt.submit` hooks, or
+ * gone on between turns, the turn they start not yet heard. Nothing is
+ * submitted meanwhile but from a press Claude Code takes inside it, since a
+ * submit would queue behind such a prompt's turn.
  */
 const arriving: Arriving[] = []
 
@@ -547,27 +543,15 @@ const endArriving = (host: Host, hold: Arriving, ms = 0) => {
 }
 
 /**
- * The hold a turn of the window's starting with `text` ends: the prompt's
- * known by that text, else the oldest that went on, whose text may have
- * changed beneath; none for a turn no prompt of Lee's started, as a task's
- * notification's.
+ * A turn of the window's starting, whatever its text, which may not be the
+ * prompt's (a command's rendered body, a rewrite beneath): it ends every
+ * hold that went on. One still in its hooks ends as they settle, should
+ * this turn still run then.
  */
-const startedBy = (text: string) =>
-  arriving.find(hold => hold.text === text) ?? arriving.find(hold => hold.isGoneOn)
-
-/** A turn of the window's starting with `text`: it ends the hold of the prompt it started (`startedBy`), else every hold waiting notes it. */
-const heardStart = (host: Host, text: string) => {
-  const started = startedBy(text)
-
-  if (started === undefined) {
-    for (const hold of arriving) {
-      hold.startsSeen.push(text)
-    }
-
-    return
+const heardStart = (host: Host) => {
+  for (const hold of arriving.filter(each => each.isGoneOn)) {
+    endArriving(host, hold)
   }
-
-  endArriving(host, started)
 }
 
 /** Ends every prompt's hold, as the conversation ends. */
@@ -577,48 +561,48 @@ const endAllArriving = (host: Host) => {
   }
 }
 
+/** Marks a prompt's hold gone on should `entered`, what its `next` resolved to, carry no drop; gives `entered` back. */
+export type WentOn = <R extends PromptSubmitResult>(entered: R) => R
+
 /**
- * Runs a prompt of Lee's, `text` as it reaches sitrep's hook, through its
- * `prompt.submit` hooks, nothing submitted meanwhile. One that goes on
- * holds until its own turn starts (`heardTurn`): its hooks settle a few
- * milliseconds either side of that start, so one whose turn started first,
- * its text rewritten beneath and so not yet known, ends its hold as they
- * settle; one queued behind the running turn starts its own once dequeued.
- * One that goes nowhere, dropped or
- * failed, ends its hold as its hooks settle. The conversation ending ends
- * it too, and `QUIET_MS` from the start bounds it, should none of these
- * come, as for one folded into the running turn.
+ * Whether a prompt that went on, its hooks settled, still holds: only
+ * between turns, its own turn to come. A turn running, its own if it
+ * started first, holds the board's messages itself: a prompt queued behind
+ * it is dequeued within milliseconds of its end, inside `SETTLE_MS`, and
+ * one folded into it starts no turn of its own. A turn that started and
+ * ended while its hooks ran, as a task's notification's, is not its own.
  */
-export const duringPrompt = async <T extends PromptSubmitResult>(
-  host: Host,
-  text: string,
-  task: () => Promise<T>,
-) => {
+const isStillComing = async (host: Host) => (await betweenTurns(host))()
+
+/**
+ * Runs a prompt of Lee's through its `prompt.submit` hooks, nothing
+ * submitted meanwhile; `task` marks it gone on as its `next` resolves
+ * (`WentOn`), so a throw after that leaves it gone on. Its hold ends as its
+ * hooks settle should it have gone nowhere, carrying on a moment later
+ * (`AFTER_NOWHERE_MS`), or have gone on with a turn running
+ * (`isStillComing`). Else it holds until the window's next turn starts
+ * (`heardStart`), the conversation ends, or `QUIET_MS` pass from its start.
+ */
+export const duringPrompt = async <T>(host: Host, task: (wentOn: WentOn) => Promise<T>) => {
   const hold: Arriving = {
-    text,
     isGoneOn: false,
-    startsSeen: [],
     quiet: host.clock.after(QUIET_MS, () => endArriving(host, hold)),
+  }
+  const wentOn: WentOn = entered => {
+    hold.isGoneOn ||= entered.drop === undefined
+
+    return entered
   }
 
   arriving.push(hold)
 
   try {
-    const result = await task()
-
-    if (result.drop === undefined) {
-      hold.text = result.text
-      hold.isGoneOn = true
-    }
-
-    if (hold.startsSeen.includes(hold.text)) {
-      endArriving(host, hold)
-    }
-
-    return result
+    return await task(wentOn)
   } finally {
     if (!hold.isGoneOn) {
       endArriving(host, hold, AFTER_NOWHERE_MS)
+    } else if (!(await isStillComing(host))) {
+      endArriving(host, hold)
     }
   }
 }
@@ -1037,7 +1021,7 @@ export const sendHeld = async (host: Host): Promise<boolean> => {
   const isGoing = (flights: readonly SitrepInFlight[]) =>
     awaiting === undefined &&
     commands === 0 &&
-    arriving.length === 0 &&
+    (isVouched || arriving.length === 0) &&
     (isPress || !isStopped) &&
     flights[0]?.isHeld === true &&
     isSettled()
@@ -1419,8 +1403,8 @@ export const conversationEnded = async (host: Host, isCleared: boolean) => {
 
 /**
  * The window's turn starts: it is no longer quiet, a message submitted
- * whose text it carries has gone in, as has the prompt of Lee's it starts
- * (`startedBy`), and none waits on Lee's input, so as it ends the first
+ * whose text it carries has gone in, as has every prompt of Lee's gone on
+ * (`heardStart`), and none waits on Lee's input, so as it ends the first
  * held goes. Mostly the turn is his input; one that leaves
  * the refusal standing, as a task's notification's, has the window marked
  * stopped again. After a `/reload-plugins` typed mid-turn the last load's
@@ -1429,7 +1413,7 @@ export const conversationEnded = async (host: Host, isCleared: boolean) => {
 export const heardTurn = async (host: Host, text: string) => {
   turns += 1
 
-  heardStart(host, text)
+  heardStart(host)
 
   if (awaiting?.text === text) {
     stopAwaiting()

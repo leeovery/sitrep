@@ -52,6 +52,7 @@ import {
   sendHeld,
   storedFlights,
   takeUpDelivery,
+  type WentOn,
 } from './deliver'
 import {
   heardAgentTurnEnd,
@@ -467,14 +468,14 @@ export const register: Register = on => {
 
     const host = hostOf($)
     const isLees = isLeesInput(e.origin)
-    const enter = async () => {
+    const enter = async (wentOn: WentOn) => {
       // Lee's input lifts Claude Code's refusal after a stop before any hook
       // hears it. The window stays marked stopped while it may yet start a
       // turn, whose start lifts the mark, so no look puts the board's message
       // in ahead of it; it lifts here only should the prompt go no further.
-      // Where no turn follows, the first held goes a moment after this
-      // hook's dispatch (`duringPrompt`): a submit made inside this hook
-      // hangs on the prompt it hears (in the test kit).
+      // A prompt of his that goes no further lets the first held go a moment
+      // after this hook's dispatch (`duringPrompt`), not inside it: a submit
+      // made inside this hook hangs on the prompt it hears (in the test kit).
       const wentNowhere = async () => {
         if (isLees) {
           await liftStop(host).catch(logFailure(host, 'ending the wait on your input'))
@@ -497,7 +498,7 @@ export const register: Register = on => {
       // Rewritten as the board's own message, which takes no board context,
       // its attachments passing through as Lee attached them.
       if (taken !== undefined) {
-        const entered = await taken.enter(text => next({ ...e, text }))
+        const entered = await taken.enter(text => next({ ...e, text }).then(wentOn))
 
         if (entered.drop !== undefined) {
           await wentNowhere()
@@ -514,7 +515,7 @@ export const register: Register = on => {
       const change = await serially(() => boardChange(host))
       const entered = await next(
         change === undefined ? e : { ...e, context: [...(e.context ?? []), change.context] },
-      )
+      ).then(wentOn)
 
       if (entered.drop !== undefined) {
         await wentNowhere()
@@ -528,7 +529,7 @@ export const register: Register = on => {
     // Nothing goes from the board while Lee's prompt is on its way to its
     // turn, its hooks and the start of the turn it goes on to: it would
     // queue behind that turn, past taking back.
-    return isLees ? duringPrompt(host, e.text, enter) : enter()
+    return isLees ? duringPrompt(host, enter) : enter(entered => entered)
   }).catch(($, e, next) => next(e))
 
   on('session.end', async ($, e, next) => {

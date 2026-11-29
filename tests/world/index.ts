@@ -17,7 +17,7 @@ import { sessions } from './sessions'
 import { kept } from './state'
 
 export { postedId, startedId } from './calls'
-export { CONVERSATION, PROMPT, TTY, WHERE, type Walk } from './conversation'
+export { CONVERSATION, PROMPT, slowPrompt, TTY, TYPED, WHERE, type Walk } from './conversation'
 export { manifestOf } from './fs'
 export { ACROSS, BAND, DOCKED, INLINE, SURFACES, WIDE } from './panes'
 export { writeDoor } from './state'

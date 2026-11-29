@@ -8,6 +8,37 @@ export const CONVERSATION = { cwd: REPO, surface: 'terminal' as const, isInterac
 
 export const PROMPT = { text: 'Carry on.', wait: false, origin: { kind: 'composer' as const } }
 
+/** Lee's prompt typed meanwhile. */
+export const TYPED = 'Lee typed this meanwhile.'
+
+/**
+ * Lee's prompt (`text`, `TYPED` unless told), slow through the
+ * `prompt.submit` hooks beneath sitrep's own: it waits there until `goOn`
+ * lets it on, or `drop` drops it, as another plugin's hook may; never, if
+ * neither is called. `arrived` once it waits. Set up before the world,
+ * whose own hook answers every prompt.
+ */
+export const slowPrompt = (on: On, text = TYPED) => {
+  let arrive = () => {}
+  let open = (isDropped: boolean) => {
+    void isDropped
+  }
+  const arrived = new Promise<void>(resolve => {
+    arrive = resolve
+  })
+  const opened = new Promise<boolean>(resolve => {
+    open = resolve
+  })
+
+  on('prompt.submit', { text }, async ($, e, next) => {
+    arrive()
+
+    return (await opened) ? { drop: 'another plugin dropped it' } : next(e)
+  })
+
+  return { arrived, goOn: () => open(false), drop: () => open(true) }
+}
+
 /** The terminal Claude Code is on, as the walk up its processes prints it. */
 export const TTY = 'ttys001'
 

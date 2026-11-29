@@ -2485,18 +2485,28 @@ app (see "The menu bar").
     send"). A prompt of Lee's runs its `prompt.submit` hooks before its turn
     starts, and they can outlast the second (sitrep's own waits on the
     window's queue), so the message is also held while one is on its way in
-    (found in review, 29 November 2026). Each such hold ends once, at the
-    first of: its own turn starting, the prompt going nowhere (dropped,
-    failed, or taken by the answering mode) as its hooks settle, the
-    conversation ending, or `QUIET_MS` passing, so none can hold the window
-    for good. A prompt that goes on keeps its hold past its hooks, since its
-    turn starts a few milliseconds either side of them, and one queued
-    behind the running turn keeps it until dequeued. A turn ends the hold of
-    the prompt whose text it starts with, as that prompt reached sitrep's
-    hook or as it entered; failing that, the oldest gone on; and none for a
-    turn no prompt of Lee's started, as a task's notification's. The last
-    hold to end carries the message on, a moment after one gone nowhere,
-    whose dispatch may still be finishing. The same second holds wherever this section has a message go as
+    (found in review, 29 November 2026). A hold starts as Lee's prompt
+    reaches sitrep's `prompt.submit` hook, and ends once:
+    - **Gone nowhere** (dropped, failed, or taken by the answering mode): as
+      its hooks settle, the message carried on a moment later, since the
+      dispatch that dropped it may still be finishing.
+    - **Gone on, a turn running** as its hooks settle: then. The running
+      turn holds the message itself. A prompt queued behind it is dequeued
+      within milliseconds of its end, inside the second; one Claude Code
+      folds into it starts no turn of its own; and one whose own turn
+      started first is that turn.
+    - **Gone on between turns:** at the window's next turn starting,
+      whatever its text, since its turn starts a few milliseconds after its
+      hooks settle. A turn that starts and ends while its hooks run, as a
+      task's notification's, ends nothing.
+    - **Otherwise:** the conversation ending, or `QUIET_MS` passing from the
+      hold's start, so none can hold the window for good.
+
+    It has gone on once its `next` resolves with no drop, whatever its hook
+    does after. A press while the window is stopped goes regardless, as
+    below. The last hold to end carries the message on.
+
+    The same second holds wherever this section has a message go as
     a turn ends or between turns: behind another, at a load, at a look. A
     `/clear` is the exception: the next conversation has no turn ended
     (`endedAt`), so the first held message goes into it at the first look,
