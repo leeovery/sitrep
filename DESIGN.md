@@ -2226,18 +2226,14 @@ under Delivery). A reply the fold has void (its item closed by Claude,
 answered by Lee from elsewhere first, dropped, or edited so the reply fits
 it no more, or its session finished) leaves the message, which is written
 again from the lines left, so Claude is never given it; a pick-up is
-judged as before, by its item still parked. What becomes of the reply
-taken out:
-
-- **Holding Lee's own words** (an answer written, a comment, or a note
-  going with a yes, a choice or a pick-up): back among the replies still
-  to send, where Ready to send says why it stays (`not sent: Claude closed
-  it`, and so on), with its `✕` and `✎ edit`, so his words are never lost
-  unseen.
-- **Bare** (a yes, a choice, an ignore or a pick-up with no note): gone,
-  out of Ready to send, with no toast.
-- **The message left with nothing**: let go as a take-back lets it go,
-  silently, the send behind it going in its place.
+judged as before, by its item still parked. The reply taken out is gone,
+out of Ready to send, with no toast, whatever it held: a bare yes, choice,
+ignore or pick-up, or Lee's own words (an answer written, a comment, a
+note going with a yes, a choice or a pick-up). Asked whether his words
+should come back to Ready to send instead, Lee chose "It vanishes, like a
+bare yes or choice" (29 November 2026). A message left with nothing is let
+go as a take-back lets it go, silently, the send behind it going in its
+place.
 
 A message submitted is Claude Code's and goes as it is: a reply voided
 between the submit and Claude Code taking it is let in by the mark, as
