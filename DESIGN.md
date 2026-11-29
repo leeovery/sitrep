@@ -2215,6 +2215,36 @@ back, answered, closed by Claude or finished (17 November 2026, made in
 review), so only a send pressed before the board read what holds them back
 meets these.
 
+**Dropped on the way** (29 November 2026). Lee, 27 November 2026:
+"Sometimes you respond to an ask, but by the time it registers into the
+chat, it's already been resolved … if Claude deletes the ask, then there's
+no need to send it anymore. It can just disappear. The user doesn't need to
+authorise that." A message the window holds is judged again, reply by
+reply, at each look and as it goes, against its session as it stands then,
+as the fold reads its replies on their way (see "Which replies go in",
+under Delivery). A reply the fold has void (its item closed by Claude,
+answered by Lee from elsewhere first, dropped, or edited so the reply fits
+it no more, or its session finished) leaves the message, which is written
+again from the lines left, so Claude is never given it; a pick-up is
+judged as before, by its item still parked. What becomes of the reply
+taken out:
+
+- **Holding Lee's own words** (an answer written, a comment, or a note
+  going with a yes, a choice or a pick-up): back among the replies still
+  to send, where Ready to send says why it stays (`not sent: Claude closed
+  it`, and so on), with its `✕` and `✎ edit`, so his words are never lost
+  unseen.
+- **Bare** (a yes, a choice, an ignore or a pick-up with no note): gone,
+  out of Ready to send, with no toast.
+- **The message left with nothing**: let go as a take-back lets it go,
+  silently, the send behind it going in its place.
+
+A message submitted is Claude Code's and goes as it is: a reply voided
+between the submit and Claude Code taking it is let in by the mark, as
+before. The inbox's message is judged the same way; what it drops stays
+void in the inbox, and the sending window's box says `not delivered:
+Claude closed it` as ever.
+
 ### The band
 
 One line above the prompt, right-aligned counts only, each one a way in:
@@ -2423,8 +2453,9 @@ app (see "The menu bar").
 - **Held while Claude is mid-turn** (22 October 2026, Lee's choice: "Hold
   the reply in SitRep and send it as the turn ends."). Every message the
   window claims, a send or the inbox's, it holds while the main
-  conversation is mid-turn, and submits once it is between turns: at once
-  when it is at the claim, else as the turn ends, however it ends
+  conversation is mid-turn, and submits once it has been between turns for
+  a second (see "A typed prompt goes first", below): at once when it has
+  been at the claim, else a second after the turn ends, however it ends
   (`turn.complete` without an `agentId`: answered, stopped by Lee, failed on
   an API error, or refused). A turn stopped on a permission prompt or a
   question still runs, and a subagent's turn is not the main
@@ -2440,6 +2471,28 @@ app (see "The menu bar").
   nothing held, writes nothing. A turn's end that no load heard leaves the
   turn running as the window has heard it, and the message held, until the
   next turn ends; the window's state says the same of it.
+  - **A typed prompt goes first** (29 November 2026). On 27 November 2026
+    Lee typed a go while Claude's turn ran, a send of his held for that
+    turn. As the turn ended Claude Code started his typed prompt at once
+    (dequeued at 10:44:06.095), and the window, hearing the same end,
+    submitted the send 64 ms later: into Claude Code's queue, behind that
+    prompt's turn, past taking back (`⧗ Sending.`). Claude closed the ask
+    from the typed prompt; the send sat in the queue through six tool
+    calls, 72 seconds, never folded into the turn, until Lee's Esc cleared
+    it. So a turn's end submits nothing itself: it starts a wait of a
+    second (`SETTLE_MS`), and the first message held goes once the window
+    has been between turns that long (`endedAt`), at the wait's end or at a
+    look. A prompt queued behind the turn has started its own by then (its
+    first request went 57 ms after the dequeue, in the same transcript), so
+    the message is held on for that turn: still Lee's to take back, and
+    judged again as it goes (see "Dropped on the way", under "Ready to
+    send"). The same second holds wherever this section has a message go as
+    a turn ends or between turns: behind another, at a load, at a look, at a
+    `/clear`. A press of send waits out what is left of the second; a press
+    of send or `↑ send now` while the window is stopped goes at once, since
+    only a submit made inside the press is taken then. A prompt Lee sends in
+    the moment between the second ending and the submit still goes first,
+    as before.
   - **Behind another** (5 November 2026). Only the first message in flight
     is ever submitted. One behind it stays held, whatever the turn, until
     the one ahead has ended, written down or let go; then it goes as the
@@ -2775,10 +2828,13 @@ app (see "The menu bar").
     names goes in, its message having crossed what voided it. One void
     `changed` stays void: Claude has it, and it settles nothing, its item
     open to its new shape and waiting on Lee. So a send whose ask Claude
-    makes a choice while the send waits out Claude's turn reaches Claude as
-    Lee's yes, `→ Approve`, and the ask waits on Lee with its choice's
-    buttons; Ready to send says the reply was delivered, but it changed
-    since, and `board --json`'s `reply` reads it as delivered.
+    makes a choice after the window submitted it, before Claude Code took
+    it, reaches Claude as Lee's yes, `→ Approve`, and the ask waits on Lee
+    with its choice's buttons; Ready to send says the reply was delivered,
+    but it changed since, and `board --json`'s `reply` reads it as
+    delivered. An edit made while the window still holds the send takes the
+    yes out of it instead (29 November 2026; see "Dropped on the way", under
+    "Ready to send").
   - **Reopening.** A reply on its way across a reopen stays live: Lee's
     answer among them is still Lee's answer on its way, and once delivered
     it settles the reopened item as it would have before, so Lee's answer
