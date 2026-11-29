@@ -28,12 +28,15 @@
  *   or not.
  * - With a row's asks open, `←` `→` show the ask before or after, at once,
  *   nothing wrapping, and a tap on a page dot shows its ask; ⏎ and `esc`
- *   close them; the band's moves close them, then move it; a tap anywhere
- *   but on the ask, on the row's head or off it, only closes them; `o`, the
- *   wheel and the loop's own keys work as ever; `s` does nothing. The asks
- *   are the band's row's: they close as the band moves to another row, or
- *   as the row has none left; an ask that leaves passes them to the next
- *   still on the board, else to the one before.
+ *   close them; `↑` `↓` move the band and open the next row's asks at its
+ *   first, as ⏎ does, closing them on a row with none the view answers,
+ *   and do nothing at the first or last row; the band's other moves close
+ *   them, then move it; a tap anywhere but on the ask, on the row's head
+ *   or off it, only closes them; `o`, the wheel and the loop's own keys
+ *   work as ever; `s` does nothing. The asks are the band's row's: they
+ *   follow it to another row only by `↑` `↓`, close as anything else moves
+ *   it, or as the row has none left; an ask that leaves passes them to the
+ *   next still on the board, else to the one before.
  * - On the asks, a digit, or a tap on an answer, holds that answer for
  *   SEND_MS, and `x`, or a tap on Ignore, the ask's ignore; a digit only
  *   while its answer is drawn, `x` only while a line of the ask is. While
@@ -421,9 +424,12 @@ const expanded = (state: PanelState): PanelState => {
   return settled(kept(withField(state, 'expanded', state.expanded === state.band ? undefined : state.band)))
 }
 
+/** The first ask the view answers on the band's row, if any. */
+const firstAskOn = (state: PanelState) => rowIn(state, state.band)?.answerable?.[0]
+
 /** ⏎ on the band's row: its asks opened under it at the first, where the view answers one, the row folded, the two kept whole in sight; else the row expanded or folded. */
 const lookedCloser = (state: PanelState): PanelState => {
-  const first = rowIn(state, state.band)?.answerable?.[0]
+  const first = firstAskOn(state)
 
   if (state.band === undefined || first === undefined) {
     return expanded(state)
@@ -772,10 +778,21 @@ const closing =
   (state, _, key, drawn) =>
     onKey(closedAsks(state), key, drawn)
 
+/** ↑ ↓ with the asks open: the band moved `by` a row, the asks opened on its new row at the first, as ⏎ opens them, else closed; nothing where the band stays, at the first or last row. */
+const steppedBy = (state: PanelState, by: number): PanelState => {
+  const moved = movedBy(state, by)
+
+  if (moved.band === state.band) {
+    return state
+  }
+
+  return firstAskOn(moved) === undefined ? moved : lookedCloser(moved)
+}
+
 /** What each key does with a row's asks open, its answer already dropped; any other does nothing, those that act in every mode aside. */
 const ASKS_KEY: { [K in ModeKey['kind']]?: OnAsks<K> } = {
-  up: closing(ON_KEY.up),
-  down: closing(ON_KEY.down),
+  up: state => only(steppedBy(state, -1)),
+  down: state => only(steppedBy(state, 1)),
   pageUp: closing(ON_KEY.pageUp),
   pageDown: closing(ON_KEY.pageDown),
   home: closing(ON_KEY.home),
