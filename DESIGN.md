@@ -2482,7 +2482,13 @@ app (see "The menu bar").
     first request went 57 ms after the dequeue, in the same transcript), so
     the message is held on for that turn: still Lee's to take back, and
     judged again as it goes (see "Dropped on the way", under "Ready to
-    send"). The same second holds wherever this section has a message go as
+    send"). A prompt of Lee's runs its `prompt.submit` hooks before its turn
+    starts, and they can outlast the second (sitrep's own waits on the
+    window's queue), so the message is also held while one is on its way in
+    (found in review, 29 November 2026). Each such hold ends once, at the
+    first of: its hooks settling, the window's own turn starting, the
+    conversation ending, or `QUIET_MS` passing, so none can hold the window
+    for good; the last to end carries the message on. The same second holds wherever this section has a message go as
     a turn ends or between turns: behind another, at a load, at a look. A
     `/clear` is the exception: the next conversation has no turn ended
     (`endedAt`), so the first held message goes into it at the first look,
