@@ -6756,7 +6756,7 @@ see "Answering from the panel").
 
 | Key | Does |
 |---|---|
-| `↑` `↓`, `k` `j` | moves the lit row, or a menu's highlight |
+| `↑` `↓`, `k` `j` | moves the lit row, or a menu's highlight; with the asks open, on the notch or in the terminal view, keeps them open on the next row's first ask, and closes them on a row without |
 | `⏎` | on the notch, goes: jumps to the lit row's window, as `o`; in the asks panel, Open in Claude ↗; in the terminal view, looks closer: opens the band's row's asks under it where it has any the view answers, else expands the row, and closes or folds it again; in a menu, chooses |
 | `o` | opens: jumps to the lit row's window; in the asks panel, Open in Claude ↗; in the terminal view, runs the resume command |
 | `z` | snoozes: on a row that needs Lee, the snooze menu; on a snoozed row, wakes it; in the asks panel, the snooze menu for the ask shown; in a snooze menu, closes it |
@@ -6948,8 +6948,16 @@ the lit row (below); `s` does nothing there:
   list nor close it from the first ask; and the arrow back closes it only
   once a key would act there, within the beat (below) doing nothing, as a
   key on the ask does (the review, 27 November 2026).
-- `esc` closes it; `↑` `↓`, `k` `j` move the lit row and close it, as a
-  menu's arrows close its submenu.
+- `esc` closes it. `↑` `↓`, `k` `j` move the lit row and keep it open,
+  showing the newly lit row's first ask, whichever ask was shown, so the
+  asks of Needs you can be worked down without opening each (Lee, 29
+  November 2026, in place of closing it as a menu's arrows close its
+  submenu). Onto a row with no arrow drawn, a Stopped row, a turn alone,
+  a working or a snoozed row, they close it, and it stays closed until it
+  is opened again: `↑` `↓` with it closed never open it. At the first or
+  last row they do nothing. An answer sending still goes, and a key after
+  the move acts at once, as after paging, since the keys made the
+  change; a click waits its beat on what the move redrew.
 - A digit past its answers, or `z` with no Snooze ▾, does nothing. Nor do
   `z`, `⏎` and `o` on the ask whose answer is sending, whose foot is the
   sending line, with no Snooze ▾ or Open in Claude ↗ to click (the build,
@@ -7080,8 +7088,9 @@ adds `1`–`9` to its snooze menu, each choice drawn with its number before
 it, in the key line's grey. With a row's asks open (26 November 2026, see
 "The board in a terminal"), they are the asks panel's: `1`–`9` answer,
 each answer drawn with its number before it, `x` ignores, `z` snoozes the
-ask shown, `o` opens, `←` `→` page, and `↑` `↓` move the band and close
-them. `⏎` and `esc` close them: `⏎` looks closer and folds in the view,
+ask shown, `o` opens, `←` `→` page, and `↑` `↓` move the band and keep
+them open on the next row's first ask, closing them on a row without, as
+on the notch (Lee, 29 November 2026). `⏎` and `esc` close them: `⏎` looks closer and folds in the view,
 and never opens a session there. `u` takes back an answer sending, in
 `⌘Z`'s place.
 

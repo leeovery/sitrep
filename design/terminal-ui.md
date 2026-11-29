@@ -293,7 +293,7 @@ A row on one line cuts its words short, and says either the session's name or wh
   - `z` opens a menu of Snooze's times in the foot's place, as the row's snooze menu, for the ask shown alone, and no Until it moves; `esc` or `z` closes it, back to the ask;
   - `o` opens the session, as `o` on the row does (see "Picking a row");
   - `←` `→` show the ask before or after, as the dots lie, one a press, at once; nothing wraps;
-  - `⏎` and `esc` close the asks; `↑` `↓`, `k` `j` move the band and close them, as a menu's arrows close its submenu;
+  - `⏎` and `esc` close the asks; `↑` `↓`, `k` `j` move the band and keep them open, showing the next row's asks under it at its first ask, whichever ask was shown, as the notch's asks panel stays open (Lee, 29 November 2026). Onto a row with no asks the view answers, they close them, and they stay closed until `⏎` opens them again; with them closed, `↑` `↓` never open them. At the first or last row, `↑` `↓` do nothing. A key after the move acts at once, as after paging; a tap waits its beat on what the move redrew. PgUp, PgDn, Home, End and taps on another row still close them;
   - `s` does nothing while they are open; `q`, `Ctrl-C` and `Ctrl-Z` work as ever.
 - **Its taps,** as the notch's clicks: a tap on an answer sends it, as its digit; on a dot, shows its ask; on `Ignore`, `Snooze` or `Open`, acts as its key; on `undo` while an answer sends, takes it back. A tap anywhere else, on the row's head or another row, closes the asks and does nothing more, as a click off a Mac submenu only closes it; the next tap acts.
 - **A press lands only on what has stood 300ms,** as the notch's does.
@@ -328,7 +328,7 @@ A row on one line cuts its words short, and says either the session's name or wh
 - **An ask that leaves the board,** answered in its window, ignored or resolved, leaves the asks with it; the next takes its place, else the one before; with none left, the asks close.
 - **An ask edited** while shown is drawn as it now reads.
 - **The row leaving Needs you,** its asks gone to a prompt alone, or the session Working, Snoozed or gone, closes the asks, as the snooze menu closes.
-- **Moving the band** to another row, by a key, a tap or a board that passes it on, closes them. An answer held still goes.
+- **Moving the band** to another row by a tap, a page key or a board that passes it on closes them; `↑` `↓` keep them open on a row with asks the view answers (see "Its keys" above). An answer held still goes.
 
 **Short of room.** The asks are kept whole in sight with their row, as the snooze menu is with its. Short of rows, the head gives way first, to its first line; then the title to its first line, cut with `…`; then the `Asked` line, the dots with it; then the foot, its keys still working. The answers stay whole, and the view scrolls the least that keeps them in sight. A digit sends only an answer drawn: where even the answers don't fit, a digit past those drawn does nothing.
 
