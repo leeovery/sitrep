@@ -9,13 +9,24 @@
  * it, its text, and the replies it carries, their ids fixed.
  *
  * The window holds each message while the main conversation is mid-turn, and
- * submits the first once it is between turns: at once when it is at the
- * claim, else as the turn ends, however it ends. The next is held until that
+ * submits the first once it has been between turns a second: at once when it
+ * has been at the claim, else a second after the turn ends, however it ends,
+ * so a prompt Lee typed mid-turn goes first. The next is held until that
  * one has ended, and goes once the conversation is between turns again, so
  * each goes in as its own prompt, in the order claimed. Nothing takes a
  * prompt back out of Claude Code's queue, but a send the window holds Lee
  * can take back: one update of the claims decides between the two, so a
  * send is taken back or goes, never both.
+ *
+ * A message held is judged again, reply by reply, as it goes, and only
+ * then: one its item stands settled for, closed, dropped or edited past it
+ * (core's `settledBy`), or a pick-up whose item left Parked, leaves it and
+ * Ready to send with no word, the message written again as one carrying
+ * only the replies left, and one left with nothing is let go, as a
+ * take-back lets it go. A session read in part drops none: the message goes
+ * as claimed but for a pick-up whose item such a read shows gone, held back
+ * in Ready to send. The same discipline holds: one update decides between a
+ * take-back and the submit, the judging with it.
  *
  * Claude Code taking it is heard from the submit resolving with no drop, or
  * from the turn it starts, whose text is the message's; whichever comes
@@ -34,15 +45,18 @@
  * replies each send carries to its own session from its claim to its end, so
  * every reader has them on their way as soon as Lee sends them.
  */
-import type { PromptOrigin, Timer } from 'claude-code'
+import type { PromptOrigin, PromptSubmitResult, Timer } from 'claude-code'
 import {
+  boardMessage,
   deliveredMark,
   isObject,
   messageText,
   sentLines,
+  settledBy,
   USER,
   type Body,
   type Entry,
+  type FolderKey,
   type Session,
 } from '../core'
 import type {
@@ -52,12 +66,13 @@ import type {
   SitrepSource,
   SitrepStoredFlights,
 } from '../types'
-import { betweenTurns } from './activity'
-import { filedNow, foldAt, lookAround } from './around'
+import { betweenTurns, settling } from './activity'
+import { filedNow, lookAround, readAt } from './around'
 import { folderAmong, folderHolding, folderKeys } from './folders'
 import { logFailure, rootFor, type Host } from './host'
 import { writeHeld, writeInto, type Into } from './into'
 import { freshenMedia } from './media'
+import type { FoldedRead } from './reader'
 import { isCarriedBy, namedIn, queuing, repliedTo, unqueuing } from './queue'
 import { LINGER_MS, tickAfter } from './scene'
 import { changedKnown, postKnown, type ChangedThere } from './seen'
@@ -65,6 +80,7 @@ import {
   attached,
   flightNow,
   heldProject,
+  heldRead,
   isHoldOn,
   refresh,
   sayInFlight,
@@ -87,6 +103,16 @@ export const FLASH_MS = 5_000
  * nothing twice.
  */
 export const QUIET_MS = 30_000
+
+/**
+ * How long the main conversation is between turns before a held message
+ * goes. A prompt Lee typed mid-turn starts its own turn as that turn ends
+ * (live, 27 November 2026: its first request 57 ms after it left Claude
+ * Code's queue), and a message submitted as the turn ends lands in the
+ * queue behind it, past taking back; one held this long is held on for the
+ * typed prompt's turn instead.
+ */
+export const SETTLE_MS = 1_000
 
 export const STILL_THERE = 'Your replies are still on the board.'
 
@@ -172,6 +198,9 @@ let flashing: Timer | undefined
 
 let quiet: Timer | undefined
 
+/** The wait for the conversation to have been between turns `SETTLE_MS`, should one be under way. */
+let settle: Timer | undefined
+
 /** How many turns have started since this load began: a quiet that saw one start never lets go. */
 let turns = 0
 
@@ -180,6 +209,28 @@ let inputs = 0
 
 /** How many slash commands Lee typed are running: nothing is submitted meanwhile. */
 let commands = 0
+
+/**
+ * A prompt of Lee's on its way in: whether it went on, its `next` resolving
+ * with no drop, and the quiet that ends its hold should nothing else.
+ */
+type Arriving = { isGoneOn: boolean; quiet: Timer }
+
+/**
+ * The prompts of Lee's on their way in: in their `prompt.submit` hooks, or
+ * gone on between turns, the turn they start not yet heard. Nothing is
+ * submitted meanwhile but from a press Claude Code takes inside it, since a
+ * submit would queue behind such a prompt's turn.
+ */
+const arriving: Arriving[] = []
+
+/**
+ * How long after a prompt of Lee's went nowhere the first held goes, should
+ * its hold have been the last: the `prompt.submit` dispatch that dropped it
+ * may still be finishing, and a submit made inside it hangs on the prompt
+ * it hears (in the test kit).
+ */
+export const AFTER_NOWHERE_MS = 50
 
 /**
  * The message this load last submitted, or the answer it last let in with
@@ -223,7 +274,7 @@ const stopAwaiting = () => {
   awaiting = undefined
 }
 
-/** A claim's identity, as `isClaim` compares claims. */
+/** An answer's claim as `hooked` keeps it: by its moment and its text, neither ever written again, since the window never holds it. */
 const claimKey = ({ claimedAt, text }: SitrepInFlight) => `${claimedAt}\n${text}`
 
 /**
@@ -280,8 +331,18 @@ const AFTER: Record<SitrepSource, After> = {
   },
 }
 
+/** Whether two replies claims carry are one: by id, and by the item named, since two claims' pick-ups of one session's items can draw one id (the rare clash `replyBodies` leaves). */
+const isSameReply = (a: SitrepReplyBody, b: SitrepReplyBody) => a.id === b.id && a.item === b.item
+
+/**
+ * Whether `current` is the claim `delivery` names: claimed at its moment,
+ * with a reply of its. A claim judged again on its way loses replies, its
+ * text written again without them (`judged`), and is the same claim still,
+ * so a take-back drawn before stays its own.
+ */
 const isClaim = (current: SitrepInFlight, delivery: SitrepInFlight) =>
-  current.claimedAt === delivery.claimedAt && current.text === delivery.text
+  current.claimedAt === delivery.claimedAt &&
+  current.replies.some(reply => delivery.replies.some(other => isSameReply(reply, other)))
 
 /** Whether `current` is the claim of a message submitted and not yet heard taken. */
 const isUnheard = (current: SitrepInFlight, delivery: SitrepInFlight) =>
@@ -318,12 +379,33 @@ const endIf = async (host: Host, isEnding: (current: SitrepInFlight) => boolean)
 }
 
 /**
- * What follows a claim ending unwritten. The held session is folded again
- * once the heartbeat says the claim no more: the rewrite waits ahead of this
- * on the window's queue. So a send's replies wait on Lee again at once, not
- * on their way, its own answer barring them, until the watch's next look.
+ * What follows a claim ending unwritten, or replies leaving one. The held
+ * session is folded again once the heartbeat says them no more: the rewrite
+ * waits ahead of this on the window's queue. So a send's replies wait on Lee
+ * again at once, not on their way, its own answer barring them, until the
+ * watch's next look.
  */
 const endedUnwritten = (host: Host) => serially(() => refresh(host))
+
+/**
+ * What follows replies leaving a claim the window holds (`judged`): a
+ * send's gone are gone from Ready to send too, with no word, the inbox's
+ * left void in the inbox; those held back stay in Ready to send, carried no
+ * more; and the held session is folded again. Nothing where none left.
+ */
+const forgetLeft = async (host: Host, judging: Judged | undefined) => {
+  const gone = judging?.gone
+
+  if (gone === undefined && judging?.heldBack === undefined) {
+    return
+  }
+
+  if (gone?.source === 'send') {
+    await host.state.queue.update(queue => queue.filter(each => !isCarriedBy(gone, each)))
+  }
+
+  await endedUnwritten(host)
+}
 
 /** The messages in flight less the one at `at` and every one held behind it. */
 const lessFrom = (flights: SitrepInFlight[], at: number) =>
@@ -483,6 +565,91 @@ export const duringCommand = async <T>(task: () => Promise<T>) => {
     return await task()
   } finally {
     commands -= 1
+  }
+}
+
+/**
+ * Ends a prompt's hold, once, by whatever ends it first: one ended already
+ * ends nothing. Once none is left arriving, the first held goes as it can
+ * (`settled`), `ms` on.
+ */
+const endArriving = (host: Host, hold: Arriving, ms = 0) => {
+  const at = arriving.indexOf(hold)
+
+  if (at === -1) {
+    return
+  }
+
+  arriving.splice(at, 1)
+  hold.quiet.cancel()
+
+  if (arriving.length === 0) {
+    settleIn(host, ms)
+  }
+}
+
+/**
+ * A turn of the window's starting, whatever its text, which may not be the
+ * prompt's (a command's rendered body, a rewrite beneath): it ends every
+ * hold that went on. One still in its hooks ends as they settle, should
+ * this turn still run then.
+ */
+const heardStart = (host: Host) => {
+  for (const hold of arriving.filter(each => each.isGoneOn)) {
+    endArriving(host, hold)
+  }
+}
+
+/** Ends every prompt's hold, as the conversation ends. */
+const endAllArriving = (host: Host) => {
+  for (const hold of [...arriving]) {
+    endArriving(host, hold)
+  }
+}
+
+/** Marks a prompt's hold gone on should `entered`, what its `next` resolved to, carry no drop; gives `entered` back. */
+export type WentOn = <R extends PromptSubmitResult>(entered: R) => R
+
+/**
+ * Whether a prompt that went on, its hooks settled, still holds: only
+ * between turns, its own turn to come. A turn running, its own if it
+ * started first, holds the board's messages itself: a prompt queued behind
+ * it is dequeued within milliseconds of its end, inside `SETTLE_MS`, and
+ * one folded into it starts no turn of its own. A turn that started and
+ * ended while its hooks ran, as a task's notification's, is not its own.
+ */
+const isStillComing = async (host: Host) => (await betweenTurns(host))()
+
+/**
+ * Runs a prompt of Lee's through its `prompt.submit` hooks, nothing
+ * submitted meanwhile; `task` marks it gone on as its `next` resolves
+ * (`WentOn`), so a throw after that leaves it gone on. Its hold ends as its
+ * hooks settle should it have gone nowhere, carrying on a moment later
+ * (`AFTER_NOWHERE_MS`), or have gone on with a turn running
+ * (`isStillComing`). Else it holds until the window's next turn starts
+ * (`heardStart`), the conversation ends, or `QUIET_MS` pass from its start.
+ */
+export const duringPrompt = async <T>(host: Host, task: (wentOn: WentOn) => Promise<T>) => {
+  const hold: Arriving = {
+    isGoneOn: false,
+    quiet: host.clock.after(QUIET_MS, () => endArriving(host, hold)),
+  }
+  const wentOn: WentOn = entered => {
+    hold.isGoneOn ||= entered.drop === undefined
+
+    return entered
+  }
+
+  arriving.push(hold)
+
+  try {
+    return await task(wentOn)
+  } finally {
+    if (!hold.isGoneOn) {
+      endArriving(host, hold, AFTER_NOWHERE_MS)
+    } else if (!(await isStillComing(host))) {
+      endArriving(host, hold)
+    }
   }
 }
 
@@ -749,148 +916,282 @@ const quietFor = (host: Host, waiting: SitrepInFlight) => {
   })
 }
 
-/** A send's claim with each reply's line in its text, so it can be written again without some; not one an older load claimed. */
+/** A claim with each reply's line in its text, so it can be written again without some; not one an older load claimed. */
 const isLined = (flight: SitrepInFlight): flight is SitrepInFlight & { lines: string[] } =>
   Array.isArray(flight.lines) &&
   flight.lines.length === flight.replies.length &&
   flight.lines.every(line => typeof line === 'string')
 
-/** Each session by its id, as it stands now; one not read, none. */
-type ReadNow = ReadonlyMap<string, Session | undefined>
+/** Each session by its id, as it stands now, and whether its files read whole; one not read, none. */
+type ReadNow = ReadonlyMap<string, FoldedRead | undefined>
 
-/**
- * Each session a claim's pick-ups name, its own among them, as it stands
- * now, each read once, the folders listed once for them all; none where it
- * carries no pick-up.
- */
-const pickedFromNow = async (host: Host, flight: SitrepInFlight): Promise<ReadNow> => {
-  const sessions = [
-    ...new Set(
-      flight.replies
+/** The session a whole read folded; none for one read in part, on which no reply is dropped. */
+const whole = (read: FoldedRead | undefined) => (read?.isWhole === true ? read.session : undefined)
+
+/** A session whose item a held send picks up, by its id: the send's own, in the folder its claim names, or another, found by its id, the claim's folder tried first. */
+type PickedFrom = { session: string; folder?: FolderKey; near: FolderKey }
+
+/** The sessions a held send's pick-ups name; none for the inbox's message, whose replies are its session's own lines. */
+const pickedFrom = (flight: SitrepInFlight): PickedFrom[] =>
+  flight.source === 'send'
+    ? flight.replies
         .filter(reply => reply.verdict === 'pickup')
-        .map(reply => repliedTo(flight, reply.item).session),
-    ),
-  ]
+        .map(reply => {
+          const { session } = repliedTo(flight, reply.item)
 
-  if (sessions.length === 0) {
-    return new Map()
-  }
+          return {
+            session,
+            folder: session === flight.session ? flight.project : undefined,
+            near: flight.project,
+          }
+        })
+    : []
 
+/** Each of these sessions as it stands now, and whether it read whole, the project folders listed once for them all, and only where one must be found by its id. */
+const foldEach = async (host: Host, judging: readonly PickedFrom[]) => {
   const [root, now] = await Promise.all([rootFor(host), host.clock.now()])
-  const keys = await folderKeys(host, root)
-  const read = await Promise.all(
-    sessions.map(async session => {
-      const folder =
-        session === flight.session
-          ? flight.project
-          : await folderAmong(host, root, keys, session, flight.project)
+  const keys = judging.every(each => each.folder !== undefined) ? [] : await folderKeys(host, root)
 
-      return folder === undefined
+  return Promise.all(
+    judging.map(async ({ session, folder, near }) => {
+      const found = folder ?? (await folderAmong(host, root, keys, session, near))
+
+      return found === undefined
         ? undefined
-        : await foldAt(host, root, { project: folder, session }, now)
+        : await readAt(host, root, { project: found, session }, now)
     }),
   )
-
-  return new Map(sessions.map((session, i) => [session, read[i]]))
 }
 
 /**
- * Whether a reply a held claim carries goes as its sessions stand now
- * (`pickedFromNow`): any but a pick-up does; a pick-up while its item is
- * parked still, or picked up by this pick-up itself, written down by a
- * write cut short; the held session's own judged as any other's. A session
- * that does not read at all is no word that its item left, and its
- * pick-ups go as claimed, as a send already made goes; but one read in
- * part, a log's read failing, can show an item gone that is not, and its
- * pick-up is held back, safely: in Ready to send again, it goes with Lee's
- * next send.
+ * The sessions a held claim is judged in, by id, each once: the held
+ * session as `held` has it, and every other one its pick-ups name as it
+ * stands now. No other is read: a send's other replies go to the held
+ * session, and the inbox's message to the session the window delivers for.
  */
-const goesNow = (flight: SitrepInFlight, read: ReadNow, reply: SitrepReplyBody) => {
-  if (reply.verdict !== 'pickup') {
-    return true
-  }
-
-  const { session, item } = repliedTo(flight, reply.item)
-  const parked = read.get(session)?.items.get(item)
-
-  return (
-    parked?.type !== 'park' || parked.state === 'parked' || parked.answer?.id === reply.id
-  )
-}
-
-/**
- * A held send as it can go now: without each pick-up that would not
- * (`goesNow`), its item dropped, picked up from another window or closed
- * by Claude since the claim, no heartbeat saying a pick-up of another
- * session's item to bar it once claimed. Written again from the lines
- * left, so Ready to send, carrying it no more, says why it stays; none
- * where nothing is left. Any other goes as claimed, as does one an older
- * load claimed, which kept no lines.
- */
-const goingNow = async (
+const readNow = async (
   host: Host,
   flight: SitrepInFlight,
-): Promise<SitrepInFlight | undefined> => {
-  if (!isLined(flight)) {
-    return flight
+  held: FoldedRead | undefined,
+): Promise<ReadNow> => {
+  const judging = new Map<string, PickedFrom>()
+
+  for (const each of pickedFrom(flight)) {
+    if (!judging.has(each.session) && each.session !== held?.session.id) {
+      judging.set(each.session, each)
+    }
   }
 
-  const read = await pickedFromNow(host, flight)
-  const kept = flight.replies.flatMap((reply, i) =>
-    goesNow(flight, read, reply) ? [{ reply, line: flight.lines[i] ?? '' }] : [],
-  )
+  const others = [...judging.values()]
+  const read = others.length === 0 ? [] : await foldEach(host, others)
 
-  if (kept.length === flight.replies.length) {
-    return flight
+  return new Map([
+    ...(held === undefined ? [] : [[held.session.id, held] as const]),
+    ...others.map(({ session }, i) => [session, read[i]] as const),
+  ])
+}
+
+/**
+ * Whether a pick-up goes as `from`, the session that parked its item, has
+ * it: while the item is parked still, or picked up by this pick-up itself,
+ * written down by a write cut short. No heartbeat says a pick-up of another
+ * session's item, so none bars another once claimed.
+ */
+const isStillParked = (from: Session | undefined, item: string, reply: SitrepReplyBody) => {
+  const parked = from?.items.get(item)
+
+  return parked?.type !== 'park' || parked.state === 'parked' || parked.answer?.id === reply.id
+}
+
+/**
+ * What judging a reply a held claim carries again comes to: it goes; it is
+ * gone, its session read whole having it settled; or, a pick-up whose item
+ * a read in part has left Parked, it is in doubt, as such a read can show
+ * an item gone that is not.
+ */
+type Verdict = 'goes' | 'gone' | 'doubted'
+
+/**
+ * Judges a reply a held claim carries again as its sessions stand (`read`;
+ * `Verdict`): every one of the inbox's is gone in a session finished; a
+ * pick-up, where its item has left Parked (`isStillParked`); any other,
+ * where its item stands settled (core's `settledBy`). A session not read,
+ * as one the window holds no more, or an item it does not hold, is no word,
+ * and the reply goes as claimed; so does one judged in a session read in
+ * part, but for a pick-up, which is in doubt.
+ */
+const goesNow = (flight: SitrepInFlight, read: ReadNow) => {
+  const held = whole(read.get(flight.session))
+
+  return (reply: SitrepReplyBody): Verdict => {
+    if (flight.source === 'inbox' && held?.finished !== undefined) {
+      return 'gone'
+    }
+
+    if (reply.verdict === 'pickup') {
+      const { session, item } = repliedTo(flight, reply.item)
+      const from = read.get(session)
+
+      if (isStillParked(from?.session, item, reply)) {
+        return 'goes'
+      }
+
+      return from?.isWhole === true ? 'gone' : 'doubted'
+    }
+
+    const item = held?.items.get(reply.item)
+
+    return item !== undefined && settledBy(item, reply) !== undefined ? 'gone' : 'goes'
+  }
+}
+
+/** The replies a held claim carries that go no more (`goesNow`): those gone, and the pick-ups in doubt, held back in Ready to send; and the sessions they were judged in, which the claim is written again from. */
+type Judgement = { read: ReadNow; gone: SitrepReplyBody[]; doubted: SitrepReplyBody[] }
+
+/**
+ * Judges again the replies a held claim carries, in `held`, the held
+ * session folded, and in every other session it names as that stands now
+ * (`Judgement`). None from a claim an older load made, which kept no lines,
+ * and goes as claimed.
+ */
+const judgedNow = async (
+  host: Host,
+  flight: SitrepInFlight,
+  held: FoldedRead | undefined,
+): Promise<Judgement> => {
+  if (!isLined(flight)) {
+    return { read: new Map(), gone: [], doubted: [] }
+  }
+
+  const read = await readNow(host, flight, held)
+  const goes = goesNow(flight, read)
+  const verdicts = flight.replies.map(reply => ({ reply, verdict: goes(reply) }))
+  const judgedAs = (verdict: Verdict) =>
+    verdicts.flatMap(each => (each.verdict === verdict ? [each.reply] : []))
+
+  return { read, gone: judgedAs('gone'), doubted: judgedAs('doubted') }
+}
+
+/** A held claim as what leaves it leaves it: what it keeps, none once nothing is left; and the parts gone and held back, each a claim of its own, none where nothing did. */
+type Judged = { kept?: SitrepInFlight; gone?: SitrepInFlight; heldBack?: SitrepInFlight }
+
+/** A reply a claim keeps, and its line in the claim. */
+type Kept = { reply: SitrepReplyBody; line: string }
+
+/**
+ * A held claim written again carrying only `kept`, as a claim of those
+ * replies alone is written (core's `boardMessage`): every line, and where
+ * it leaves each ask, from their items as the sessions a whole read has
+ * (`read`) hold them. Where those do not hold every kept reply's item as the
+ * reply fits it, from the lines kept, as the claim wrote them.
+ */
+const rewritten = (
+  flight: SitrepInFlight,
+  kept: readonly Kept[],
+  read: ReadNow,
+): SitrepInFlight => {
+  const replies = kept.map(each => each.reply)
+  const to = whole(read.get(flight.session))
+  const named = replies.map(reply => ({ ...reply, ...repliedTo(flight, reply.item) }))
+  const message =
+    to === undefined ? undefined : boardMessage(to, named, reply => whole(read.get(reply.session)))
+
+  if (message?.replies.length === replies.length) {
+    return { ...flight, replies, lines: message.lines, text: message.text }
   }
 
   const lines = kept.map(each => each.line)
 
-  return kept.length === 0
-    ? undefined
-    : {
-        ...flight,
-        replies: kept.map(each => each.reply),
-        lines,
-        text: messageText(lines, kept.map(each => each.reply.note)),
-      }
+  return { ...flight, replies, lines, text: messageText(lines, replies.map(each => each.note)) }
+}
+
+/** Whether a reply is one of `replies`, by its id and the item it names. */
+const isAmong = (replies: readonly SitrepReplyBody[]) => (reply: SitrepReplyBody) =>
+  replies.some(each => isSameReply(each, reply))
+
+/**
+ * A held claim less the replies its judgement takes out of it, those gone
+ * and those in doubt, held back (`Judgement`), written again from those
+ * left (`rewritten`), so Claude is never given them (`Judged`). One an
+ * older load claimed, which kept no lines, stays as it is.
+ */
+const judged = (flight: SitrepInFlight, { read, gone, doubted }: Judgement): Judged => {
+  const isGone = isAmong(gone)
+  const isHeldBack = isAmong(doubted)
+  const isLeaving = (reply: SitrepReplyBody) => isGone(reply) || isHeldBack(reply)
+
+  if (!isLined(flight) || !flight.replies.some(isLeaving)) {
+    return { kept: flight }
+  }
+
+  const part = (isIt: (reply: SitrepReplyBody) => boolean) => {
+    const replies = flight.replies.filter(isIt)
+
+    return replies.length === 0 ? undefined : { ...flight, replies }
+  }
+  const kept = flight.replies.flatMap((reply, i) =>
+    isLeaving(reply) ? [] : [{ reply, line: flight.lines[i] ?? '' }],
+  )
+
+  return {
+    kept: kept.length === 0 ? undefined : rewritten(flight, kept, read),
+    gone: part(isGone),
+    heldBack: part(isHeldBack),
+  }
 }
 
 /**
  * Submits the first message in flight while the window holds it, should the
- * main conversation be between turns as the window has heard it, and not
+ * main conversation have been between turns for `SETTLE_MS` as the window
+ * has heard it, so a prompt Lee typed mid-turn starts its turn first; not
  * while a turn runs, stopped on Lee or not, nor while a slash command of
- * his runs. Nor while the window is stopped, Claude Code refusing it until
- * Lee's input, unless `host` is a press of his (`isPress`), whose submit
- * Claude Code takes: the message is taken first, so no look submits it
- * unvouched as the mark is lifted, then the mark, then the submit, all
- * before the press's hook returns. One behind a message submitted
- * and not yet ended stays held: it goes once that one has, and its turn has
- * been heard starting (`awaiting`), at the next between turns. A
+ * his runs or a prompt of his is on its way to its turn (`duringPrompt`).
+ * Nor while the window is stopped, Claude Code refusing it until Lee's
+ * input, unless `host` is a press of his (`isPress`), whose submit Claude
+ * Code takes, and only inside the press, so it waits out no second:
+ * the message is taken first, so no look submits it unvouched as the mark
+ * is lifted, then the mark, then the submit, all before the press's hook
+ * returns. Any other press waits out the second. One behind a message
+ * submitted and not yet ended stays held: it goes once that one has, and its
+ * turn has been heard starting (`awaiting`), at the next between turns. A
  * single update ends the hold, so a take-back racing it lands first or
  * finds it gone, and its quiet counts from the submit. With nothing held
  * first, as the window knows its claims, it writes nothing. The submit is
  * not waited on: a hook waiting on its own submit never ends, and one made
  * as a turn ends starts a turn of its own about 13 ms later (a live probe).
- * A send goes without each pick-up whose item has left Parked since its
- * claim (`goingNow`), and one left with nothing is let go, as a take-back
- * lets it go, the next held going in its place, as it goes where a take-back
- * lands first. Whether it submitted one.
  *
- * Run at the claim, and at each look, for a message held between turns: its
- * update as the turn ended failed, no load ran it then, or the message ahead
- * of it ended since.
+ * It is judged again as it goes, and only then, its held session read
+ * afresh: a close or an edit Claude undoes within the turn leaves its reply
+ * on its way. It goes without each reply gone (`judgedNow`), gone from
+ * Ready to send with no word, and without each pick-up in doubt, held back
+ * there; one left with nothing is let go, as a take-back lets it go, the
+ * next held going in its place, as it goes where a take-back lands first.
+ * Whether it submitted one.
+ *
+ * Run at the claim, as the wait on the second ends (`settled`), and at
+ * each look, for a message held between turns: its wait was cut short by a
+ * reload, no load ran it, or the message ahead of it ended since.
  */
 export const sendHeld = async (host: Host): Promise<boolean> => {
-  const isBetween = await betweenTurns(host)
+  const [settles, now, isStopped] = await Promise.all([
+    settling(host, SETTLE_MS),
+    host.clock.now(),
+    host.state.stopped.read(),
+  ])
   const isPress = host.isPress === true
-  const isStopped = !isPress && (await host.state.stopped.read())
+  const isVouched = isPress && isStopped
+  const isSettled = () => {
+    const at = settles()
+
+    return at !== undefined && (isVouched || at <= now)
+  }
   const isGoing = (flights: readonly SitrepInFlight[]) =>
     awaiting === undefined &&
     commands === 0 &&
-    !isStopped &&
+    (isVouched || arriving.length === 0) &&
+    (isPress || !isStopped) &&
     flights[0]?.isHeld === true &&
-    isBetween()
+    isSettled()
 
   const [claimed] = await flightNow(host)
 
@@ -898,33 +1199,13 @@ export const sendHeld = async (host: Host): Promise<boolean> => {
     return false
   }
 
-  const standing = await goingNow(host, claimed)
-
-  if (standing === undefined) {
-    await letGoHeldOne(host, claimed)
-
-    return sendHeld(host)
-  }
-
-  let going: SitrepInFlight | undefined
-  let isAnother = false
-
-  await changeFlight(host, flights => {
-    const [first, ...behind] = flights
-    const isFirstGoing = first !== undefined && isGoing(flights)
-
-    isAnother = isFirstGoing && !isClaim(first, claimed)
-    going = isFirstGoing && !isAnother ? { ...standing, isHeld: false } : undefined
-
-    return going === undefined ? flights : [going, ...behind]
-  })
-
-  if (isAnother) {
-    return sendHeld(host)
-  }
+  const judgement = await judgedNow(host, claimed, await serially(() => heldRead(host)))
+  const { going, judging, isAgain } = await takeFirst(host, claimed, judgement, isGoing)
 
   if (going === undefined) {
-    return false
+    await forgetLeft(host, judging)
+
+    return isAgain ? sendHeld(host) : false
   }
 
   if (isPress) {
@@ -935,15 +1216,112 @@ export const sendHeld = async (host: Host): Promise<boolean> => {
   awaitTurn(host, going.text, true)
   quietFor(host, going)
   void submit(host, going).catch(logFailure(host, 'submitting the message'))
+  await forgetLeft(host, judging)
 
   return true
+}
+
+/** What the update taking the first held to submit came to: the claim going, as judged; what judging it came to, none where it found another first or none going; and whether to try again, another claim first by then, or this one let go with nothing left. */
+type Taking = { going?: SitrepInFlight; judging?: Judged; isAgain: boolean }
+
+/**
+ * Takes the first message in flight to submit, in one update, while it is
+ * still `claimed` and `isGoing` holds: less the replies `judgement` takes
+ * out of it (`judged`), or let go where none is left, as a take-back lets
+ * it go. A take-back landing first leaves nothing to take.
+ */
+const takeFirst = async (
+  host: Host,
+  claimed: SitrepInFlight,
+  judgement: Judgement,
+  isGoing: (flights: readonly SitrepInFlight[]) => boolean,
+): Promise<Taking> => {
+  let taking: Taking = { isAgain: false }
+
+  await changeFlight(host, flights => {
+    const [first, ...behind] = flights
+
+    if (first === undefined || !isGoing(flights)) {
+      taking = { isAgain: false }
+
+      return flights
+    }
+
+    if (!isClaim(first, claimed)) {
+      taking = { isAgain: true }
+
+      return flights
+    }
+
+    const judging = judged(first, judgement)
+    const going = judging.kept === undefined ? undefined : { ...judging.kept, isHeld: false }
+
+    taking = { going, judging, isAgain: going === undefined }
+
+    return going === undefined ? behind : [going, ...behind]
+  })
+
+  return taking
+}
+
+/** What is left of `SETTLE_MS` between turns: none while a turn runs, and 0 once it has passed. */
+const leftOfSecond = async (host: Host) => {
+  const [settles, now] = await Promise.all([settling(host, SETTLE_MS), host.clock.now()])
+  const at = settles()
+
+  return at === undefined ? undefined : Math.max(0, at - now)
+}
+
+/** Waits `ms`, the wait before cancelled, then carries the first held on (`settled`). */
+const settleIn = (host: Host, ms: number) => {
+  settle?.cancel()
+  settle = host.clock.after(ms, () => {
+    void settled(host).catch(logFailure(host, 'submitting the message'))
+  })
+}
+
+/**
+ * Submits the first held, as `sendHeld` can, once the second is over; a
+ * wait that ended before it, as a timer may fire a little early against the
+ * clock, waits again for what is left. Not the whole carry-on, which would
+ * count a quiet already counting afresh.
+ */
+const settled = async (host: Host) => {
+  const left = await leftOfSecond(host)
+
+  if (left !== undefined && left > 0) {
+    settleIn(host, left)
+
+    return
+  }
+
+  await sendHeld(host)
+}
+
+/**
+ * Waits out what is left of `SETTLE_MS` between turns, then carries the
+ * first held on (`settled`): the wait before cancelled, and none while a
+ * turn runs, or once the second has passed. A turn starting meanwhile holds
+ * it on: that turn's end waits again.
+ */
+const settleLater = async (host: Host) => {
+  const left = await leftOfSecond(host)
+
+  if (left !== undefined && left > 0) {
+    settleIn(host, left)
+  } else {
+    settle?.cancel()
+    settle = undefined
+  }
 }
 
 /**
  * Carries the messages in flight on as the main conversation comes to be
  * between turns: a turn of it ending however it ends (answered, stopped by
  * Lee, failed, refused), a `/clear`, or a load starting. The first goes
- * while the window holds it (`sendHeld`); submitted before and not taken,
+ * while the window holds it (`sendHeld`), once the conversation has been
+ * between turns `SETTLE_MS`, at once or as the wait on it ends
+ * (`settleLater`); submitted before and not taken,
  * it is let go once `QUIET_MS` pass with no turn starting, unless it is the
  * answer whose hook still waits on Claude Code (`hooked`). The wait on a
  * message's turn counts its quiet from here, should it count none yet.
@@ -959,6 +1337,8 @@ export const carryOn = async (host: Host) => {
   if (await sendHeld(host)) {
     return
   }
+
+  await settleLater(host)
 
   const [first] = await flightNow(host)
 
@@ -984,9 +1364,10 @@ const aheadOf = (flights: readonly SitrepInFlight[], outgoing: Outgoing) =>
 
 /**
  * Claims a message, held behind any in flight, and sends it at once while it
- * is the first and the main conversation is between turns, else as its turn
- * comes. `claimed` runs once it is claimed, before it is submitted, so it
- * never waits on Claude's turn or on Claude Code taking it. Gives back the
+ * is the first and the main conversation has been between turns a second
+ * (`SETTLE_MS`), else as its turn comes. `claimed` runs once it is claimed,
+ * before it is submitted, so it never waits on Claude's turn or on Claude
+ * Code taking it. Gives back the
  * message in flight it is not claimed behind (`aheadOf`), when there is one,
  * and then claims nothing.
  */
@@ -1197,10 +1578,12 @@ export const letGoHeldOne = (host: Host, delivery: SitrepInFlight) =>
  * logout ends the process. So there each is let go, as a take-back lets it
  * go, and nothing is submitted. One submitted already is Claude Code's, its
  * quiet counted as at a turn's end, an answer that went in with Lee's
- * prompt among them, whatever its hook still waits on.
+ * prompt among them, whatever its hook still waits on. No prompt of Lee's
+ * holds them any longer.
  */
 export const conversationEnded = async (host: Host, isCleared: boolean) => {
   hooked.clear()
+  endAllArriving(host)
 
   if (!isCleared) {
     await letGoHeld(host, () => true)
@@ -1211,14 +1594,17 @@ export const conversationEnded = async (host: Host, isCleared: boolean) => {
 
 /**
  * The window's turn starts: it is no longer quiet, a message submitted
- * whose text it carries has gone in, and none waits on Lee's input, so as it
- * ends the first held goes. Mostly the turn is his input; one that leaves
+ * whose text it carries has gone in, as has every prompt of Lee's gone on
+ * (`heardStart`), and none waits on Lee's input, so as it ends the first
+ * held goes. Mostly the turn is his input; one that leaves
  * the refusal standing, as a task's notification's, has the window marked
  * stopped again. After a `/reload-plugins` typed mid-turn the last load's
  * submit never resolves (settled live), and this is all that hears it.
  */
 export const heardTurn = async (host: Host, text: string) => {
   turns += 1
+
+  heardStart(host)
 
   if (awaiting?.text === text) {
     stopAwaiting()

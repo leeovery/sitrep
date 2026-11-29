@@ -41,6 +41,7 @@ import {
   carryOn,
   conversationEnded,
   duringCommand,
+  duringPrompt,
   heardInput,
   heardTurn,
   inputArriving,
@@ -51,6 +52,7 @@ import {
   sendHeld,
   storedFlights,
   takeUpDelivery,
+  type WentOn,
 } from './deliver'
 import {
   heardAgentTurnEnd,
@@ -363,7 +365,7 @@ export const register: Register = on => {
 
       forgetUntold()
 
-      await heardTurnStart(host)
+      await heardTurnStart(host, e.turnId)
       await heardTurn(host, e.text)
     }
 
@@ -371,15 +373,19 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   // The main conversation's turn ending, however it ended, sends the message
-  // the window held for it. A subagent's turn is not the window's: it ends
-  // only what that subagent left.
+  // the window held for it a second later. One heard after the next turn
+  // began, its hook held behind the window's own work, ends nothing and
+  // carries nothing on; its wake stands, the turn having ended. A
+  // subagent's turn is not the window's: it ends only what that subagent left.
   on('turn.complete', async ($, e, next) => {
     const host = hostOf($)
 
     if (e.agentId === undefined) {
       await wakeOnTurnEnd(host)
-      await heardTurnEnd(host)
-      await carryOn(host)
+
+      if (await heardTurnEnd(host, e.turnId)) {
+        await carryOn(host)
+      }
     } else {
       await heardAgentTurnEnd(host, e.agentId)
     }
@@ -466,60 +472,68 @@ export const register: Register = on => {
 
     const host = hostOf($)
     const isLees = isLeesInput(e.origin)
-    // Lee's input lifts Claude Code's refusal after a stop before any hook
-    // hears it. The window stays marked stopped while it may yet start a
-    // turn, whose start lifts the mark, so no look puts the board's message
-    // in ahead of it; it lifts here only should the prompt go no further.
-    // Where no turn follows, the next look carries on: a submit made inside
-    // this hook hangs on the prompt it hears (in the test kit).
-    const wentNowhere = async () => {
-      if (isLees) {
-        await liftStop(host).catch(logFailure(host, 'ending the wait on your input'))
+    const enter = async (wentOn: WentOn) => {
+      // Lee's input lifts Claude Code's refusal after a stop before any hook
+      // hears it. The window stays marked stopped while it may yet start a
+      // turn, whose start lifts the mark, so no look puts the board's message
+      // in ahead of it; it lifts here only should the prompt go no further.
+      // A prompt of his that goes no further lets the first held go a moment
+      // after this hook's dispatch (`duringPrompt`), not inside it: a submit
+      // made inside this hook hangs on the prompt it hears (in the test kit).
+      const wentNowhere = async () => {
+        if (isLees) {
+          await liftStop(host).catch(logFailure(host, 'ending the wait on your input'))
+        }
       }
-    }
 
-    if (isLees) {
-      inputArriving()
-    }
+      if (isLees) {
+        inputArriving()
+      }
 
-    // A prompt the answering mode takes goes no further, so it takes no board context either.
-    const taken = await captured(host, e, next.signal)
+      // A prompt the answering mode takes goes no further, so it takes no board context either.
+      const taken = await captured(host, e, next.signal)
 
-    if (taken !== undefined && 'drop' in taken) {
-      await wentNowhere()
+      if (taken !== undefined && 'drop' in taken) {
+        await wentNowhere()
 
-      return taken
-    }
+        return taken
+      }
 
-    // Rewritten as the board's own message, which takes no board context,
-    // its attachments passing through as Lee attached them.
-    if (taken !== undefined) {
-      const entered = await taken.enter(text => next({ ...e, text }))
+      // Rewritten as the board's own message, which takes no board context,
+      // its attachments passing through as Lee attached them.
+      if (taken !== undefined) {
+        const entered = await taken.enter(text => next({ ...e, text }).then(wentOn))
+
+        if (entered.drop !== undefined) {
+          await wentNowhere()
+        }
+
+        return entered
+      }
+
+      // Lee's own prompt wakes the session he snoozed, before the board's change is read, so it rides in with it.
+      if (isLees) {
+        await wakeByLeesPrompt(host).catch(logFailure(host, 'waking the session on your prompt'))
+      }
+
+      const change = await serially(() => boardChange(host))
+      const entered = await next(
+        change === undefined ? e : { ...e, context: [...(e.context ?? []), change.context] },
+      ).then(wentOn)
 
       if (entered.drop !== undefined) {
         await wentNowhere()
+      } else if (change !== undefined) {
+        await markTold(host, change)
       }
 
       return entered
     }
 
-    // Lee's own prompt wakes the session he snoozed, before the board's change is read, so it rides in with it.
-    if (isLees) {
-      await wakeByLeesPrompt(host).catch(logFailure(host, 'waking the session on your prompt'))
-    }
-
-    const change = await serially(() => boardChange(host))
-    const entered = await next(
-      change === undefined ? e : { ...e, context: [...(e.context ?? []), change.context] },
-    )
-
-    if (entered.drop !== undefined) {
-      await wentNowhere()
-    } else if (change !== undefined) {
-      await markTold(host, change)
-    }
-
-    return entered
+    // Nothing goes from the board while Lee's prompt is on its way to its
+    // turn, its hooks and the start of the turn it goes on to: it would
+    // queue behind that turn, past taking back.
+    return isLees ? duringPrompt(host, enter) : enter(entered => entered)
   }).catch(($, e, next) => next(e))
 
   on('session.end', async ($, e, next) => {

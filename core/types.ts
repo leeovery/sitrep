@@ -255,6 +255,8 @@ type Posted = {
   closedAt?: number
   /** Who closed it, as the event that closed it says; none while it is open. */
   closedBy?: ClosedBy
+  /** When Claude resolved it after Lee's answer, ignore or drop closed it, that first close standing: the comments still on its way then go void by it. None till then, and cleared by a reopen. */
+  alsoResolvedAt?: number
   editedAt?: number
   reason?: string
   ref?: string

@@ -50,6 +50,7 @@ import {
   PROMPT,
   toProject,
   turnEnded,
+  turnSettled,
   world,
   type Board,
   type World,
@@ -432,7 +433,7 @@ test("a send of Lee's claimed before the move, held while Claude's turn runs, is
   await w.clock.advance(WATCH_MS)
   expect(holding(w)).toEqual(IN_CONTOSO)
 
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([
     `From the board:\n- Review Tickets & Replies, round 1 → Approve${CLOSES}`,

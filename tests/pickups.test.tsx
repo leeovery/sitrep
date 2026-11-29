@@ -8,6 +8,7 @@ import {
   type SessionMeta,
 } from '../core'
 import type { SitrepInFlight } from '../types'
+import { SETTLE_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
 import {
   CLOSES,
@@ -32,7 +33,9 @@ import {
   kindsIn,
   postedId,
   PROMPT,
+  promptRan,
   toProject,
+  turnSettled,
   world,
   type Board,
   type World,
@@ -328,7 +331,7 @@ test("Parked's picked up names the session a pick-up went to though the window t
   ])
 })
 
-test("held mid-turn, a pick-up of another session's item is named by its address in the claim and said in no heartbeat; taken back it is as it was, and sent again it goes in as the turn ends", async ($, on) => {
+test("held mid-turn, a pick-up of another session's item is named by its address in the claim and said in no heartbeat; taken back it is as it was, and sent again it goes in a second after the turn ends", async ($, on) => {
   const w = world($, on)
   const { paths, ui } = await besideLedger(w, FINISHED)
   const posted = await asked(w, REVIEW)
@@ -363,8 +366,7 @@ test("held mid-turn, a pick-up of another session's item is named by its address
   expect(await ui.find({ key: `unready:${LEDGER.id}:p1` }), 'removable again').toBeDefined()
 
   await ui.press({ key: 'send' })
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([`${PICKED}\n- Review Tickets & Replies, round 1 → Approve${CLOSES}`])
   expect(kindsIn(w, LEDGER_LOG)).toEqual(['reply', 'delivered'])
@@ -388,8 +390,7 @@ test("a pick-up claimed mid-turn whose session's session.json is gone as Claude 
 
   const left = ledgerFiles()
 
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([`${PICKED}\n- Review Tickets & Replies, round 1 → Approve${CLOSES}`])
   expect(w.logs).toContain(`sitrep: Claude has replies to ${LEDGER.id}, whose session.json is gone`)
@@ -455,8 +456,7 @@ test('a pick-up a send carried, taken back once the window holds a session of an
   ])
   expect(w.toasts.filter(toast => toast.includes('pick-up'))).toEqual([])
 
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
   expect(w.submitted).toEqual([])
   expect(w.files.has(LEDGER_LOG), 'the item stays parked').toBe(false)
 })
@@ -469,14 +469,14 @@ test("a pick-up written down in the session that parked its item is Claude's own
   ]
   const { ui } = await besideLedger(w, { lines, isOpen: true })
 
-  expect((await $.prompt.submit(PROMPT)).context?.[0], 'told of what it parked').toContain(EXPORT)
+  expect((await promptRan(w, $)).context?.[0], 'told of what it parked').toContain(EXPORT)
 
   await pickUpLedgers(ui)
   await ui.press({ key: 'send' })
   expect(w.prompts.at(-1)?.text).toBe(PICKED)
   await w.turnStarts(PICKED)
-  await w.turnEnds()
-  expect((await $.prompt.submit(PROMPT)).context, 'its own pick-up').toBeUndefined()
+  await turnSettled(w)
+  expect((await promptRan(w, $)).context, 'its own pick-up').toBeUndefined()
 
   await pickUpLedgers(ui, 'p2')
   w.put(LEDGER_OWN, file(...lines, [T0, park('p3', 'Retry the export')]))
@@ -509,8 +509,7 @@ test('a pick-up this window already wrote down in the parking session, its write
 
   const kept = w.text(LEDGER_LOG)
 
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([PICKED])
   expect(w.text(LEDGER_LOG)).toBe(kept)
@@ -579,11 +578,9 @@ test('two sends held at once, each picking up an item one session parked, by the
   await pickUpLedgers(ui, 'p2')
   await ui.press({ key: 'send' })
 
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
   await w.turnStarts(w.submitted[0] ?? '')
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   const written = w.text(LEDGER_LOG)
 
@@ -612,8 +609,7 @@ test("a pick-up a send carried, held for the turn's end, goes in as sent once th
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   await w.call('join', { session: 'sr-0sh1ft' })
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([PICKED])
   expect(kindsIn(w, LEDGER_LOG)).toEqual(['reply', 'delivered'])
@@ -625,7 +621,7 @@ test("a tool call of Claude's while a pick-up is written down in the session tha
   const { ui } = await besideLedger(w, OPEN)
   let parked: ReturnType<typeof w.call> | undefined
 
-  expect((await $.prompt.submit(PROMPT)).context?.[0], 'told of what it parked').toContain(EXPORT)
+  expect((await promptRan(w, $)).context?.[0], 'told of what it parked').toContain(EXPORT)
 
   await pickUpLedgers(ui)
   w.after('read', LEDGER_LOG, () => {
@@ -645,7 +641,7 @@ test('a prompt while a pick-up is written down in the session that parked its it
   const { ui } = await besideLedger(w, OPEN)
   let prompted: ReturnType<typeof $.prompt.submit> | undefined
 
-  expect((await $.prompt.submit(PROMPT)).context?.[0], 'told of what it parked').toContain(EXPORT)
+  expect((await promptRan(w, $)).context?.[0], 'told of what it parked').toContain(EXPORT)
 
   await pickUpLedgers(ui)
   w.after('list', sessionsDir(ROOT, PROJECT.key), () => {
@@ -665,8 +661,7 @@ test('a pick-up whose write-down waits behind a join of the session that parked 
 
   await heldPickUp(w)
   w.after('exists', LEDGER_LOG, async () => {
-    ending = w.turnEnds()
-    await w.clock.settle()
+    ending = turnSettled(w)
   })
   await w.call('join', { session: LEDGER.id })
   await ending
@@ -692,7 +687,11 @@ test("a pick-up the receive timer takes up again while its write-down is under w
     ticked()
   })
   await w.turnEnds()
+
+  const settling = w.clock.advance(SETTLE_MS)
+
   await isTicked
+  await settling
   await w.clock.settle()
 
   expect(kindsIn(w, LEDGER_LOG)).toEqual(['reply', 'delivered'])
@@ -709,7 +708,7 @@ test('a pick-up written down is written down though keeping the board as seen af
 
   const { ui } = await besideLedger(w, OPEN)
 
-  expect((await $.prompt.submit(PROMPT)).context?.[0], 'told of what it parked').toContain(EXPORT)
+  expect((await promptRan(w, $)).context?.[0], 'told of what it parked').toContain(EXPORT)
 
   await pickUpLedgers(ui)
   isRefused = true

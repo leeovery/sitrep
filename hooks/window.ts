@@ -54,7 +54,7 @@ import { isLater, isSuperseded, loadedNow, supersede } from './load'
 import { announce, type News } from './news'
 import { addressed } from './places'
 import { destinations, type AsRead, type FiledUnder } from './queue'
-import { createReader, ownText, type Reader } from './reader'
+import { createReader, ownText, type FoldedRead, type Reader } from './reader'
 import { versionNow } from './version'
 import { whereNow } from './where'
 
@@ -81,6 +81,8 @@ type Hold = {
   timers: Timer[]
   /** The session as last folded, so a look finding its files as they were, and its fold not changed by time alone, folds nothing. */
   fold?: KeptFold
+  /** Whether the last read of its files was whole, which the fold, from that read's texts, rests on (reader.ts's `FilesRead`). */
+  isWhole: boolean
   /** The fold whose board was last put in `$.state`, filed, and that board as JSON, so a fold that changed nothing puts nothing. */
   shown?: { filed: Filed; json: string }
   /** What the window saw of the session at its last fold; unset until its first. */
@@ -248,10 +250,11 @@ const show = async (host: Host, hold: Hold, filed: Filed) => {
  * with its session.json missing or torn.
  */
 const foldHeld = async (host: Host, hold: Hold): Promise<Filed | undefined> => {
-  const files = await hold.read(host, hold.paths)
+  const { isWhole, ...files } = await hold.read(host, hold.paths)
   const logs = { ...files.logs, [hold.attachment.writer]: hold.text }
 
   hold.fold = refold(hold.fold, { ...files, logs }, await host.clock.now())
+  hold.isWhole = isWhole
 
   const { session } = hold.fold
 
@@ -271,9 +274,24 @@ const foldHeld = async (host: Host, hold: Hold): Promise<Filed | undefined> => {
   return filed
 }
 
-/** The held session folded as it stands, and filed (`heldProject`), nothing put in `$.state`: undefined with no session held, or with its session.json missing or torn. */
+/**
+ * The held session folded as it stands, and filed (`heldProject`), nothing
+ * put in `$.state`, and whether its files read whole (reader.ts's
+ * `FilesRead`): undefined with no session held, or with its session.json
+ * missing or torn.
+ */
+export const heldRead = async (host: Host): Promise<FoldedRead | undefined> => {
+  const hold = current
+  const filed = hold === undefined ? undefined : await foldHeld(host, hold)
+
+  return filed === undefined || hold === undefined
+    ? undefined
+    : { session: filed.session, isWhole: hold.isWhole }
+}
+
+/** The held session as `heldRead` folds it. */
 export const readHeld = async (host: Host): Promise<Session | undefined> =>
-  current === undefined ? undefined : (await foldHeld(host, current))?.session
+  (await heldRead(host))?.session
 
 /** The key of the project the held session is filed under, as its last fold files it; undefined with none held, or none folded since the window took it up. */
 export const heldProject = () => current?.filedFold?.filed.project
@@ -540,6 +558,7 @@ export const attachTo = async (host: Host, root: string, attaching: SitrepAttach
     text: await ownText(host, paths.log(writer)),
     presence: attach(writer, attachedAt, { where, directory, version, ...doing, loadedAt }),
     read: createReader(),
+    isWhole: false,
     timers: [],
   }
 

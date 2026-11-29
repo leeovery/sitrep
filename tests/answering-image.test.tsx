@@ -7,7 +7,7 @@
 import { expect, test, tier, type Engine } from './kit'
 import { parseEntries, parsePresence, sessionPaths } from '../core'
 import { CANNOT_RIDE, ELSEWHERE, NOT_TAKEN } from '../hooks/answering'
-import { QUIET_MS, RIDE_LOST } from '../hooks/deliver'
+import { QUIET_MS, RIDE_LOST, SETTLE_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
 import {
   answering,
@@ -37,7 +37,17 @@ import {
   W3,
 } from './data'
 import { beat, delivered, drop, file, park, reply } from './lines'
-import { asked, CONVERSATION, lost, openAsk, pressYes, world, writeDoor, type World } from './world'
+import {
+  asked,
+  CONVERSATION,
+  lost,
+  openAsk,
+  pressYes,
+  turnSettled,
+  world,
+  writeDoor,
+  type World,
+} from './world'
 
 tier('user')
 
@@ -264,8 +274,7 @@ test('an answer with an image is on its way from the moment it goes: frozen in R
   held.end()
   await typed
   await w.turnStarts(RODE_WITH_GO)
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([
     RODE_WITH_GO,
@@ -413,7 +422,7 @@ test("an answer with an image a reload left, let go with the inbox's replies hel
   expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'yes' }])
 })
 
-test('an answer with an image whose ask a send claims first goes to Claude as any prompt does, and the send carries the yes alone', async ($, on) => {
+test("an answer with an image whose ask a send claims first goes to Claude as any prompt does, and the send carries the yes alone, once Lee's turn has started and ended", async ($, on) => {
   const w = world($, on)
   const riding = writeDoor(on)
 
@@ -430,27 +439,35 @@ test('an answer with an image whose ask a send claims first goes to Claude as an
   const typed = entered(w, $, 'After the copy pass [Image #1]', { attachments: [IMAGE] })
 
   await riding.arrived
+  await ui.press({ key: 'send' })
+  await w.clock.settle()
+  expect(w.submitted, "the send held while Lee's prompt is on its way").toEqual([])
 
   const held = w.holdPrompts()
 
-  await ui.press({ key: 'send' })
-  await held.arrived
   riding.open()
-  await w.clock.settle()
+  await held.arrived
   expect(
     w.flights().map(each => each.ride !== undefined),
     "the send alone in flight, the ride's claim refused",
   ).toEqual([false])
+  expect(w.submitted, "Lee's prompt first").toEqual(['After the copy pass [Image #1]'])
 
   held.end()
   await typed
-  await w.clock.settle()
-
-  expect(w.submitted).toEqual([
-    `From the board:\n- Give the ok for phase 3 → Go${CLOSES}`,
+  await w.clock.advance(SETTLE_MS + WATCH_MS)
+  expect(w.submitted, "held after Lee's hooks, his turn not yet started").toEqual([
     'After the copy pass [Image #1]',
   ])
-  expect(w.prompts[1]?.attachments).toEqual([IMAGE])
+
+  await w.turnStarts('After the copy pass [Image #1]')
+  await turnSettled(w)
+
+  expect(w.submitted, 'the send a second after his turn ends').toEqual([
+    'After the copy pass [Image #1]',
+    `From the board:\n- Give the ok for phase 3 → Go${CLOSES}`,
+  ])
+  expect(w.prompts[0]?.attachments).toEqual([IMAGE])
   expect(writtenIn(w)).toEqual([{ item: id, verdict: 'yes', isDelivered: true }])
   expect(w.state.answering).toBeNull()
 })
@@ -489,35 +506,6 @@ const enteredHeld = async (w: World, engine: Engine, riding: Door) => {
 
   return { typed, drawn }
 }
-
-test('an answer with an image whose ask a send answers before its claim lands, taken and written down, is kept: the ask is answered once, and no mode is put back on it', async ($, on) => {
-  const w = world($, on)
-  const riding = writeDoor(on)
-  const { id, ui } = await commenting(w)
-  const { typed } = await enteredHeld(w, $, riding)
-
-  await ui.press({ key: 'send' })
-  await w.clock.settle()
-  expect(writtenIn(w), "the send taken and written down while the ride's claim waits").toEqual([
-    { item: id, verdict: 'yes', isDelivered: true },
-  ])
-  expect(w.flights(), 'the send no longer in flight').toEqual([])
-
-  riding.open()
-  expect(await typed).toEqual({ drop: NOT_TAKEN })
-  expect(
-    w.state.answering,
-    'no mode on an ask now closed, for the kept prompt to answer',
-  ).toBeNull()
-  await w.clock.settle()
-
-  expect(w.submitted).toEqual([`From the board:\n- Give the ok for phase 3 → Go${CLOSES}`])
-  expect(writtenIn(w)).toEqual([{ item: id, verdict: 'yes', isDelivered: true }])
-  expect(w.toasts).toContain(CANNOT_RIDE.answered)
-  expect(w.flights()).toEqual([])
-  expect(w.state.queue ?? []).toEqual([])
-  expect(stateOf(w, id)).toBe('closed')
-})
 
 /**
  * Lee's comment with an image entered beside another window, attached

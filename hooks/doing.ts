@@ -29,6 +29,7 @@
 import type { TurnStartInput } from 'claude-code'
 import {
   agentTurnEnded,
+  isEndOf,
   isObject,
   permissionShown,
   QUESTION_TOOL,
@@ -211,18 +212,33 @@ type TurnStart = TurnStartInput & { agentId?: string }
 /** Whether a turn's start is the window's own: its loop is the main one, which carries no `agentId`. */
 export const isWindowTurn = (start: TurnStart) => start.agentId === undefined
 
-/** The window's turn starting. */
-export const heardTurnStart = async (host: Host) => {
+/** The window's turn `turnId` starting. */
+export const heardTurnStart = async (host: Host, turnId: string) => {
   const at = await timeNow(host)
 
-  return heard(host, activity => turnStarted(activity, at), 'the turn started')
+  return heard(host, activity => turnStarted(activity, at, turnId), 'the turn started')
 }
 
-/** The window's turn ending, answered, stopped by Lee or failed. */
-export const heardTurnEnd = async (host: Host) => {
+/**
+ * The window's turn `turnId` ending, answered, stopped by Lee or failed;
+ * whether it ended the turn running. One heard after the next turn began
+ * ends nothing (core's `isEndOf`).
+ */
+export const heardTurnEnd = async (host: Host, turnId: string) => {
   const at = await timeNow(host)
+  let isRunning = false
 
-  return heard(host, activity => turnEnded(activity, at), 'the turn ended')
+  await heard(
+    host,
+    activity => {
+      isRunning = isEndOf(activity, turnId)
+
+      return turnEnded(activity, at, turnId)
+    },
+    'the turn ended',
+  )
+
+  return isRunning
 }
 
 /** A subagent's turn ending: what it left waiting is done with. */

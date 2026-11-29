@@ -10,8 +10,10 @@
  * The held session's replies a send carries stay in the queue, frozen, until
  * Claude Code has taken the message, or Lee takes the send back while the
  * window holds it, which leaves them as they were, among the rest in the
- * order queued. Those no send carries are the queue Lee still sends: one
- * queued while a send waits for Claude's turn goes in a send of its own.
+ * order queued; one its item stands settled for as the send goes leaves the
+ * send and the queue together, with no word (deliver.ts). Those no send
+ * carries are the queue Lee still sends: one queued while a send waits for
+ * Claude's turn goes in a send of its own.
  * Replies a send wrote into another session's inbox have left the queue:
  * sent, not yet delivered. Ready to send shows where they went until Claude
  * has them, and a while after.

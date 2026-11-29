@@ -8,6 +8,37 @@ export const CONVERSATION = { cwd: REPO, surface: 'terminal' as const, isInterac
 
 export const PROMPT = { text: 'Carry on.', wait: false, origin: { kind: 'composer' as const } }
 
+/** Lee's prompt typed meanwhile. */
+export const TYPED = 'Lee typed this meanwhile.'
+
+/**
+ * Lee's prompt (`text`, `TYPED` unless told), slow through the
+ * `prompt.submit` hooks beneath sitrep's own: it waits there until `goOn`
+ * lets it on, or `drop` drops it, as another plugin's hook may; never, if
+ * neither is called. `arrived` once it waits. Set up before the world,
+ * whose own hook answers every prompt.
+ */
+export const slowPrompt = (on: On, text = TYPED) => {
+  let arrive = () => {}
+  let open = (isDropped: boolean) => {
+    void isDropped
+  }
+  const arrived = new Promise<void>(resolve => {
+    arrive = resolve
+  })
+  const opened = new Promise<boolean>(resolve => {
+    open = resolve
+  })
+
+  on('prompt.submit', { text }, async ($, e, next) => {
+    arrive()
+
+    return (await opened) ? { drop: 'another plugin dropped it' } : next(e)
+  })
+
+  return { arrived, goOn: () => open(false), drop: () => open(true) }
+}
+
 /** The terminal Claude Code is on, as the walk up its processes prints it. */
 export const TTY = 'ttys001'
 
@@ -59,13 +90,13 @@ export function conversation(engine: Engine, on: On, cwd: string) {
       await engine.turn.start(start)
     },
 
-    /** The main conversation's turn ending, its answer given; or stopped by Lee; or a subagent's turn, given its id. */
-    turnEnds: (how: { isAborted?: boolean; agentId?: string } = {}) =>
+    /** The main conversation's turn ending, its answer given; or stopped by Lee; or a subagent's turn, given its id. The turn ending is the latest started, unless told which (`turn`, counted from 1). */
+    turnEnds: (how: { isAborted?: boolean; agentId?: string; turn?: number } = {}) =>
       engine.turn.complete({
         answer: 'Done.',
         durationMs: 1_000,
         isAborted: how.isAborted ?? false,
-        turnId: `turn-${turns}`,
+        turnId: `turn-${how.turn ?? turns}`,
         reason: how.isAborted === true ? 'aborted' : 'answer',
         ...(how.agentId === undefined ? {} : { agentId: how.agentId }),
       }),

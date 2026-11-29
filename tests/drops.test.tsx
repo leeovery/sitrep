@@ -9,9 +9,11 @@ import { CURRENT_MS, MEDIA_HINT, sessionPaths, type SessionMeta } from '../core'
 import { CLEAR_AFTER_DROP_MS } from '../hooks/answering'
 import { AROUND_MS } from '../hooks/around'
 import { C } from '../hooks/look'
+import { WATCH_MS } from '../hooks/window'
 import {
   CLOSES,
   ELSEWHERE,
+  GO,
   HOME,
   LEDGER,
   MIN,
@@ -27,7 +29,18 @@ import {
 import { entered } from './answers'
 import { glyphColors, rowsOf } from './drawn'
 import { pane, sceneFrom } from './render'
-import { delivered, drop, file, finish, moveTo, park, reply, resolve, type Line } from './lines'
+import {
+  delivered,
+  drop,
+  file,
+  finish,
+  moveTo,
+  park,
+  reopen,
+  reply,
+  resolve,
+  type Line,
+} from './lines'
 import {
   asked,
   CONVERSATION,
@@ -35,6 +48,7 @@ import {
   postedId,
   PROMPT,
   toProject,
+  turnSettled,
   world,
   type Board,
   type World,
@@ -408,7 +422,7 @@ const pickUpLedgers = async (ui: Board) => {
 const readyExport = async (ui: Board) =>
   rowsOf(await ui.find({ key: `readyanswer:${LEDGERS}` }))
 
-test("a send held for Claude's turn goes without a pick-up of another session's item Lee dropped meanwhile, from another window: Ready to send keeps it, saying so, and Claude has the rest", async ($, on) => {
+test("a send held for Claude's turn goes without a pick-up of another session's item Lee dropped meanwhile, from another window: the pick-up is gone from Ready to send, and Claude has the rest", async ($, on) => {
   const w = world($, on)
   const { ui } = await besideLedger(w, OPEN)
   const posted = await asked(w, REVIEW)
@@ -418,20 +432,82 @@ test("a send held for Claude's turn goes without a pick-up of another session's 
   await ui.press({ key: `yes:${w.item(posted)}` })
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
+
+  const toasts = [...w.toasts]
+
   w.put(LEDGER_OWN, file(...OPEN.lines, [w.clock.now(), drop('p1')]))
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([
     `From the board:\n- Review Tickets & Replies, round 1 → Approve${CLOSES}`,
   ])
   expect(w.files.has(LEDGER_LOG), 'no pick-up written down').toBe(false)
-  expect(w.state.queue).toEqual([
-    { project: PROJECT.key, session: LEDGER.id, item: 'p1', verdict: 'pickup' },
-  ])
+  expect(w.state.queue).toEqual([])
   await w.clock.advance(AROUND_MS)
-  expect(await readyExport(ui), 'at the next look').toEqual([
+  expect(await readyExport(ui), 'nor at the next look').toEqual([])
+  expect(w.toasts, 'with no word').toEqual(toasts)
+})
+
+test("a pick-up held for Claude's turn whose item is dropped from another window stays on its way while the turn runs, the looks taking nothing out; as the turn ends the send is let go, the pick-up gone from Ready to send", async ($, on) => {
+  const w = world($, on)
+  const { ui } = await besideLedger(w, OPEN)
+
+  await pickUpLedgers(ui)
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+  w.put(LEDGER_OWN, file(...OPEN.lines, [w.clock.now(), drop('p1')]))
+  await w.clock.advance(AROUND_MS)
+
+  expect(w.flights(), 'held still, the turn running').toMatchObject([{ isHeld: true }])
+  expect(w.state.queue).toMatchObject([{ session: LEDGER.id, item: 'p1' }])
+
+  await turnSettled(w)
+
+  expect(w.flights(), 'let go').toEqual([])
+  expect(w.state.queue).toEqual([])
+  expect(await readyExport(ui)).toEqual([])
+  expect(fromTheBoard(w), 'nothing to Claude').toEqual([])
+})
+
+test("a pick-up held for Claude's turn is never dropped on a read of its session in part, a file there failing to read, that shows its item dropped: the look leaves the send whole, and as it goes the pick-up is held back in Ready to send, nothing submitted", async ($, on) => {
+  const w = world($, on)
+  const { ui } = await besideLedger(w, OPEN)
+  const reopened = sessionPaths(ROOT, PROJECT.key, LEDGER.id).log(W4)
+
+  // Dropped in the ledger's own file and parked again in another, which the read in part leaves out.
+  w.put(LEDGER_OWN, file(...OPEN.lines, [w.clock.now(), drop('p1')]))
+  await w.clock.advance(WATCH_MS)
+  w.put(reopened, file([w.clock.now(), reopen('p1')]))
+  await w.clock.advance(AROUND_MS)
+  await pickUpLedgers(ui)
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+
+  const sent = w.flights()
+
+  expect(sent).toMatchObject([{ replies: [{ verdict: 'pickup' }], isHeld: true }])
+
+  w.refuseReads(path => path === reopened)
+  w.put(reopened, w.text(reopened))
+  await w.clock.advance(2 * WATCH_MS)
+
+  expect(w.flights(), 'the look drops nothing').toEqual(sent)
+
+  await turnSettled(w)
+
+  expect(fromTheBoard(w), 'nothing to Claude').toEqual([])
+  expect(w.flights(), 'let go, carrying nothing').toEqual([])
+  expect(w.state.queue?.map(each => [each.session, each.item])).toEqual([[LEDGER.id, 'p1']])
+
+  await w.clock.advance(AROUND_MS)
+  expect(await readyExport(ui), 'held back, as the read in part shows it').toEqual([
     '└ pick it up · not sent: you dropped it',
+  ])
+
+  w.refuseReads()
+  await w.clock.advance(AROUND_MS)
+  expect(await readyExport(ui), 'read whole, ready to send').toEqual([
+    '└ pick it up ✎ comment',
   ])
 })
 
@@ -450,8 +526,7 @@ test("a held send written again without a dropped pick-up still tells Claude to 
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   w.put(LEDGER_OWN, file(...OPEN.lines, [w.clock.now(), drop('p1')]))
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([
     'From the board:\n- Review Tickets & Replies, round 1 → Approve, with a comment: ' +
@@ -459,24 +534,53 @@ test("a held send written again without a dropped pick-up still tells Claude to 
   ])
 })
 
-test("a send held for Claude's turn carrying only a pick-up whose item Claude closed meanwhile is let go, nothing submitted: Ready to send keeps it, saying so", async ($, on) => {
+test("a held send written again as a yes leaves it keeps its pick-up's line as the claim wrote it, the session that parked the item reading no more, its session.json torn", async ($, on) => {
+  const w = world($, on)
+  const { ui } = await besideLedger(w, OPEN)
+  const closing = await asked(w, REVIEW)
+  const staying = await asked(w, GO)
+
+  await pickUpLedgers(ui)
+
+  for (const id of [closing, staying]) {
+    await ui.press({ key: `pick:${w.item(id)}` })
+    await ui.press({ key: `yes:${w.item(id)}` })
+  }
+
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+
+  const [pickUp] = w.flights()[0]?.lines ?? []
+
+  expect(pickUp).toStartWith('- Pick up from parked')
+
+  w.put(sessionPaths(ROOT, PROJECT.key, LEDGER.id).meta, '{')
+  await w.call('resolve', { item: closing, reason: 'Done in the chat' })
+  await turnSettled(w)
+
+  expect(w.submitted).toEqual([`From the board:\n${pickUp}\n- ${GO.title} → Go${CLOSES}`])
+})
+
+test("a send held for Claude's turn carrying only a pick-up whose item Claude closed meanwhile is let go, nothing submitted: the pick-up is gone from Ready to send, with no word", async ($, on) => {
   const w = world($, on)
   const { ui } = await besideLedger(w, OPEN)
 
   await pickUpLedgers(ui)
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
+
+  const toasts = [...w.toasts]
+
   w.put(LEDGER_OWN, file(...OPEN.lines, [w.clock.now(), resolve('p1', 'Done elsewhere')]))
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(fromTheBoard(w), 'nothing to Claude').toEqual([])
   expect(w.state.inFlight ?? [], 'let go').toEqual([])
   expect(w.files.has(LEDGER_LOG)).toBe(false)
+  expect(w.state.queue).toEqual([])
   await w.clock.advance(AROUND_MS)
-  expect(await readyExport(ui), 'at the next look').toEqual([
-    '└ pick it up · not sent: Claude closed it',
-  ])
+  expect(await readyExport(ui), 'nor at the next look').toEqual([])
+  expect(w.toasts, 'with no word').toEqual(toasts)
 })
 
 test('a send pressed as a pick-up\'s item is dropped from another window, before the look reads it, carries nothing, and says why', async ($, on) => {
@@ -514,7 +618,7 @@ test("a reply sent into a session's inbox, from an older build, whose item Lee d
   expect(await ui.find({ type: 'Text', text: '· not delivered: you dropped it' })).toBeDefined()
 })
 
-test("a held send let go, its only pick-up's item dropped meanwhile, gives its place to the send held behind it, which goes as the same turn ends", async ($, on) => {
+test("a held send let go, its only pick-up's item dropped meanwhile, gives its place to the send held behind it, which goes a second after the same turn ends", async ($, on) => {
   const w = world($, on)
   const { ui } = await besideLedger(w, OPEN)
   const posted = await asked(w, REVIEW)
@@ -528,15 +632,15 @@ test("a held send let go, its only pick-up's item dropped meanwhile, gives its p
   expect(w.flights().map(each => each.isHeld), 'both held').toEqual([true, true])
 
   w.put(LEDGER_OWN, file(...OPEN.lines, [w.clock.now(), drop('p1')]))
-  await w.turnEnds()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([
     `From the board:\n- Review Tickets & Replies, round 1 → Approve${CLOSES}`,
   ])
-  expect(w.flights().map(each => each.isHeld), 'the second, on its way').toEqual([false])
+  expect(w.flights(), 'the second, gone in').toEqual([])
 })
 
-test("a send held for Claude's turn goes without a pick-up whose item another window picked up meanwhile", async ($, on) => {
+test("a send held for Claude's turn goes without a pick-up whose item another window picked up meanwhile: the pick-up is gone from Ready to send", async ($, on) => {
   const w = world($, on)
   const { ui } = await besideLedger(w, OPEN)
 
@@ -547,12 +651,12 @@ test("a send held for Claude's turn goes without a pick-up whose item another wi
     sessionPaths(ROOT, PROJECT.key, LEDGER.id).log(W4),
     file([w.clock.now(), reply('r9', 'p1', 'pickup')], [w.clock.now(), delivered('r9')]),
   )
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(fromTheBoard(w), 'nothing to Claude').toEqual([])
   expect(w.flights(), 'let go').toEqual([])
   expect(w.files.has(LEDGER_LOG)).toBe(false)
+  expect(w.state.queue).toEqual([])
 })
 
 test("a send held for Claude's turn goes without a pick-up of the held session's own item Claude closed meanwhile, as of another session's", async ($, on) => {
@@ -565,9 +669,9 @@ test("a send held for Claude's turn goes without a pick-up of the held session's
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   await w.call('resolve', { item: id, reason: 'Done already' })
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(fromTheBoard(w), 'nothing to Claude').toEqual([])
   expect(w.flights(), 'let go').toEqual([])
+  expect(w.state.queue, 'gone from Ready to send').toEqual([])
 })

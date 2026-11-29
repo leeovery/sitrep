@@ -1411,7 +1411,7 @@ show all 4
     another session's item (under Delivery), so another window's, claimed
     before the drop and held for its Claude's turn, would otherwise go in
     after it, minutes later. A held send is read again as it goes
-    (deliver.ts's `goingNow`): each pick-up whose item has left Parked
+    (deliver.ts's `goesNow`): each pick-up whose item has left Parked
     since the claim, dropped, picked up from another window or closed by
     Claude, is left out, and the message written again from the lines
     left, each reply's line kept on the claim (`lines`) as the send makes
@@ -1419,9 +1419,12 @@ show all 4
     so Claude's own close of one mid-hold leaves its pick-up out too. Each
     session the pick-ups name is read once a pass, the folders listed once
     for them all, so the read adds little between the turn's end and the
-    submit. Ready to send, the send carrying it no more, says why at the
-    next look (`· not sent: you dropped it`, `· not sent: Claude closed
-    it`); a send left with nothing is let go, as a take-back lets it go,
+    submit. Since 29 November 2026 the pick-up left out leaves Ready to
+    send too, with no toast, as every reply a held message drops does (see
+    "Dropped on the way", under "Ready to send"); until then Ready to send,
+    the send carrying it no more, said why at the next look (`· not sent:
+    you dropped it`, `· not sent: Claude closed it`). A send left with
+    nothing is let go, as a take-back lets it go,
     and the next held goes in its place, in the same pass. A session that
     does not read at all is no word that its item left, so its pick-ups go
     as claimed; one read in part, a log's read failing, can show an item
@@ -2010,9 +2013,13 @@ choice with a comment riding along from Ready to send, `This closes the
 ask: nothing more to do with it.`, whatever else the message carries to it;
 a comment alone leaves it open, `This leaves the ask open: act on it, then
 resolve it, or reword it with edit to hand it back to the user.`, unless
-an answer of Lee's to it is on its way apart from the message, when the line says that answer closes it, `An answer from the
+an answer of Lee's to it is on its way apart from the message, or
+delivered already and closing it, when the line says that answer closes it, `An answer from the
 user to this ask, sent apart from this message, closes it.`, saying nothing of
-where or when it arrives. That answer may be in another board's send to
+where or when it arrives. So a held message written again as it goes, a
+comment kept on an ask Lee's answer from elsewhere closed meanwhile, says
+that answer closes it, never that the ask is open (found in review, 29
+November 2026). That answer may be in another board's send to
 the inbox, or the CLI's; in a send already in flight from this window,
 ahead of this one in its queue, which Claude may have already; or in
 another live window's send, which reaches that window's Claude. Its own
@@ -2215,6 +2222,52 @@ back, answered, closed by Claude or finished (17 November 2026, made in
 review), so only a send pressed before the board read what holds them back
 meets these.
 
+**Dropped on the way** (29 November 2026). Lee, 27 November 2026:
+"Sometimes you respond to an ask, but by the time it registers into the
+chat, it's already been resolved … if Claude deletes the ask, then there's
+no need to send it anymore. It can just disappear. The user doesn't need to
+authorise that." A message the window holds is judged again, reply by
+reply, as it goes, against its session as it stands then, as the fold
+reads its replies on their way (see "Which replies go in", under
+Delivery). It is judged then only, not while the turn runs: a close or an
+edit Claude undoes within the turn (a reopen, an edit back) leaves the
+reply on its way, as the fold has it, where a judgement at a look in
+between dropped it for good (found in review, 29 November 2026). A reply
+leaves the message only for what settles it, its item standing:
+
+- closed by Claude, any reply;
+- closed by Lee's answer delivered first, an answer only: a comment on its
+  way still goes in, as "Which replies go in" says, unless Claude has
+  resolved the item since, which voids the comments on their way, as the
+  fold does (see "Claude closing first", under Delivery);
+- dropped;
+- edited so the reply fits it no more;
+- for the inbox's message, in a session finished.
+
+An answer barred only by another answer still on its way goes as claimed,
+as it did before: the fold sorts the two out, and should the other go void
+this one stands. Such a reply leaves the message, which is written
+again from the lines left, so Claude is never given it; a pick-up is
+judged as before, by its item still parked. A send to the window's own
+held session goes in finished or not, as the fold has it, since Lee may
+answer a finished held session's asks and its Claude is right there. A
+session read only in part, a log's read failing, can show an item closed
+or gone that is not: no reply is dropped on such a read, and a pick-up is
+held back in Ready to send, as before. The reply taken out is gone,
+out of Ready to send, with no toast, whatever it held: a bare yes, choice,
+ignore or pick-up, or Lee's own words (an answer written, a comment, a
+note going with a yes, a choice or a pick-up). Asked whether his words
+should come back to Ready to send instead, Lee chose "It vanishes, like a
+bare yes or choice" (29 November 2026). A message left with nothing is let
+go as a take-back lets it go, silently, the send behind it going in its
+place.
+
+A message submitted is Claude Code's and goes as it is: a reply voided
+between the submit and Claude Code taking it is let in by the mark, as
+before. The inbox's message is judged the same way; what it drops stays
+void in the inbox, and the sending window's box says `not delivered:
+Claude closed it` as ever.
+
 ### The band
 
 One line above the prompt, right-aligned counts only, each one a way in:
@@ -2373,7 +2426,9 @@ app (see "The menu bar").
     be in another project. A message already sent, held for the turn's
     end, goes in as sent, to the conversation Lee pressed send in; taken
     back, its pick-up is in Ready to send again, held back there. Nothing
-    but Lee or a send carrying it takes a pick-up out of Ready to send: one
+    but Lee, a send carrying it, or a held send dropping it as its item
+    left Parked (see "Dropped on the way", under "Ready to send") takes a
+    pick-up out of Ready to send: one
     of another project left it, a toast saying so, as the window took up a
     session, as its session moved, and as a claim ended unwritten, until
     the review of 17 November 2026 found that a reload or a taken-back send
@@ -2423,8 +2478,9 @@ app (see "The menu bar").
 - **Held while Claude is mid-turn** (22 October 2026, Lee's choice: "Hold
   the reply in SitRep and send it as the turn ends."). Every message the
   window claims, a send or the inbox's, it holds while the main
-  conversation is mid-turn, and submits once it is between turns: at once
-  when it is at the claim, else as the turn ends, however it ends
+  conversation is mid-turn, and submits once it has been between turns for
+  a second (see "A typed prompt goes first", below): at once when it has
+  been at the claim, else a second after the turn ends, however it ends
   (`turn.complete` without an `agentId`: answered, stopped by Lee, failed on
   an API error, or refused). A turn stopped on a permission prompt or a
   question still runs, and a subagent's turn is not the main
@@ -2437,9 +2493,72 @@ app (see "The menu bar").
   So does each look (the inbox's, every 1.5 seconds), should the message
   still be held between turns: the update as the turn ended failed, or no
   load ran it then. A look finding it held while a turn runs, or finding
-  nothing held, writes nothing. A turn's end that no load heard leaves the
+  nothing held, writes nothing. A turn's end that
+  no load heard leaves the
   turn running as the window has heard it, and the message held, until the
   next turn ends; the window's state says the same of it.
+  - **A typed prompt goes first** (29 November 2026). On 27 November 2026
+    Lee typed a go while Claude's turn ran, a send of his held for that
+    turn. As the turn ended Claude Code started his typed prompt at once
+    (dequeued at 10:44:06.095), and the window, hearing the same end,
+    submitted the send 64 ms later: into Claude Code's queue, behind that
+    prompt's turn, past taking back (`⧗ Sending.`). Claude closed the ask
+    from the typed prompt; the send sat in the queue through six tool
+    calls, 72 seconds, never folded into the turn, until Lee's Esc cleared
+    it. So a turn's end submits nothing itself: it starts a wait of a
+    second (`SETTLE_MS`), and the first message held goes once the window
+    has been between turns that long (`endedAt`), at the wait's end or at a
+    look. A prompt queued behind the turn has started its own by then (its
+    first request went 57 ms after the dequeue, in the same transcript), so
+    the message is held on for that turn: still Lee's to take back, and
+    judged again as it goes (see "Dropped on the way", under "Ready to
+    send"). A turn's end is keyed to its start by the `turnId` both carry,
+    the window keeping the running turn's: an end heard late, after the
+    next turn began, its hook having waited behind the window's own work,
+    ends nothing, and the message waits for that turn's own end (found in
+    review, 29 November 2026). Read so, the 27 November timings were such
+    an end letting the send go: the window's submit came from the old
+    turn's hook, 64 ms after the dequeue, the typed prompt's turn begun at
+    57 ms. A late end still writes its wake of a snooze until it moves, the
+    old turn having ended, and carries nothing on. A load before this kept
+    no id, so while the window knows no running turn's id, any end ends
+    the turn, as before. A prompt of Lee's runs its `prompt.submit` hooks before its turn
+    starts, and they can outlast the second (sitrep's own waits on the
+    window's queue), so the message is also held while one is on its way in
+    (found in review, 29 November 2026). A hold starts as Lee's prompt
+    reaches sitrep's `prompt.submit` hook, and ends once:
+    - **Gone nowhere** (dropped, failed, or taken by the answering mode): as
+      its hooks settle, the message carried on a moment later, since the
+      dispatch that dropped it may still be finishing.
+    - **Gone on, a turn running** as its hooks settle: then. The running
+      turn holds the message itself. A prompt queued behind it is dequeued
+      within milliseconds of its end, inside the second; one Claude Code
+      folds into it starts no turn of its own; and one whose own turn
+      started first is that turn.
+    - **Gone on between turns:** at the window's next turn starting,
+      whatever its text. Its turn starting and its hooks settling come a
+      few milliseconds apart, either first: a turn started first is still
+      running as they settle (above), and one starting after ends the hold
+      here. A turn that starts and ends while its hooks run, as a task's
+      notification's, ends nothing.
+    - **Otherwise:** the conversation ending, or `QUIET_MS` passing from the
+      hold's start, so none can hold the window for good.
+
+    It has gone on once its `next` resolves with no drop, whatever its hook
+    does after. A press while the window is stopped goes regardless, as
+    below. The last hold to end carries the message on.
+
+    The same second holds wherever this section has a message go as
+    a turn ends or between turns: behind another, at a load, at a look. A
+    `/clear` is the exception: the next conversation has no turn ended
+    (`endedAt`), so the first held message goes into it at the first look,
+    as before. A press of send waits out what is left of the second; a press
+    of send or `↑ send now` while the window is stopped goes at once, since
+    only a submit made inside the press is taken then. A prompt of Lee's
+    reaching sitrep's hook while the send reads its session, before the
+    update that takes the message to go, still holds it; one that arrives
+    after that update, in the moment before the submit, queues behind the
+    message.
   - **Behind another** (5 November 2026). Only the first message in flight
     is ever submitted. One behind it stays held, whatever the turn, until
     the one ahead has ended, written down or let go; then it goes as the
@@ -2775,10 +2894,13 @@ app (see "The menu bar").
     names goes in, its message having crossed what voided it. One void
     `changed` stays void: Claude has it, and it settles nothing, its item
     open to its new shape and waiting on Lee. So a send whose ask Claude
-    makes a choice while the send waits out Claude's turn reaches Claude as
-    Lee's yes, `→ Approve`, and the ask waits on Lee with its choice's
-    buttons; Ready to send says the reply was delivered, but it changed
-    since, and `board --json`'s `reply` reads it as delivered.
+    makes a choice after the window submitted it, before Claude Code took
+    it, reaches Claude as Lee's yes, `→ Approve`, and the ask waits on Lee
+    with its choice's buttons; Ready to send says the reply was delivered,
+    but it changed since, and `board --json`'s `reply` reads it as
+    delivered. An edit made while the window still holds the send takes the
+    yes out of it instead (29 November 2026; see "Dropped on the way", under
+    "Ready to send").
   - **Reopening.** A reply on its way across a reopen stays live: Lee's
     answer among them is still Lee's answer on its way, and once delivered
     it settles the reopened item as it would have before, so Lee's answer

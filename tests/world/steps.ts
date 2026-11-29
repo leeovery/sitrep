@@ -1,9 +1,11 @@
 /** Steps the tests share, taken in a world: Claude asking, a turn ending, Lee moving about the board; and reads of what the window wrote. */
 import type { RenderPropsOf } from 'claude-code'
-import { expect, type Mounted } from '../kit'
+import { expect, type Engine, type Mounted } from '../kit'
 import { parseEntries, parsePresence, type SessionPaths } from '../../core'
+import { SETTLE_MS } from '../../hooks/deliver'
 import { PROJECT_KEY, REVIEW, W1 } from '../data'
 import { postedId } from './calls'
+import { PROMPT } from './conversation'
 import type { World } from './index'
 import { DOCKED } from './panes'
 
@@ -42,6 +44,26 @@ export const asking = async (
 export const turnEnded = async (w: World, how?: Parameters<World['turnEnds']>[0]) => {
   await w.turnEnds(how)
   await w.clock.settle()
+}
+
+/** The main conversation's turn ending, and the second it waits before a held message goes passing, nothing starting meanwhile. */
+export const turnSettled = async (w: World, how?: Parameters<World['turnEnds']>[0]) => {
+  await turnEnded(w, how)
+  await w.clock.advance(SETTLE_MS)
+}
+
+/**
+ * Lee's prompt (`PROMPT` unless told) going in, its turn starting and
+ * ending, and the second after it passing: what it entered as. A prompt
+ * that goes on holds the board's messages until its turn starts.
+ */
+export const promptRan = async (w: World, engine: Engine, prompt = PROMPT) => {
+  const entered = await engine.prompt.submit(prompt)
+
+  await w.turnStarts(prompt.text)
+  await turnSettled(w)
+
+  return entered
 }
 
 /** The band's count of what waits on Lee in this session, as it reads whole. */

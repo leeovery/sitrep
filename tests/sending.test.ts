@@ -22,6 +22,7 @@ import {
   replyOnItsWay,
   replyState,
   rowOf,
+  settledBy,
   STALE_MS,
   summarise,
   toDeliver,
@@ -41,6 +42,7 @@ import {
   beat,
   choiceAsk,
   delivered,
+  drop,
   file,
   finish,
   park,
@@ -358,6 +360,79 @@ test('an edit leaving the reply in flight unfit leaves it out, the ask waiting o
   expect(askIn(fitAgain, 'k1').answerOnItsWay?.id).toBe('r1')
   expect(needingLee(fitAgain)).toEqual(NONE)
   expect(askIn(written, 'k1').state).toBe('closed')
+})
+
+test("a reply in flight is settled only by its item as it stands: closed by Claude, whatever it is; closed by Lee's answer delivered first, where it is an answer too; dropped; or edited past it. A close or an edit undone, an answer barred only by another still on its way, or the item closed by this reply itself settles nothing", () => {
+  const comment = { id: 'r3', item: 'k1', verdict: 'comment', note: 'After the copy pass' } as const
+  const said = windowOn(W1, sending(YES))
+  const settled = (
+    reply: Parameters<typeof settledBy>[1],
+    lines: Line[],
+    presence = said,
+    inbox: Record<string, string> = {},
+  ) => {
+    const item = sessionOf(lines, presence, inbox).items.get(reply.item)
+
+    return item === undefined ? 'no item' : settledBy(item, reply)
+  }
+  const edit = (wants: 'choice' | 'yes'): Body => ({
+    type: 'edit',
+    item: 'k1',
+    changes: wants === 'yes' ? { wants } : { wants, options: ['A', 'B'] },
+  })
+  const closed = [REVIEW, ...whileWaiting(resolve('k1'))]
+  const fromTheCli = (at: number) => ({ [CLI]: file([at, reply('r9', 'k1', 'yes')]) })
+  const answered = [REVIEW, ...whileWaiting(delivered('r9'))]
+  const parked: Line = [T0, park('n1', 'Export the ledger as CSV')]
+  const pickUp = { id: 'r4', item: 'n1', verdict: 'pickup' } as const
+
+  expect(settled(YES, [REVIEW]), 'on its way').toBeUndefined()
+  expect(settled(YES, closed), 'closed by Claude').toBe('resolved')
+  expect(settled(comment, closed), 'a comment too').toBe('resolved')
+  expect(settled(YES, [...closed, ...whileWaiting(reopen('k1'))]), 'reopened').toBeUndefined()
+  expect(settled(YES, [REVIEW, ...whileWaiting(edit('choice'))]), 'edited past it').toBe('changed')
+  expect(
+    settled(YES, [REVIEW, ...whileWaiting(edit('choice'), edit('yes'))]),
+    'edited back',
+  ).toBeUndefined()
+  expect(settled(YES, answered, said, fromTheCli(CLAIMED + 1)), 'answered first').toBe('answered')
+  expect(
+    settled(comment, answered, windowOn(W1, sending(comment)), fromTheCli(CLAIMED + 1)),
+    'a comment once answered goes in',
+  ).toBeUndefined()
+
+  const commented = windowOn(W1, sending(comment))
+  const twice = {
+    [CLI]: file([CLAIMED + 1, reply('r9', 'k1', 'yes')], [CLAIMED + 35_000, reply('r7', 'k1', 'yes')]),
+  }
+
+  expect(
+    settled(comment, [REVIEW, ...whileWaiting(delivered('r9'), resolve('k1'))], commented, twice),
+    "a comment once Claude resolved what Lee's answer closed",
+  ).toBe('answered')
+  expect(
+    settled(
+      comment,
+      [REVIEW, ...whileWaiting(delivered('r9'), resolve('k1'), reopen('k1'), delivered('r7'))],
+      commented,
+      twice,
+    ),
+    'that resolve undone by a reopen, the next answer closing it',
+  ).toBeUndefined()
+  expect(
+    settled(YES, [REVIEW], said, fromTheCli(CLAIMED - 1)),
+    'barred by an answer still on its way',
+  ).toBeUndefined()
+  const earlier = windowOn(W2, claimed(CLAIMED - MIN, { ...YES, id: 'r8' }))
+
+  expect(
+    settled(YES, [REVIEW], { ...said, ...earlier }),
+    "barred by another window's earlier claim",
+  ).toBeUndefined()
+  expect(settled(YES, [REVIEW, ...writtenDown(reply('r1', 'k1', 'yes'))]), 'closed by itself').toBe(
+    undefined,
+  )
+  expect(settled(pickUp, [parked, ...whileWaiting(drop('n1'))]), 'dropped').toBe('dropped')
 })
 
 test('an answer in flight barred by an inbox answer delivered while the send waits comes back once Claude reopens the ask: the bar is judged as the ask stands, and its lines settle the ask once written', () => {

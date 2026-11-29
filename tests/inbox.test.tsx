@@ -4,7 +4,7 @@ import { FLASH_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
 import { CLOSES, LEAVES_OPEN, MIN, PROJECT, REVIEW, ROOT, SENDER, W1, W2 } from './data'
 import { file, reply } from './lines'
-import { asked, CONVERSATION, INLINE, kindsIn, world, type World } from './world'
+import { asked, CONVERSATION, INLINE, kindsIn, turnSettled, world, type World } from './world'
 
 tier('user')
 
@@ -357,8 +357,7 @@ test("inbox replies arriving while the window is stopped are claimed but not sub
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   w.dropPrompts(STOPPED)
-  await w.turnEnds({ isAborted: true })
-  await w.clock.settle()
+  await turnSettled(w, { isAborted: true })
   await ui.press({ key: w.takeBack() })
   send(['r1', posted, 'yes'])
   await w.clock.advance(TAKE_IN + 4 * WATCH_MS)
@@ -369,8 +368,7 @@ test("inbox replies arriving while the window is stopped are claimed but not sub
 
   w.dropPrompts()
   await w.turnStarts('Look at the failing test instead.')
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted.at(-1)).toBe(MESSAGE)
   expect(kindsIn(w, paths.log(W1))).toEqual(['ask', 'ask', 'delivered'])

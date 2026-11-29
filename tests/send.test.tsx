@@ -14,6 +14,7 @@ import {
   postedId,
   PROMPT,
   startedId,
+  turnSettled,
   world,
   type World,
 } from './world'
@@ -267,8 +268,7 @@ test('a send taken after Claude moved to another session mid-turn is written int
     await w.call('start', { name: 'Themes', summary: 'The dark palette', project: PROJECT.name }),
   )
 
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(kindsIn(w, paths.log(W1))).toEqual(['ask', 'reply', 'delivered'])
   expect(w.files.has(sessionPaths(ROOT, PROJECT.key, themes).log(W1))).toBe(false)
@@ -278,15 +278,21 @@ test('a send taken after Claude moved to another session mid-turn is written int
   expect(w.state.board?.asks[0]?.state).toBe('closed')
 })
 
-test('a yes Claude made a choice while its send waited reaches Claude all the same, settles nothing, and the ask waits on Lee in its new shape', async ($, on) => {
+test('a yes Claude made a choice once its send was submitted, before Claude Code took it, reaches Claude all the same, settles nothing, and the ask waits on Lee in its new shape', async ($, on) => {
   const w = world($, on)
   const { id, ui } = await asking(w)
 
   await ui.press({ key: `yes:${w.item(id)}` })
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
+
+  const turn = w.holdPrompts()
+  const ended = turnSettled(w)
+
+  await turn.arrived
   await w.call('edit', { item: id, wants: 'choice', options: ['Now', 'Later'] })
-  await w.turnEnds()
+  turn.end()
+  await ended
   await w.clock.settle()
 
   expect(w.submitted).toEqual([
@@ -338,8 +344,7 @@ test("send closes an inline board once the send is claimed, not waiting for Clau
   expect(w.panes.has('sitrep')).toBe(false)
   expect(w.state.pane).toMatchObject({ isOpen: false, selected: null })
 
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(kindsIn(w, paths.log(W1))).toEqual(['ask', 'reply', 'delivered'])
   expect(w.state.queue).toEqual([])
