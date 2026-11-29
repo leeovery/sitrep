@@ -7090,9 +7090,9 @@ it, in the key line's grey. With a row's asks open (26 November 2026, see
 each answer drawn with its number before it, `x` ignores, `z` snoozes the
 ask shown, `o` opens, `←` `→` page, and `↑` `↓` move the band and keep
 them open on the next row's first ask, closing them on a row without, as
-on the notch (Lee, 29 November 2026). `⏎` and `esc` close them: `⏎` looks closer and folds in the view,
-and never opens a session there. `u` takes back an answer sending, in
-`⌘Z`'s place.
+on the notch (Lee, 29 November 2026). `⏎` and `esc` close them: `⏎` looks
+closer and folds in the view, and never opens a session there. `u` takes
+back an answer sending, in `⌘Z`'s place.
 
 **`⏎` stays the terminal view's way into a row's asks** (Lee, 27 November
 2026), though on the notch `⏎` now goes and the arrows open the asks
