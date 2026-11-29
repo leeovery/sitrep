@@ -6957,7 +6957,10 @@ the lit row (below); `s` does nothing there:
   is opened again: `↑` `↓` with it closed never open it. At the first or
   last row they do nothing. An answer sending still goes, and a key after
   the move acts at once, as after paging, since the keys made the
-  change; a click waits its beat on what the move redrew.
+  change; a click waits its beat on what the move redrew. Built in #231;
+  proven live on the notch by Lee on 29 November 2026, from a build of
+  `3ad7a53b`: the asks panel stayed out down Needs you, each row at its
+  first ask, and closed on the first row without an arrow.
 - A digit past its answers, or `z` with no Snooze ▾, does nothing. Nor do
   `z`, `⏎` and `o` on the ask whose answer is sending, whose foot is the
   sending line, with no Snooze ▾ or Open in Claude ↗ to click (the build,
