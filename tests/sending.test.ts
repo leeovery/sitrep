@@ -15,7 +15,6 @@ import {
   checkAnswer,
   feedOf,
   foldSession,
-  isCarriedVoid,
   leave,
   metaText,
   parsePresence,
@@ -23,6 +22,7 @@ import {
   replyOnItsWay,
   replyState,
   rowOf,
+  settledBy,
   STALE_MS,
   summarise,
   toDeliver,
@@ -42,6 +42,7 @@ import {
   beat,
   choiceAsk,
   delivered,
+  drop,
   file,
   finish,
   park,
@@ -361,34 +362,58 @@ test('an edit leaving the reply in flight unfit leaves it out, the ask waiting o
   expect(askIn(written, 'k1').state).toBe('closed')
 })
 
-test("a reply in flight is void where the fold has it so: its window's heartbeat, live, says it at its claim, and its item, closed, edited past it or answered first, holds it on its way no more; one no live heartbeat says, or whose line is written, is no word", () => {
-  const ours = { writer: W1, at: CLAIMED }
+test("a reply in flight is settled only by its item as it stands: closed by Claude, whatever it is; closed by Lee's answer delivered first, where it is an answer too; dropped; or edited past it. A close or an edit undone, an answer barred only by another still on its way, or the item closed by this reply itself settles nothing", () => {
+  const comment = { id: 'r3', item: 'k1', verdict: 'comment', note: 'After the copy pass' } as const
   const said = windowOn(W1, sending(YES))
-  const isVoid = (lines: Line[], presence = said, inbox: Record<string, string> = {}) =>
-    isCarriedVoid(sessionOf(lines, presence, inbox), ours, YES, NOW)
-  const toChoice: Body = {
+  const settled = (
+    reply: Parameters<typeof settledBy>[1],
+    lines: Line[],
+    presence = said,
+    inbox: Record<string, string> = {},
+  ) => {
+    const item = sessionOf(lines, presence, inbox).items.get(reply.item)
+
+    return item === undefined ? 'no item' : settledBy(item, reply)
+  }
+  const edit = (wants: 'choice' | 'yes'): Body => ({
     type: 'edit',
     item: 'k1',
-    changes: { wants: 'choice', options: ['A', 'B'] },
-  }
+    changes: wants === 'yes' ? { wants } : { wants, options: ['A', 'B'] },
+  })
   const closed = [REVIEW, ...whileWaiting(resolve('k1'))]
-  const answered = (at: number) => ({ [CLI]: file([at, reply('r9', 'k1', 'yes')]) })
+  const fromTheCli = (at: number) => ({ [CLI]: file([at, reply('r9', 'k1', 'yes')]) })
+  const answered = [REVIEW, ...whileWaiting(delivered('r9'))]
+  const parked: Line = [T0, park('n1', 'Export the ledger as CSV')]
+  const pickUp = { id: 'r4', item: 'n1', verdict: 'pickup' } as const
 
-  expect(isVoid([REVIEW]), 'on its way').toBe(false)
-  expect(isVoid(closed), 'its ask closed').toBe(true)
-  expect(isVoid([REVIEW, ...whileWaiting(toChoice)]), 'its ask edited past it').toBe(true)
-  expect(isVoid([REVIEW], said, answered(CLAIMED - 1)), 'answered before its claim').toBe(true)
-  expect(isVoid([REVIEW], said, answered(CLAIMED + 1)), 'answered after its claim').toBe(false)
-  expect(isVoid(closed, windowOn(W1)), 'no heartbeat says it').toBe(false)
-  expect(isVoid(closed, windowOn(W1, sending(YES), { seenAt: NOW - STALE_MS - 1 })), 'stale').toBe(
-    false,
+  expect(settled(YES, [REVIEW]), 'on its way').toBeUndefined()
+  expect(settled(YES, closed), 'closed by Claude').toBe('resolved')
+  expect(settled(comment, closed), 'a comment too').toBe('resolved')
+  expect(settled(YES, [...closed, ...whileWaiting(reopen('k1'))]), 'reopened').toBeUndefined()
+  expect(settled(YES, [REVIEW, ...whileWaiting(edit('choice'))]), 'edited past it').toBe('changed')
+  expect(
+    settled(YES, [REVIEW, ...whileWaiting(edit('choice'), edit('yes'))]),
+    'edited back',
+  ).toBeUndefined()
+  expect(settled(YES, answered, said, fromTheCli(CLAIMED + 1)), 'answered first').toBe('answered')
+  expect(
+    settled(comment, answered, windowOn(W1, sending(comment)), fromTheCli(CLAIMED + 1)),
+    'a comment once answered goes in',
+  ).toBeUndefined()
+  expect(
+    settled(YES, [REVIEW], said, fromTheCli(CLAIMED - 1)),
+    'barred by an answer still on its way',
+  ).toBeUndefined()
+  const earlier = windowOn(W2, claimed(CLAIMED - MIN, { ...YES, id: 'r8' }))
+
+  expect(
+    settled(YES, [REVIEW], { ...said, ...earlier }),
+    "barred by another window's earlier claim",
+  ).toBeUndefined()
+  expect(settled(YES, [REVIEW, ...writtenDown(reply('r1', 'k1', 'yes'))]), 'closed by itself').toBe(
+    undefined,
   )
-  expect(isVoid(closed, windowOn(W1, sending(YES), { leftAt: NOW - MIN })), 'let go').toBe(false)
-  expect(isVoid(closed, windowOn(W1, claimed(CLAIMED - MIN, YES))), 'another claim').toBe(false)
-  expect(isVoid(closed, windowOn(W2, sending(YES))), 'another window').toBe(false)
-  expect(isVoid([...closed, ...writtenDown(reply('r1', 'k1', 'yes'))]), 'its line written').toBe(
-    false,
-  )
+  expect(settled(pickUp, [parked, ...whileWaiting(drop('n1'))]), 'dropped').toBe('dropped')
 })
 
 test('an answer in flight barred by an inbox answer delivered while the send waits comes back once Claude reopens the ask: the bar is judged as the ask stands, and its lines settle the ask once written', () => {

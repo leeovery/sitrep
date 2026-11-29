@@ -293,15 +293,6 @@ export const heldRead = async (host: Host): Promise<FoldedRead | undefined> => {
 export const readHeld = async (host: Host): Promise<Session | undefined> =>
   (await heldRead(host))?.session
 
-/** The held session as the window last folded it, its files not read again, and whether they read whole then: the watch folds it every WATCH_MS, and a post at once. Undefined with none held, none folded yet, or its session.json missing or torn. */
-export const lastHeld = (): FoldedRead | undefined => {
-  const session = current?.fold?.session
-
-  return current === undefined || session === undefined
-    ? undefined
-    : { session, isWhole: current.isWhole }
-}
-
 /** The key of the project the held session is filed under, as its last fold files it; undefined with none held, or none folded since the window took it up. */
 export const heldProject = () => current?.filedFold?.filed.project
 

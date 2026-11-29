@@ -22,11 +22,11 @@ import {
   type Reply,
   type ReplyBody,
   type Verdict,
+  type Voided,
   type Wants,
   type Session,
 } from './types'
 import { MEDIA_HINT, namesSavedMedia, shownWords } from './media'
-import { isLive } from './presence'
 import { USER } from './user'
 
 /** What a reply says, whatever it is written as. */
@@ -134,43 +134,6 @@ export const closingReply = (ask: Ask) => (ask.closedBy === 'answer' ? ask.answe
 export const replyOnItsWay = (item: Ask | Parked) =>
   item.answerOnItsWay ?? item.replies.findLast(isPending)
 
-/** A live window's message, by the writer that claimed it and when (`Sending`'s `at`). */
-export type Claimed = { writer: string; at: number }
-
-/**
- * Whether the session, folded no later than `now`, has void a reply that a
- * live window's message carries: its window's heartbeat, live at `now`, says
- * the reply with its message's claim, as a heartbeat live then was live as
- * the fold read it, and the reply's item holds it on its way no more. One no
- * live heartbeat says, or whose line is written, the fold never carried, and
- * holds no word on.
- */
-export const isCarriedVoid = (
-  session: Session,
-  { writer, at }: Claimed,
-  reply: Pick<ReplyBody, 'id' | 'item'>,
-  now: number,
-) => {
-  const item = session.items.get(reply.item)
-  const isSaid = session.presence.some(
-    each =>
-      each.writer === writer &&
-      isLive(each, now) &&
-      (each.sending ?? []).some(
-        send =>
-          send.at === at &&
-          send.replies.some(sent => sent.id === reply.id && sent.item === reply.item),
-      ),
-  )
-
-  return (
-    isSaid &&
-    item !== undefined &&
-    !session.ids.has(reply.id) &&
-    !item.replies.some(each => each.id === reply.id && isPending(each))
-  )
-}
-
 /** Why an item closed each way takes no reply. */
 const BARRED_BY: Record<ClosedBy, Barred> = {
   answer: 'answered',
@@ -194,6 +157,30 @@ export const barredBy = (item: Ask | Parked, verdict: Verdict): Barred | undefin
   }
 
   return isAnswer(item, verdict) && item.answerOnItsWay !== undefined ? 'answered' : undefined
+}
+
+/**
+ * What settles a reply on its way, so it goes in no more, as its item
+ * stands: the item edited so the reply fits it no more; closed by Claude,
+ * whatever the reply; dropped; or closed by Lee's answer delivered first,
+ * where the reply is an answer too, a comment going in all the same.
+ * Undefined while the item stands to take it, and for an answer barred
+ * only by another still on its way: the fold sorts those two out, and
+ * should the other go void, this one stands.
+ */
+export const settledBy = (
+  item: Ask | Parked,
+  reply: ReplyFields & Pick<ReplyBody, 'id'>,
+): Exclude<Voided, 'finished'> | undefined => {
+  if (!fits(item, reply)) {
+    return 'changed'
+  }
+
+  if (item.closedBy !== 'answer' && item.closedBy !== 'ignore') {
+    return item.closedBy === undefined ? undefined : closedReason(item)
+  }
+
+  return isAnswer(item, reply.verdict) && item.answer?.id !== reply.id ? 'answered' : undefined
 }
 
 /**

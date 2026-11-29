@@ -448,7 +448,7 @@ test("a send held for Claude's turn goes without a pick-up of another session's 
   expect(w.toasts, 'with no word').toEqual(toasts)
 })
 
-test("a pick-up held for Claude's turn leaves the send at the window's next look once its item is dropped from another window, the turn running still: the send let go, the pick-up gone from Ready to send", async ($, on) => {
+test("a pick-up held for Claude's turn whose item is dropped from another window stays on its way while the turn runs, the looks taking nothing out; as the turn ends the send is let go, the pick-up gone from Ready to send", async ($, on) => {
   const w = world($, on)
   const { ui } = await besideLedger(w, OPEN)
 
@@ -456,13 +456,16 @@ test("a pick-up held for Claude's turn leaves the send at the window's next look
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   w.put(LEDGER_OWN, file(...OPEN.lines, [w.clock.now(), drop('p1')]))
-  await w.clock.advance(2 * WATCH_MS)
+  await w.clock.advance(AROUND_MS)
+
+  expect(w.flights(), 'held still, the turn running').toMatchObject([{ isHeld: true }])
+  expect(w.state.queue).toMatchObject([{ session: LEDGER.id, item: 'p1' }])
+
+  await turnSettled(w)
 
   expect(w.flights(), 'let go').toEqual([])
   expect(w.state.queue).toEqual([])
   expect(await readyExport(ui)).toEqual([])
-
-  await turnSettled(w)
   expect(fromTheBoard(w), 'nothing to Claude').toEqual([])
 })
 
@@ -553,15 +556,9 @@ test("a held send written again as a yes leaves it keeps its pick-up's line as t
 
   w.put(sessionPaths(ROOT, PROJECT.key, LEDGER.id).meta, '{')
   await w.call('resolve', { item: closing, reason: 'Done in the chat' })
-  await w.clock.advance(2 * WATCH_MS)
+  await turnSettled(w)
 
-  expect(w.flights()).toMatchObject([
-    {
-      replies: [{ verdict: 'pickup' }, { item: staying }],
-      text: `From the board:\n${pickUp}\n- ${GO.title} → Go${CLOSES}`,
-      isHeld: true,
-    },
-  ])
+  expect(w.submitted).toEqual([`From the board:\n${pickUp}\n- ${GO.title} → Go${CLOSES}`])
 })
 
 test("a send held for Claude's turn carrying only a pick-up whose item Claude closed meanwhile is let go, nothing submitted: the pick-up is gone from Ready to send, with no word", async ($, on) => {

@@ -2223,12 +2223,24 @@ meets these.
 chat, it's already been resolved … if Claude deletes the ask, then there's
 no need to send it anymore. It can just disappear. The user doesn't need to
 authorise that." A message the window holds is judged again, reply by
-reply, at each look and as it goes, against its session as it stands then,
-as the fold reads its replies on their way (see "Which replies go in",
-under Delivery). A reply the fold has void (its item closed by Claude,
-answered by Lee from elsewhere first, dropped, or edited so the reply fits
-it no more; for the inbox's message, its session finished too) leaves the
-message, which is written
+reply, as it goes, against its session as it stands then, as the fold
+reads its replies on their way (see "Which replies go in", under
+Delivery). It is judged then only, not while the turn runs: a close or an
+edit Claude undoes within the turn (a reopen, an edit back) leaves the
+reply on its way, as the fold has it, where a judgement at a look in
+between dropped it for good (found in review, 29 November 2026). A reply
+leaves the message only for what settles it, its item standing:
+
+- closed by Claude, any reply;
+- closed by Lee's answer delivered first, an answer only: a comment on its
+  way still goes in, as "Which replies go in" says;
+- dropped;
+- edited so the reply fits it no more;
+- for the inbox's message, in a session finished.
+
+An answer barred only by another answer still on its way goes as claimed,
+as it did before: the fold sorts the two out, and should the other go void
+this one stands. Such a reply leaves the message, which is written
 again from the lines left, so Claude is never given it; a pick-up is
 judged as before, by its item still parked. A send to the window's own
 held session goes in finished or not, as the fold has it, since Lee may
@@ -2474,9 +2486,8 @@ app (see "The menu bar").
   keeps holding it while a turn runs, and submits it at once between turns.
   So does each look (the inbox's, every 1.5 seconds), should the message
   still be held between turns: the update as the turn ended failed, or no
-  load ran it then. A look finding it held while a turn runs writes nothing
-  but the replies gone void since (see "Dropped on the way", under "Ready
-  to send"), and one finding nothing held writes nothing. A turn's end that
+  load ran it then. A look finding it held while a turn runs, or finding
+  nothing held, writes nothing. A turn's end that
   no load heard leaves the
   turn running as the window has heard it, and the message held, until the
   next turn ends; the window's state says the same of it.

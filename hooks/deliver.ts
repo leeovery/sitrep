@@ -18,15 +18,15 @@
  * can take back: one update of the claims decides between the two, so a
  * send is taken back or goes, never both.
  *
- * A message held is judged again, reply by reply, at each look and as it
- * goes, as the fold reads its replies on their way: one the fold has void,
- * or a pick-up whose item left Parked, leaves it and Ready to send with no
- * word, the message written again as one carrying only the replies left,
- * and one left with nothing is let go, as a take-back lets it go. A session
- * read in part drops none: a look waits for a whole read, and a message
- * going goes as claimed but for a pick-up whose item such a read shows
- * gone, held back in Ready to send. The same discipline holds: one update
- * decides between a take-back, the submit and the judging.
+ * A message held is judged again, reply by reply, as it goes, and only
+ * then: one its item stands settled for, closed, dropped or edited past it
+ * (core's `settledBy`), or a pick-up whose item left Parked, leaves it and
+ * Ready to send with no word, the message written again as one carrying
+ * only the replies left, and one left with nothing is let go, as a
+ * take-back lets it go. A session read in part drops none: the message goes
+ * as claimed but for a pick-up whose item such a read shows gone, held back
+ * in Ready to send. The same discipline holds: one update decides between a
+ * take-back and the submit, the judging with it.
  *
  * Claude Code taking it is heard from the submit resolving with no drop, or
  * from the turn it starts, whose text is the message's; whichever comes
@@ -49,10 +49,10 @@ import type { PromptOrigin, PromptSubmitResult, Timer } from 'claude-code'
 import {
   boardMessage,
   deliveredMark,
-  isCarriedVoid,
   isObject,
   messageText,
   sentLines,
+  settledBy,
   USER,
   type Body,
   type Entry,
@@ -82,7 +82,6 @@ import {
   heldProject,
   heldRead,
   isHoldOn,
-  lastHeld,
   refresh,
   sayInFlight,
   serially,
@@ -389,22 +388,20 @@ const endIf = async (host: Host, isEnding: (current: SitrepInFlight) => boolean)
 const endedUnwritten = (host: Host) => serially(() => refresh(host))
 
 /**
- * What follows replies leaving claims the window holds (`judged`): a send's
- * gone are gone from Ready to send too, with no word, the inbox's left void
- * in the inbox; those held back stay in Ready to send, carried no more; and
- * the held session is folded again. Nothing where none left.
+ * What follows replies leaving a claim the window holds (`judged`): a
+ * send's gone are gone from Ready to send too, with no word, the inbox's
+ * left void in the inbox; those held back stay in Ready to send, carried no
+ * more; and the held session is folded again. Nothing where none left.
  */
-const forgetLeft = async (host: Host, judging: readonly Judged[]) => {
-  const gone = judging.flatMap(each => each.gone ?? [])
+const forgetLeft = async (host: Host, judging: Judged | undefined) => {
+  const gone = judging?.gone
 
-  if (gone.length === 0 && judging.every(each => each.heldBack === undefined)) {
+  if (gone === undefined && judging?.heldBack === undefined) {
     return
   }
 
-  if (gone.some(part => part.source === 'send')) {
-    await host.state.queue.update(queue =>
-      queue.filter(each => !gone.some(part => isCarriedBy(part, each))),
-    )
+  if (gone?.source === 'send') {
+    await host.state.queue.update(queue => queue.filter(each => !isCarriedBy(gone, each)))
   }
 
   await endedUnwritten(host)
@@ -967,20 +964,19 @@ const foldEach = async (host: Host, judging: readonly PickedFrom[]) => {
 }
 
 /**
- * The sessions the claims among `flights` are judged in, by id, each once:
- * the held session as `held` has it, and every other one their pick-ups
- * name as it stands now. No other is read: a send's other replies are on
- * their way only in the held session, where the window's heartbeat says
- * them, and the inbox's message goes to the session the window delivers for.
+ * The sessions a held claim is judged in, by id, each once: the held
+ * session as `held` has it, and every other one its pick-ups name as it
+ * stands now. No other is read: a send's other replies go to the held
+ * session, and the inbox's message to the session the window delivers for.
  */
 const readNow = async (
   host: Host,
-  flights: readonly SitrepInFlight[],
+  flight: SitrepInFlight,
   held: FoldedRead | undefined,
 ): Promise<ReadNow> => {
   const judging = new Map<string, PickedFrom>()
 
-  for (const each of flights.flatMap(pickedFrom)) {
+  for (const each of pickedFrom(flight)) {
     if (!judging.has(each.session) && each.session !== held?.session.id) {
       judging.set(each.session, each)
     }
@@ -1009,31 +1005,27 @@ const isStillParked = (from: Session | undefined, item: string, reply: SitrepRep
 
 /**
  * What judging a reply a held claim carries again comes to: it goes; it is
- * gone, its session read whole having it void; or, a pick-up whose item a
- * read in part has left Parked, it is in doubt, as such a read can show an
- * item gone that is not.
+ * gone, its session read whole having it settled; or, a pick-up whose item
+ * a read in part has left Parked, it is in doubt, as such a read can show
+ * an item gone that is not.
  */
 type Verdict = 'goes' | 'gone' | 'doubted'
 
 /**
- * Judges a reply a held claim carries again as its sessions stand (`read`)
- * at `now` (`Verdict`): the inbox's is gone where the fold has its line
- * void; a send's pick-up where its item has left Parked (`isStillParked`);
- * any other of a send's where the fold has it void on its way (core's
- * `isCarriedVoid`), its item closed by Claude, answered by Lee first from
- * elsewhere, dropped, or edited past it. A session not read, as one the
- * window holds no more, or a heartbeat saying it no more, as just after the
- * claim, is no word, and the reply goes as claimed; so does one judged in a
- * session read in part, but for a pick-up, which is in doubt.
+ * Judges a reply a held claim carries again as its sessions stand (`read`;
+ * `Verdict`): every one of the inbox's is gone in a session finished; a
+ * pick-up, where its item has left Parked (`isStillParked`); any other,
+ * where its item stands settled (core's `settledBy`). A session not read,
+ * as one the window holds no more, or an item it does not hold, is no word,
+ * and the reply goes as claimed; so does one judged in a session read in
+ * part, but for a pick-up, which is in doubt.
  */
-const goesNow = (flight: SitrepInFlight, read: ReadNow, now: number) => {
+const goesNow = (flight: SitrepInFlight, read: ReadNow) => {
   const held = whole(read.get(flight.session))
 
   return (reply: SitrepReplyBody): Verdict => {
-    if (flight.source === 'inbox') {
-      const line = held?.replies.find(each => each.id === reply.id)
-
-      return line?.delivery === 'void' ? 'gone' : 'goes'
+    if (flight.source === 'inbox' && held?.finished !== undefined) {
+      return 'gone'
     }
 
     if (reply.verdict === 'pickup') {
@@ -1047,50 +1039,37 @@ const goesNow = (flight: SitrepInFlight, read: ReadNow, now: number) => {
       return from?.isWhole === true ? 'gone' : 'doubted'
     }
 
-    const claim = { writer: flight.writer, at: flight.claimedAt }
+    const item = held?.items.get(reply.item)
 
-    return held !== undefined && isCarriedVoid(held, claim, reply, now) ? 'gone' : 'goes'
+    return item !== undefined && settledBy(item, reply) !== undefined ? 'gone' : 'goes'
   }
 }
 
-/** The replies held claims carry that go no more (`goesNow`): those gone, and the pick-ups in doubt; and the sessions they were judged in, which each claim is written again from. */
+/** The replies a held claim carries that go no more (`goesNow`): those gone, and the pick-ups in doubt, held back in Ready to send; and the sessions they were judged in, which the claim is written again from. */
 type Judgement = { read: ReadNow; gone: SitrepReplyBody[]; doubted: SitrepReplyBody[] }
 
 /**
- * Judges again the replies the held claims among `flights` carry, each
- * claim in `held`, the held session folded, and in every other session it
- * names as that stands now (`Judgement`). None from a claim an older load
- * made, which kept no lines, and goes as claimed.
+ * Judges again the replies a held claim carries, in `held`, the held
+ * session folded, and in every other session it names as that stands now
+ * (`Judgement`). None from a claim an older load made, which kept no lines,
+ * and goes as claimed.
  */
 const judgedNow = async (
   host: Host,
-  flights: readonly SitrepInFlight[],
+  flight: SitrepInFlight,
   held: FoldedRead | undefined,
 ): Promise<Judgement> => {
-  const lined = flights.filter(each => each.isHeld && isLined(each))
-
-  if (lined.length === 0) {
+  if (!isLined(flight)) {
     return { read: new Map(), gone: [], doubted: [] }
   }
 
-  const read = await readNow(host, lined, held)
-  const now = await host.clock.now()
-  const verdicts = lined.flatMap(flight => {
-    const goes = goesNow(flight, read, now)
-
-    return flight.replies.map(reply => ({ reply, verdict: goes(reply) }))
-  })
+  const read = await readNow(host, flight, held)
+  const goes = goesNow(flight, read)
+  const verdicts = flight.replies.map(reply => ({ reply, verdict: goes(reply) }))
   const judgedAs = (verdict: Verdict) =>
     verdicts.flatMap(each => (each.verdict === verdict ? [each.reply] : []))
 
   return { read, gone: judgedAs('gone'), doubted: judgedAs('doubted') }
-}
-
-/** What leaves held claims as they are judged again: the replies gone, and the pick-ups held back in Ready to send; and the sessions they were judged in (`Judgement`). */
-type Leaving = {
-  read: ReadNow
-  gone: readonly SitrepReplyBody[]
-  heldBack: readonly SitrepReplyBody[]
 }
 
 /** A held claim as what leaves it leaves it: what it keeps, none once nothing is left; and the parts gone and held back, each a claim of its own, none where nothing did. */
@@ -1131,13 +1110,14 @@ const isAmong = (replies: readonly SitrepReplyBody[]) => (reply: SitrepReplyBody
   replies.some(each => isSameReply(each, reply))
 
 /**
- * A held claim less the replies that leave it (`Leaving`), written again
- * from those left (`rewritten`), so Claude is never given them (`Judged`).
- * One an older load claimed, which kept no lines, stays as it is.
+ * A held claim less the replies its judgement takes out of it, those gone
+ * and those in doubt, held back (`Judgement`), written again from those
+ * left (`rewritten`), so Claude is never given them (`Judged`). One an
+ * older load claimed, which kept no lines, stays as it is.
  */
-const judged = (flight: SitrepInFlight, { read, gone, heldBack }: Leaving): Judged => {
+const judged = (flight: SitrepInFlight, { read, gone, doubted }: Judgement): Judged => {
   const isGone = isAmong(gone)
-  const isHeldBack = isAmong(heldBack)
+  const isHeldBack = isAmong(doubted)
   const isLeaving = (reply: SitrepReplyBody) => isGone(reply) || isHeldBack(reply)
 
   if (!isLined(flight) || !flight.replies.some(isLeaving)) {
@@ -1161,37 +1141,6 @@ const judged = (flight: SitrepInFlight, { read, gone, heldBack }: Leaving): Judg
 }
 
 /**
- * Judges again each message the window holds, at a look, against its
- * sessions as they stand (`judgedNow`): the held one as the window last
- * folded it, which the watch keeps current, read no further, and each
- * other one it names as it stands now. One update of the claims takes every
- * reply gone out of the message it was in, and lets go of a message left
- * with nothing, as a take-back lets it go; one submitted since is Claude
- * Code's, and goes as it is. So a take-back or the submit racing it lands
- * first, or finds it judged. What it took is gone from Ready to send, with
- * no word (`forgetLeft`). A pick-up in doubt stays, for a look reading its
- * session whole to judge. Nothing where nothing is held.
- */
-export const judgeHeld = async (host: Host) => {
-  const { read, gone } = await judgedNow(host, await flightNow(host), lastHeld())
-
-  if (gone.length === 0) {
-    return
-  }
-
-  let judging: Judged[] = []
-
-  await changeFlight(host, flights => {
-    judging = flights.map(each =>
-      each.isHeld ? judged(each, { read, gone, heldBack: [] }) : { kept: each },
-    )
-
-    return judging.flatMap(each => each.kept ?? [])
-  })
-  await forgetLeft(host, judging)
-}
-
-/**
  * Submits the first message in flight while the window holds it, should the
  * main conversation have been between turns for `SETTLE_MS` as the window
  * has heard it, so a prompt Lee typed mid-turn starts its turn first; not
@@ -1210,11 +1159,14 @@ export const judgeHeld = async (host: Host) => {
  * first, as the window knows its claims, it writes nothing. The submit is
  * not waited on: a hook waiting on its own submit never ends, and one made
  * as a turn ends starts a turn of its own about 13 ms later (a live probe).
- * It is judged again as it goes, its held session read afresh: it goes
- * without each reply gone (`judgedNow`), gone from Ready to send with no
- * word, and without each pick-up in doubt, held back there; one left with
- * nothing is let go, as a take-back lets it go, the next held going in its
- * place, as it goes where a take-back lands first. Whether it submitted one.
+ *
+ * It is judged again as it goes, and only then, its held session read
+ * afresh: a close or an edit Claude undoes within the turn leaves its reply
+ * on its way. It goes without each reply gone (`judgedNow`), gone from
+ * Ready to send with no word, and without each pick-up in doubt, held back
+ * there; one left with nothing is let go, as a take-back lets it go, the
+ * next held going in its place, as it goes where a take-back lands first.
+ * Whether it submitted one.
  *
  * Run at the claim, as the wait on the second ends (`settled`), and at
  * each look, for a message held between turns: its wait was cut short by a
@@ -1247,13 +1199,8 @@ export const sendHeld = async (host: Host): Promise<boolean> => {
     return false
   }
 
-  const { read, gone, doubted } = await judgedNow(
-    host,
-    [claimed],
-    await serially(() => heldRead(host)),
-  )
-  const leaving = { read, gone, heldBack: doubted }
-  const { going, judging, isAgain } = await takeFirst(host, claimed, leaving, isGoing)
+  const judgement = await judgedNow(host, claimed, await serially(() => heldRead(host)))
+  const { going, judging, isAgain } = await takeFirst(host, claimed, judgement, isGoing)
 
   if (going === undefined) {
     await forgetLeft(host, judging)
@@ -1274,42 +1221,42 @@ export const sendHeld = async (host: Host): Promise<boolean> => {
   return true
 }
 
-/** What the update taking the first held to submit came to: the claim going, as judged; what judging it came to; and whether to try again, another claim first by then, or this one let go with nothing left. */
-type Taking = { going?: SitrepInFlight; judging: Judged[]; isAgain: boolean }
+/** What the update taking the first held to submit came to: the claim going, as judged; what judging it came to, none where it found another first or none going; and whether to try again, another claim first by then, or this one let go with nothing left. */
+type Taking = { going?: SitrepInFlight; judging?: Judged; isAgain: boolean }
 
 /**
  * Takes the first message in flight to submit, in one update, while it is
- * still `claimed` and `isGoing` holds: less the replies `leaving` names
- * (`judged`), or let go where none is left, as a take-back lets it go. A
- * take-back landing first leaves nothing to take.
+ * still `claimed` and `isGoing` holds: less the replies `judgement` takes
+ * out of it (`judged`), or let go where none is left, as a take-back lets
+ * it go. A take-back landing first leaves nothing to take.
  */
 const takeFirst = async (
   host: Host,
   claimed: SitrepInFlight,
-  leaving: Leaving,
+  judgement: Judgement,
   isGoing: (flights: readonly SitrepInFlight[]) => boolean,
 ): Promise<Taking> => {
-  let taking: Taking = { judging: [], isAgain: false }
+  let taking: Taking = { isAgain: false }
 
   await changeFlight(host, flights => {
     const [first, ...behind] = flights
 
     if (first === undefined || !isGoing(flights)) {
-      taking = { judging: [], isAgain: false }
+      taking = { isAgain: false }
 
       return flights
     }
 
     if (!isClaim(first, claimed)) {
-      taking = { judging: [], isAgain: true }
+      taking = { isAgain: true }
 
       return flights
     }
 
-    const judging = judged(first, leaving)
+    const judging = judged(first, judgement)
     const going = judging.kept === undefined ? undefined : { ...judging.kept, isHeld: false }
 
-    taking = { going, judging: [judging], isAgain: going === undefined }
+    taking = { going, judging, isAgain: going === undefined }
 
     return going === undefined ? behind : [going, ...behind]
   })
