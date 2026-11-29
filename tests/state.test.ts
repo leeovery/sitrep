@@ -13,6 +13,7 @@ import {
   presenceText,
   QUIET,
   questionShown,
+  settlesAt,
   SHOWN_LENGTH,
   stateOf,
   toolAsked,
@@ -140,6 +141,14 @@ test('a question with no first question to show shows none', () => {
 test('a window that has heard nothing is your turn since it attached; after a turn, since the turn ended', () => {
   expect(stateOf(QUIET, T0)).toEqual({ is: 'yourTurn', since: T0 })
   expect(stateOf(turnEnded(QUIET, T0 + 9_000), T0)).toEqual({ is: 'yourTurn', since: T0 + 9_000 })
+})
+
+test('the conversation settles a given while after its last turn ended; at once before any turn ended; never while a turn runs', () => {
+  const ended = turnEnded(turnStarted(QUIET, T0), T0 + 9_000)
+
+  expect(settlesAt(ended, 1_000)).toBe(T0 + 10_000)
+  expect(settlesAt(QUIET, 1_000)).toBe(-Infinity)
+  expect(settlesAt(turnStarted(ended, T0 + 9_500), 1_000)).toBeUndefined()
 })
 
 test("a turn is working since it began, with its own loop's latest tool still running", () => {

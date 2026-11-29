@@ -14,6 +14,7 @@ import {
   postedId,
   PROMPT,
   startedId,
+  turnSettled,
   world,
   type World,
 } from './world'
@@ -267,8 +268,7 @@ test('a send taken after Claude moved to another session mid-turn is written int
     await w.call('start', { name: 'Themes', summary: 'The dark palette', project: PROJECT.name }),
   )
 
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(kindsIn(w, paths.log(W1))).toEqual(['ask', 'reply', 'delivered'])
   expect(w.files.has(sessionPaths(ROOT, PROJECT.key, themes).log(W1))).toBe(false)
@@ -286,8 +286,7 @@ test('a yes Claude made a choice while its send waited reaches Claude all the sa
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   await w.call('edit', { item: id, wants: 'choice', options: ['Now', 'Later'] })
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([
     `From the board:\n- Review Tickets & Replies, round 1 → Approve${CLOSES}`,
@@ -338,8 +337,7 @@ test("send closes an inline board once the send is claimed, not waiting for Clau
   expect(w.panes.has('sitrep')).toBe(false)
   expect(w.state.pane).toMatchObject({ isOpen: false, selected: null })
 
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(kindsIn(w, paths.log(W1))).toEqual(['ask', 'reply', 'delivered'])
   expect(w.state.queue).toEqual([])

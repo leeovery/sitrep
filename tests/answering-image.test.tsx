@@ -37,7 +37,17 @@ import {
   W3,
 } from './data'
 import { beat, delivered, drop, file, park, reply } from './lines'
-import { asked, CONVERSATION, lost, openAsk, pressYes, world, writeDoor, type World } from './world'
+import {
+  asked,
+  CONVERSATION,
+  lost,
+  openAsk,
+  pressYes,
+  turnSettled,
+  world,
+  writeDoor,
+  type World,
+} from './world'
 
 tier('user')
 
@@ -264,8 +274,7 @@ test('an answer with an image is on its way from the moment it goes: frozen in R
   held.end()
   await typed
   await w.turnStarts(RODE_WITH_GO)
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([
     RODE_WITH_GO,

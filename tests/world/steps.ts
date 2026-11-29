@@ -2,6 +2,7 @@
 import type { RenderPropsOf } from 'claude-code'
 import { expect, type Mounted } from '../kit'
 import { parseEntries, parsePresence, type SessionPaths } from '../../core'
+import { SETTLE_MS } from '../../hooks/deliver'
 import { PROJECT_KEY, REVIEW, W1 } from '../data'
 import { postedId } from './calls'
 import type { World } from './index'
@@ -42,6 +43,12 @@ export const asking = async (
 export const turnEnded = async (w: World, how?: Parameters<World['turnEnds']>[0]) => {
   await w.turnEnds(how)
   await w.clock.settle()
+}
+
+/** The main conversation's turn ending, and the second it waits before a held message goes passing, nothing starting meanwhile. */
+export const turnSettled = async (w: World, how?: Parameters<World['turnEnds']>[0]) => {
+  await turnEnded(w, how)
+  await w.clock.advance(SETTLE_MS)
 }
 
 /** The band's count of what waits on Lee in this session, as it reads whole. */

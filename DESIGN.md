@@ -2483,8 +2483,10 @@ app (see "The menu bar").
     the message is held on for that turn: still Lee's to take back, and
     judged again as it goes (see "Dropped on the way", under "Ready to
     send"). The same second holds wherever this section has a message go as
-    a turn ends or between turns: behind another, at a load, at a look, at a
-    `/clear`. A press of send waits out what is left of the second; a press
+    a turn ends or between turns: behind another, at a load, at a look. A
+    `/clear` is the exception: the next conversation has no turn ended
+    (`endedAt`), so the first held message goes into it at the first look,
+    as before. A press of send waits out what is left of the second; a press
     of send or `↑ send now` while the window is stopped goes at once, since
     only a submit made inside the press is taken then. A prompt Lee sends in
     the moment between the second ending and the submit still goes first,

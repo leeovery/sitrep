@@ -12,7 +12,7 @@
  */
 import { expect, test, tier } from './kit'
 import { HEARTBEAT_MS, sessionPaths, type SessionPaths } from '../core'
-import { keptFlights, QUIET_MS } from '../hooks/deliver'
+import { keptFlights, QUIET_MS, SETTLE_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
 import type { SitrepInFlight, SitrepStoredFlights } from '../types'
 import { CLOSES, PROJECT, REVIEW, ROOT, SENDER, W1 } from './data'
@@ -25,6 +25,7 @@ import {
   lost,
   sendingIn,
   startedId,
+  turnSettled,
   world,
   type World,
 } from './world'
@@ -221,8 +222,7 @@ for (const source of ['send', 'inbox'] as const) {
 
     w.dropPrompts()
     await w.turnStarts('Look at the failing test instead.')
-    await w.turnEnds()
-    await w.clock.settle()
+    await turnSettled(w)
 
     expect(w.submitted).toEqual([MESSAGE, MESSAGE])
     expectWrittenOnce(w, paths, source)
@@ -391,6 +391,7 @@ test('send never taken: let go once the window was quiet a while, the heartbeat 
   const turn = w.holdPrompts()
 
   lost(w.turnEnds())
+  await w.clock.advance(SETTLE_MS)
   await turn.arrived
   turn.lose()
   await w.clock.advance(QUIET_MS + WATCH_MS)

@@ -8,7 +8,7 @@
 import type { RenderPropsOf } from 'claude-code'
 import { expect, test, tier, type Engine } from './kit'
 import { parseEntries, type SessionPaths } from '../core'
-import { QUIET_MS } from '../hooks/deliver'
+import { QUIET_MS, SETTLE_MS } from '../hooks/deliver'
 import { SEND_NOW } from '../hooks/draw/ready'
 import { WATCH_MS } from '../hooks/window'
 import { readyHeading, readyRows, rowsOf } from './drawn'
@@ -25,6 +25,7 @@ import {
   pressYes,
   sendingIn,
   turnEnded,
+  turnSettled,
   world,
   writeDoor,
   type Board,
@@ -129,7 +130,7 @@ test("a send held for Claude's turn is sealed: a reply after it lands in a queue
   expect(w.state.queue).toMatchObject([{ item: first }])
   expect(await readyRows(ui)).toEqual([readyHeading(1), ...held(1)])
 
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1)])
   expect(repliedIn(w, paths)).toEqual([first])
@@ -156,7 +157,7 @@ test("sent while the first is held, the second queue is a send of its own, held 
   expect(w.state.board?.waiting, 'the board folds them on their way at its next look').toBe(1)
 
   const turn = w.holdPrompts()
-  const ended = turnEnded(w)
+  const ended = turnSettled(w)
 
   await turn.arrived
   await w.turnStarts(message(1))
@@ -171,7 +172,7 @@ test("sent while the first is held, the second queue is a send of its own, held 
 
   turn.end()
   await ended
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(2)])
   expect(repliedIn(w, paths)).toEqual([first, second])
@@ -197,7 +198,7 @@ test("taking back the first send while a second waits puts its replies back amon
   expect(sendingItems(w, paths)).toEqual([[second]])
   expect(w.state.board?.waiting, 'its ask waits on Lee again at once').toBe(2)
 
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(2)])
   expect(repliedIn(w, paths)).toEqual([second])
@@ -216,9 +217,9 @@ test('taking back the second send puts its replies back among those still to sen
   expect(flightsIn(w)).toEqual([{ items: [first], isHeld: true }])
   expect(await readyRows(ui)).toEqual([readyHeading(3), ...held(1), ...toSend(2, 3), ...CONTROLS])
 
-  await turnEnded(w)
+  await turnSettled(w)
   await w.turnStarts(message(1))
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1)])
   expect(repliedIn(w, paths)).toEqual([first])
@@ -252,9 +253,9 @@ test('a pick-up from Parked while a send is held joins no part of it: it is a qu
     { items: [parked], isHeld: true },
   ])
 
-  await turnEnded(w)
+  await turnSettled(w)
   await w.turnStarts(message(1))
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([
     message(1),
@@ -286,11 +287,11 @@ test('one answer to an item across the sends: an ask a held send carries offers 
     undefined,
   ])
 
-  await turnEnded(w)
+  await turnSettled(w)
   await w.turnStarts(message(1))
-  await turnEnded(w)
+  await turnSettled(w)
   await w.turnStarts(message(2))
-  await turnEnded(w)
+  await turnSettled(w)
   await w.clock.advance(4 * WATCH_MS)
 
   expect(w.submitted).toEqual([message(1), message(2)])
@@ -314,11 +315,11 @@ test('a reload with two sends held keeps them both, said in the heartbeat in the
   expect(sendingItems(w, paths)).toEqual([[first], [second]])
   expect(w.state.board?.waiting).toBe(1)
 
-  await turnEnded(w)
+  await turnSettled(w)
   expect(w.submitted).toEqual([message(1)])
 
   await w.turnStarts(message(1))
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(2)])
   expect(repliedIn(w, paths)).toEqual([first, second])
@@ -406,7 +407,7 @@ test('an answer written in the prompt and sent while Claude is mid-turn, nothing
   )
   expect(await ui.find({ key: `readyrewrite:${w.item(list)}` }), 'frozen').toBeUndefined()
 
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toHaveLength(1)
   expect(repliedIn(w, paths)).toEqual([list])
@@ -428,9 +429,9 @@ test('a yes given after an answer written in the prompt is held lands in a queue
   ])
   expect(await readyRows(ui)).toEqual([readyHeading(2), ...ANSWER_HELD, ...held(3)])
 
-  await turnEnded(w)
+  await turnSettled(w)
   await w.turnStarts(w.submitted[0] ?? '')
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toHaveLength(2)
   expect(w.submitted[1]).toBe(message(3))
@@ -510,7 +511,7 @@ test('the first send refused with a second held behind it: both are let go toget
 
   await twoHeld(w, ui, ids)
   w.dropPrompts('the session is closing')
-  await turnEnded(w)
+  await turnSettled(w)
   await w.clock.advance(QUIET_MS + WATCH_MS)
 
   expect(w.submitted).toEqual([message(1)])
@@ -533,6 +534,7 @@ test('the first send never taken with a second held behind it: both are let go t
   const turn = w.holdPrompts()
 
   lost(w.turnEnds())
+  await w.clock.advance(SETTLE_MS)
   await turn.arrived
   turn.lose()
   await w.clock.advance(QUIET_MS - 1)
@@ -584,7 +586,7 @@ test('two sends held as a /clear ends the conversation go into the next in turn:
   expect(flightsIn(w)).toEqual([{ items: [second], isHeld: true }])
 
   await w.turnStarts(message(1))
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(2)])
   expect(repliedIn(w, paths)).toEqual([first, second])
@@ -600,7 +602,7 @@ test("a take-back of the first send landing before the turn's end it raced: the 
   await twoHeld(w, ui, ids)
   going.hold(([head]) => head?.isHeld === false)
 
-  const ended = turnEnded(w)
+  const ended = turnSettled(w)
 
   await going.arrived
   await ui.press({ key: w.takeBack(0) })
@@ -619,7 +621,7 @@ test("a send behind one submitted waits for the turn that one starts: its submit
   const [first = '', second = '', third = ''] = ids
 
   await twoHeld(w, ui, ids)
-  await turnEnded(w)
+  await turnSettled(w)
   expect(w.submitted).toEqual([message(1)])
   expect(repliedIn(w, paths), 'its submit resolved').toEqual([first])
 
@@ -634,11 +636,11 @@ test("a send behind one submitted waits for the turn that one starts: its submit
   ])
 
   await w.turnStarts(message(1))
-  await turnEnded(w)
+  await turnSettled(w)
   expect(w.submitted).toEqual([message(1), message(2)])
 
   await w.turnStarts(message(2))
-  await turnEnded(w)
+  await turnSettled(w)
   expect(w.submitted).toEqual([message(1), message(2), message(3)])
   expect(repliedIn(w, paths)).toEqual([first, second, third])
 })
@@ -649,35 +651,34 @@ test("a turn another prompt starts while the next send waits on the turn of the 
   const [first = '', second = ''] = ids
 
   await twoHeld(w, ui, ids)
-  await turnEnded(w)
+  await turnSettled(w)
   await w.turnStarts('Something Lee typed meanwhile.')
-  await turnEnded(w)
+  await turnSettled(w)
   await w.clock.advance(4 * WATCH_MS)
 
   expect(w.submitted, "none after another prompt's turn").toEqual([message(1)])
   expect(flightsIn(w)).toEqual([{ items: [second], isHeld: true }])
 
   await w.turnStarts(message(1))
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(2)])
   expect(repliedIn(w, paths)).toEqual([first, second])
 })
 
-test("two sends held as Lee stops Claude's turn: the first goes as the stopped turn ends, the second once the turn the first started has ended", async ($, on) => {
+test("two sends held as Lee stops Claude's turn: the first goes a second after the stopped turn ends, the second once the turn the first started has ended", async ($, on) => {
   const w = world($, on)
   const { paths, ids, ui } = await reviewing(w)
   const [first = '', second = ''] = ids
 
   await twoHeld(w, ui, ids)
-  await w.turnEnds({ isAborted: true })
-  await w.clock.settle()
+  await turnSettled(w, { isAborted: true })
 
   expect(w.submitted).toEqual([message(1)])
   expect(flightsIn(w)).toEqual([{ items: [second], isHeld: true }])
 
   await w.turnStarts(message(1))
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(2)])
   expect(repliedIn(w, paths)).toEqual([first, second])
@@ -689,7 +690,7 @@ test('should the turn a submitted send started never be heard, the send behind i
   const [first = '', second = ''] = ids
 
   await twoHeld(w, ui, ids)
-  await turnEnded(w)
+  await turnSettled(w)
   await w.clock.advance(QUIET_MS - 1)
   expect(w.submitted).toEqual([message(1)])
 
@@ -697,6 +698,26 @@ test('should the turn a submitted send started never be heard, the send behind i
   expect(w.submitted).toEqual([message(1), message(2)])
   expect(repliedIn(w, paths)).toEqual([first, second])
   expect(notSent(w)).toEqual([])
+})
+
+test('a send behind another waits out the second after the turn on the one ahead ends, as the first did', async ($, on) => {
+  const w = world($, on)
+  const { paths, ids, ui } = await reviewing(w)
+  const [first = '', second = ''] = ids
+
+  await twoHeld(w, ui, ids)
+  await turnSettled(w)
+  await w.turnStarts(message(1))
+  await turnEnded(w)
+  await w.clock.advance(SETTLE_MS - 1)
+
+  expect(w.submitted, 'held through the second').toEqual([message(1)])
+  expect(flightsIn(w)).toEqual([{ items: [second], isHeld: true }])
+
+  await w.clock.advance(1)
+
+  expect(w.submitted, 'goes as the second ends').toEqual([message(1), message(2)])
+  expect(repliedIn(w, paths)).toEqual([first, second])
 })
 
 /** Claude Code's refusal of every plugin's prompt once Lee has stopped Claude's turn, until he next types in the window (live, 2.1.318). */
@@ -717,11 +738,11 @@ const behindStop = (...rounds: number[]) => [
 /** Whether the window is marked stopped, Claude Code refusing its prompts until Lee's input. */
 const isStopped = (w: World) => w.state.stopped === true
 
-/** Lee stops Claude's turn, and from then Claude Code refuses the board's prompts until he types in the window. */
+/** Lee stops Claude's turn, and from then Claude Code refuses the board's prompts until he types in the window: the first held, going a second after, is refused. */
 const interrupted = async (w: World) => {
   w.dropPrompts(STOPPED)
   await w.turnEnds({ isAborted: true })
-  await w.clock.settle()
+  await w.clock.advance(SETTLE_MS)
 }
 
 /** Lee types in the window: Claude Code takes the board's prompts again, and his message starts a turn. */
@@ -766,7 +787,7 @@ test("a send Claude Code refuses as Lee stopped Claude's turn is not let go: hel
   expect(isStopped(w), "Lee's turn lifts the mark").toBe(false)
   expect(w.submitted, 'held to the end of his turn').toEqual([message(1)])
 
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(1)])
   expect(repliedIn(w, paths)).toEqual([first])
@@ -807,13 +828,13 @@ test("a send sealed behind the first while the window is stopped stays behind it
   expect(await ui.findAll({ key: 'send-now' })).toHaveLength(1)
 
   await leeTypes(w)
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(1)])
   expect(flightsIn(w)).toEqual([{ items: [second], isHeld: true }])
 
   await w.turnStarts(message(1))
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(1), message(2)])
   expect(repliedIn(w, paths)).toEqual([first, second])
@@ -866,7 +887,7 @@ test("send pressed while the window is stopped submits from within Lee's press, 
   expect(repliedIn(w, paths)).toEqual([first])
 
   await w.turnStarts(message(1))
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted.at(-1)).toBe(message(2))
   expect(repliedIn(w, paths)).toEqual([first, second])
@@ -890,6 +911,32 @@ test('send pressed while the window is stopped and nothing is in flight goes in 
   expect(repliedIn(w, paths)).toEqual([first, second])
 })
 
+for (const [pressed, key] of [
+  ['send', 'send'],
+  ['send now', 'send-now'],
+] as const) {
+  test(`${pressed} pressed while the window is stopped, within the second after a turn ended, goes at once from the press`, async ($, on) => {
+    const w = world($, on)
+    const { paths, ids, ui } = await reviewing(w)
+    const [first = '', second = ''] = ids
+
+    await holding(w, ui, ids)
+    await interrupted(w)
+    await approve(w, ui, second)
+    // A turn whose start no load heard, as one a reload landed in, ends with the window still stopped.
+    await turnEnded(w)
+    expect(isStopped(w)).toBe(true)
+
+    w.dropPrompts()
+    await ui.press({ key })
+    await w.clock.settle()
+
+    expect(w.submitted, 'from the press, not a second after').toEqual([message(1), message(1)])
+    expect(isStopped(w)).toBe(false)
+    expect(repliedIn(w, paths)).toEqual([first])
+  })
+}
+
 test('send now shows only while the window is stopped, beside the first send held', async ($, on) => {
   const w = world($, on)
   const { ids, ui } = await reviewing(w)
@@ -912,7 +959,7 @@ test("refused again for the same reason after Lee's turn, the window is marked s
   await holding(w, ui, ids)
   await interrupted(w)
   await w.turnStarts('A task notification, which Claude Code does not count as input.')
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(1)])
   expect(flightsIn(w)).toEqual([{ items: [first], isHeld: true }])
@@ -923,7 +970,7 @@ test("refused again for the same reason after Lee's turn, the window is marked s
   expect(flightsIn(w), 'no quiet lets it go').toEqual([{ items: [first], isHeld: true }])
 
   await leeTypes(w)
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(1), message(1)])
   expect(repliedIn(w, paths)).toEqual([first])
@@ -938,7 +985,7 @@ test("a send held while the window was stopped, refused for another reason once 
   await interrupted(w)
   await w.turnStarts('Look at the failing test instead.')
   w.dropPrompts('the session is closing')
-  await turnEnded(w)
+  await turnSettled(w)
   await w.clock.advance(QUIET_MS + WATCH_MS)
 
   expect(w.submitted).toEqual([message(1), message(1)])
@@ -967,7 +1014,7 @@ test('taking back the only send while the window is stopped puts its replies bac
   expect(w.state.board?.waiting).toBe(3)
 
   await leeTypes(w)
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1)])
   expect(notSent(w)).toEqual([])
@@ -1024,7 +1071,7 @@ test("a prompt Lee types that the answering mode takes lifts the stop, though no
 
   await ui.press({ key: 'send' })
   await w.turnStarts(message(1))
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted.at(-1)).toBe(
     `From the board:\n- Name the release → answer: “Harbour”${CLOSES}`,
@@ -1096,7 +1143,7 @@ test("an answer going in with an image is a prompt of Lee's going on: the window
 
   expect(isStopped(w)).toBe(false)
 
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), RODE, message(1)])
   expect(repliedIn(w, paths)).toEqual([words, first])
@@ -1156,12 +1203,12 @@ test("an answer going in with an image while a send is held goes ahead of it, an
 
   expect(repliedIn(w, paths)).toEqual([words])
 
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted, 'nothing goes until the answer’s turn is heard').toEqual([RODE])
 
   await w.turnStarts(RODE)
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([RODE, message(1)])
   expect(repliedIn(w, paths)).toEqual([words, first])
@@ -1175,12 +1222,12 @@ test("an answer typed while Claude's turn runs holds the send behind it however 
 
   await answeredWithImage($)
   await w.clock.advance(2 * QUIET_MS)
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([RODE])
 
   await w.turnStarts(RODE)
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([RODE, message(1)])
   expect(repliedIn(w, paths)).toEqual([words, first])
@@ -1193,7 +1240,7 @@ test("an answer folded into Claude's running turn, starting no turn of its own, 
   await answeringWhileHeld(w, ui, ids)
   await answeredWithImage($)
   await w.clock.advance(2 * QUIET_MS)
-  await turnEnded(w)
+  await turnSettled(w)
   await w.clock.advance(QUIET_MS - WATCH_MS)
 
   expect(w.submitted).toEqual([RODE])
@@ -1212,14 +1259,14 @@ test('an answer whose turn starts before its hook hears back holds the send behi
   const typed = answeredWithImage($)
 
   await held.arrived
-  await turnEnded(w)
+  await turnSettled(w)
   await w.turnStarts(RODE)
 
   expect(repliedIn(w, paths)).toEqual([words])
 
   held.end()
   await typed
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([RODE, message(1)])
   expect(repliedIn(w, paths)).toEqual([words, first])
@@ -1350,7 +1397,10 @@ test("Lee's turn starting between a submit and Claude Code's refusal of it leave
   w.dropPrompts(STOPPED)
 
   const turn = w.holdPrompts()
-  const refused = w.turnEnds({ isAborted: true })
+
+  await w.turnEnds({ isAborted: true })
+
+  const refused = w.clock.advance(SETTLE_MS)
 
   await turn.arrived
   await w.turnStarts('Look at the failing test instead.')
@@ -1363,7 +1413,7 @@ test("Lee's turn starting between a submit and Claude Code's refusal of it leave
   expect(await readyRows(ui)).toEqual([readyHeading(1), ...held(1)])
 
   w.dropPrompts()
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(1)])
   expect(repliedIn(w, paths)).toEqual([first])
@@ -1395,7 +1445,9 @@ test("Lee's turn starting while the stop is being written lifts it once written"
   await holding(w, ui, ids)
   w.dropPrompts(STOPPED)
 
-  const ended = w.turnEnds({ isAborted: true })
+  await w.turnEnds({ isAborted: true })
+
+  const ended = w.clock.advance(SETTLE_MS)
 
   await arrived
   await w.turnStarts('Look at the failing test instead.')
@@ -1406,7 +1458,7 @@ test("Lee's turn starting while the stop is being written lifts it once written"
   expect(isStopped(w)).toBe(false)
 
   w.dropPrompts()
-  await turnEnded(w)
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([message(1), message(1)])
   expect(repliedIn(w, paths)).toEqual([first])

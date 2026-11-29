@@ -25,6 +25,7 @@ import {
   INLINE,
   pressYes,
   toProject,
+  turnSettled,
   world,
   type Board,
   type World,
@@ -568,8 +569,7 @@ test("a send of letters alone, pressed while Lee has stopped Claude's turn, carr
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   w.dropPrompts('the session was stopped and nobody has sent input since')
-  await w.turnEnds({ isAborted: true })
-  await w.clock.settle()
+  await turnSettled(w, { isAborted: true })
 
   expect(w.state.stopped).toBe(true)
 

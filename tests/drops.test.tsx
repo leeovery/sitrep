@@ -35,6 +35,7 @@ import {
   postedId,
   PROMPT,
   toProject,
+  turnSettled,
   world,
   type Board,
   type World,
@@ -419,8 +420,7 @@ test("a send held for Claude's turn goes without a pick-up of another session's 
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   w.put(LEDGER_OWN, file(...OPEN.lines, [w.clock.now(), drop('p1')]))
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([
     `From the board:\n- Review Tickets & Replies, round 1 → Approve${CLOSES}`,
@@ -450,8 +450,7 @@ test("a held send written again without a dropped pick-up still tells Claude to 
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   w.put(LEDGER_OWN, file(...OPEN.lines, [w.clock.now(), drop('p1')]))
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([
     'From the board:\n- Review Tickets & Replies, round 1 → Approve, with a comment: ' +
@@ -467,8 +466,7 @@ test("a send held for Claude's turn carrying only a pick-up whose item Claude cl
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   w.put(LEDGER_OWN, file(...OPEN.lines, [w.clock.now(), resolve('p1', 'Done elsewhere')]))
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(fromTheBoard(w), 'nothing to Claude').toEqual([])
   expect(w.state.inFlight ?? [], 'let go').toEqual([])
@@ -528,12 +526,12 @@ test("a held send let go, its only pick-up's item dropped meanwhile, gives its p
   expect(w.flights().map(each => each.isHeld), 'both held').toEqual([true, true])
 
   w.put(LEDGER_OWN, file(...OPEN.lines, [w.clock.now(), drop('p1')]))
-  await w.turnEnds()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([
     `From the board:\n- Review Tickets & Replies, round 1 → Approve${CLOSES}`,
   ])
-  expect(w.flights().map(each => each.isHeld), 'the second, on its way').toEqual([false])
+  expect(w.flights(), 'the second, gone in').toEqual([])
 })
 
 test("a send held for Claude's turn goes without a pick-up whose item another window picked up meanwhile", async ($, on) => {
@@ -547,8 +545,7 @@ test("a send held for Claude's turn goes without a pick-up whose item another wi
     sessionPaths(ROOT, PROJECT.key, LEDGER.id).log(W4),
     file([w.clock.now(), reply('r9', 'p1', 'pickup')], [w.clock.now(), delivered('r9')]),
   )
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(fromTheBoard(w), 'nothing to Claude').toEqual([])
   expect(w.flights(), 'let go').toEqual([])
@@ -565,8 +562,7 @@ test("a send held for Claude's turn goes without a pick-up of the held session's
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   await w.call('resolve', { item: id, reason: 'Done already' })
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(fromTheBoard(w), 'nothing to Claude').toEqual([])
   expect(w.flights(), 'let go').toEqual([])

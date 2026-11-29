@@ -9,8 +9,9 @@
  * it, its text, and the replies it carries, their ids fixed.
  *
  * The window holds each message while the main conversation is mid-turn, and
- * submits the first once it is between turns: at once when it is at the
- * claim, else as the turn ends, however it ends. The next is held until that
+ * submits the first once it has been between turns a second: at once when it
+ * has been at the claim, else a second after the turn ends, however it ends,
+ * so a prompt Lee typed mid-turn goes first. The next is held until that
  * one has ended, and goes once the conversation is between turns again, so
  * each goes in as its own prompt, in the order claimed. Nothing takes a
  * prompt back out of Claude Code's queue, but a send the window holds Lee
@@ -52,7 +53,7 @@ import type {
   SitrepSource,
   SitrepStoredFlights,
 } from '../types'
-import { betweenTurns } from './activity'
+import { betweenTurns, settling } from './activity'
 import { filedNow, foldAt, lookAround } from './around'
 import { folderAmong, folderHolding, folderKeys } from './folders'
 import { logFailure, rootFor, type Host } from './host'
@@ -87,6 +88,16 @@ export const FLASH_MS = 5_000
  * nothing twice.
  */
 export const QUIET_MS = 30_000
+
+/**
+ * How long the main conversation is between turns before a held message
+ * goes. A prompt Lee typed mid-turn starts its own turn as that turn ends
+ * (live, 27 November 2026: its first request 57 ms after it left Claude
+ * Code's queue), and a message submitted as the turn ends lands in the
+ * queue behind it, past taking back; one held this long is held on for the
+ * typed prompt's turn instead.
+ */
+export const SETTLE_MS = 1_000
 
 export const STILL_THERE = 'Your replies are still on the board.'
 
@@ -171,6 +182,9 @@ type After = {
 let flashing: Timer | undefined
 
 let quiet: Timer | undefined
+
+/** The wait for the conversation to have been between turns `SETTLE_MS`, should one be under way. */
+let settle: Timer | undefined
 
 /** How many turns have started since this load began: a quiet that saw one start never lets go. */
 let turns = 0
@@ -858,15 +872,17 @@ const goingNow = async (
 
 /**
  * Submits the first message in flight while the window holds it, should the
- * main conversation be between turns as the window has heard it, and not
+ * main conversation have been between turns for `SETTLE_MS` as the window
+ * has heard it, so a prompt Lee typed mid-turn starts its turn first; not
  * while a turn runs, stopped on Lee or not, nor while a slash command of
  * his runs. Nor while the window is stopped, Claude Code refusing it until
  * Lee's input, unless `host` is a press of his (`isPress`), whose submit
- * Claude Code takes: the message is taken first, so no look submits it
- * unvouched as the mark is lifted, then the mark, then the submit, all
- * before the press's hook returns. One behind a message submitted
- * and not yet ended stays held: it goes once that one has, and its turn has
- * been heard starting (`awaiting`), at the next between turns. A
+ * Claude Code takes, and only inside the press, so it waits out no second:
+ * the message is taken first, so no look submits it unvouched as the mark
+ * is lifted, then the mark, then the submit, all before the press's hook
+ * returns. Any other press waits out the second. One behind a message
+ * submitted and not yet ended stays held: it goes once that one has, and its
+ * turn has been heard starting (`awaiting`), at the next between turns. A
  * single update ends the hold, so a take-back racing it lands first or
  * finds it gone, and its quiet counts from the submit. With nothing held
  * first, as the window knows its claims, it writes nothing. The submit is
@@ -877,20 +893,29 @@ const goingNow = async (
  * lets it go, the next held going in its place, as it goes where a take-back
  * lands first. Whether it submitted one.
  *
- * Run at the claim, and at each look, for a message held between turns: its
- * update as the turn ended failed, no load ran it then, or the message ahead
- * of it ended since.
+ * Run at the claim, as the wait on the second ends (`settleLater`), and at
+ * each look, for a message held between turns: its wait was cut short by a
+ * reload, no load ran it, or the message ahead of it ended since.
  */
 export const sendHeld = async (host: Host): Promise<boolean> => {
-  const isBetween = await betweenTurns(host)
+  const [settles, now, isStopped] = await Promise.all([
+    settling(host, SETTLE_MS),
+    host.clock.now(),
+    host.state.stopped.read(),
+  ])
   const isPress = host.isPress === true
-  const isStopped = !isPress && (await host.state.stopped.read())
+  const isVouched = isPress && isStopped
+  const isSettled = () => {
+    const at = settles()
+
+    return at !== undefined && (isVouched || at <= now)
+  }
   const isGoing = (flights: readonly SitrepInFlight[]) =>
     awaiting === undefined &&
     commands === 0 &&
-    !isStopped &&
+    (isPress || !isStopped) &&
     flights[0]?.isHeld === true &&
-    isBetween()
+    isSettled()
 
   const [claimed] = await flightNow(host)
 
@@ -940,10 +965,32 @@ export const sendHeld = async (host: Host): Promise<boolean> => {
 }
 
 /**
+ * Waits out what is left of `SETTLE_MS` between turns, then submits the
+ * first held, as `sendHeld` can then: the wait before cancelled, and none
+ * while a turn runs, or once the second has passed. A turn starting
+ * meanwhile holds it on: that turn's end waits again. Not the whole carry-on
+ * again, which would count a quiet already counting afresh.
+ */
+const settleLater = async (host: Host) => {
+  const [settles, now] = await Promise.all([settling(host, SETTLE_MS), host.clock.now()])
+  const at = settles()
+
+  settle?.cancel()
+  settle =
+    at === undefined || at <= now
+      ? undefined
+      : host.clock.after(at - now, () => {
+          void sendHeld(host).catch(logFailure(host, 'submitting the message'))
+        })
+}
+
+/**
  * Carries the messages in flight on as the main conversation comes to be
  * between turns: a turn of it ending however it ends (answered, stopped by
  * Lee, failed, refused), a `/clear`, or a load starting. The first goes
- * while the window holds it (`sendHeld`); submitted before and not taken,
+ * while the window holds it (`sendHeld`), once the conversation has been
+ * between turns `SETTLE_MS`, at once or as the wait on it ends
+ * (`settleLater`); submitted before and not taken,
  * it is let go once `QUIET_MS` pass with no turn starting, unless it is the
  * answer whose hook still waits on Claude Code (`hooked`). The wait on a
  * message's turn counts its quiet from here, should it count none yet.
@@ -959,6 +1006,8 @@ export const carryOn = async (host: Host) => {
   if (await sendHeld(host)) {
     return
   }
+
+  await settleLater(host)
 
   const [first] = await flightNow(host)
 

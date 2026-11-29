@@ -9,7 +9,7 @@ import { WATCH_MS } from '../hooks/window'
 import type { SitrepInFlight } from '../types'
 import { CLOSES, META, PROJECT, ROOT, T0, W1 } from './data'
 import { file, yesAsk } from './lines'
-import { CONVERSATION, world } from './world'
+import { CONVERSATION, turnSettled, world } from './world'
 
 tier('user')
 
@@ -89,8 +89,7 @@ test("a reload with two sends held says both in its heartbeat in the order sent,
   expect(sending(w.text(PATHS.heartbeat(W1)))).toEqual([[SECOND.claimedAt, ['r8']]])
   expect(w.submitted, 'held through the turn the first started').toEqual([FIRST.text])
 
-  await w.turnEnds()
-  await w.clock.settle()
+  await turnSettled(w)
 
   expect(w.submitted).toEqual([FIRST.text, SECOND.text])
   expect(replied()).toEqual(['r7', 'r8'])

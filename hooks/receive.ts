@@ -14,9 +14,10 @@
  * as it holds a send, though with no take-back: Lee sent those replies from
  * elsewhere. While a message is in flight a look takes in nothing more: it
  * writes down one Claude Code took whose writing failed, and sends the first
- * the window still holds between turns, as after an update at the turn's end
- * that failed, or once the message ahead of it ended. A look finding it held
- * while a turn runs writes nothing. The inbox's message held while the
+ * the window still holds once it has been between turns a second, as after
+ * a wait on that second a reload cut short, or once the message ahead of it
+ * ended. A look finding it held while a turn runs, or within that second,
+ * writes nothing. The inbox's message held while the
  * window is stopped, which can wait long, is let go once this window no
  * longer delivers for its session, its replies left in the inbox for the
  * window that does.

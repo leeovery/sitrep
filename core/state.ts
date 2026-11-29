@@ -128,6 +128,10 @@ export const turnStopped = (activity: Activity, pending: Pending, at: number): A
 /** Whether the main conversation is between turns, as the window heard it: no turn of its own running, whatever a subagent or its work does. A turn stopped on Lee still runs. */
 export const isBetweenTurns = (activity: Activity) => activity.turnAt === undefined
 
+/** When the main conversation, between turns as the window heard it, will have been so for `ms`: none while a turn runs; already before any turn has ended. */
+export const settlesAt = (activity: Activity, ms: number) =>
+  isBetweenTurns(activity) ? (activity.endedAt ?? -Infinity) + ms : undefined
+
 /** A subagent's turn ending: its candidates and stops are cleared, whether or not their calls were heard to end; the activity itself where it left none. */
 export const agentTurnEnded = (activity: Activity, agentId: string): Activity => {
   const left = others(activity, agentId)

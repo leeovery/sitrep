@@ -371,8 +371,8 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   // The main conversation's turn ending, however it ended, sends the message
-  // the window held for it. A subagent's turn is not the window's: it ends
-  // only what that subagent left.
+  // the window held for it a second later. A subagent's turn is not the
+  // window's: it ends only what that subagent left.
   on('turn.complete', async ($, e, next) => {
     const host = hostOf($)
 

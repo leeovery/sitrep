@@ -23,6 +23,7 @@ import {
   openAsk,
   pressYes,
   toProject,
+  turnSettled,
   world,
   type Board,
   type World,
@@ -708,7 +709,7 @@ test('Ready to send takes the rows it draws under the list: a row for each line,
   await expectHeightKept(ui, 'a send held for the turn to end, its take-back beside it')
 
   const turn = w.holdPrompts()
-  const ended = w.turnEnds()
+  const ended = turnSettled(w)
 
   await turn.arrived
   expect(await ui.find({ type: 'Text', text: /⧗ Sending/ })).toBeDefined()
