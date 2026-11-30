@@ -74,7 +74,14 @@ import { drawToolResult, drawToolRow, toolLine } from './draw/tool-row'
 import { logFailure, TOAST_MS, type Host } from './host'
 import { loadedNow } from './load'
 import { allowingSaved, processFiles, sweepMedia } from './media'
-import { promptAttached, promptQueued, toolReturned, turnBegan } from './midturn'
+import {
+  promptAttached,
+  promptCleared,
+  raisedOver,
+  toolReturned,
+  toolStarting,
+  turnBegan,
+} from './midturn'
 import {
   BAND_KEYS,
   boardClosed,
@@ -426,6 +433,8 @@ export const register: Register = on => {
   // added where the main conversation's words reached Lee only as a summary.
   // Outer to sitrep's own tools, whose calls end most turns.
   on('tool.call', async ($, e, next) => {
+    const turnId = toolStarting(e.agentId)
+
     try {
       return retold(
         { agentId: e.agentId, origin: next.origin },
@@ -436,7 +445,7 @@ export const register: Register = on => {
         ),
       )
     } finally {
-      toolReturned(e.agentId)
+      toolReturned(turnId)
     }
   }).catch(($, e, next) => next(e))
 
@@ -556,28 +565,26 @@ export const register: Register = on => {
 
     // A prompt raised over the main conversation's running turn, whatever its
     // origin, waits in Claude Code's queue until a request of the turn takes
-    // it in: counted as it goes on, none the answering mode took or a hook
-    // beneath dropped.
-    const queued: WentOn = entered => {
-      if (entered.drop === undefined) {
-        promptQueued(e.turnId)
-      }
-
-      return entered
-    }
-
-    // Nothing goes from the board while Lee's prompt is on its way to its
-    // turn, its hooks and the start of the turn it goes on to: it would
-    // queue behind that turn, past taking back.
-    return isLees
-      ? duringPrompt(host, wentOn => enter(entered => queued(wentOn(entered))))
-      : enter(queued)
+    // it in: counted from here, before it can be, and taken off should the
+    // answering mode take it or a hook beneath drop it. Nothing goes from the
+    // board while Lee's prompt is on its way to its turn, its hooks and the
+    // start of the turn it goes on to: it would queue behind that turn, past
+    // taking back.
+    return raisedOver(e, () => (isLees ? duringPrompt(host, enter) : enter(entered => entered)))
   }).catch(($, e, next) => next(e))
 
   // A queued prompt taken into a request, out of Claude Code's queue: the
   // main conversation's counts against those raised over its turn.
   on('prompt.attachment', { type: 'queued_command' }, ($, e, next) => {
     promptAttached(e.agentId)
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // The prompt box emptied by a submit or by Lee: a slash command he typed
+  // mid-turn raises nothing else until the turn ends.
+  on('prompt.change', { origin: { kind: 'clear' } }, ($, e, next) => {
+    promptCleared()
 
     return next(e)
   }).catch(($, e, next) => next(e))

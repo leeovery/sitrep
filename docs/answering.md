@@ -16,17 +16,17 @@ An ask waits in the pane with its buttons, so you answer it without finding the 
 
 - **Each shape of ask has its own buttons.** A yes has one button in the verb Claude gave, such as `✓ Approve`. A choice has a button for each option, and the one Claude recommends ends in `· recommended`. A words ask has `✎ Answer`.
 - **You write words in the Claude Code prompt.** After `✎ Answer`, the band reads `✎ Your next Enter answers "…"`. After `✎ comment`, it reads `✎ Your next Enter comments on "…"`. Press Escape once to reach the prompt, then write and press Enter. The words go to Ready to send, and `cancel` on the band backs out.
-- **Replies wait in Ready to send.** They are grouped by where each goes. Each has `✕`, and under its ask, `↺ undo`. A reply with words also has `✎ edit`, and a bare yes or choice has `✎ comment`. Nothing goes until you press **send to Claude**. A snooze, a wake now or a finish never waits here: each takes effect at once.
+- **Replies wait in Ready to send.** Each has `✕`, and under its ask, `↺ undo`. A reply with words also has `✎ edit`, and a bare yes or choice has `✎ comment`. Nothing goes until you press **send to Claude**. A snooze, a wake or a finish skips Ready to send and acts at once.
 - **A reply for this session arrives as your own message.** It starts "From the board:", and under each ask one line says what to do. "This closes the ask: nothing more to do with it." Or: "This leaves the ask open: act on it, then resolve it, or reword it with edit to hand it back to the user."
-- **A send goes in after Claude's next tool.** If Claude is mid-turn, Ready to send shows `⧗ Goes in after Claude's current step.` and `↺ take back`.
+- **A send goes in after Claude's current step.** While Claude works, Ready to send shows `⧗ Goes in after Claude's current step.` and `↺ take back`. At the step's end, SitRep stops the turn and sends the message. Claude reads the message, then carries on. A tool or command still running holds the send. If no tool follows, or another message is queued, the send waits for the turn's end.
 - **A reply for another session goes into that session's inbox.** The window running that session sends it on to Claude. Its band shows `✦ 1 reply from the board`. If no window runs that session, the reply waits for one.
 
 ## Good to know
 
 - **You can answer elsewhere.** Answer from the notch or the terminal view: see [Answering from the edge of your screen](answering-edge.md) and [The board in any terminal](terminal.md). From a shell, use `sitrep answer`, in [The `sitrep` command](cli.md).
-- **A comment on its own leaves the ask open.** Every other reply closes it, `✕ ignore` included. An ignore tells Claude you've seen the ask and won't act on it. If Claude rewords the ask after your comment, the ask waits on you again. Your comment then reads `you commented earlier: "…"`.
-- **The prompt must be empty to answer.** If a draft is there, the pane refuses, so its Enter can't send the wrong words.
-- **An image waits in Ready to send too.** SitRep saves it as a file for Claude, and clears it after 14 days. If saving fails, the answer goes at once, to this window's session only.
+- **A comment on its own leaves the ask open.** Every other reply closes it, `✕ ignore` included. If Claude rewords the ask after your comment, the ask waits on you again.
+- **The prompt must be empty to answer.** If a draft is there, the pane refuses, so Enter can't send the wrong words.
+- **An image waits in Ready to send too.** SitRep saves it as a file for Claude, and clears it after 14 days.
 
 ## Reference
 

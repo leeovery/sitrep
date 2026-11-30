@@ -92,7 +92,7 @@ const UNSETTLED: Record<Voided, string> = {
 /** Where a group's sent replies stand, as its line says it. */
 const STANDING: Record<Delivery, { text: string; color: string }> = {
   delivered: { text: `${GLYPH.done} delivered`, color: C.ok },
-  waiting: { text: '⧗ waiting for its current step', color: C.grey },
+  waiting: { text: '⧗ waiting to go in', color: C.grey },
   closed: { text: '○ closed: goes in when it reopens', color: C.grey },
   void: { text: '✕ not delivered', color: C.grey },
 }

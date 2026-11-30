@@ -55,6 +55,9 @@ type Asking = Awaited<ReturnType<typeof asking>>
 /** Lee's prompt typed after `TYPED`. */
 const TYPED_NEXT = 'Lee typed this next.'
 
+/** A message another Claude session sends this one. */
+const PEER = 'Another session asks how the export is going.'
+
 /** The text a turn may start with in place of the prompt's own: a command's body, as Claude Code renders it. */
 const RENDERED = 'Review the release notes, as the release command asks.'
 
@@ -89,11 +92,14 @@ const expectWrittenOnce = (w: World, paths: SessionPaths, source: Source, becaus
   expect(w.state.inFlight, `${because}: nothing in flight`).toBeNull()
 }
 
-/** That the window holds its message, Lee's prompt (`TYPED`) alone submitted, as `because` says. */
-const expectHeldBehindTyped = (w: World, because: string) => {
-  expect(w.submitted, `${because}: Lee's prompt alone`).toEqual([TYPED])
+/** That the window holds its message, `prompt` alone submitted, as `because` says. */
+const expectHeldBehind = (w: World, prompt: string, because: string) => {
+  expect(w.submitted, `${because}: that prompt alone`).toEqual([prompt])
   expect(w.state.inFlight, `${because}: the window holds it`).toMatchObject({ isHeld: true })
 }
+
+/** That the window holds its message, Lee's prompt (`TYPED`) alone submitted, as `because` says. */
+const expectHeldBehindTyped = (w: World, because: string) => expectHeldBehind(w, TYPED, because)
 
 /** That the window holds its message, nothing submitted, as `because` says. */
 const expectHeld = (w: World, source: Source, because: string) => {
@@ -707,6 +713,27 @@ test('send: a prompt Lee typed mid-turn, still in its hooks, holds the message a
   expectStoppedAndSent(w, 'the prompt taken in', [TYPED])
 })
 
+test("send: a prompt Lee typed between turns, still in its hooks as a turn of a task's notification starts, holds the message at that turn's step after a tool, though it was raised over no turn", async ($, on) => {
+  const typing = slowPrompt(on)
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.clock.advance(2 * SETTLE_MS)
+
+  const typed = $.prompt.submit({ ...PROMPT, text: TYPED })
+
+  await typing.arrived
+  await claim()
+  await w.turnStarts('A background task finished.')
+  await steppedAfterTool(w)
+  expectHeldMidTurn(w, 'send', "held while Lee's prompt is in its hooks")
+
+  typing.goOn()
+  await typed
+  await steppedTakingIn(w)
+  expectStoppedAndSent(w, 'the prompt taken in', [TYPED])
+})
+
 test('send: a prompt raised over the turn and dropped on its way in never queues: the message goes at the step after a tool', async ($, on) => {
   const typing = slowPrompt(on)
   const w = world($, on)
@@ -736,17 +763,112 @@ test("send: another plugin's prompt submitted mid-turn, which waits for the sess
   expectStoppedAndSent(w, 'nothing queued over the turn', [other])
 })
 
-test("send: a subagent's own task's notification, taken into its request with no prompt raised, takes nothing from the main conversation's queue: the message goes at the step after a tool", async ($, on) => {
+test("send: a subagent's own task's notification, taken into its request with no prompt raised, takes no prompt out of the main conversation's queue: one raised over the turn still holds the message", async ($, on) => {
   const w = world($, on)
   const { claim } = await replying.send(w)
 
   await w.turnStarts('Carry on.')
   await claim()
+  await w.raises(PEER, { kind: 'peer' })
   await toolRan(w)
   await w.steps()
   await w.attaches({ agentId: AGENT })
   await w.clock.advance(STEP_MS)
-  expectStoppedAndSent(w, "the subagent's attachment counts nothing")
+  expectHeldBehind(w, PEER, "the subagent's attachment counts nothing")
+
+  await steppedTakingIn(w)
+  expectStoppedAndSent(w, 'the peer taken in', [PEER])
+})
+
+test("send: a peer's message raised over the turn counts as queued from its hook's entry: a step while it is still on its way through the hooks stops nothing, and the message goes at the step that takes it in", async ($, on) => {
+  const arriving = slowPrompt(on, PEER)
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+
+  const raised = w.raises(PEER, { kind: 'peer' })
+
+  await arriving.arrived
+  await steppedAfterTool(w)
+  expectHeldMidTurn(w, 'send', 'held while it is on its way')
+
+  arriving.goOn()
+  await raised
+  await steppedTakingIn(w)
+  expectStoppedAndSent(w, 'the peer taken in', [PEER])
+})
+
+test('send: a queued_command raised again with nothing queued, as on a resume, takes nothing out: a prompt raised over the turn after it still holds the message', async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+  await w.attaches()
+  await w.raises(PEER, { kind: 'peer' })
+  await steppedAfterTool(w)
+  expectHeldBehind(w, PEER, 'held while the peer is queued')
+
+  await steppedTakingIn(w)
+  expectStoppedAndSent(w, 'the peer taken in', [PEER])
+})
+
+test("send: a slash command Lee types mid-turn waits in Claude Code's queue unseen, the prompt box's clear all that is heard: nothing stops the turn, and the message goes a second after it ends", async ($, on) => {
+  const w = world($, on)
+  const { paths, claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+  await w.clears()
+  await steppedAfterTool(w)
+  await steppedTakingIn(w)
+  expectHeldMidTurn(w, 'send', "held to the turn's end")
+
+  await turnSettled(w)
+  expectWrittenOnce(w, paths, 'send', 'goes a second after the turn ends')
+})
+
+test('send: the prompt box changed mid-turn by a recalled prompt, an undo or a fill is not cleared, and holds nothing: the message goes at the step after a tool', async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+  await w.boxChanges({ kind: 'history' }, 'Run the tests again.')
+  await w.boxChanges({ kind: 'undo' })
+  await w.boxChanges({ kind: 'plugin', name: 'other' }, 'A draft from another plugin.')
+  await steppedAfterTool(w)
+  expectStoppedAndSent(w, 'nothing queued')
+})
+
+test("send: what was queued and cleared over one turn, and never taken into its requests, goes on as turns of its own: it holds nothing at the next turn's step after a tool", async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await w.raises()
+  await w.clears()
+  await turnEnded(w)
+  await w.turnStarts(TYPED)
+  await claim()
+  await steppedAfterTool(w)
+  expect(w.aborted, 'the next turn stopped at its step').toEqual(['turn-2'])
+  expect(w.submitted, 'the message after the prompt').toEqual([TYPED, MESSAGE])
+})
+
+test("send: a prompt Lee sends from the bridge leaves this window's prompt box alone: it answers no clear, and a slash command typed beside it still keeps the message to the turn's end", async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+  await w.clears()
+  await w.raises(TYPED, { kind: 'bridge' })
+  await steppedTakingIn(w)
+  expect(w.aborted, 'the turn runs on').toEqual([])
+  expectHeldBehindTyped(w, 'held while the command may wait')
 })
 
 test("send: what else a request carries, as today's date, takes no prompt out of Claude Code's queue: one raised over the turn still holds the message", async ($, on) => {
@@ -828,6 +950,29 @@ test("send: a subagent's steps, and its tools returning, are not the main conver
   await w.steps()
   await w.clock.advance(STEP_MS)
   expectStoppedAndSent(w, "Claude's own step after its tool")
+})
+
+test("send: a tool of a stopped turn, its end heard only once the next turn began, as one the window's stop killed, answers none of that turn's steps: its first step stops nothing", async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+
+  const killed = w.calls('Read', { file_path: '/repo/DESIGN.md' })
+
+  await w.clock.settle()
+  await turnEnded(w, { isAborted: true })
+  await w.turnStarts('Look at the failing test instead.')
+  await claim()
+  killed.finish()
+  await killed.done
+  await w.steps()
+  await w.clock.advance(STEP_MS)
+  expectHeldMidTurn(w, 'send', "the next turn's first step")
+
+  await steppedAfterTool(w)
+  expect(w.aborted, 'a tool of its own returned').toEqual(['turn-2'])
+  expect(w.submitted).toEqual([MESSAGE])
 })
 
 test('send: a stop refused, the turn having ended of itself meanwhile, still submits the message, and it is written down once', async ($, on) => {

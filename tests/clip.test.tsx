@@ -738,7 +738,7 @@ test('replies sent into another session keep the box as tall as it draws, where 
   await ui.press({ key: 'tab:session' })
   await ui.press({ key: 'send' })
 
-  expect(await ui.find({ type: 'Text', text: '⧗ waiting for its current step' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '⧗ waiting to go in' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: '· on its way' })).toBeDefined()
   await expectHeightKept(ui, 'sent, on its way')
 })

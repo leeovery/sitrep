@@ -168,7 +168,7 @@ test('each destination says where its replies stand, and each reply whether Clau
   await ui.press({ key: 'send' })
 
   expect(w.toasts).toContain('Sent 1 reply to Invoice ledger and 1 reply to Themes.')
-  expect(await ui.find({ type: 'Text', text: '⧗ waiting for its current step' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '⧗ waiting to go in' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: '○ closed: goes in when it reopens' })).toBeDefined()
   expect(await ui.findAll({ type: 'Text', text: '· on its way' })).toHaveLength(2)
   expect(await ui.find({ key: 'send' }), 'nothing waits to be sent').toBeUndefined()

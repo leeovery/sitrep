@@ -2441,8 +2441,8 @@ app (see "The menu bar").
   - **Two windows, one item.** Each pick-up goes in to its own window's
     Claude: a mark lets in a reply its item's close voided `answered` (see
     "Which replies go in"), so both Claudes are told.
-- The send box shows each destination's state (`✓ delivered`, `⧗ waiting for its
-  current step`, `○ closed: goes in when it reopens`, `✕ not delivered` once
+- The send box shows each destination's state (`✓ delivered`, `⧗ waiting to
+  go in`, `○ closed: goes in when it reopens`, `✕ not delivered` once
   every reply went void), each ask shows
   `delivered 2m ago` or `on its way`, a toast sums it up, and the receiving
   window's band flashes `✦ 2 replies from the board` for 5 seconds. In the
@@ -2571,7 +2571,9 @@ app (see "The menu bar").
     response has returned; what waited in Claude Code's queue is attached
     to it about a millisecond after the step's hook is entered, beneath it.
     So at a step after a tool of Claude's own returned (any main-loop
-    call's end, sitrep's own and a refused one included), the window waits
+    call's end, sitrep's own and a refused one included, if it started in
+    the turn still running: one the stop killed, ending as the next turn
+    begins, answers none of that turn's steps), the window waits
     100 ms (`STEP_MS`), checks again, then stops the turn (`$.turn.abort`)
     and submits the message as Lee's words, as at a turn's end. Claude Code
     starts it as the next turn 10 to 20 ms later; Claude reads it, then
@@ -2584,12 +2586,16 @@ app (see "The menu bar").
       A slash command running, a prompt of Lee's on its way in, a message
       ahead of it, the window stopped: each holds it as before.
     - **Nothing waits in Claude Code's queue.** A prompt raised over the
-      running turn (`prompt.submit` carrying that turn's `turnId`, gone on
-      with no drop: Lee typing mid-turn, a peer's message, a task's
-      notification) waits there until Claude Code attaches it to a request
-      of the main loop (`prompt.attachment` of type `queued_command` with
-      no `agentId`, "The user sent a new message while you were working:"),
-      counted one for one. A task's notification raises its `prompt.submit`
+      running turn (`prompt.submit` carrying that turn's `turnId`: Lee
+      typing mid-turn, a peer's message, a task's notification) waits there
+      until Claude Code attaches it to a request of the main loop
+      (`prompt.attachment` of type `queued_command` with no `agentId`, "The
+      user sent a new message while you were working:"), counted one for
+      one. It counts from its `prompt.submit` hook's entry, before any
+      request can take it in, and is taken off if it drops on its way. An
+      attachment counts only while a prompt counted waits for it: a resume
+      raises old ones again, which would otherwise stand in for a prompt
+      raised after them. A task's notification raises its `prompt.submit`
       as it is delivered, just before its attachment; a subagent's own
       task's notification goes into the subagent's request and raises no
       `prompt.submit` (probed 30 November 2026). One never attached, as one
@@ -2598,6 +2604,22 @@ app (see "The menu bar").
       that prompt's turn first and queue the message behind it, past taking
       back: the 27 November incident. A load begun mid-turn counts from the
       next turn it hears start, so it stops nothing in that turn.
+    - **No slash command waits unseen.** A slash command Lee types mid-turn
+      waits in the same queue but raises nothing until the turn ends, then
+      runs as a turn of its own (`command.run`): all the window hears of it
+      is the prompt box's clear (`prompt.change` of origin `clear`). A
+      prompt he types clears the box in the same millisecond as its
+      `prompt.submit` (probe I, 30 November 2026, the real TUI under
+      `expect`). So the window counts the box's clears over the running
+      turn against the prompts raised over it from the composer, and while
+      the clears outnumber them, stops nothing in that turn. A prompt from
+      the bridge or another surface leaves the box alone, so it answers no
+      clear (read from the engine's types; no bridge was probed). A draft
+      Lee clears by hand, or a stash, reads the same, and only keeps the
+      message to the turn's end. A prompt from a click on a transcript link
+      is stamped `composer` too, and may clear nothing: one such click
+      would answer a slash command's clear in the same turn, as rare as the
+      two together are.
     - **A reply is left:** the message is judged (see "Dropped on the way",
       under "Ready to send") and taken to go before the turn is stopped, so
       a message left empty stops nothing.
@@ -2610,23 +2632,29 @@ app (see "The menu bar").
     into the next turn. The engine's abort leaves no interruption marker
     and does not mark the session stopped, so the submit is taken, unlike
     after Lee's Esc. A stop refused, the turn having ended meanwhile, still
-    submits the message, the queue found empty. The aborted turn's end
-    carries nothing on, its message gone; one behind it goes as "Behind
-    another" says, at the next turn's first step after a tool. A tool
-    started in the moment between taking the message and the stop is
-    stopped with the turn: tools start 0.7 s or more after their step in
-    every probe, and the check 100 ms on finds one already running. What holds
-    it to the turn's end: a tool still running (a long command, a
+    submits the message, the queue found empty. A submit refused after the
+    stop for another reason, a settings hook blocking it or another plugin
+    dropping it, lets the message go as at a turn's end: Claude is left
+    idle and the board shows Lee's turn, as rare as it is there. The
+    aborted turn's end carries nothing on, its message gone; one behind it
+    goes as "Behind another" says, at the next turn's first step after a
+    tool. A tool started in the moment between taking the message and the
+    stop is stopped with the turn: tools start 0.7 s or more after their
+    step in every probe, and the check 100 ms on finds one already running.
+    What holds it to the turn's end: a tool still running (a long command, a
     foreground subagent, a permission prompt, a question); a turn that runs
     no tool; a subagent's steps, which are not the main conversation's.
     Ready to send says `⧗ Goes in after Claude's current step.`, and a
-    destination's state `⧗ waiting for its current step`.
+    destination's state `⧗ waiting to go in`, which also covers a session
+    no window runs.
   - **A stopped turn settles nothing** (30 November 2026). A turn that ends
     `aborted`, stopped by Lee or by the window, starts no second's wait:
     the second is for a prompt queued behind a turn that ends of itself.
     After Lee's Esc, Claude Code takes no plugin's prompt but one made
     inside his press, so his press of send or `↑ send now` goes at once,
-    and any other submit is refused and held for his input, as before. A
+    and any other submit is refused and held for his input, as before: in
+    probe I, a submit from the `aborted` `turn.complete` hook after an Esc
+    in the real TUI was refused at once ("the session was stopped"). A
     press within a second of his Esc no longer needs `↑ send now` too.
   - **Behind another** (5 November 2026). Only the first message in flight
     is ever submitted. One behind it stays held, whatever the turn, until

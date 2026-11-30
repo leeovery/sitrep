@@ -1,5 +1,13 @@
 /** The conversation beneath the mod: its id and folders, its turns, and the walk up its processes for its terminal. */
-import type { On, ProcessRunInit, PromptOrigin, TurnStartInput } from 'claude-code'
+import type {
+  On,
+  ProcessRunInit,
+  PromptChangeInput,
+  PromptChangeOrigin,
+  PromptChangeResult,
+  PromptOrigin,
+  TurnStartInput,
+} from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 import type { Where } from '../../core'
 import { REPO, W1 } from '../data'
@@ -48,6 +56,11 @@ export const WHERE: Where = { device: `/dev/${TTY}`, terminal: 'ghostty' }
 /** What the walk up Claude Code's processes for its terminal gives: what it printed and how it exited, or why it could not run. */
 export type Walk = { stdout: string; exitCode?: number } | { refused: string }
 
+/** The kit's engine raising `prompt.change`, as it does, though its types leave the call out. */
+type PromptChanging = {
+  change: (input: PromptChangeInput) => Promise<PromptChangeResult>
+}
+
 /** The conversation, started in `cwd`. */
 export function conversation(engine: Engine, on: On, cwd: string) {
   let id = W1
@@ -60,6 +73,9 @@ export function conversation(engine: Engine, on: On, cwd: string) {
   const aborted: string[] = []
   /** Why the engine refuses the mod's stop of a turn, as one ended meanwhile; none, it stops it. */
   let abortRefused: string | undefined
+  const boxChanges = (origin: PromptChangeOrigin, text = '') =>
+    (engine.prompt as unknown as PromptChanging).change({ text, cursor: text.length, origin })
+  const clears = () => boxChanges({ kind: 'clear' })
 
   // A step answers at once beneath the mod, as a response asking for a tool.
   on('turn.step', async function* ($, e) {
@@ -82,6 +98,7 @@ export function conversation(engine: Engine, on: On, cwd: string) {
     return { value: undefined }
   })
   on('prompt.attachment', ($, e) => ({ text: e.text }))
+  on('prompt.change', ($, e) => ({ text: e.text }))
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.end', ($, e) => ({ sessionId: e.sessionId }))
   on('turn.start', ($, e) => ({ turnId: e.turnId }))
@@ -133,9 +150,20 @@ export function conversation(engine: Engine, on: On, cwd: string) {
       abortRefused = why
     },
 
-    /** A prompt raised over the latest turn while it runs, typed by Lee unless told: it carries that turn's id, and waits in Claude Code's queue. */
-    raises: (text = TYPED, origin: PromptOrigin = { kind: 'composer' }) =>
-      engine.prompt.submit({ text, wait: false, origin, turnId: `turn-${turns}` }),
+    /** A prompt raised over the latest turn while it runs, typed by Lee unless told: it carries that turn's id, and waits in Claude Code's queue. One Lee typed empties the prompt box first, as his Enter does. */
+    raises: async (text = TYPED, origin: PromptOrigin = { kind: 'composer' }) => {
+      if (origin.kind === 'composer') {
+        await clears()
+      }
+
+      return engine.prompt.submit({ text, wait: false, origin, turnId: `turn-${turns}` })
+    },
+
+    /** The prompt box emptied by something other than an edit: Lee's Enter on a slash command typed mid-turn, which raises nothing else until the turn ends, or his clearing his draft. */
+    clears,
+
+    /** The prompt box changed by something other than an edit, as `origin` says, left holding `text`: a recalled prompt, an undo, a plugin's fill. */
+    boxChanges,
 
     /** Claude Code takes a queued prompt into a request of the main conversation, or of a subagent's run, given its id; or attaches what else a request carries, given its `type`. */
     attaches: ({ agentId, type = 'queued_command' }: { agentId?: string; type?: string } = {}) =>
