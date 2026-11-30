@@ -2177,6 +2177,14 @@ held message, on anything that settles its ask: closed by Claude
 drops only a parked item, which takes no explain. An edit leaves it on its
 way, since every ask takes it: Claude explains the ask as it stands.
 
+**Proven live** on 30 November 2026, in Lee's window, on a build of main
+(#236) installed by `app/build`: `? explain` on the pane sent its line at
+once, Claude explained the ask in the chat without posting it again, and the
+ask stayed waiting until Lee pressed Done; then Explain in the asks panel's
+foot jumped to the window and the explain arrived through the inbox, the ask
+again waiting until Done. Not run live: the terminal view's `e`, an explain
+Claude resolves as moved on, and the refusals.
+
 ### Ready to send
 
 Everything Lee does on the pane queues here first; nothing goes one press at
