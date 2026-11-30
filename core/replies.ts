@@ -509,8 +509,8 @@ export const deliveredMark = (session: Session, ids: readonly string[]): Deliver
 }
 
 /**
- * Where replies sent into a session's inbox stand, by their ids: waiting for
- * its window's turn to end while any is on its way, or with no window open
+ * Where replies sent into a session's inbox stand, by their ids: waiting to
+ * go in while any is on its way, held by its window or with no window open
  * for one to join; else delivered, unless every one went void. A reply the
  * fold has not read yet is on its way.
  */

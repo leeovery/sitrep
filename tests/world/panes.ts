@@ -2,6 +2,7 @@
 import type { RenderPropsOf, RenderViewport } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 import { PANE } from '../../hooks/pane'
+import { commandTyped } from './conversation'
 
 /** The board pane as a fullscreen terminal docks it, and as the main screen draws it inline. */
 export const DOCKED: RenderPropsOf['Pane'] = {
@@ -47,12 +48,7 @@ export function panes(engine: Engine) {
 
     /** The board opened by /sitrep, as Lee opens it, then drawn docked unless told otherwise. */
     opened: async (props: RenderPropsOf['Pane'] = DOCKED) => {
-      await engine.command.run({
-        command: 'sitrep',
-        args: '',
-        origin: { kind: 'composer' },
-        presentation: { isFullscreen: true, columns: 160 },
-      })
+      await commandTyped(engine, 'sitrep')
 
       return pane('terminal', props)
     },

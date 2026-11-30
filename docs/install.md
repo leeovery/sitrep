@@ -100,7 +100,7 @@ The menu bar item puts any trouble at the top of its menu, above your sessions:
 |---|---|
 | SitRep can't find Claude Code | No `claude` command, where installers put it or on your PATH |
 | SitRep can't find the sitrep plugin | Claude Code has sitrep from a place SitRep can't read; the line under it names the place |
-| SitRep couldn't set up its plugin | A `claude plugin` step failed; the line under it gives the error |
+| SitRep couldn't set up its plugin | A `claude plugin` command failed; the line under it gives the error |
 | Needs /reload-plugins | These windows run an older plugin; click one to go to it |
 | SitRep can't read the board | The board isn't current; the line under it says why |
 

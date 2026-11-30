@@ -162,6 +162,8 @@ export type SitrepActivity = {
   /** The running turn's id, as its `turn.start` carried it: core's `Activity`'s. None from a load before 29 November 2026. */
   turnId?: string
   endedAt?: number
+  /** Set where the last turn ended stopped: core's `Activity`'s. None from a load before 30 November 2026. */
+  isAborted?: true
   tools: { call: string; tool: SitrepToolShown }[]
   asked: { call: string; tool: string; input: { [argument: string]: string }; agentId?: string }[]
   stops: SitrepStop[]
@@ -307,7 +309,7 @@ export type SitrepInFlight = SitrepSessionRef & {
   lines?: string[]
   /** When it was claimed: with a reply it carries, what tells this claim from any other, its text written again as replies leave it. */
   claimedAt: number
-  /** Whether the window still holds it, not yet submitted, for Claude's turn to end or the message ahead of it: a send can be taken back until then. One an older load left, submitted as it was claimed, is not. */
+  /** Whether the window still holds it, not yet submitted, for Claude's current step, its turn's end, or the message ahead of it: a send can be taken back until then. One an older load left, submitted as it was claimed, is not. */
   isHeld: boolean
   /** Whether Claude Code has taken the message, its lines still to write. */
   isTaken: boolean

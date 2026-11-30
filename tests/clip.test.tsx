@@ -706,7 +706,7 @@ test('Ready to send takes the rows it draws under the list: a row for each line,
   await w.turnStarts('Carry on.')
   await ui.press({ key: 'send' })
   expect(await ui.find({ key: w.takeBack() })).toBeDefined()
-  await expectHeightKept(ui, 'a send held for the turn to end, its take-back beside it')
+  await expectHeightKept(ui, 'a send held mid-turn, its take-back beside it')
 
   const turn = w.holdPrompts()
   const ended = turnSettled(w)
@@ -738,7 +738,7 @@ test('replies sent into another session keep the box as tall as it draws, where 
   await ui.press({ key: 'tab:session' })
   await ui.press({ key: 'send' })
 
-  expect(await ui.find({ type: 'Text', text: '⧗ waiting for its turn to end' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: '⧗ waiting to go in' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: '· on its way' })).toBeDefined()
   await expectHeightKept(ui, 'sent, on its way')
 })
@@ -880,7 +880,7 @@ test('three sends held and a reply under them, too long for under half the windo
   }
 
   expect(await sendLines(ui)).toEqual([
-    "⧗ Waiting for Claude's turn to end.",
+    "⧗ Goes in after Claude's current step.",
     '⧗ Then: Review round 4 +2',
     '⧗ Then: Review round 7 +2',
   ])
@@ -921,7 +921,7 @@ test('five sends held in a window too short for a row each: the first in full, a
   expect(w.flights()).toHaveLength(5)
   expect(await ui.find({ key: w.takeBack(0) }), 'the first, in full').toBeDefined()
   expect(await sendLines(ui)).toEqual([
-    "⧗ Waiting for Claude's turn to end.",
+    "⧗ Goes in after Claude's current step.",
     '⧗ Then: Review round 2',
     '⧗ Then: Review round 3',
     '⧗ Then: Review round 4 · 1 of 2',

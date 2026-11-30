@@ -1,5 +1,13 @@
 /** The conversation beneath the mod: its id and folders, its turns, and the walk up its processes for its terminal. */
-import type { On, ProcessRunInit, TurnStartInput } from 'claude-code'
+import type {
+  On,
+  ProcessRunInit,
+  PromptChangeInput,
+  PromptChangeOrigin,
+  PromptChangeResult,
+  PromptOrigin,
+  TurnStartInput,
+} from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 import type { Where } from '../../core'
 import { REPO, W1 } from '../data'
@@ -48,13 +56,64 @@ export const WHERE: Where = { device: `/dev/${TTY}`, terminal: 'ghostty' }
 /** What the walk up Claude Code's processes for its terminal gives: what it printed and how it exited, or why it could not run. */
 export type Walk = { stdout: string; exitCode?: number } | { refused: string }
 
+/** The kit's engine raising `prompt.change`, as it does, though its types leave the call out. */
+type PromptChanging = {
+  change: (input: PromptChangeInput) => Promise<PromptChangeResult>
+}
+
+/** The prompt box changed by something other than an edit, as `origin` says, left holding `text`: emptied by Lee's Enter, a recalled prompt, an undo, a plugin's fill. */
+export const boxChanged = (engine: Engine, origin: PromptChangeOrigin, text = '') =>
+  (engine.prompt as unknown as PromptChanging).change({ text, cursor: text.length, origin })
+
+/** Lee typing the slash command `command` at the prompt: his Enter empties the box, then it runs, as an immediate command does at once, mid-turn too. */
+export const commandTyped = async (engine: Engine, command: string) => {
+  await boxChanged(engine, { kind: 'clear' })
+
+  return engine.command.run({
+    command,
+    args: '',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: true, columns: 160 },
+  })
+}
+
 /** The conversation, started in `cwd`. */
 export function conversation(engine: Engine, on: On, cwd: string) {
   let id = W1
   /** The folder the window's Claude runs in, which a shell's `cd` never moves; none, as one that does not read. */
   let root: string | undefined = cwd
   let turns = 0
+  /** The steps taken since the latest turn started, each step's index. */
+  let steps = 0
+  /** The turns the mod stopped, by id, in order. */
+  const aborted: string[] = []
+  /** Why the engine refuses the mod's stop of a turn, as one ended meanwhile; none, it stops it. */
+  let abortRefused: string | undefined
+  const boxChanges = (origin: PromptChangeOrigin, text = '') => boxChanged(engine, origin, text)
+  const clears = () => boxChanges({ kind: 'clear' })
 
+  // A step answers at once beneath the mod, as a response asking for a tool.
+  on('turn.step', async function* ($, e) {
+    return {
+      turnId: e.turnId,
+      index: e.index,
+      answer: '',
+      toolUses: [],
+      stopReason: 'tool_use' as const,
+      usage: null,
+    }
+  })
+  on('turn.abort', ($, e) => {
+    if (abortRefused !== undefined) {
+      return { deny: abortRefused }
+    }
+
+    aborted.push(e.turnId)
+
+    return { value: undefined }
+  })
+  on('prompt.attachment', ($, e) => ({ text: e.text }))
+  on('prompt.change', ($, e) => ({ text: e.text }))
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('session.end', ($, e) => ({ sessionId: e.sessionId }))
   on('turn.start', ($, e) => ({ turnId: e.turnId }))
@@ -76,8 +135,62 @@ export function conversation(engine: Engine, on: On, cwd: string) {
     /** A turn of the main conversation starting with `text`, as the engine starts one. */
     turnStarts: async (text: string) => {
       turns += 1
+      steps = 0
       await engine.turn.start({ text, turnId: `turn-${turns}` })
     },
+
+    /** The latest turn's next step, Claude's next model request, read through to its answer; or a subagent's run's, given its id. */
+    steps: async (agentId?: string) => {
+      steps += 1
+
+      const step = engine.turn.step({
+        turnId: agentId === undefined ? `turn-${turns}` : `${agentId}-run`,
+        index: steps,
+        model: 'claude-opus-5-5',
+        messageCount: 2 * steps,
+        ...(agentId === undefined ? {} : { agentId }),
+      })
+
+      for await (const chunk of step) {
+        void chunk
+      }
+
+      return step.result
+    },
+
+    aborted,
+
+    /** The engine refuses the mod's stop of a turn from here on, for that reason, as once the turn ended of itself; or, given none, stops it again. */
+    refuseAborts: (why?: string) => {
+      abortRefused = why
+    },
+
+    /** A prompt raised over the latest turn while it runs, typed by Lee unless told: it carries that turn's id, and waits in Claude Code's queue. One Lee typed empties the prompt box first, as his Enter does. */
+    raises: async (text = TYPED, origin: PromptOrigin = { kind: 'composer' }) => {
+      if (origin.kind === 'composer') {
+        await clears()
+      }
+
+      return engine.prompt.submit({ text, wait: false, origin, turnId: `turn-${turns}` })
+    },
+
+    /** The prompt box emptied by something other than an edit: Lee's Enter on a slash command typed mid-turn, which raises nothing else until the turn ends, or his clearing his draft. */
+    clears,
+
+    /** Lee typing the slash command `command`, which runs at once: the box emptied, then the command run. */
+    typesCommand: (command: string) => commandTyped(engine, command),
+
+    /** The prompt box changed by something other than an edit, as `origin` says, left holding `text`: a recalled prompt, an undo, a plugin's fill. */
+    boxChanges,
+
+    /** Claude Code takes a queued prompt into a request of the main conversation, or of a subagent's run, given its id; or attaches what else a request carries, given its `type`. */
+    attaches: ({ agentId, type = 'queued_command' }: { agentId?: string; type?: string } = {}) =>
+      engine.prompt.attachment({
+        type,
+        text: 'The user sent a new message while you were working.',
+        origin: { kind: 'engine' },
+        ...(agentId === undefined ? {} : { agentId }),
+      }),
 
     /** A run of a subagent's loop starting, as Claude Code 2.1.318 raises one: a turn's start carrying the subagent's id. */
     agentRunStarts: async (agentId: string) => {

@@ -43,6 +43,7 @@ import {
   duringCommand,
   duringPrompt,
   heardInput,
+  heardStep,
   heardTurn,
   inputArriving,
   isBoardMessage,
@@ -73,6 +74,15 @@ import { drawToolResult, drawToolRow, toolLine } from './draw/tool-row'
 import { logFailure, TOAST_MS, type Host } from './host'
 import { loadedNow } from './load'
 import { allowingSaved, processFiles, sweepMedia } from './media'
+import {
+  commandRan,
+  promptAttached,
+  promptCleared,
+  raisedOver,
+  toolReturned,
+  toolStarting,
+  turnBegan,
+} from './midturn'
 import {
   BAND_KEYS,
   boardClosed,
@@ -174,6 +184,9 @@ const hostOf = ($: EngineInterface): Host => ({
     panes: () => $.ui.panes(),
     redraw: () => $.ui.invalidate('ui.render'),
     toTop: () => $.ui.scroll({ in: PANE, to: 'start' }),
+  },
+  turn: {
+    abort: turnId => $.turn.abort({ turnId }),
   },
   prompt: {
     submit: text => $.prompt.submit({ text, asUser: true }),
@@ -364,6 +377,7 @@ export const register: Register = on => {
       const host = hostOf($)
 
       forgetUntold()
+      turnBegan(e.turnId)
 
       await heardTurnStart(host, e.turnId)
       await heardTurn(host, e.text)
@@ -373,17 +387,18 @@ export const register: Register = on => {
   }).catch(($, e, next) => next(e))
 
   // The main conversation's turn ending, however it ended, sends the message
-  // the window held for it a second later. One heard after the next turn
-  // began, its hook held behind the window's own work, ends nothing and
-  // carries nothing on; its wake stands, the turn having ended. A
-  // subagent's turn is not the window's: it ends only what that subagent left.
+  // the window held for it a second later, or at once for a turn stopped. One
+  // heard after the next turn began, its hook held behind the window's own
+  // work, ends nothing and carries nothing on; its wake stands, the turn
+  // having ended. A subagent's turn is not the window's: it ends only what
+  // that subagent left.
   on('turn.complete', async ($, e, next) => {
     const host = hostOf($)
 
     if (e.agentId === undefined) {
       await wakeOnTurnEnd(host)
 
-      if (await heardTurnEnd(host, e.turnId)) {
+      if (await heardTurnEnd(host, e.turnId, e.reason === 'aborted')) {
         await carryOn(host)
       }
     } else {
@@ -392,6 +407,19 @@ export const register: Register = on => {
 
     return next(e)
   }).catch(($, e, next) => next(e))
+
+  // The main conversation's next model request: after a tool of Claude's own
+  // returned, the first message the window holds goes in a moment on, the
+  // turn stopped there. A subagent's step is not the main conversation's.
+  on('turn.step', async function* ($, e, next) {
+    if (e.agentId === undefined) {
+      heardStep(hostOf($), e.turnId)
+    }
+
+    return yield* next(e)
+  }).catch(async function* ($, e, next) {
+    return yield* next(e)
+  })
 
   // A narration of the main conversation's, stored as it streams, waits
   // untold until a call carries it (summarised.ts).
@@ -405,16 +433,22 @@ export const register: Register = on => {
   // heard as it starts and ends, and passed on as it came, but for the line
   // added where the main conversation's words reached Lee only as a summary.
   // Outer to sitrep's own tools, whose calls end most turns.
-  on('tool.call', async ($, e, next) =>
-    retold(
-      { agentId: e.agentId, origin: next.origin },
-      await throughCall(
-        hostOf($),
-        { id: e.tool_use_id, tool: e.tool, input: e, agentId: e.agentId },
-        () => next(e),
-      ),
-    ),
-  ).catch(($, e, next) => next(e))
+  on('tool.call', async ($, e, next) => {
+    const turnId = toolStarting(e.agentId)
+
+    try {
+      return retold(
+        { agentId: e.agentId, origin: next.origin },
+        await throughCall(
+          hostOf($),
+          { id: e.tool_use_id, tool: e.tool, input: e, agentId: e.agentId },
+          () => next(e),
+        ),
+      )
+    } finally {
+      toolReturned(turnId)
+    }
+  }).catch(($, e, next) => next(e))
 
   on('tool.check', async ($, e, next) => {
     const host = hostOf($)
@@ -530,10 +564,30 @@ export const register: Register = on => {
       return entered
     }
 
-    // Nothing goes from the board while Lee's prompt is on its way to its
-    // turn, its hooks and the start of the turn it goes on to: it would
-    // queue behind that turn, past taking back.
-    return isLees ? duringPrompt(host, enter) : enter(entered => entered)
+    // A prompt raised over the main conversation's running turn, whatever its
+    // origin, waits in Claude Code's queue until a request of the turn takes
+    // it in: counted from here, before it can be, and taken off should the
+    // answering mode take it or a hook beneath drop it. Nothing goes from the
+    // board while Lee's prompt is on its way to its turn, its hooks and the
+    // start of the turn it goes on to: it would queue behind that turn, past
+    // taking back.
+    return raisedOver(e, () => (isLees ? duringPrompt(host, enter) : enter(entered => entered)))
+  }).catch(($, e, next) => next(e))
+
+  // A queued prompt taken into a request, out of Claude Code's queue: the
+  // main conversation's counts against those raised over its turn.
+  on('prompt.attachment', { type: 'queued_command' }, ($, e, next) => {
+    promptAttached(e.agentId)
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // The prompt box emptied by a submit or by Lee: a slash command he typed
+  // mid-turn raises nothing else until the turn ends.
+  on('prompt.change', { origin: { kind: 'clear' } }, ($, e, next) => {
+    promptCleared()
+
+    return next(e)
   }).catch(($, e, next) => next(e))
 
   on('session.end', async ($, e, next) => {
@@ -575,8 +629,11 @@ export const register: Register = on => {
   // load. Nothing is submitted while it runs: a prompt would wait on it, as
   // on a /compact, its quiet passing, or land in a conversation a /resume
   // replaces. The next look carries on, a submit from this hook being
-  // refused.
+  // refused. Typed in the prompt box, it answers the clear its Enter made:
+  // an immediate command, /sitrep among them, runs at once, mid-turn too.
   on('command.run', async ($, e, next) => {
+    commandRan(e.origin)
+
     if (!isLeesInput(e.origin)) {
       return next(e)
     }

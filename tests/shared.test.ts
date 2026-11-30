@@ -277,7 +277,7 @@ test("while the window's send waits out Claude's turn, the CLI reads its answer 
 
   expect(second.exit).toBe(EXIT.refused)
   expect(second.err).toContain(`An answer to ${posted} is on its way already.`)
-  expect(w.prompts, 'held for the turn to end').toEqual([])
+  expect(w.prompts, 'held mid-turn').toEqual([])
 
   await w.turnEnds()
   await w.clock.advance(4 * WATCH_MS)

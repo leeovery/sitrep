@@ -31,6 +31,8 @@ export {
   pressYes,
   promptRan,
   sendingIn,
+  steppedAfterTool,
+  toolRan,
   toProject,
   turnEnded,
   turnSettled,

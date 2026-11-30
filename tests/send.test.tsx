@@ -332,7 +332,7 @@ async function askingInline(w: World) {
   return { paths, id, ui: await w.opened(INLINE) }
 }
 
-test("send closes an inline board once the send is claimed, not waiting for Claude's turn to end", async ($, on) => {
+test("send closes an inline board once the send is claimed, not waiting for Claude to take it", async ($, on) => {
   const w = world($, on)
   const { paths, id, ui } = await askingInline(w)
 

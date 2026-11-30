@@ -290,7 +290,7 @@ test('a message whose writing a reload cut short is written into its own session
   expect(w.state.inFlight).toBeNull()
 })
 
-/** This session with a review asked, Lee's yes to it queued, and send pressed while Claude is mid-turn, the window holding the message for the turn to end. */
+/** This session with a review asked, Lee's yes to it queued, and send pressed while Claude is mid-turn, the window holding the message for Claude's turn. */
 const sentHeld = async (w: World) => {
   const { paths } = await w.begin()
   const id = await asked(w, REVIEW)

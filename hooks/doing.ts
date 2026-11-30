@@ -220,11 +220,11 @@ export const heardTurnStart = async (host: Host, turnId: string) => {
 }
 
 /**
- * The window's turn `turnId` ending, answered, stopped by Lee or failed;
- * whether it ended the turn running. One heard after the next turn began
- * ends nothing (core's `isEndOf`).
+ * The window's turn `turnId` ending, answered, failed, or stopped
+ * (`isAborted`) by Lee or by the window; whether it ended the turn running.
+ * One heard after the next turn began ends nothing (core's `isEndOf`).
  */
-export const heardTurnEnd = async (host: Host, turnId: string) => {
+export const heardTurnEnd = async (host: Host, turnId: string, isAborted: boolean) => {
   const at = await timeNow(host)
   let isRunning = false
 
@@ -233,7 +233,7 @@ export const heardTurnEnd = async (host: Host, turnId: string) => {
     activity => {
       isRunning = isEndOf(activity, turnId)
 
-      return turnEnded(activity, at, turnId)
+      return turnEnded(activity, at, turnId, isAborted)
     },
     'the turn ended',
   )

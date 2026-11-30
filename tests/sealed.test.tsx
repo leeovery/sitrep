@@ -1,9 +1,10 @@
 /**
- * Ready to send while a send of Lee's waits for Claude's turn to end: that
- * send sealed, its replies frozen, and whatever Lee queues after it a queue
- * of its own under it, which a press of send makes a second send. Each send
- * goes in as its own prompt, in the order sent, the next once Claude's turn
- * on the one before has ended.
+ * Ready to send while a send of Lee's waits for Claude's turn: that send
+ * sealed, its replies frozen, and whatever Lee queues after it a queue of
+ * its own under it, which a press of send makes a second send. Each send
+ * goes in as its own prompt, in the order sent, the next once the turn of
+ * the one before has started: at that turn's next step after a tool, or a
+ * second after it ends.
  */
 import type { RenderPropsOf } from 'claude-code'
 import { expect, test, tier, type Engine } from './kit'
@@ -26,6 +27,7 @@ import {
   PROMPT,
   sendingIn,
   slowPrompt,
+  steppedAfterTool,
   turnEnded,
   turnSettled,
   TYPED,
@@ -44,7 +46,7 @@ const message = (...rounds: number[]) =>
   )
 
 /** The line under a send waiting for Claude's turn, its take-back beside it. */
-const HELD = "⧗ Waiting for Claude's turn to end. ↺ take back"
+const HELD = "⧗ Goes in after Claude's current step. ↺ take back"
 
 /** The rows a send waiting for Claude's turn draws in Ready to send: its heading, each round's reply frozen, and its line. */
 const held = (...rounds: number[]) => [
@@ -88,7 +90,7 @@ const repliedIn = (w: World, paths: SessionPaths) =>
 const flightsIn = (w: World) =>
   w.flights().map(({ replies, isHeld }) => ({ items: replies.map(each => each.item), isHeld }))
 
-/** Lee approves the first round and sends it while Claude is mid-turn: the window holds it for the turn to end. */
+/** Lee approves the first round and sends it while Claude is mid-turn: the window holds it for Claude's turn. */
 const holding = async (w: World, ui: Board, ids: readonly string[]) => {
   const [first = ''] = ids
 
@@ -669,13 +671,13 @@ test("a turn another prompt starts while the next send waits on the turn of the 
   expect(repliedIn(w, paths)).toEqual([first, second])
 })
 
-test("two sends held as Lee stops Claude's turn: the first goes a second after the stopped turn ends, the second once the turn the first started has ended", async ($, on) => {
+test("two sends held as Lee stops Claude's turn: the first goes as the stopped turn ends, the second once the turn the first started has ended", async ($, on) => {
   const w = world($, on)
   const { paths, ids, ui } = await reviewing(w)
   const [first = '', second = ''] = ids
 
   await twoHeld(w, ui, ids)
-  await turnSettled(w, { isAborted: true })
+  await turnEnded(w, { isAborted: true })
 
   expect(w.submitted).toEqual([message(1)])
   expect(flightsIn(w)).toEqual([{ items: [second], isHeld: true }])
@@ -683,6 +685,35 @@ test("two sends held as Lee stops Claude's turn: the first goes a second after t
   await w.turnStarts(message(1))
   await turnSettled(w)
 
+  expect(w.submitted).toEqual([message(1), message(2)])
+  expect(repliedIn(w, paths)).toEqual([first, second])
+})
+
+test("two sends held mid-turn: the first goes at Claude's next step after a tool, the turn stopped; the second, held through that turn's end and the first's turn starting, goes at that turn's own step after a tool", async ($, on) => {
+  const w = world($, on)
+  const { paths, ids, ui } = await reviewing(w)
+  const [first = '', second = ''] = ids
+
+  await twoHeld(w, ui, ids)
+  await steppedAfterTool(w)
+
+  expect(w.aborted, 'the turn stopped').toEqual(['turn-1'])
+  expect(w.submitted).toEqual([message(1)])
+
+  await w.turnEnds({ isAborted: true })
+  await w.clock.advance(SETTLE_MS + WATCH_MS)
+
+  expect(w.submitted, "held through the stopped turn's end").toEqual([message(1)])
+  expect(flightsIn(w)).toEqual([{ items: [second], isHeld: true }])
+
+  await w.turnStarts(message(1))
+  await w.clock.advance(SETTLE_MS + WATCH_MS)
+
+  expect(w.submitted, "held through the first's turn").toEqual([message(1)])
+
+  await steppedAfterTool(w)
+
+  expect(w.aborted, 'that turn stopped too').toEqual(['turn-1', 'turn-2'])
   expect(w.submitted).toEqual([message(1), message(2)])
   expect(repliedIn(w, paths)).toEqual([first, second])
 })
@@ -741,11 +772,10 @@ const behindStop = (...rounds: number[]) => [
 /** Whether the window is marked stopped, Claude Code refusing its prompts until Lee's input. */
 const isStopped = (w: World) => w.state.stopped === true
 
-/** Lee stops Claude's turn, and from then Claude Code refuses the board's prompts until he types in the window: the first held, going a second after, is refused. */
+/** Lee stops Claude's turn, and from then Claude Code refuses the board's prompts until he types in the window: the first held, going as the turn ends, is refused. */
 const interrupted = async (w: World) => {
   w.dropPrompts(STOPPED)
-  await w.turnEnds({ isAborted: true })
-  await w.clock.advance(SETTLE_MS)
+  await turnEnded(w, { isAborted: true })
 }
 
 /** Lee types in the window: Claude Code takes the board's prompts again, and his message starts a turn. */

@@ -114,6 +114,10 @@ export type Host = {
     /** Puts the engine's window over the board at the board's top. */
     toTop: () => Promise<unknown>
   }
+  turn: {
+    /** Stops the main conversation's running turn, `turnId` its id, its running tools with it, leaving no mark of an interruption; refused should that turn not be running. */
+    abort: (turnId: string) => Promise<void>
+  }
   prompt: {
     /** Submits text as Lee's own message: the prompt that entered, or why it did not. */
     submit: (text: string) => Promise<PromptSubmitResult>

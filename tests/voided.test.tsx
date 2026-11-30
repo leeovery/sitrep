@@ -61,7 +61,7 @@ const held = (...rounds: number[]) => [
   '',
   'on its way to this session',
   ...rounds.flatMap(round => [`Review round ${round}`, '└ → Approve']),
-  "⧗ Waiting for Claude's turn to end. ↺ take back",
+  "⧗ Goes in after Claude's current step. ↺ take back",
 ]
 
 /** The session begun, Claude asking `count` rounds of review, and the board drawn: a minute on, so no reply lands in the moment its ask was posted. */
