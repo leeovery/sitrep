@@ -266,7 +266,7 @@ test('an opened ask has a blank row after its buttons and hint, so the next ask 
     ' ● Review round 2 1m',
     ' └ In Paper: page round 2',
     '   [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ] [ ? explain ] [ snooze ]',
-    "   Your reply waits in Ready to send. Ignore tells Claude you've seen it and won't act on it.",
+    "   Your reply waits in Ready to send. Ignore tells Claude you've seen it and won't act on it. Explain goes at once, for Claude to explain it in the chat.",
     '',
     ' ● Review round 1 2m',
   ])

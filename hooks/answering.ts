@@ -127,6 +127,7 @@ export const ELSEWHERE =
 export const CANNOT_RIDE: Record<LeftOut, string> = {
   changed: 'Not sent: it has changed since.',
   answered: 'Not sent: already answered.',
+  explaining: 'Not sent: an explain is on its way.',
   resolved: 'Not sent: Claude closed it.',
   dropped: 'Not sent: you dropped it.',
   finished: 'Not sent: the session is finished.',

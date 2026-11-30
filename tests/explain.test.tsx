@@ -1,9 +1,10 @@
 /**
  * `? explain` on the pane: after `✕ ignore` on every ask waiting on Lee, and
  * sent at once, on its own, the rest of Ready to send left queued. For this
- * session it is a send of its own, sealed as any send is; for another
- * session's ask it goes into that session's inbox. While it is on its way
- * the ask's buttons give way; once Claude has it they are back.
+ * session it is a send of its own, sealed as any send is, the ask's buttons
+ * giving way while it is; for another session's ask it goes into that
+ * session's inbox, the ask's answers staying. A press never leaves an
+ * explain in Ready to send: one that goes nowhere leaves it, saying why.
  */
 import { expect, test, tier } from './kit'
 import { parseEntries, sessionPaths } from '../core'
@@ -20,9 +21,11 @@ import {
   reviewRound,
   reviewRounds,
   ROOT,
+  SENDER,
+  THEMES,
   W1,
 } from './data'
-import { delivered, reply, resolve, yesAsk } from './lines'
+import { delivered, file, reply, resolve, yesAsk } from './lines'
 import {
   asked,
   asking,
@@ -48,6 +51,9 @@ const HELD = "⧗ Goes in after Claude's current step. ↺ take back"
 
 /** The ledger's inbox file this window writes. */
 const LETTERS = sessionPaths(ROOT, PROJECT.key, LEDGER.id).letters(W1)
+
+/** Themes' inbox file this window writes. */
+const THEME_LETTERS = sessionPaths(ROOT, PROJECT.key, THEMES.id).letters(W1)
 
 /** The press of an ask's `? explain`, by its address, asserted drawn first. */
 const pressExplain = async (ui: Board, key: string) => {
@@ -86,6 +92,9 @@ const onLedgersAsk = async (w: World, props = DOCKED) => {
 
   return { ledger, ui, key }
 }
+
+/** The toasts saying an explain went nowhere. */
+const notExplained = (w: World) => w.toasts.filter(toast => toast.startsWith('Not explained'))
 
 /** The replies a file holds. */
 const repliesIn = (w: World, path: string) =>
@@ -245,7 +254,8 @@ test('explain on an inline board closes it once claimed, so Lee sees the chat', 
   expect(w.state.pane?.isOpen).toBe(false)
 })
 
-test("explain on another session's ask goes into its inbox at once, its group lingering in Ready to send; the ask's buttons give way until Claude there has it", async ($, on) => {
+
+test("explain on another session's ask goes into its inbox at once, its group lingering in Ready to send; the ask keeps its answers and Snooze, only `? explain` giving way until Claude there has it", async ($, on) => {
   const w = world($, on)
   const { ledger, ui, key } = await onLedgersAsk(w)
 
@@ -256,22 +266,77 @@ test("explain on another session's ask goes into its inbox at once, its group li
   expect(letter).toMatchObject({ item: 'k3', verdict: 'explain' })
   expect(w.state.queue).toEqual([])
   expect(w.submitted, "nothing for this session's Claude").toEqual([])
-  expect(w.toasts).toContain('Sent 1 reply to Invoice ledger.')
+  expect(w.toasts).toEqual([
+    "Explain sent to Invoice ledger: Claude explains it in that session's window.",
+  ])
   expect(await ui.find({ type: 'Text', text: 'to Invoice ledger' })).toBeDefined()
-  expect(rowsOf(await ui.find({ key: `ask:${key}` }))).toEqual([
+  expect(rowsOf(await ui.find({ key: `ask:${key}` })).slice(0, 3)).toEqual([
     '● Invoice ledger: Review the ledger schema 1m',
     '└ ? explain · on its way',
+    '  [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ] [ snooze ]',
   ])
+  expect(await ui.find({ key: `explain:${key}` }), 'no second explain').toBeUndefined()
 
   ledger.write(delivered(letter?.id ?? ''))
   ledger.beat()
   await w.clock.advance(AROUND_MS)
 
   expect(await ui.find({ type: 'Text', text: '· delivered just now' })).toBeDefined()
-  expect(await ui.find({ key: `explain:${key}` }), 'its buttons back').toBeDefined()
+  expect(await ui.find({ key: `explain:${key}` }), 'explain offered again').toBeDefined()
 })
 
-test("explain on another session's ask from an inline board closes it once the letter is written", async ($, on) => {
+test("Lee's explain from the notch on its way to this session's ask leaves its answers and Snooze, only `? explain` giving way", async ($, on) => {
+  const w = world($, on)
+  const { paths, id, ui } = await asking(w)
+  const key = w.item(id)
+
+  await w.turnStarts('Carry on.')
+  w.put(paths.letters(SENDER), file([w.clock.now(), reply('e1', id, 'explain')]))
+  await w.clock.advance(2 * WATCH_MS)
+
+  expect(w.flights()).toMatchObject([{ source: 'inbox', isHeld: true }])
+  expect(rowsOf(await ui.find({ key: `ask:${key}` })).slice(1, 3)).toEqual([
+    '└ ? explain · on its way',
+    '  [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ] [ snooze ]',
+  ])
+})
+
+test("explain on another session's ask sends it alone: replies queued to a third session and to this one stay queued, no letter or prompt for them", async ($, on) => {
+  const w = world($, on)
+  const ledger = w.elsewhere(LEDGER)
+  const themes = w.elsewhere(THEMES)
+
+  ledger.write(yesAsk('k3', 'Review the ledger schema'))
+  themes.write(yesAsk('k4', 'Pick the dark palette', 'Done'))
+  await w.begin()
+
+  const own = await asked(w, REVIEW)
+
+  await w.clock.advance(MIN)
+  ledger.beat()
+
+  const ui = await w.opened()
+
+  await toProject(ui)
+
+  for (const key of [`${THEMES.id}:k4`, w.item(own)]) {
+    await ui.press({ key: `pick:${key}` })
+    await ui.press({ key: `yes:${key}` })
+  }
+
+  await ui.press({ key: `pick:${LEDGER.id}:k3` })
+  await pressExplain(ui, `${LEDGER.id}:k3`)
+
+  expect(repliesIn(w, LETTERS)).toMatchObject([{ item: 'k3', verdict: 'explain' }])
+  expect(w.files.has(THEME_LETTERS), 'no letter to the third session').toBe(false)
+  expect(w.submitted, 'no prompt for this session').toEqual([])
+  expect(w.state.queue?.map(({ session, item, verdict }) => [session, item, verdict])).toEqual([
+    [THEMES.id, 'k4', 'yes'],
+    [w.state.attachment?.session, own, 'yes'],
+  ])
+})
+
+test("explain on an inline board for another session's ask closes it once the letter is written", async ($, on) => {
   const w = world($, on)
   const { ui, key } = await onLedgersAsk(w, INLINE)
 
@@ -281,7 +346,7 @@ test("explain on another session's ask from an inline board closes it once the l
   expect(w.panes.has('sitrep')).toBe(false)
 })
 
-test("explain on an ask Claude closed before the board read it sends nothing: the toast says why, and it stays in Ready to send saying so", async ($, on) => {
+test('explain on an ask Claude closed before the board read it sends nothing, and leaves nothing in Ready to send: the toast says why', async ($, on) => {
   const w = world($, on)
   const { ledger, ui, key } = await onLedgersAsk(w)
 
@@ -289,13 +354,112 @@ test("explain on an ask Claude closed before the board read it sends nothing: th
   await pressExplain(ui, key)
 
   expect(w.files.has(LETTERS), 'no letter written').toBe(false)
-  expect(w.toasts).toContain(
-    'Nothing to send: the items replied to are answered or closed already. Your replies are still on the board.',
-  )
-  expect(w.state.queue).toMatchObject([{ item: 'k3', verdict: 'explain' }])
+  expect(w.toasts).toEqual(['Not explained: Claude closed that ask.'])
+  expect(w.state.queue).toEqual([])
 })
 
-test("explain pressed while Lee writes a comment on another ask leaves the prompt's mode standing", async ($, on) => {
+test("explain pressed while the inbox's message is in flight claims nothing behind it: it leaves Ready to send, the replies queued before it stay, and the toast says to press again", async ($, on) => {
+  const w = world($, on)
+  const { paths, ids, ui } = await asking(w, { asks: reviewRounds(3) })
+  const [first = '', second = '', third = ''] = ids
+
+  await w.turnStarts('Carry on.')
+  w.put(paths.letters(SENDER), file([w.clock.now(), reply('r1', first, 'yes')]))
+  await w.clock.advance(2 * WATCH_MS)
+  expect(w.flights()).toMatchObject([{ source: 'inbox', isHeld: true }])
+
+  await openAsk(w, ui, w.item(second))
+  await pressYes(ui, w.item(second))
+  await openAsk(w, ui, w.item(third))
+  await pressExplain(ui, w.item(third))
+
+  expect(notExplained(w)).toEqual([
+    'Not explained: replies from another session are going in first. Press explain again once they are in.',
+  ])
+  expect(w.state.queue?.map(({ item, verdict }) => [item, verdict])).toEqual([[second, 'yes']])
+  expect(w.flights().map(flight => flight.source)).toEqual(['inbox'])
+  expect(await ui.find({ key: `explain:${w.item(third)}` }), 'to press again').toBeDefined()
+})
+
+test("two quick presses of explain on this session's ask claim one send, which goes in once, and say nothing of the second", async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await asking(w, { asks: [reviewRound(1)] })
+  const key = w.item(id)
+
+  await w.turnStarts('Carry on.')
+  await Promise.all([
+    ui.press({ key: `explain:${key}` }),
+    ui.press({ key: `explain:${key}` }),
+  ])
+
+  expect(w.flights().map(({ replies }) => replies.map(each => each.item))).toEqual([[id]])
+  expect(w.state.queue?.map(({ item, verdict }) => [item, verdict])).toEqual([[id, 'explain']])
+  expect(notExplained(w)).toEqual([])
+
+  await turnSettled(w)
+
+  expect(w.submitted).toEqual([explaining('Review round 1')])
+})
+
+test("two quick presses of explain on another session's ask write one letter, leave nothing in Ready to send, and say nothing of the second", async ($, on) => {
+  const w = world($, on)
+  const { ui, key } = await onLedgersAsk(w)
+
+  await Promise.all([
+    ui.press({ key: `explain:${key}` }),
+    ui.press({ key: `explain:${key}` }),
+  ])
+
+  expect(repliesIn(w, LETTERS)).toMatchObject([{ item: 'k3', verdict: 'explain' }])
+  expect(w.state.queue).toEqual([])
+  expect(notExplained(w)).toEqual([])
+})
+
+test("explain pressed on a frame drawn before the board read Lee's explain from the notch does nothing, and says nothing", async ($, on) => {
+  const w = world($, on)
+  const { ui, key } = await onLedgersAsk(w)
+  const inbox = sessionPaths(ROOT, PROJECT.key, LEDGER.id).letters(SENDER)
+
+  w.put(inbox, file([w.clock.now(), reply('e1', 'k3', 'explain')]))
+  await pressExplain(ui, key)
+
+  expect(w.files.has(LETTERS), 'no letter of this window').toBe(false)
+  expect(w.state.queue ?? [], 'nothing queued').toEqual([])
+  expect(notExplained(w)).toEqual([])
+})
+
+test("explain pressed together with the ask's yes never loses the yes, nor sends it: it stays queued for Lee's send", async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await asking(w)
+  const key = w.item(id)
+
+  await Promise.all([ui.press({ key: `yes:${key}` }), ui.press({ key: `explain:${key}` })])
+  await w.clock.settle()
+
+  expect(w.state.queue?.map(({ item, verdict }) => [item, verdict])).toEqual([[id, 'yes']])
+  expect(w.submitted.filter(text => text.includes('→ Approve'))).toEqual([])
+})
+
+test("an explain taken back, while another of Lee's to the ask is on its way from the notch, says it is not sent, and send offers nothing", async ($, on) => {
+  const w = world($, on)
+  const { paths, id, ui } = await asking(w, { asks: [reviewRound(1)] })
+  const key = w.item(id)
+
+  await w.turnStarts('Carry on.')
+  await pressExplain(ui, key)
+  await ui.press({ key: w.takeBack() })
+  w.put(paths.letters(SENDER), file([w.clock.now(), reply('e1', id, 'explain')]))
+  await w.clock.advance(2 * WATCH_MS)
+
+  expect(w.flights()).toMatchObject([{ source: 'inbox', isHeld: true }])
+  expect(rowsOf(await ui.find({ key: `ask:${key}` })).slice(0, 2)).toEqual([
+    '● Review round 1 now',
+    '└ ? explain · not sent: an explain is on its way ↺ undo',
+  ])
+  expect(await ui.find({ key: 'send' })).toBeUndefined()
+})
+
+test("explain pressed while Lee writes a comment on another ask leaves the prompt's mode standing, with nothing queued", async ($, on) => {
   const w = world($, on)
   const { ids, ui } = await asking(w, { asks: reviewRounds(2) })
   const [first = '', second = ''] = ids
@@ -312,4 +476,5 @@ test("explain pressed while Lee writes a comment on another ask leaves the promp
 
   expect(w.submitted).toEqual([explaining('Review round 2')])
   expect(w.state.answering).toEqual(mode)
+  expect(w.state.queue, "nothing queued, the mode's ask's least of all").toEqual([])
 })

@@ -969,7 +969,8 @@ ASKS ─────────────────────────
 └ In Paper: the dashboard file, page "round 1", frames 1–6
   [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ] [ ? explain ]
   Your reply waits in Ready to send. Ignore tells Claude you've
-  seen it and won't act on it.
+  seen it and won't act on it. Explain goes at once, for Claude
+  to explain it in the chat.
 
 ● Give the go for stage 3                                       3h
 └ → Go · not sent yet ↺ undo ✎ comment
@@ -2086,17 +2087,31 @@ surface that answers asks:
   send"): for this session it goes in after Claude's current step,
   `on its way to this session` with its `↺ take back` while the window
   holds it; for another session's ask it goes into that session's inbox,
-  and that session's window has its Claude explain it there. Replies
-  queued in Ready to send stay queued, and go with Lee's next send. While
-  the explain is in a send, the ask's buttons give way as for any reply
+  and that session's window has its Claude explain it there, the toast
+  saying so (`Explain sent to Invoice ledger: Claude explains it in that
+  session's window.`). Replies queued in Ready to send stay queued, and go
+  with Lee's next send. While the explain is in a send of this window's,
+  frozen in Ready to send, the ask's buttons give way as for any reply
   sent from the pane; once Claude has it they are back, `? explain` with
-  them. They give way all the same for an explain out of the queue, in
-  another session's inbox or sent from the notch or the terminal view,
-  the row saying `? explain · on its way`, until that session's Claude
-  has it: it takes no second (30 November 2026). Taken back, the explain is a reply in the queue as any taken
-  back, under its ask with its `✕`, and send sends it.
+  them. Taken back, the explain is a reply in the queue as any taken back,
+  under its ask with its `✕`, and send sends it.
+- **Its answers stay while one is on its way elsewhere** (30 November
+  2026). An explain out of this window's sends, in another session's inbox
+  or sent from the notch or the terminal view, bars nothing: the ask keeps
+  its answers and Snooze, and only `? explain` gives way, the row saying
+  `? explain · on its way` until that session's Claude has it.
   `? explain` shows only while the ask waits on Lee: not on one standing
   replied, Lee's comment Claude's to act on.
+- **A press never leaves it waiting** (30 November 2026). Pressed on an
+  ask with a reply of Lee's queued or on its way, an explain among them,
+  `? explain` does nothing, as a second press or one on a frame drawn
+  before the first went. An explain that goes nowhere leaves Ready to send
+  at once, a toast saying why after `Not explained: `: its ask closed or
+  gone, an explain on its way there already, or this window's message
+  behind the inbox's (`replies from another session are going in first.
+  Press explain again once they are in.`). A send is never claimed behind
+  the inbox's message, and an explain is no exception. Only a take-back
+  leaves an explain in Ready to send.
 - **The notch and the terminal view take Lee there**, since the
   explanation is in the chat: Explain writes it into the session's inbox
   (`sitrep answer <ask> --explain`) and jumps as Open in Claude ↗ does, or,

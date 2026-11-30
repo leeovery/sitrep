@@ -21,6 +21,7 @@
 import {
   barredBy,
   deliveryOf,
+  explainOnItsWay,
   fits,
   newItemId,
   reaches,
@@ -32,6 +33,7 @@ import {
   type Reply,
   type ReplyBody,
   type Session,
+  type Verdict,
 } from '../core'
 import type {
   SitrepInFlight,
@@ -58,11 +60,17 @@ const isFor = (reply: Pick<SitrepQueued, 'session' | 'item'>, session: string, i
 /** Which of Ready to send's replies a send carries, of those their items take. */
 export type Sending = (reply: SitrepQueued) => boolean
 
-/** A send of the reply to one item alone, the rest left queued. */
+/** Whether a queued reply is this one: to its item, with its verdict. */
+export const isReply = (
+  queued: SitrepQueued,
+  { session, item, verdict }: Pick<SitrepQueued, 'session' | 'item' | 'verdict'>,
+) => isFor(queued, session, item) && queued.verdict === verdict
+
+/** A send of one reply alone, the rest left queued; none where another reply to its item took its place. */
 export const sendingOnly =
-  ({ session, item }: Pick<SitrepItemRef, 'session' | 'item'>): Sending =>
-  reply =>
-    isFor(reply, session, item)
+  (reply: Pick<SitrepQueued, 'session' | 'item' | 'verdict'>): Sending =>
+  queued =>
+    isReply(queued, reply)
 
 /** The key of the project a session is filed under, by its id, as read; undefined for one not read. */
 export type FiledUnder = (session: string) => ProjectKey | undefined
@@ -146,10 +154,24 @@ export const isCarried = (flights: Flights, reply: SitrepQueued) =>
 export const unsent = (queue: Queue, flights: Flights) =>
   queue.filter(each => !isCarried(flights, each))
 
-/** What holds a queued reply back from a send: a pick-up's, its item's session filed under another project than the held session's, or not read (`pickedElsewhere`); its item's session finished, no reply reaching it (`reaches`); else its item closed, or holding another answer of Lee's (`barredBy`). */
-export type HeldBack = Elsewhere | 'finished' | Barred
+/** What bars a reply from its item: its item closed, or holding another answer of Lee's (`barredBy`); or, for an explain, Lee's explain on its way there already, since an ask takes no second. */
+export type Barring = Barred | 'explaining'
 
-/** What holds a queued reply back from a send, as the board reads it (`pickedElsewhere`, `reaches`, `barredBy`); nothing for one a send in flight carries. */
+/** What bars a reply from its item (`Barring`), as the item stands. */
+const barring = (item: Ask | Parked, verdict: Verdict): Barring | undefined => {
+  const barred = barredBy(item, verdict)
+
+  if (barred !== undefined || verdict !== 'explain' || item.type !== 'ask') {
+    return barred
+  }
+
+  return explainOnItsWay(item) === undefined ? undefined : 'explaining'
+}
+
+/** What holds a queued reply back from a send: a pick-up's, its item's session filed under another project than the held session's, or not read (`pickedElsewhere`); its item's session finished, no reply reaching it (`reaches`); else what bars it from its item (`Barring`). */
+export type HeldBack = Elsewhere | 'finished' | Barring
+
+/** What holds a queued reply back from a send, as the board reads it (`pickedElsewhere`, `reaches`, `barring`); nothing for one a send in flight carries. */
 export const heldBack = (
   scene: Scene,
   item: Ask | Parked,
@@ -165,7 +187,7 @@ export const heldBack = (
     return elsewhere
   }
 
-  return canReach(scene, reply.session, item) ? barredBy(item, reply.verdict) : 'finished'
+  return canReach(scene, reply.session, item) ? barring(item, reply.verdict) : 'finished'
 }
 
 /** The queue less every reply but those sends in flight carry. */
@@ -236,7 +258,7 @@ const whyLeft = (
   }
 
   return reaches(held, { id: session.id, isFinished: session.finished !== undefined }, item)
-    ? barredBy(apartFrom(item, own), reply.verdict)
+    ? barring(apartFrom(item, own), reply.verdict)
     : 'finished'
 }
 

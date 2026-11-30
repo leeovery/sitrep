@@ -8,9 +8,11 @@ import {
   checkFinish,
   checkSnoozeAsk,
   checkWakeAsk,
+  explainOnItsWay,
   heldSnooze,
   isSessionAsleepAt,
   isUntilItMoves,
+  replyOnItsWay,
   snoozeAt,
   wakeWords,
   type Body,
@@ -32,7 +34,7 @@ import type {
   SitrepShowing,
 } from '../types'
 import { beginAnswering, settleAnswering } from './answering'
-import { lookAround } from './around'
+import { foldAt, lookAround } from './around'
 import { fromTheTop } from './clip'
 import { takeBack } from './deliver'
 import { inFolder, type Pressed } from './folders'
@@ -42,8 +44,8 @@ import { isCarriedAsShown } from './lists'
 import { changeQueue } from './media'
 import { closeBoard } from './pane'
 import { projectPlace } from './places'
-import { clearing, queuing, sendingOnly, unqueuing } from './queue'
-import { send } from './send'
+import { clearing, queuedOn, queuing, unqueuing } from './queue'
+import { send, sendExplain } from './send'
 import { attached, post, serially } from './window'
 
 export type Actions = {
@@ -77,7 +79,7 @@ export type Actions = {
   drop: (at: SitrepItemRef<ProjectKey>) => void
 }
 
-/** What a send of Lee's does once claimed: one carrying the reply the prompt's mode would write ends the mode now, before its Enter, and a board drawn inline closes, as on a phone. */
+/** What a send of Lee's does once claimed: the prompt's mode ends, before its Enter, where the board now reads its item as taking its reply no more (`settleAnswering`), and a board drawn inline closes, as on a phone. */
 const onClaim = (host: Host, isDock: boolean) => async () => {
   await settleAnswering(host)
 
@@ -151,36 +153,67 @@ const kept = async <T extends Pressed>(host: Host, at: T, refused: string) => {
 
 const UNQUEUED = 'Not queued'
 
-/** Queues a reply, and gives it as queued; one to another session has that session read, for Ready to send to draw it. */
-const queue = async (
-  host: Host,
-  reply: Omit<SitrepQueued, 'project'> & Pressed,
-  refused = UNQUEUED,
-) => {
-  const keeping = await kept(host, reply, refused)
+/** Queues a reply; one to another session has that session read, for Ready to send to draw it. */
+const queue = async (host: Host, reply: SitrepQueued<ProjectKey>) => {
+  const keeping = await kept(host, reply, UNQUEUED)
 
   if (keeping !== undefined) {
     await changeQueue(host, replies => queuing(replies, keeping))
     await readIfElsewhere(host, reply)
   }
+}
 
-  return keeping
+/** Whether Lee has a reply on its way to an ask, his explain among them, its session read afresh. */
+const isOnItsWay = async (host: Host, at: SitrepQueued) => {
+  const [root, now] = await Promise.all([rootFor(host), host.clock.now()])
+  const item = (await foldAt(host, root, at, now))?.items.get(at.item)
+
+  return item?.type === 'ask' && (replyOnItsWay(item) ?? explainOnItsWay(item)) !== undefined
 }
 
 /**
- * Lee's explain of an ask, from the `ui.press` hook, inside his press, as a
- * send is: queued, then sent at once on its own, the rest of Ready to send
- * left queued for his next send.
+ * Queues an explain where no reply to its ask is queued, in one change, so
+ * a reply Lee queued meanwhile is never put out of its place; whether it
+ * did. One to another session has that session read, for Ready to send to
+ * draw it.
+ */
+const queueExplain = async (host: Host, explain: SitrepQueued) => {
+  let isQueued = false
+
+  await changeQueue(host, replies => {
+    isQueued = queuedOn(replies, explain.session, explain.item) === undefined
+
+    return isQueued ? [...replies, explain] : replies
+  })
+
+  if (isQueued) {
+    await readIfElsewhere(host, explain)
+  }
+
+  return isQueued
+}
+
+/**
+ * Lee's explain of an ask, by its session's id, from the `ui.press` hook,
+ * inside his press, as a send is: queued, then sent at once on its own, the
+ * rest of Ready to send left queued for his next send (`sendExplain`).
+ * Nothing where he has a reply on the ask already, queued or on its way, his
+ * explain among them: a second press, or one on a frame drawn before the
+ * first went.
  */
 export const explainNow = async (
   host: Host,
   isDock: boolean,
   at: Pick<SitrepItemRef, 'session' | 'item'>,
 ) => {
-  const explain = await queue(host, { ...at, verdict: 'explain' }, 'Not explained')
+  const explain = await kept(host, { ...at, verdict: 'explain' as const }, 'Not explained')
 
-  if (explain !== undefined) {
-    await send(host, onClaim(host, isDock), sendingOnly(explain))
+  if (explain === undefined || (await isOnItsWay(host, explain))) {
+    return
+  }
+
+  if (await queueExplain(host, explain)) {
+    await sendExplain(host, onClaim(host, isDock), explain)
   }
 }
 
