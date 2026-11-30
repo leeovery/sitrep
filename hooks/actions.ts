@@ -8,9 +8,13 @@ import {
   checkFinish,
   checkSnoozeAsk,
   checkWakeAsk,
+  explainOnItsWay,
   heldSnooze,
+  isDeliveredByOld,
   isSessionAsleepAt,
   isUntilItMoves,
+  OLD_WINDOW,
+  replyOnItsWay,
   snoozeAt,
   wakeWords,
   type Body,
@@ -32,18 +36,19 @@ import type {
   SitrepShowing,
 } from '../types'
 import { beginAnswering, settleAnswering } from './answering'
-import { lookAround } from './around'
+import { foldAt, lookAround } from './around'
 import { fromTheTop } from './clip'
 import { takeBack } from './deliver'
-import { inFolder } from './folders'
+import { inFolder, type Pressed } from './folders'
 import { logFailure, rootFor, type Host } from './host'
 import { writeHeld, writeInto, writeOwnFile } from './into'
 import { isCarriedAsShown } from './lists'
 import { changeQueue } from './media'
 import { closeBoard } from './pane'
 import { projectPlace } from './places'
-import { clearing, queuing, unqueuing } from './queue'
-import { send } from './send'
+import { clearing, queuedOn, queuing, unqueuing } from './queue'
+import { send, sendExplain } from './send'
+import { versionNow } from './version'
 import { attached, post, serially } from './window'
 
 export type Actions = {
@@ -77,21 +82,21 @@ export type Actions = {
   drop: (at: SitrepItemRef<ProjectKey>) => void
 }
 
+/** What a send of Lee's does once claimed: the prompt's mode ends, before its Enter, where the board now reads its item as taking its reply no more (`settleAnswering`), and a board drawn inline closes, as on a phone. */
+const onClaim = (host: Host, isDock: boolean) => async () => {
+  await settleAnswering(host)
+
+  if (!isDock) {
+    await closeBoard(host)
+  }
+}
+
 /**
  * Sends Ready to send, from the `ui.press` hook, inside Lee's press: so its
  * submit carries the press, which Claude Code takes though Lee stopped
- * Claude's turn. A board drawn inline closes once the send is claimed, as
- * on a phone.
+ * Claude's turn.
  */
-export const sendReady = (host: Host, isDock: boolean) =>
-  send(host, async () => {
-    // A send carrying the reply the mode would write ends it now, before its Enter.
-    await settleAnswering(host)
-
-    if (!isDock) {
-      await closeBoard(host)
-    }
-  })
+export const sendReady = (host: Host, isDock: boolean) => send(host, onClaim(host, isDock))
 
 const changePane = (host: Host, change: (pane: SitrepPane) => Partial<SitrepPane>) =>
   host.state.pane.update(pane => ({ ...pane, ...change(pane) }))
@@ -139,7 +144,7 @@ const GONE = 'its session is no longer on the board.'
  * or writes by one, comes through here. None where no folder holds the
  * session, a toast saying why after `refused`.
  */
-const kept = async <T extends SitrepSessionRef<SessionKey>>(host: Host, at: T, refused: string) => {
+const kept = async <T extends Pressed>(host: Host, at: T, refused: string) => {
   const keeping = await inFolder(host, await rootFor(host), at)
 
   if (keeping === undefined) {
@@ -158,6 +163,83 @@ const queue = async (host: Host, reply: SitrepQueued<ProjectKey>) => {
   if (keeping !== undefined) {
     await changeQueue(host, replies => queuing(replies, keeping))
     await readIfElsewhere(host, reply)
+  }
+}
+
+/**
+ * Why a press of explain on an ask goes no further, its session read
+ * afresh: a reply of Lee's on its way there, his explain among them; or, for
+ * another session's ask, the window delivering its inbox runs an older
+ * sitrep, which would drop the explain (`isDeliveredByOld`).
+ */
+const unexplainable = async (host: Host, at: SitrepQueued) => {
+  const [root, now, version] = await Promise.all([
+    rootFor(host),
+    host.clock.now(),
+    versionNow(host),
+  ])
+  const session = await foldAt(host, root, at, now)
+  const item = session?.items.get(at.item)
+
+  if (item?.type === 'ask' && (replyOnItsWay(item) ?? explainOnItsWay(item)) !== undefined) {
+    return 'onItsWay'
+  }
+
+  const isElsewhere = session !== undefined && at.session !== attached()?.session
+
+  return isElsewhere && isDeliveredByOld(session, version) ? 'old' : undefined
+}
+
+/**
+ * Queues an explain where no reply to its ask is queued, in one change, so
+ * a reply Lee queued meanwhile is never put out of its place; whether it
+ * did. One to another session has that session read, for Ready to send to
+ * draw it.
+ */
+const queueExplain = async (host: Host, explain: SitrepQueued) => {
+  let isQueued = false
+
+  await changeQueue(host, replies => {
+    isQueued = queuedOn(replies, explain.session, explain.item) === undefined
+
+    return isQueued ? [...replies, explain] : replies
+  })
+
+  if (isQueued) {
+    await readIfElsewhere(host, explain)
+  }
+
+  return isQueued
+}
+
+/**
+ * Lee's explain of an ask, by its session's id, from the `ui.press` hook,
+ * inside his press, as a send is: queued, then sent at once on its own, the
+ * rest of Ready to send left queued for his next send (`sendExplain`).
+ * Nothing where he has a reply on the ask already, queued or on its way, his
+ * explain among them: a second press, or one on a frame drawn before the
+ * first went; a toast where the window that would deliver it runs an older
+ * sitrep.
+ */
+export const explainNow = async (
+  host: Host,
+  isDock: boolean,
+  at: Pick<SitrepItemRef, 'session' | 'item'>,
+) => {
+  const explain = await kept(host, { ...at, verdict: 'explain' as const }, 'Not explained')
+
+  if (explain === undefined) {
+    return
+  }
+
+  const why = await unexplainable(host, explain)
+
+  if (why === 'old') {
+    host.ui.toast(`Not explained: ${OLD_WINDOW.after}`)
+  }
+
+  if (why === undefined && (await queueExplain(host, explain))) {
+    await sendExplain(host, onClaim(host, isDock), explain)
   }
 }
 

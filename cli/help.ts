@@ -17,22 +17,26 @@ const flagUsage = ([name, flag]: [string, Flag]) => {
   return `${flag.isNeeded ? word : `[${word}]`}${flag.form === 'many' ? '...' : ''}`
 }
 
-/** An argument as its usage gives it: itself, one or more of it, or it or the flag given in its place, with its value. */
-const argUsage = ({ field, or, isMany }: Arg, flags: Grammar['flags']) => {
+/** An argument as its usage gives it: itself, one or more of it, or it or any flag given in its place, with its value. */
+const argUsage = ({ field, or = [], isMany }: Arg, flags: Grammar['flags']) => {
   const word = `<${field}>${isMany ? '...' : ''}`
 
-  if (or === undefined) {
+  if (or.length === 0) {
     return word
   }
 
-  const instead = flags[or]
+  const instead = or.map(name => {
+    const flag = flags[name]
 
-  return `(${word} | ${instead === undefined ? `--${or}` : flagWord(or, instead)})`
+    return flag === undefined ? `--${name}` : flagWord(name, flag)
+  })
+
+  return `(${[word, ...instead].join(' | ')})`
 }
 
 /** A command's usage line, each flag an argument may stand in for beside it; in the brief, without the flag every command on a session takes. */
 const usageOf = ({ name, grammar }: Command, isBrief = false) => {
-  const besideArgs = grammar.args.flatMap(arg => (arg.or === undefined ? [] : [arg.or]))
+  const besideArgs = grammar.args.flatMap(arg => arg.or ?? [])
 
   return [
     `sitrep ${name}`,

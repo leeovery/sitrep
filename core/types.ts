@@ -15,9 +15,10 @@ export type AskKind = 'review' | 'decide' | 'try' | 'do'
 
 /**
  * Lee's answer: a yes, an option, words answering an ask that wants them,
- * a comment, an ignore, or a pick-up of a parked item.
+ * a comment, an ignore, or a pick-up of a parked item; or his explain of an
+ * ask, which answers nothing.
  */
-export type Verdict = 'yes' | 'choose' | 'answer' | 'comment' | 'ignore' | 'pickup'
+export type Verdict = 'yes' | 'choose' | 'answer' | 'comment' | 'ignore' | 'pickup' | 'explain'
 
 /**
  * Where a reply stands: Claude has it; it goes in when its session's window

@@ -5,12 +5,12 @@ import SitRepPanel
 /// The asks panel in black (Paper's boards F and H3; DESIGN, "Answering from the panel"): the panel's black, 372 wide,
 /// its corners 24, a hairline round it and a submenu's shadow, over the list's front; its top line, the session's name
 /// and project and its page dots; the ask's title and its age; its answers' rows, Claude's pick first in lilac, none
-/// for an ask Lee answers in Claude, numbered in keycaps while the panel holds the keys; and its foot, Ignore, Snooze ▾
-/// and Open in Claude, or, while an answer of its ask is held, the sending line, its ring counting down the two seconds
-/// and Undo. It appears at once, as a Mac submenu does, and is drawn again only as what it shows changes; a frame moves
-/// it with its row. As its asks slide (DESIGN, "Paging"), the ask's own page, its title, age and answers, slides
-/// across with the ask beside it, clipped to its shape; its frame, its top line and its foot stay, its dots and its
-/// height following the slide, its foot at its bottom.
+/// for an ask Lee answers in Claude, numbered in keycaps while the panel holds the keys; and its foot, Ignore,
+/// Snooze ▾, Explain and Open in Claude, or, while an answer of its ask is held, the sending line, its ring counting
+/// down the two seconds and Undo. It appears at once, as a Mac submenu does, and is drawn again only as what it shows
+/// changes; a frame moves it with its row. As its asks slide (DESIGN, "Paging"), the ask's own page, its title, age and
+/// answers, slides across with the ask beside it, clipped to its shape; its frame, its top line and its foot stay, its
+/// dots and its height following the slide, its foot at its bottom.
 @MainActor
 final class AsksPanelLayer {
     let layer = CALayer()
@@ -270,8 +270,8 @@ final class AsksPanelLayer {
         return cap
     }
 
-    /// The foot: Ignore, Snooze ▾ and, for an ask answered here, Open in Claude; while its ask's answer is held, the
-    /// sending line in its place.
+    /// The foot: Ignore, Snooze ▾, Explain and Open in Claude; while its ask's answer is held, the sending line in its
+    /// place.
     private static func foot(_ asks: AsksShown, at now: Double) -> [CALayer] {
         if let sending = asks.sending {
             return sendingLine(sending, asks, at: now)
@@ -285,8 +285,9 @@ final class AsksPanelLayer {
                 snoozeChevron(in: box, lit: asks.hover == .snooze),
             ]
         } ?? []
+        let explain = footWords(AsksLayout.explainWords, in: layout.explain, lit: asks.hover == .explain)
 
-        return [ignore] + snooze + [openPill(layout.open, lit: asks.hover == .open)]
+        return [ignore] + snooze + [explain, openPill(layout.open, lit: asks.hover == .open)]
     }
 
     /// A foot button's words, soft, white under the pointer.

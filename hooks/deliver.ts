@@ -51,6 +51,7 @@ import type { PromptOrigin, PromptSubmitResult, Timer } from 'claude-code'
 import {
   boardMessage,
   deliveredMark,
+  isExplain,
   isObject,
   messageText,
   sentLines,
@@ -314,6 +315,10 @@ const flash = async (host: Host, count: number) => {
   )
 }
 
+/** How many replies a message shows Claude: one for each line it holds, two explains to one ask going as one; each reply where an older load claimed it with no lines. */
+const shownCount = ({ lines, replies }: SitrepInFlight) =>
+  lines === undefined ? replies.length : lines.filter(line => line !== '').length
+
 const AFTER: Record<SitrepSource, After> = {
   send: {
     // Out of the queue before the claim ends, or between the two the reply
@@ -329,7 +334,7 @@ const AFTER: Record<SitrepSource, After> = {
   },
   inbox: {
     written: async () => {},
-    ended: (host, delivery) => flash(host, delivery.replies.length),
+    ended: (host, delivery) => flash(host, shownCount(delivery)),
     notTaken: (host, why) =>
       host.log(`sitrep: the inbox's replies were not taken (${why}); trying again`),
   },
@@ -420,29 +425,56 @@ const lessFrom = (flights: SitrepInFlight[], at: number) =>
  * and every send held behind it in the same update, one toast saying so:
  * none goes in ahead of the replies it would have followed, and none is
  * spent on a refusal sure to come again. Their replies are left as they
- * were, in the order Lee made them.
+ * were, in the order Lee made them, but the explains, which leave Ready to
+ * send (`dropExplains`).
  */
 const release = async (host: Host, delivery: SitrepInFlight, why: string) => {
-  let isLet = false
-  let behind: SitrepSource[] = []
+  let gone: SitrepInFlight[] = []
 
   await changeFlight(host, flights => {
     const at = flights.findIndex(each => isUnheard(each, delivery))
     const left = at === -1 ? flights : lessFrom(flights, at)
 
-    isLet = at !== -1
-    behind = flights.filter((each, i) => i > at && !left.includes(each)).map(each => each.source)
+    gone = flights.filter(each => !left.includes(each))
 
     return left
   })
 
-  if (isLet) {
+  if (gone.length > 0) {
     stopAwaiting()
-    sayNotTaken(host, delivery, why, behind)
+    sayNotTaken(host, delivery, why, gone)
+    await dropExplains(host, gone, why)
     await putBack(host, delivery)
     await endedUnwritten(host)
   }
 }
+
+/**
+ * Takes the explains sends let go carried out of Ready to send, a toast
+ * saying why: a press of explain never leaves one waiting there (DESIGN.md,
+ * "Explaining an ask").
+ */
+const dropExplains = async (host: Host, gone: readonly SitrepInFlight[], why: string) => {
+  let isDropped = false
+
+  await host.state.queue.update(queue => {
+    const left = queue.filter(
+      each => !isExplain(each) || !gone.some(flight => isCarriedBy(flight, each)),
+    )
+
+    isDropped = left.length < queue.length
+
+    return left
+  })
+
+  if (isDropped) {
+    host.ui.toast(`Not explained: ${why}.`)
+  }
+}
+
+/** Whether sends let go leave Lee replies in Ready to send: any of theirs but an explain (`dropExplains`). */
+const leavesReplies = (gone: readonly SitrepInFlight[]) =>
+  gone.some(flight => flight.source === 'send' && flight.replies.some(reply => !isExplain(reply)))
 
 /**
  * Ready to send as it was before an answer went in with Lee's prompt, once
@@ -464,27 +496,37 @@ const putBack = async (host: Host, delivery: SitrepInFlight) => {
 }
 
 /**
- * Says a message went nowhere, one way for each source: an answer that went
- * with Lee's prompt has to be written again, its image with it, and what was
- * let go behind it says so as its source does, sends' replies still on the
- * board and the inbox's tried again.
+ * Says a message went nowhere, `gone` with every send let go behind it, one
+ * way for each source: an answer that went with Lee's prompt has to be
+ * written again, its image with it, and what was let go behind it says so
+ * as its source does, sends' replies still on the board and the inbox's
+ * tried again. Sends that carried only explains say nothing here: those
+ * leave the board (`dropExplains`).
  */
 const sayNotTaken = (
   host: Host,
   delivery: SitrepInFlight,
   why: string,
-  behind: readonly SitrepSource[],
+  gone: readonly SitrepInFlight[],
 ) => {
+  const [, ...behind] = gone
+  const said = delivery.ride === undefined ? gone : behind
+  const says = (source: SitrepSource) => source !== 'send' || leavesReplies(said)
+
   if (delivery.ride === undefined) {
-    AFTER[delivery.source].notTaken(host, why)
+    if (says(delivery.source)) {
+      AFTER[delivery.source].notTaken(host, why)
+    }
 
     return
   }
 
   host.ui.toast(RIDE_LOST)
 
-  for (const source of new Set(behind)) {
-    AFTER[source].notTaken(host, why)
+  for (const source of new Set(behind.map(each => each.source))) {
+    if (says(source)) {
+      AFTER[source].notTaken(host, why)
+    }
   }
 }
 

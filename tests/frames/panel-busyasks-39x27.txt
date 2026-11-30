@@ -8,7 +8,7 @@
    2 Flat
    3 Flat, with a quote of the one it
      answers
-   x Ignore  z Snooze  o Open
+   x Ignore  e Explain  o Open
  ● Room bookings  Adventure Works   9m
  ● Shift schedules        Contoso  26m
  ● Expense clai… 3  Trey Research  40m

@@ -48,6 +48,16 @@
  *   process; refused, or failing, it says why in the answer. Snooze's
  *   choices are SitRep's `snooze.json` as the last look read it, core's
  *   defaults where there is none.
+ * - An explain, `e` on the asks, is written at once as `sitrep answer
+ *   --explain` writes it, in the panel's own process, then its session is
+ *   picked as `o` picks it, a refusal said in the answer and the pick going
+ *   all the same; refused too, the pick says why after it.
+ * - The writes go one after another, each reading what the last left, so a
+ *   second explain pressed quickly sees the first on its way and writes
+ *   nothing. A pick waits on the writes asked for before it, so whichever
+ *   key opens the session, an explain lands first. `q`, Ctrl-C or Ctrl-Z
+ *   waits on them too before leaving or suspending, and drops a pick still
+ *   waiting.
  * - An answer held is timed by the clock the looks and the washes share:
  *   stepped at each quarter of its hold, so its ring turns, and at its
  *   end, when it goes, written as `sitrep answer` writes it, in the panel's
@@ -60,8 +70,8 @@
  *   or a menu lands only on what the frames have shown under it a beat.
  *   The first frame on a terminal taken back, after a pick's program or a
  *   stop, is drawn afresh: nothing shown before it stands, so a tap on the
- *   asks or a menu, and a digit or `x` on the asks, wait a beat on what it
- *   shows; a menu's digits wait on none, as ever.
+ *   asks or a menu, and a digit, `x` or `e` on the asks, wait a beat on
+ *   what it shows; a menu's digits wait on none, as ever.
  * - At every look it reads SitRep's `here.json` too, the board changed,
  *   unchanged or not read at all, and draws hollow and dimmed each held
  *   session open on no device it is looked at from (core's here.ts): on
@@ -211,14 +221,20 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
    * a SIGSTOP stops such a group, and nothing takes its terminal meanwhile.
    */
   let isWaking = false
-  /** A pick is under way, from `o` until it is answered or the program it ran ends. */
+  /** A pick is under way, from `o` or `e` until it is answered or the program it ran ends. */
   let isPicking = false
   /** A program has the terminal. */
   let isHanded = false
-  /** `q`, Ctrl-C or Ctrl-Z was pressed while an answer was held: the panel leaves or suspends once it is written. */
+  /** `q`, Ctrl-C or Ctrl-Z was pressed while an answer was held or a write was under way: the panel leaves or suspends once every write has landed. */
   let isSendingNow = false
   /** The terminal was taken back: the next frame drawn is drawn afresh. */
   let isAfresh = false
+  /** The writes asked for, one after another, each settled once its refusal, if any, is stepped in. */
+  let writes: Promise<unknown> = Promise.resolve()
+  /** How many writes are yet to land. */
+  let writesDue = 0
+  /** Bumped by `q`, Ctrl-C and Ctrl-Z: a pick still waiting on the writes before it is dropped. */
+  let pickRound = 0
   let letHoldGo = () => {}
   let letWashGo = () => {}
   let letSendGo = () => {}
@@ -320,19 +336,38 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     state = next
     frame()
     sending()
-    writing(write)
+    void writing(write)
   }
 
   /** Why a write was refused, or failed as the files threw; none for one done. */
   const refusalOf = (write: Write) => written(io, write).then(acted => (acted.ok ? undefined : acted.error), reasonOf)
 
   /**
-   * `q`, Ctrl-C or Ctrl-Z: `then`, to leave or to suspend, once the answer
-   * held, which the key sends at once, is written, its refusal stepped in;
-   * no key acting and nothing drawn meanwhile. At once with none held.
+   * The write made once every write before it has landed, so each reads
+   * what the last left: a second explain sees the first on its way, and
+   * writes nothing. Why it was refused, if it was.
+   */
+  const queued = (write: Write): Promise<string | undefined> => {
+    const said = writes.then(() => refusalOf(write))
+
+    writesDue += 1
+    writes = said.then(() => {
+      writesDue -= 1
+    })
+
+    return said
+  }
+
+  /**
+   * `q`, Ctrl-C or Ctrl-Z: `then`, to leave or to suspend, once every write
+   * under way, and the answer held, which the key sends at once, has landed,
+   * the held one's refusal stepped in; no key acting, nothing drawn and no
+   * pick waiting on them made meanwhile. At once with nothing to write.
    */
   const sentThen = (write: Write | undefined, then: () => void) => {
-    if (write === undefined) {
+    pickRound += 1
+
+    if (write === undefined && writesDue === 0) {
       then()
 
       return
@@ -340,10 +375,13 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
 
     isSendingNow = true
     letSendGo()
-    void refusalOf(write).then(said =>
+
+    const said = write === undefined ? undefined : queued(write)
+
+    void Promise.all([said, writes]).then(([why]) =>
       guard(() => {
         isSendingNow = false
-        state = said === undefined ? state : step(state, { written: said, write }).state
+        state = why === undefined || write === undefined ? state : step(state, { written: why, write }).state
         then()
       }),
     )
@@ -365,8 +403,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     } else {
       frame()
       sending()
-      pick(open)
-      writing(write)
+      pickAfterWrites(open, writing(write))
     }
   }
 
@@ -444,9 +481,10 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
    * it ends, unless the panel closed meanwhile, what the pick leaves to say
    * drawn with it: a SIGTERM or SIGHUP sent to the whole job as it ends, as a
    * shell's `kill %1` or a terminal closing sends it, closes the panel first.
-   * The keyed signals stay the program's until then.
+   * The keyed signals stay the program's until then. What it leaves to say
+   * comes after `before`, why the write before the pick was refused.
    */
-  const handOver = async (argv: readonly string[], name: string) => {
+  const handOver = async (argv: readonly string[], name: string, before: string | undefined) => {
     release()
     isHanded = true
 
@@ -455,55 +493,88 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     if (!isClosed) {
       later(0, () => {
         isHanded = false
-        state = step(state, { opened: said }).state
+        state = step(state, { opened: saidAfter(before, said) }).state
         takeBack()
       })
     }
   }
 
-  /** A pick refused, saying why. */
-  const refused = (answer: string) => guard(() => apply({ opened: answer }))
+  /** What a pick leaves to say, after why the write before it was refused, where it was. */
+  const saidAfter = (before: string | undefined, said: string | undefined) =>
+    before === undefined || said === undefined ? (said ?? before) : `${before} ${said}`
 
-  /** The session picked opened, as the window it is carried on from reaches: refused, saying why; or its resume command run, the terminal handed over. */
-  const picked = async (feed: Feed, session: string) => {
+  /** A pick refused, saying why, after why the write before it was refused, where it was. */
+  const refused = (answer: string, before: string | undefined) => guard(() => apply({ opened: saidAfter(before, answer) }))
+
+  /** The session picked opened, as the window it is carried on from reaches: refused, saying why, after `before`; or its resume command run, the terminal handed over. */
+  const picked = async (feed: Feed, session: string, before: string | undefined) => {
     const reach = reachOf(session, feed)
 
     if ('answer' in reach) {
-      return refused(reach.answer)
+      return refused(reach.answer, before)
     }
 
     const argv = await readied(io, terminal, reach.resume)
 
     if (!argv.ok) {
-      refused(argv.error)
+      refused(argv.error, before)
     } else if (!isClosed) {
-      await handOver(argv.value, reach.resume.name)
+      await handOver(argv.value, reach.resume.name, before)
     }
   }
 
-  /** The session `o` asks to open, if any, while no other pick is under way. */
-  const pick = (session: string | undefined) => {
+  /** The session `o` or `e` asks to open, if any, while no other pick is under way and the panel is open; a refusal said after `before`, the refusal of the write before it. */
+  const pick = (session: string | undefined, before?: string) => {
     const { feed } = state
 
-    if (session === undefined || feed === undefined || isPicking) {
+    if (session === undefined || feed === undefined || isPicking || isClosed) {
       return
     }
 
     isPicking = true
-    void picked(feed, session).then(() => {
+    void picked(feed, session, before).then(() => {
       isPicking = false
     }, fail)
   }
 
-  /** The line the snooze menu, `z` or an answer going asks for, written as the command writes it (writes.ts); a refusal, or a failure the files threw, said in words, an answer's ask back. The board shows a write done at the next look. */
-  const writing = (write: Write | undefined) => {
-    if (write !== undefined) {
-      void refusalOf(write).then(said => {
-        if (said !== undefined) {
-          guard(() => apply({ written: said, write }))
-        }
-      })
+  /** The line the snooze menu, `z`, `e` or an answer going asks for, written after those before it as the command writes it (writes.ts); a refusal, or a failure the files threw, said in words, an answer's ask back, and given back. The board shows a write done at the next look. */
+  const writing = async (write: Write | undefined): Promise<string | undefined> => {
+    if (write === undefined) {
+      return undefined
     }
+
+    const said = await queued(write)
+
+    if (said !== undefined) {
+      guard(() => apply({ written: said, write }))
+    }
+
+    return said
+  }
+
+  /**
+   * The session a key asks to open picked once every write asked for before
+   * it has landed, so `e`'s explain is in the inbox before the session opens,
+   * whichever key opens it; its pick's refusal said after the refusal of
+   * `written`, the key's own write. At once with no write under way; never
+   * after `q`, Ctrl-C or Ctrl-Z.
+   */
+  const pickAfterWrites = (session: string | undefined, written: Promise<string | undefined>) => {
+    if (session === undefined || writesDue === 0) {
+      pick(session)
+
+      return
+    }
+
+    const round = pickRound
+
+    void Promise.all([written, writes]).then(([said]) =>
+      guard(() => {
+        if (round === pickRound) {
+          pick(session, said)
+        }
+      }),
+    )
   }
 
   const resized = () => {

@@ -11,7 +11,7 @@ import {
   VERSION,
   type SessionPaths,
 } from '../core'
-import { META, MIN, PLUGIN_VERSION, T0, W1, W2 } from './data'
+import { EXPLAINS, META, MIN, PLUGIN_VERSION, T0, W1, W2 } from './data'
 import {
   choiceAsk,
   delivered,
@@ -494,6 +494,150 @@ test("--ignore ignores any ask, as the board's ignore does: on its way, then, on
 
   expect(board.asks.map(ask => ask.id)).toEqual(['k1', 'k2'])
   expect(board.resolved).toEqual([])
+})
+
+test("--explain writes Lee's explain into the session's inbox, as Explain on the board does, and prints nothing: no answer, so its ask still waits on Lee, board --json says no reply is on it, and its window gives Claude the explain's line", async () => {
+  const t = terminal()
+  const paths = t.seed(META, { lines: POSTED, seenAt: NOW, version: PLUGIN_VERSION })
+
+  expect(await t.run('answer', 'k2', '--explain', ...SESSION)).toEqual({
+    exit: EXIT.done,
+    out: '',
+    err: '',
+  })
+  expect(letters(t, paths)).toEqual([
+    { v: VERSION, at: NOW, seq: 1, type: 'reply', id: FIRST_ID, item: 'k2', verdict: 'explain' },
+  ])
+
+  const board = await boardOf(t)
+  const session = await folded(t, paths)
+
+  expect(board.session.waiting).toBe(3)
+  expect(board.asks[1]).toMatchObject({ id: 'k2', state: 'waiting', reply: null })
+  expect(boardMessage(session, toDeliver(session, W1))?.text).toBe(
+    `${FROM_THE_BOARD}\n- Keep the sidebar, or drop it? → explain${EXPLAINS}`,
+  )
+})
+
+test('every ask takes --explain, whatever it wants back, the shape Lee saw read but never judged: Claude explains the ask as it stands', async () => {
+  const t = terminal()
+  const paths = t.seed(META, {
+    lines: [...POSTED, [T0 + MIN, { type: 'edit', item: 'k1', changes: { wants: 'words' } }]],
+  })
+
+  for (const ask of ['k1', 'k2', 'k3']) {
+    expect((await t.run('answer', ask, '--explain', '--wants', 'yes', ...SESSION)).exit).toBe(
+      EXIT.done,
+    )
+  }
+
+  expect(letters(t, paths).map(line => line.type === 'reply' && line.item)).toEqual([
+    'k1',
+    'k2',
+    'k3',
+  ])
+  expect((await t.run('answer', 'k1', '--explain', '--wants', 'maybe', ...SESSION)).err).toBe(
+    'sitrep: --wants is one of yes, choice, words.\n',
+  )
+})
+
+test('an ask with an explain on its way takes no second: --explain writes nothing, prints nothing and is done; once Claude has it, it writes again', async () => {
+  const t = terminal()
+  const paths = t.seed(META, { lines: POSTED })
+
+  await t.run('answer', 'k1', '--explain', ...SESSION)
+  expect(await t.run('answer', 'k1', '--explain', ...SESSION)).toEqual({
+    exit: EXIT.done,
+    out: '',
+    err: '',
+  })
+  expect(letters(t, paths)).toHaveLength(1)
+
+  t.files.set(paths.log(W1), { text: file(...POSTED, [NOW, delivered(FIRST_ID)]), mtimeMs: NOW })
+
+  expect((await t.run('answer', 'k1', '--explain', ...SESSION)).exit).toBe(EXIT.done)
+  expect(letters(t, paths).map(line => line.type === 'reply' && [line.id, line.verdict])).toEqual([
+    [FIRST_ID, 'explain'],
+    [NEXT_ID, 'explain'],
+  ])
+})
+
+test("--explain is refused for an ask closed, ignored, gone, in a finished session or no longer waiting on Lee, his reply on its way to it or his comment Claude's to act on; and beside an answer or --ignore. It writes nothing", async () => {
+  const t = terminal()
+  const paths = t.seed(META, {
+    lines: [
+      ...POSTED,
+      [T0, yesAsk('k4', 'Run the apply', 'Done')],
+      [T0, yesAsk('k5', 'Try it on the iPad', 'It works')],
+      [T0 + MIN, resolve('k1')],
+      [T0 + MIN, reply('r1', 'k4', 'ignore')],
+      [T0 + MIN, delivered('r1')],
+      [T0 + MIN, reply('r2', 'k5', 'comment', { note: 'It fails' })],
+      [T0 + MIN, delivered('r2')],
+    ],
+  })
+  const refused = async (...words: string[]) => {
+    const run = await t.run('answer', ...words, '--explain', ...SESSION)
+
+    expect([run.exit, run.out]).toEqual([EXIT.refused, ''])
+
+    return run.err
+  }
+
+  t.files.set(paths.letters(W2), {
+    text: file([NOW - MIN, reply('r9', 'k3', 'answer', { note: 'exported 42 rows' })]),
+    mtimeMs: NOW - MIN,
+  })
+
+  expect(await refused('k1')).toBe('sitrep: That ask is closed already.\n')
+  expect(await refused('k4')).toBe('sitrep: That ask is ignored already.\n')
+  expect(await refused('k3')).toBe('sitrep: Your reply to that ask is on its way to Claude.\n')
+  expect(await refused('k5')).toBe(
+    "sitrep: That ask waits on Claude: your comment is Claude's to act on.\n",
+  )
+  expect(await refused('k9')).toBe('sitrep: There is no item k9 on this board.\n')
+  expect(await refused('p1')).toBe('sitrep: p1 is a parked item, not an ask.\n')
+  expect(await refused('k2', 'Keep', 'it')).toBe('sitrep: Give an answer or --explain, not both.\n')
+  expect(await refused('k2', '--ignore')).toBe('sitrep: Give --ignore or --explain, not both.\n')
+  expect(t.files.has(paths.letters(WRITER))).toBe(false)
+})
+
+test('a finished session takes no explain, nor does one whose delivering window runs an older sitrep, which would not read it', async () => {
+  const finished = terminal()
+  const older = terminal()
+  const finishedPaths = finished.seed(META, { lines: [...POSTED, [T0 + MIN, finish('lee')]] })
+  const olderPaths = older.seed(META, { lines: POSTED, seenAt: NOW })
+
+  expect((await finished.run('answer', 'k1', '--explain', ...SESSION)).err).toBe(
+    'sitrep: This session is finished: its asks wait on you no more.\n',
+  )
+  expect((await older.run('answer', 'k1', '--explain', ...SESSION)).err).toBe(
+    'sitrep: A window holding this session runs an older sitrep: run /reload-plugins in it first.\n',
+  )
+  expect(finished.files.has(finishedPaths.letters(WRITER))).toBe(false)
+  expect(older.files.has(olderPaths.letters(WRITER))).toBe(false)
+})
+
+test('an explain written while no window holds its session, then stranded by a window on an older sitrep taking it up, which cannot read it: the next --explain says why, never silent, until that window reloads', async () => {
+  const t = terminal()
+  const paths = t.seed(META, { lines: POSTED })
+
+  expect((await t.run('answer', 'k1', '--explain', ...SESSION)).exit).toBe(EXIT.done)
+
+  t.window(paths, META.by, NOW, undefined, '0.1.9')
+  expect(await t.run('answer', 'k1', '--explain', ...SESSION)).toEqual({
+    exit: EXIT.refused,
+    out: '',
+    err: 'sitrep: A window holding this session runs an older sitrep: run /reload-plugins in it first.\n',
+  })
+
+  t.window(paths, META.by, NOW, undefined, PLUGIN_VERSION)
+  expect(await t.run('answer', 'k1', '--explain', ...SESSION)).toEqual({
+    exit: EXIT.done,
+    out: '',
+    err: '',
+  })
+  expect(letters(t, paths), 'the one on its way goes in once reloaded: no second').toHaveLength(1)
 })
 
 test('a finished session takes no answer; an unknown one is no such session', async () => {

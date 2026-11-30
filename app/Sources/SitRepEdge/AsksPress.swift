@@ -12,6 +12,8 @@ enum AsksPress: Equatable {
     case undo
     /// Snooze ▾: the ask it shows, by its id, and its session's, to snooze from a menu at this point on the stage.
     case snooze(ask: String, of: String, at: CGPoint)
+    /// Explain: the ask it shows, to explain, and the jump its row makes, as Open in Claude's, the row by its key.
+    case explain(AskOf, row: String)
     /// Open in Claude: the jump its row makes, the row by its key.
     case open(row: String)
 }
@@ -20,8 +22,9 @@ extension AsksPanel {
     /// A press at a point on the stage on it as shown (DESIGN, "Answering from the panel"): a page dot slides to its ask
     /// at once, as it pages the same whatever ask shows, though not under the fingers; the rest once its asks have
     /// stopped sliding and what it shows has settled (`settle`). An answer's row, or Ignore, holds that answer, while
-    /// none is held; Undo takes the held one back; Snooze ▾ offers the snooze of the ask shown; Open in Claude jumps as
-    /// its row does. Nil off it, or on nothing of it that takes a press now.
+    /// none is held; Undo takes the held one back; Snooze ▾ offers the snooze of the ask shown; Explain explains it,
+    /// while no answer is held, and jumps as Open in Claude does; Open in Claude jumps as its row does. Nil off it, or
+    /// on nothing of it that takes a press now.
     mutating func press(
         at point: CGPoint, _ rows: some AsksRows, _ board: PanelBoard, mirror: CGAffineTransform, reducesMotion: Bool,
         at time: Double
@@ -44,10 +47,10 @@ extension AsksPanel {
     }
 
     /// A key pressing a part of it (DESIGN, "Keys"), on the ask shown wherever the pointer is, as a click on the part's
-    /// middle does (`press`): nothing where the part doesn't show or takes no click now, as an answer's row or Ignore
-    /// while an answer is held, Snooze ▾ while Snooze offers no time, or Undo with no sending line, nor while fingers
-    /// carry its asks. A page dot pages it beat or none, as its click does, the beat after it holding the next key only
-    /// where it paged within one; any other part waits out the beat after a change the keys didn't make
+    /// middle does (`press`): nothing where the part doesn't show or takes no click now, as an answer's row, Ignore or
+    /// Explain while an answer is held, Snooze ▾ while Snooze offers no time, or Undo with no sending line, nor while
+    /// fingers carry its asks. A page dot pages it beat or none, as its click does, the beat after it holding the next
+    /// key only where it paged within one; any other part waits out the beat after a change the keys didn't make
     /// (`isSettled(forKeysAt:)`), its asks sliding or not.
     mutating func key(
         _ part: AsksPart, _ rows: some AsksRows, _ board: PanelBoard, mirror: CGAffineTransform, reducesMotion: Bool,
@@ -81,6 +84,8 @@ extension AsksPanel {
             return .undo
         case .snooze:
             return .snooze(ask: ask.id, of: session, at: point)
+        case .explain:
+            return .explain(AskOf(session: session, ask: ask.id), row: asks.row)
         case .open:
             return .open(row: asks.row)
         case .page:

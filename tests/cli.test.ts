@@ -848,7 +848,7 @@ test('help: every command in brief, how a session is named, and the exit codes',
     '  sitrep ask <title> --wants yes|choice|words [--yes <label>] [--option <choice>]... [--recommended <choice>] [--needs <words>] [--where <words>] [--ref <ref>]\n',
   )
   expect(out).toContain(
-    '  sitrep answer <ask> (<answer> | --ignore) [--wants yes|choice|words]\n  sitrep snooze (<ask>... | --ask <id>) [--until <ms>]\n  sitrep wake\n  sitrep finish\n  sitrep move <project>\n',
+    '  sitrep answer <ask> (<answer> | --ignore | --explain) [--wants yes|choice|words]\n  sitrep snooze (<ask>... | --ask <id>) [--until <ms>]\n  sitrep wake\n  sitrep finish\n  sitrep move <project>\n',
   )
   expect(out).toContain('  sitrep list [--project <name>] [--json]\n  sitrep watch\n')
   expect(out).toContain('--session sr-xxxxxx, else $SITREP_SESSION')
@@ -876,6 +876,20 @@ test("a command's help is its usage, what it does and each of its words, however
   )
   expect((await t.run('help', 'park')).out).toBe(help)
   expect((await t.run('park', 'Hello', '-h')).out).toBe(help)
+})
+
+test("answer's help gives --explain beside --ignore, either in place of an answer, and says an explain answers nothing", async () => {
+  const help = (await terminal().run('answer', '--help')).out
+
+  expect(help).toContain(
+    'Usage: sitrep answer <ask> (<answer> | --ignore | --explain) [--wants yes|choice|words] [--session <id>]\n',
+  )
+  expect(help).toContain(
+    'With --explain, Claude explains the ask in the chat, or resolves it if it no longer stands: no answer, so the ask still waits on the user; with an explain on its way to it already, it writes nothing.',
+  )
+  expect(help).toContain(
+    '  --explain                 in place of an answer: Claude explains it in the chat, or resolves it if it no longer stands; it still waits on the user\n',
+  )
 })
 
 test("every command's help names the person it is for the user, and guesses at no pronoun", async () => {
@@ -936,7 +950,7 @@ test("the help's one line for the board in this terminal comes before the comman
       '  sitrep ask <title> --wants yes|choice|words [--yes <label>] [--option <choice>]... [--recommended <choice>] [--needs <words>] [--where <words>] [--ref <ref>]',
       '  sitrep park <title> [--where <words>] [--ref <ref>]',
       '  sitrep status [--name <words>] [--summary <line>] [--now <line>]... [--next <line>]',
-      '  sitrep answer <ask> (<answer> | --ignore) [--wants yes|choice|words]',
+      '  sitrep answer <ask> (<answer> | --ignore | --explain) [--wants yes|choice|words]',
       '  sitrep snooze (<ask>... | --ask <id>) [--until <ms>]',
       '  sitrep wake',
       '  sitrep finish',

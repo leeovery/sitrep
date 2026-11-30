@@ -529,7 +529,7 @@ struct NotchKeysTests {
         notch.heard(.held(HeldAnswer(answering: ship, heldAt: now, goesAt: now.addingTimeInterval(2))))
         notch.step(at: next(), pointer: pointer)
         try #require(notch.run.asksShown?.sending != nil)
-        guard case .panel(_, undoes: true, _, _) = tap.snapshot else {
+        guard case .panel(_, undoes: true, _, _, _) = tap.snapshot else {
             Issue.record("the tap was not told the sending line undoes: \(tap.snapshot)")
             return
         }
@@ -541,11 +541,47 @@ struct NotchKeysTests {
         for _ in 0 ... Int(AsksPanel.settle / Self.frameMS) {
             notch.step(at: next(), pointer: pointer)
         }
-        guard case let .panel(hold, undoes: false, _, _) = tap.snapshot else {
+        guard case let .panel(hold, undoes: false, _, _, _) = tap.snapshot else {
             Issue.record("the tap was still told the sending line undoes: \(tap.snapshot)")
             return
         }
         #expect(tap.read(undo) == .letGo(hold: hold))
+    }
+
+    /// `e` on the asks panel, as the tap reads it, explains the ask it shows and jumps to its session, as a click on
+    /// Explain does: the tap ends the hold as it takes it, so the key typed after it goes through to the window jumped
+    /// to.
+    @Test func onTheAsksPanelEExplainsAndJumpsAndTheNextKeyGoesThrough() throws {
+        let world = KeysWorld(), (notch, _, next) = try Self.opened(world)
+        let tap = try #require(world.taps.first)
+        var explained: [AskOf] = [], jumped: [String] = []
+
+        defer { notch.window.close() }
+        notch.onExplain = { explained.append($0) }
+        notch.onJump = { target, _ in jumped.append(target) }
+
+        let pointer = try Self.words(Self.helpDesk, notch.run)
+
+        notch.step(at: next(), pointer: pointer)
+        notch.heard(.right, pointer: pointer)
+        notch.step(at: next(), pointer: pointer)
+        try #require(notch.run.asksShown != nil)
+        guard case .panel(_, undoes: false, explains: true, _, _) = tap.snapshot else {
+            Issue.record("the tap was not told e is Explain: \(tap.snapshot)")
+            return
+        }
+
+        let went = tap.read(TapKey(code: 14, typed: "e"))
+
+        guard case let .take(.panel(.explain, ends: hold?, again: false)) = went else {
+            Issue.record("the tap ended no hold with e: \(went)")
+            return
+        }
+        notch.heard(.explain, ending: hold, pointer: pointer)
+        #expect(explained == [AskOf(session: "sr-nw0001", ask: "k1")])
+        #expect(jumped == ["sr-nw0001"])
+        #expect(tap.snapshot == KeySnapshot.none)
+        #expect(tap.read(TapKey(code: 31, typed: "o")) == .pass)
     }
 
     /// The arrows step along the line out from the notch on whichever edge it stands: `→` opens the asks panel and `←`

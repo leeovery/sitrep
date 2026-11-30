@@ -10,7 +10,7 @@
    2 Flat
    3 Flat, with a quote of
      the one it answers
-   x Ignore  z Snooze  o Open
+   x Ignore  o Open
  ● Shift sched…  Contoso  26m
  ○ Email templ…  Fabrik…   2h
  ● Drafted the…  Tailsp…  31m

@@ -108,6 +108,26 @@ test("the board text has an ask the user commented on, once Claude's edit reword
   )
 })
 
+test("the board text has an ask with the user's explain on its way, or delivered, waiting on the user, never replied", () => {
+  const asked: Line = [T0, yesAsk('k3', 'Try it on the iPad', 'It works')]
+  const onItsWay = fold({
+    logs: { [W1]: file(asked) },
+    inbox: { [SENDER]: file([T0 + MIN, reply('e1', 'k3', 'explain')]) },
+  })
+  const explained = fold({
+    logs: {
+      [W1]: file(asked, [T0 + MIN, reply('e1', 'k3', 'explain')], [T0 + MIN, delivered('e1')]),
+    },
+  })
+
+  for (const session of [onItsWay, explained]) {
+    expect(boardText(session)).toContain(
+      '- k3 wants a yes (It works), waiting on the user: Try it on the iPad',
+    )
+    expect(boardText(session)).not.toContain('replied')
+  }
+})
+
 test("the board text's Parked is the project's: what the session parked first, then what its other sessions parked, the oldest first, each by its session's name, its id given as the tools' session", () => {
   const ledger = fold({
     logs: {

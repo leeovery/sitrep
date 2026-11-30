@@ -18,13 +18,15 @@ struct AsksPanel {
     }
 
     /// What it shows, for a press to tell a change of meaning by: beside which row, which holds its session, where on
-    /// the stage and when, on the display's clock, its ask as it reads, and whether an answer to it is held.
+    /// the stage and when, on the display's clock, its ask as it reads, whether an answer to it is held, and whether
+    /// its foot has Snooze ▾.
     private struct Look {
         let row: String
         let place: CGPoint
         let time: Double
         let ask: PanelAsk
         let isSending: Bool
+        let offersSnooze: Bool
 
         init(_ shown: AsksShown, at time: Double) {
             row = shown.row
@@ -32,13 +34,15 @@ struct AsksPanel {
             self.time = time
             ask = shown.ask
             isSending = shown.sending != nil
+            offersSnooze = shown.layout.snooze != nil
         }
 
         /// Whether, shown after `was`, what sits under the pointer means something else: another ask, or the same one
-        /// changed, in the same place; the sending line gone, its Undo's place another part's; or, with the pointer on
-        /// it, it moved under the pointer, as a row landing above its own slides it down. Not opening, nor moving to
-        /// another row, where nothing of it sat under the pointer; nor a hold, the sending line coming where the foot
-        /// was, whose Undo a fast press is meant for.
+        /// changed, in the same place; the sending line gone, its Undo's place another part's; its foot laid out again,
+        /// Snooze ▾ gone or back, Explain moving into its place or out of it; or, with the pointer on it, it moved
+        /// under the pointer, as a row landing above its own slides it down. Not opening, nor moving to another row,
+        /// where nothing of it sat under the pointer; nor a hold, the sending line coming where the foot was, whose Undo
+        /// a fast press is meant for.
         func meansOther(than was: Look?, pointerOn: Bool) -> Bool {
             guard let was, was.row == row else {
                 return false
@@ -47,7 +51,7 @@ struct AsksPanel {
             let moved = hypot(place.x - was.place.x, place.y - was.place.y)
                 > max(Self.snap, Self.settling * (time - was.time) / 1000)
 
-            return readsOther(than: was) || (pointerOn && moved)
+            return readsOther(than: was) || was.offersSnooze != offersSnooze || (pointerOn && moved)
         }
 
         /// Whether, shown after `was` beside the same row, it reads otherwise, wherever it stands: another ask, or
@@ -416,7 +420,7 @@ struct AsksPanel {
     }
 
     /// What a press, or the pointer, at a point on the stage is on, on the asks panel as shown: while an answer is
-    /// held, no answer's row nor Ignore, as it takes no other.
+    /// held, no answer's row, Ignore nor Explain, as it takes no other.
     func part(at point: CGPoint, mirror: CGAffineTransform) -> AsksPart? {
         shown.flatMap { Self.part(of: $0, at: point, mirror: mirror, holding: isHolding) }
     }
@@ -439,7 +443,7 @@ struct AsksPanel {
         )
 
         switch part {
-        case .answer?, .ignore?:
+        case .answer?, .ignore?, .explain?:
             return holding ? nil : part
         case .page?, .snooze?, .open?, .undo?, nil:
             return part

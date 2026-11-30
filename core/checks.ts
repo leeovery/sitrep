@@ -4,16 +4,24 @@
  * holding what its shape takes: a yes its button's words, a choice its
  * options and the one recommended, words what they are. A refusal says
  * what to fix, in words Claude can act on. Lee's answer to an ask from
- * outside Claude Code, as the CLI gives it, is checked here too, and Lee's
- * snooze and waking of a session or of one ask, and his drop of a parked
- * item.
+ * outside Claude Code, or his explain of one, as the CLI gives it, is
+ * checked here too, and Lee's snooze and waking of a session or of one ask,
+ * and his drop of a parked item.
  */
 import { isTime } from './entries'
 import { isSessionId, newItemId, type Random } from './ids'
 import { directoryOf, isNameable, type Project } from './project'
 import { offeredAs, readOptions, unmarked } from './recommended'
 import { needsReload } from './release'
-import { isHandedBack, replyOnItsWay, snoozedUntilOf, waitingOnLee, waitsOnLee, yesOf } from './replies'
+import {
+  explainOnItsWay,
+  isHandedBack,
+  replyOnItsWay,
+  snoozedUntilOf,
+  waitingOnLee,
+  waitsOnLee,
+  yesOf,
+} from './replies'
 import { turnEndOf } from './rows'
 import { kindShape, WANTS } from './shapes'
 import type { StatusFields } from './status'
@@ -821,16 +829,20 @@ const brokenBy = <Why>(rules: readonly AskRule<Why>[], asks: readonly Ask[]) => 
 
 const FINISHED = 'This session is finished: its asks wait on you no more.'
 
-const OLD_WINDOW =
-  'A window holding this session runs an older sitrep: run /reload-plugins in it first.'
+/** Why an answer or an explain is refused while the window delivering the session runs an older sitrep (`isDeliveredByOld`): alone, as the CLI says it, and after the pane's "Not explained: ". */
+export const OLD_WINDOW: AskWhy = {
+  alone: 'A window holding this session runs an older sitrep: run /reload-plugins in it first.',
+  after: 'a window holding this session runs an older sitrep: run /reload-plugins in it first.',
+}
 
 /**
  * Whether the window that delivers the session's inbox runs a sitrep behind
- * `version`, the CLI's, and needs `/reload-plugins`, as `watch` tells it
- * (`needsReload`): it delivers by its release's rules, and one from before
- * second answers were voided would give Claude two at once.
+ * `version`, the CLI's or the pane's window's own, and needs
+ * `/reload-plugins`, as `watch` tells it (`needsReload`): it delivers by its
+ * release's rules, and one from before second answers were voided would
+ * give Claude two at once, one from before explains drop them.
  */
-const isDeliveredByOld = (session: Session, version: string | undefined) => {
+export const isDeliveredByOld = (session: Session, version: string | undefined) => {
   const window = session.presence.find(each => each.writer === session.deliverer)
 
   return window !== undefined && needsReload(window.version, version)
@@ -841,6 +853,10 @@ type Answer = Checked<Omit<ReplyBody, 'id'>>
 /** What an ask wants back, as a refusal says it. */
 const WANTED: Record<Wants, string> = { yes: 'a yes', choice: 'a choice', words: 'words' }
 
+/** Why the shape the caller showed, `--wants`, is no shape; undefined with none shown, or one that is. */
+const unshaped = (shown: unknown) =>
+  shown === undefined || isWants(shown) ? undefined : `--wants is one of ${WANTS.join(', ')}.`
+
 /**
  * Why the shape the caller showed, `--wants`, no longer fits the ask:
  * Claude reshaped it since, so an answer to what was shown is never taken
@@ -848,12 +864,8 @@ const WANTED: Record<Wants, string> = { yes: 'a yes', choice: 'a choice', words:
  * Undefined with none shown, or with the one it wants.
  */
 const reshaped = (ask: Ask, shown: unknown) => {
-  if (shown === undefined) {
-    return undefined
-  }
-
-  if (!isWants(shown)) {
-    return `--wants is one of ${WANTS.join(', ')}.`
+  if (shown === undefined || !isWants(shown)) {
+    return unshaped(shown)
   }
 
   return shown === ask.wants
@@ -926,7 +938,7 @@ const askAnswered = (
 
   const ask = askIn(session, fields.ask)
 
-  return ask.ok && isDeliveredByOld(session, version) ? refuse(OLD_WINDOW) : ask
+  return ask.ok && isDeliveredByOld(session, version) ? refuse(OLD_WINDOW.alone) : ask
 }
 
 /**
@@ -1050,13 +1062,13 @@ export const checkSnooze = (
 /** How a refusal of Lee's snooze of one ask is worded: to follow the pane's "Not snoozed: ", or as a sentence alone. */
 export type AskSnoozeWording = 'after' | 'alone'
 
-/** Why Lee's snooze of one ask is refused, both ways: alone as the CLI says it, and the app's "Not snoozed" banner shows it. */
-type AskSnoozeWhy = Readonly<Record<AskSnoozeWording, string>>
+/** Why Lee's snooze or explain of one ask is refused, both ways: alone as the CLI says it, and the app's banner shows it; after the pane's "Not snoozed: ". */
+type AskWhy = Readonly<Record<AskSnoozeWording, string>>
 
-const ASK_GONE: AskSnoozeWhy = { after: OFF_THE_BOARD, alone: 'That ask is no longer on the board.' }
+const ASK_GONE: AskWhy = { after: OFF_THE_BOARD, alone: 'That ask is no longer on the board.' }
 
-/** What Lee's snooze of one ask needs of it: open, and waiting on him as posted, neither his reply on its way to it nor his comment Claude's to act on. */
-const ASK_SNOOZE_RULES: readonly AskRule<AskSnoozeWhy>[] = [
+/** What Lee's snooze or explain of one ask needs of it: open, and waiting on him as posted, neither his reply on its way to it nor his comment Claude's to act on. */
+const WAITING_RULES: readonly AskRule<AskWhy>[] = [
   [
     isClosed,
     ask => ({ after: `it is ${ask.state} already.`, alone: `That ask is ${ask.state} already.` }),
@@ -1104,7 +1116,7 @@ export const checkSnoozeAsk = (
     return refuse(ASK_GONE[wording])
   }
 
-  const broken = brokenBy(ASK_SNOOZE_RULES, [ask])
+  const broken = brokenBy(WAITING_RULES, [ask])
 
   if (broken !== undefined) {
     return refuse(broken[wording])
@@ -1136,6 +1148,55 @@ export const checkSnoozeOneAsk = (
   return until === undefined
     ? refuse('An ask snoozes until a time in milliseconds since the epoch.')
     : checkSnoozeAsk(session, String(fields.item), until, now, 'alone')
+}
+
+/** Why an explain given beside an answer or an ignore is refused: it answers nothing, and goes alone. Undefined with neither. */
+const besideAnswer = (fields: Fields) => {
+  if (fields.ignore === true) {
+    return 'Give --ignore or --explain, not both.'
+  }
+
+  return line(fields.answer) === undefined ? undefined : 'Give an answer or --explain, not both.'
+}
+
+/**
+ * Lee's explain of an ask of the session, as the CLI gives it for the asks
+ * panel and the terminal view, in place of an answer: it answers nothing,
+ * and the ask waits on him still. Refused as an answer is, in a finished
+ * session, for an item no ask, and while the window delivering the session
+ * runs a sitrep behind `version`; and as his snooze of one ask is, for an
+ * ask no longer waiting on him (`WAITING_RULES`), each refusal a sentence
+ * alone. Every ask takes it, whatever it wants back, so the shape the
+ * caller showed is read, never judged. Nothing to write, none, where his
+ * explain is on its way to the ask already: it takes no second. The older
+ * window is refused first, so an explain such a window cannot read, there
+ * since before it took the session up, makes no press after it silent.
+ */
+export const checkExplain = (
+  session: Session,
+  input: unknown,
+  version?: string,
+): Checked<Omit<ReplyBody, 'id'> | undefined> => {
+  const fields = fieldsOf(input)
+  const asked = askAnswered(session, fields, version)
+
+  if (!asked.ok) {
+    return asked
+  }
+
+  const ask = asked.value
+  const broken =
+    brokenBy(WAITING_RULES, [ask])?.alone ?? besideAnswer(fields) ?? unshaped(fields.wants)
+
+  if (broken !== undefined) {
+    return refuse(broken)
+  }
+
+  return ok(
+    explainOnItsWay(ask) === undefined
+      ? { type: 'reply', item: ask.id, verdict: 'explain' }
+      : undefined,
+  )
 }
 
 /** Whether a snooze of Lee's stands on an ask: holding it, or run out at its time and not yet ended. */

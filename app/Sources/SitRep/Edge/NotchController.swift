@@ -28,6 +28,8 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
     /// An answer's row, or Ignore, on the asks panel: the answer to hold; and the sending line's Undo.
     var onAnswer: (Answering) -> Void = { _ in }
     var onUndo: () -> Void = {}
+    /// The asks panel's Explain: the ask it shows, to explain, as it jumps to its session.
+    var onExplain: (AskOf) -> Void = { _ in }
     /// A drag let the notch go: the settings with its new place.
     var onMoved: (EdgeMove) -> Void = { _ in }
     /// Each frame drawn, with whether the pointer is over the notch, or its panel.
@@ -379,8 +381,8 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
         took()
     }
 
-    /// What a press or a key came to: a jump, an answer held or taken back, a snooze menu, an ask's or a row's, or a
-    /// row's wake.
+    /// What a press or a key came to: a jump, an answer held or taken back, an explain and its jump, a snooze menu, an
+    /// ask's or a row's, or a row's wake.
     private func act(on press: NotchRun.Press?) {
         switch press {
         case let .jump(session, to: target, click: click)?:
@@ -389,6 +391,9 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
             onAnswer(answering)
         case .undo?:
             onUndo()
+        case let .explain(ask, jumping: session, to: target, click: click)?:
+            onExplain(ask)
+            jump(from: session, to: target, click: click)
         case let .snooze(ask, of: session, at: pressed)?:
             snooze(ask, of: session, pressed: pressed)
         case let .snoozeRow(session, row: row)?:

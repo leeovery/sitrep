@@ -8,9 +8,9 @@ import Testing
 /// two lines of 18 with 9 above and below, their words 12 from the left and 40 from the right, the keycap's room, and
 /// the keycap there, the held answer's check in it, the foot's 28 and 14 under it; a words ask's foot straight under
 /// its age;
-/// Snooze ▾ only while Snooze offers a time; the page dots, following a slide, and the clicks each takes; what else
-/// takes a click; where it stands beside its row, kept on the screen, at the height a slide gives it; and the row's
-/// arrow.
+/// Snooze ▾ only while Snooze offers a time, Explain after it, or after Ignore without it; the page dots, following a
+/// slide, and the clicks each takes; what else takes a click; where it stands beside its row, kept on the screen, at
+/// the height a slide gives it; and the row's arrow.
 @Suite(.backstop)
 struct AsksLayoutTests {
     private static let measure = AsksMeasure(titleLines: { _ in 1 }, footWidth: { Double($0.count) * 7 })
@@ -79,16 +79,17 @@ struct AsksLayoutTests {
         #expect(AsksLayout.check(in: two, lines: 2) == CGRect(x: 320.5, y: 12.5, width: 11, height: 11))
     }
 
-    /// Lee switched every Snooze time off, or each has passed for today: no Snooze ▾, and nothing takes a click where
-    /// it stood; Ignore and Open in Claude stand as they were.
+    /// Lee switched every Snooze time off, or each has passed for today: no Snooze ▾, Explain standing after Ignore in
+    /// its place, so a click where it stood snoozes nothing; Ignore and Open in Claude stand as they were.
     @Test func withNoSnoozeTimeOfferedItsFootHasNoSnooze() throws {
         let layout = AsksLayout(Self.choice, measure: Self.measure, offersSnooze: false)
         let offered = AsksLayout(Self.choice, measure: Self.measure)
         let snooze = try #require(offered.snooze)
 
         #expect(layout.snooze == nil)
-        #expect(layout.part(at: CGPoint(x: snooze.midX, y: snooze.midY), sending: false, page: 0, of: 1) == nil)
+        #expect(layout.part(at: CGPoint(x: snooze.midX, y: snooze.midY), sending: false, page: 0, of: 1) == .explain)
         #expect(layout.ignore == offered.ignore && layout.open == offered.open && layout.height == offered.height)
+        #expect(layout.explain == offered.explain.offsetBy(dx: layout.ignore.maxX + 2 - offered.explain.minX, dy: 0))
     }
 
     @Test func aTitleTakesTheLinesItWrapsToAtMostThree() {
@@ -115,7 +116,11 @@ struct AsksLayoutTests {
         let layout = AsksLayout(Self.choice, measure: Self.measure), open = layout.open
 
         #expect(layout.ignore.minX == 14 && layout.ignore.width == 16 + 42)
-        #expect(try #require(layout.snooze).minX == layout.ignore.maxX + 2)
+        let snooze = try #require(layout.snooze)
+
+        #expect(snooze.minX == layout.ignore.maxX + 2)
+        #expect(layout.explain == CGRect(x: snooze.maxX + 2, y: layout.foot.minY, width: 16 + 49, height: 28))
+        #expect(layout.explain.maxX < open.minX)
         #expect(open.maxX == 360 && open.height == 26 && open.midY == layout.foot.midY)
         #expect(layout.undo.maxX == 360)
     }
@@ -128,8 +133,10 @@ struct AsksLayoutTests {
         #expect(part(layout.answers[1], false) == .answer(1))
         #expect(part(layout.ignore, false) == .ignore)
         #expect(part(try #require(layout.snooze), false) == .snooze)
+        #expect(part(layout.explain, false) == .explain)
         #expect(part(layout.open, false) == .open)
         #expect(part(layout.answers[0], true) == nil)
+        #expect(part(layout.explain, true) == nil)
         #expect(part(layout.undo, true) == .undo)
     }
 
@@ -143,6 +150,7 @@ struct AsksLayoutTests {
         #expect(layout.box(of: .ignore, progress: 0, of: 2) == layout.ignore)
         #expect(layout.box(of: .snooze, progress: 0, of: 2) == layout.snooze)
         #expect(none.box(of: .snooze, progress: 0, of: 2) == nil)
+        #expect(layout.box(of: .explain, progress: 0, of: 2) == layout.explain)
         #expect(layout.box(of: .open, progress: 0, of: 2) == layout.open)
         #expect(layout.box(of: .undo, progress: 0, of: 2) == layout.undo)
         #expect(layout.box(of: .page(1), progress: 0.5, of: 2) == layout.dots(at: 0.5, of: 2)[1])

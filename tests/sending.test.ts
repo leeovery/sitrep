@@ -299,6 +299,28 @@ const writtenDown = (body: Body): Line[] => [
 const whileWaiting = (...bodies: Body[]): Line[] =>
   bodies.map((body, i): Line => [CLAIMED + (i + 1) * 10_000, body])
 
+test("an explain in a live window's message is on its way from the claim, yet its ask still needs Lee in the rows, the head, `list` and `board --json`, which says no reply of his is on it; Claude's close while the send waits settles it", () => {
+  const explain = { id: 'e1', item: 'k1', verdict: 'explain' } as const
+  const session = sessionOf([REVIEW, SIDEBAR], windowOn(W1, sending(explain)))
+  const board = JSON.parse(boardJson(NORTHWIND.key, session)) as { asks: { reply: unknown }[] }
+  const resolved = sessionOf(
+    [REVIEW, ...whileWaiting(resolve('k1'))],
+    windowOn(W1, sending(explain)),
+  )
+
+  expect(askIn(session, 'k1').replies).toMatchObject([{ id: 'e1', delivery: 'waiting' }])
+  expect(needingLee(session)).toEqual({
+    waiting: 2,
+    rows: ['k1', 'k2'],
+    head: 2,
+    list: [[2, 2]],
+    board: 2,
+  })
+  expect(board.asks.map(ask => ask.reply)).toEqual([null, null])
+  expect(askIn(resolved, 'k1').replies).toEqual([])
+  expect(settledBy(askIn(resolved, 'k1'), explain)).toBe('resolved')
+})
+
 test('a reply in flight is on its way though the session finishes before the claim or while the send waits: the window carrying it holds the session, which a reply there reaches, and its lines settle the ask once written', () => {
   for (const at of [CLAIMED - MIN, CLAIMED + MIN / 2]) {
     const finished = sessionOf([REVIEW, [at, finish('claude')]], windowOn(W1, sending(YES)))

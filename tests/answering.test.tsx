@@ -68,11 +68,11 @@ const drawnWith = (bodies: readonly Body[], selected: string, writer = W1) =>
     }),
   )
 
-test('an ask wanting a yes offers its yes in its own words, a comment, an ignore and a snooze', async () => {
+test('an ask wanting a yes offers its yes in its own words, a comment, an ignore, an explain and a snooze', async () => {
   const ui = drawnWith([askOf('k1', GO)], 'k1')
 
   expect(rowsOf(await ui.find({ key: `ask:${heldItem('k1')}` }))[1]).toBe(
-    '  [ ✓ Go ] [ ✎ comment ] [ ✕ ignore ] [ snooze ]',
+    '  [ ✓ Go ] [ ✎ comment ] [ ✕ ignore ] [ ? explain ] [ snooze ]',
   )
 })
 
@@ -82,15 +82,15 @@ test('an ask wanting a yes that names no words for it offers a plain yes', async
   expect(await ui.find({ key: `yes:${heldItem('k1')}` })).toMatchObject({ text: '✓ yes' })
 })
 
-test('an ask wanting a choice offers each option, a comment, an ignore and a snooze', async () => {
+test('an ask wanting a choice offers each option, a comment, an ignore, an explain and a snooze', async () => {
   const ui = drawnWith([askOf('k1', FRAMES)], 'k1')
 
   expect(rowsOf(await ui.find({ key: `ask:${heldItem('k1')}` }))[1]).toBe(
-    '  [ Ship it ] [ Redraw ] [ ✎ comment ] [ ✕ ignore ] [ snooze ]',
+    '  [ Ship it ] [ Redraw ] [ ✎ comment ] [ ✕ ignore ] [ ? explain ] [ snooze ]',
   )
 })
 
-test('an ask wanting words offers an answer, an ignore and a snooze, and hangs what its words are first, in orange', async () => {
+test('an ask wanting words offers an answer, an ignore, an explain and a snooze, and hangs what its words are first, in orange', async () => {
   const ui = drawnWith([askOf('k1', LIST)], 'k1')
 
   expect(rowsOf(await ui.find({ key: `ask:${heldItem('k1')}` })).slice(0, 5)).toEqual([
@@ -98,7 +98,7 @@ test('an ask wanting words offers an answer, an ignore and a snooze, and hangs w
     '│ prints',
     `├ needs: ${OUTPUT}`,
     '└ Any terminal: type sitrep list',
-    '  [ ✎ Answer ] [ ✕ ignore ] [ snooze ]',
+    '  [ ✎ Answer ] [ ✕ ignore ] [ ? explain ] [ snooze ]',
   ])
   expect((await ui.find({ type: 'Text', text: `needs: ${OUTPUT}` }))?.props.color).toBe(C.ask)
   expect(glyphColors(await ui.find({ key: `ask:${heldItem('k1')}` }), '●')).toEqual([C.ask])

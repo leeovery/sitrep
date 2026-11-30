@@ -50,7 +50,8 @@ public enum AnswerNews: Sendable, Equatable {
 /// Lee's answers from the asks panel (DESIGN, "Answering from the panel"). Each is held `goesAfter` before it goes, so
 /// Undo can take it back with nothing written; once held it goes whatever the panel does meanwhile, closed or moved to
 /// another row. One is held at a time: the asks panel takes no other while it is, and one asked to be held meanwhile is
-/// refused. A refusal from the CLI posts a banner in its words.
+/// refused. His explains from it go at once, with no hold, as they decide nothing (DESIGN, "Explaining an ask"). A
+/// refusal from the CLI posts a banner in its words.
 @MainActor
 public final class Answers {
     /// How long an answer is held before it goes.
@@ -62,6 +63,7 @@ public final class Answers {
     public private(set) var held: HeldAnswer?
 
     private let answer: @MainActor (Answering) async -> WriteAnswer
+    private let explaining: @MainActor (AskOf) async -> WriteAnswer
     private let post: @MainActor (Banner) -> Void
     private let board: @MainActor () -> Board?
     private let sleep: @Sendable (Duration) async throws -> Void
@@ -69,24 +71,28 @@ public final class Answers {
     private var holding: Task<Void, Never>?
     /// The ask held, named as the board showed it as it was held.
     private var heldNamed: AskNamed?
-    /// The answers gone to the CLI that it is not yet done with, each by its place in the order they went.
+    /// The answers and explains gone to the CLI that it is not yet done with, each by its place in the order they
+    /// went.
     private var sends: [Int: Task<Void, Never>] = [:]
     private var nextSend = 0
 
-    /// Whether an answer is held, or gone to the CLI and not yet written or refused: quitting waits on it.
+    /// Whether an answer is held, or an answer or an explain gone to the CLI and not yet written or refused: quitting
+    /// waits on it.
     public var isAnswering: Bool { held != nil || !sends.isEmpty }
 
-    /// `answer` runs an answer through the CLI; `post` posts a refusal's banner, naming the ask as `board`, the last
-    /// one heard, shows it as the answer is held or sent; `sleep` waits out the hold and `now` tells the wall clock:
-    /// the tests' clocks, in place of the real ones.
+    /// `answer` runs an answer through the CLI, and `explain` an explain; `post` posts a refusal's banner, naming the
+    /// ask as `board`, the last one heard, shows it as the answer is held or sent, or the explain sent; `sleep` waits
+    /// out the hold and `now` tells the wall clock: the tests' clocks, in place of the real ones.
     public init(
         answer: @escaping @MainActor (Answering) async -> WriteAnswer,
+        explain: @escaping @MainActor (AskOf) async -> WriteAnswer,
         post: @escaping @MainActor (Banner) -> Void,
         board: @escaping @MainActor () -> Board? = { nil },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         now: @escaping () -> Date = Date.init
     ) {
         self.answer = answer
+        explaining = explain
         self.post = post
         self.board = board
         self.sleep = sleep
@@ -106,7 +112,7 @@ public final class Answers {
             answering: answering, heldAt: heldAt, goesAt: heldAt.addingTimeInterval(Self.goesAfter / .seconds(1))
         )
 
-        let named = naming(answering)
+        let named = naming(AskOf(answering))
 
         self.held = held
         heldNamed = named
@@ -133,9 +139,21 @@ public final class Answers {
         heard(.undone(held.answering))
     }
 
+    /// Lee's explain of an ask, sent now: it tells no news, as the ask still waits on Lee, and a refusal from the CLI,
+    /// as for an ask closed meanwhile, posts "Not explained", naming the ask as the board showed it as it was sent.
+    public func explain(_ ask: AskOf) {
+        let named = naming(ask)
+
+        send {
+            if case let .refused(why) = await self.explaining(ask) {
+                self.post(.unexplained(why, of: named ?? self.naming(ask)))
+            }
+        }
+    }
+
     /// Every answer seen through, as quitting does, which cancels none: the one held sent now, its hold cut short;
-    /// back once the CLI is done with it and with every one gone before, each within the CLI's own time limit, or at
-    /// once with none.
+    /// back once the CLI is done with it and with every answer and explain gone before, each within the CLI's own time
+    /// limit, or at once with none.
     public func finish() async {
         if let held {
             let named = heldNamed
@@ -149,25 +167,32 @@ public final class Answers {
         }
     }
 
-    /// The ask answered, as the board names it now; nil where it holds it no more.
-    private func naming(_ answering: Answering) -> AskNamed? {
-        board()?.naming(answering.ask, of: answering.session)
+    /// The ask, as the board names it now; nil where it holds it no more.
+    private func naming(_ ask: AskOf) -> AskNamed? {
+        board()?.naming(ask.ask, of: ask.session)
     }
 
     /// Sent, its refusal naming the ask as `named` has it, as the board showed it when it was held or sent; else as
     /// the board shows it by the time the CLI refuses, as for one held before SitRep had heard a board.
     private func run(_ answering: Answering, named: AskNamed?) {
+        heard(.went(answering))
+        send {
+            let written = await self.answer(answering)
+
+            if case let .refused(why) = written {
+                self.post(.unanswered(why, of: named ?? self.naming(AskOf(answering))))
+            }
+            self.heard(.ended(answering, written))
+        }
+    }
+
+    /// A run of the CLI, kept until it is done, so quitting waits on it.
+    private func send(_ run: @escaping @MainActor () async -> Void) {
         let send = nextSend
 
         nextSend += 1
-        heard(.went(answering))
         sends[send] = Task {
-            let written = await answer(answering)
-
-            if case let .refused(why) = written {
-                post(.unanswered(why, of: named ?? naming(answering)))
-            }
-            heard(.ended(answering, written))
+            await run()
             sends[send] = nil
         }
     }

@@ -8,7 +8,11 @@
  * words, its options, the one Claude recommends first and marked in its
  * button, or words, written in the prompt box (DESIGN.md, "Answering an
  * ask"). Any session's asks answer the same way; a reply names the session
- * it goes to.
+ * it goes to. One waiting on Lee offers `? explain` after them, which sends
+ * at once, on its own, by the `ui.press` hook; while his explain is in a
+ * send of this window's its buttons give way, as for any reply of his, and
+ * while one is on its way elsewhere only `? explain` does (DESIGN.md,
+ * "Explaining an ask").
  *
  * An ask waiting on Lee offers `snooze` among its buttons, which asks in
  * place until when, and snoozes that ask alone. One snoozed, on its own or
@@ -20,6 +24,7 @@
  */
 import type { RenderElement } from 'claude-code'
 import {
+  explainOnItsWay,
   isAnswer,
   pickFirst,
   replyOnItsWay,
@@ -37,11 +42,12 @@ import {
 } from '../../core'
 import type { SitrepItemRef, SitrepQueued } from '../../types'
 import { C, GLYPH } from '../look'
-import { canReach, itemKey, type AskedAt } from '../places'
+import { addressed, canReach, itemKey, type AskedAt } from '../places'
 import { queuedOn } from '../queue'
 import { askMark, isPulsing } from '../scene'
 import {
   ANSWERING,
+  answeredByTheHook,
   answeringOf,
   drawOnItsWay,
   drawQuestion,
@@ -60,7 +66,7 @@ import {
 } from './kit'
 
 const HINT =
-  "Your reply waits in Ready to send. Ignore tells Claude you've seen it and won't act on it."
+  "Your reply waits in Ready to send. Ignore tells Claude you've seen it and won't act on it. Explain goes at once, for Claude to explain it in the chat."
 
 /** The mark of an ask Lee's send closed. */
 const RESOLVED = { glyph: GLYPH.closed, color: C.ok }
@@ -89,6 +95,17 @@ const SNOOZE_WORDS: Record<SnoozeChoice, string> = {
 
 /** What opens an ask's question of when to snooze it, in place of its buttons: this, then its address. */
 const snoozeKey = (key: string) => `snooze:${key}`
+
+/**
+ * What opens the key of an ask's `? explain`, its address after it. Its
+ * press is answered by the `ui.press` hook, inside the press itself, so its
+ * submit carries it, as send's does.
+ */
+export const EXPLAIN = 'explain:'
+
+/** The ask a press of `? explain` names, by the button's key; none for any other key. */
+export const explainedAt = (element: string) =>
+  element.startsWith(EXPLAIN) ? addressed(element.slice(EXPLAIN.length)) : undefined
 
 /** The ask as the item a reply answers. */
 const refOf = ({ at, ask }: AskedAt): SitrepItemRef<ProjectKey> => ({ ...at, item: ask.id })
@@ -126,7 +143,9 @@ const drawOption = (
 /**
  * The buttons a verdict puts on an ask, each keyed by the ask's address: one
  * for each option of a choice. Its answers are numbered on from `first`, how
- * many are drawn before them; its ignore, drawn last, takes ✕'s key.
+ * many are drawn before them; its ignore takes ✕'s key; its explain, drawn
+ * last, only while it waits on Lee with no explain of his on its way, takes
+ * none.
  */
 const buttonsFor = (
   d: Drawing,
@@ -176,6 +195,17 @@ const buttonsFor = (
           onPress={() => reply({ verdict })}
         />,
       ]
+    case 'explain':
+      return waitsOnLee(ask) && explainOnItsWay(ask) === undefined
+        ? [
+            <Button
+              key={`${EXPLAIN}${key}`}
+              dimColor
+              label="? explain"
+              onPress={answeredByTheHook}
+            />,
+          ]
+        : []
     case 'pickup':
       return []
   }
@@ -183,11 +213,13 @@ const buttonsFor = (
 
 /**
  * Where an ask stands as drawn: the reply it waits to send, or the one on
- * its way, whether Lee is answering it in the prompt, when it wakes while
- * snoozed, whether no reply can reach it (`canReach`), left open in a
- * finished session, whether it can be snoozed, waiting on Lee in a session
- * not finished and not snoozed with some choice offered, the choices
- * offered, and whether it is asking when to, opened still.
+ * its way, and Lee's explain on its way, unless it is the reply waiting
+ * frozen in a send of this window's, whether Lee is answering it in
+ * the prompt, when it wakes while snoozed, whether no reply can reach it
+ * (`canReach`), left open in a finished session, whether it can be
+ * snoozed, waiting on Lee in a session not finished and not snoozed with
+ * some choice offered, the choices offered, and whether it is asking when
+ * to, opened still.
  */
 const standingOf = (d: Drawing, asked: AskedAt) => {
   const { ask, snoozedUntil, isFinished } = asked
@@ -204,6 +236,7 @@ const standingOf = (d: Drawing, asked: AskedAt) => {
     key,
     queued,
     sent: queued === undefined ? replyOnItsWay(ask) : undefined,
+    explained: queued?.verdict === 'explain' ? undefined : explainOnItsWay(ask),
     isAnswering: isBeingAnswered(d, at),
     isClosed,
     snoozedUntil,
@@ -251,11 +284,11 @@ const commentWords = (ask: Ask, note: string) =>
 /**
  * What hangs from an ask's mark: opened, what its words are, where to look,
  * Claude's own record of it in the mark's colour and what Lee commented;
- * then, opened or not, when it wakes while snoozed, Lee's reply, and Lee
- * writing in the prompt.
+ * then, opened or not, when it wakes while snoozed, Lee's reply, his
+ * explain on its way, and Lee writing in the prompt.
  */
 const branchesOf = (d: Drawing, ask: Ask, color: string, standing: Standing) => {
-  const { queued, sent, isOpen, isAnswering, snoozedUntil } = standing
+  const { queued, sent, explained, isOpen, isAnswering, snoozedUntil } = standing
   const isAnswered = queued !== undefined || sent !== undefined
   const commented = isAnswered ? undefined : standingComment(ask)
 
@@ -266,6 +299,7 @@ const branchesOf = (d: Drawing, ask: Ask, color: string, standing: Standing) => 
     isOpen && commented !== undefined && commentWords(ask, commented),
     snoozedUntil !== undefined && drawAsleep(d, standing, snoozedUntil),
     replyBranch(d, ask, standing),
+    explained !== undefined && drawOnItsWay(d, ask, explained),
     isAnswering && ANSWERING,
   )
 }
@@ -334,6 +368,18 @@ const drawButtons = (d: Drawing, ask: Ask, standing: Standing, isLast: boolean) 
   )
 }
 
+/**
+ * Whether an opened ask offers its buttons: one a reply reaches, which Lee
+ * is not answering in the prompt, with nothing of his waiting on it but a
+ * comment or an explain on its way, which bar no answer.
+ */
+const isAnswerable = (ask: Ask, standing: Standing) =>
+  standing.isOpen &&
+  !standing.isUnreachable &&
+  !standing.isAnswering &&
+  standing.queued === undefined &&
+  ask.answerOnItsWay === undefined
+
 /** An ask's mark: ticked once Lee's send closed it, faint where no reply can reach it, quieted while snoozed, else its ● as it stands in the pulse. */
 const markOf = (d: Drawing, ask: Ask, { isClosed, isUnreachable, snoozedUntil }: Standing) => {
   if (isClosed) {
@@ -350,20 +396,16 @@ const markOf = (d: Drawing, ask: Ask, { isClosed, isUnreachable, snoozedUntil }:
 /**
  * An ask's row, its title after its session's name where the list names
  * them, quieted while snoozed or while its session finished, no reply
- * reaching it. Its buttons stand while nothing waits on it but a comment on
- * its way, which bars no answer, and never where no reply reaches it:
- * opened there, it shows only its tree.
+ * reaching it, its buttons drawn where it is answerable (`isAnswerable`):
+ * opened where it is not, it shows only its tree.
  */
 const drawAsk = (d: Drawing, asked: AskedAt, isLast: boolean, isNamed: boolean) => {
   const { ask, name } = asked
   const standing = standingOf(d, asked)
-  const { key, queued, isAnswering, isClosed, isOpen, isChoosing, snoozedUntil, isUnreachable } =
-    standing
+  const { key, isClosed, isOpen, isChoosing, snoozedUntil, isUnreachable } = standing
   const mark = markOf(d, ask, standing)
   // `select` toggles the key it is given, so the title gives the one the pane holds: one press closes the ask from Snooze's question too.
   const opener = isChoosing ? snoozeKey(key) : key
-  const isAnswerable =
-    isOpen && !isUnreachable && queued === undefined && ask.answerOnItsWay === undefined && !isAnswering
 
   return drawRow(d, {
     key: `ask:${key}`,
@@ -379,7 +421,7 @@ const drawAsk = (d: Drawing, asked: AskedAt, isLast: boolean, isNamed: boolean) 
           isDim: snoozedUntil !== undefined || isUnreachable,
         },
     branches: branchesOf(d, ask, mark.color, standing),
-    after: isAnswerable && drawButtons(d, ask, standing, isLast),
+    after: isAnswerable(ask, standing) && drawButtons(d, ask, standing, isLast),
   })
 }
 

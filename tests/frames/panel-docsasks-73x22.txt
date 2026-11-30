@@ -7,7 +7,7 @@
    1 Threaded · Recommended
    2 Flat
    3 Flat, with a quote of the one it answers
-   x Ignore  z Snooze  o Open
+   x Ignore  z Snooze  e Explain  o Open
  ○ Data import                                              Litware   2h
  ● Drafted the new rota                                     Contoso  31m
 

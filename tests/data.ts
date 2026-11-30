@@ -187,6 +187,17 @@ export const CLOSES = '\n  This closes the ask: nothing more to do with it.'
 /** The line under a comment in Lee's message saying it left its ask open. */
 export const LEAVES_OPEN = '\n  This leaves the ask open: act on it, then resolve it, or reword it with edit to hand it back to the user.'
 
+/** The line under Lee's explain in his message, the ask waiting on him: Claude to explain it in the chat and put it to him there, never posting it again, or resolve it where it no longer stands. */
+export const EXPLAIN_ASKED =
+  "  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again there. The ask stays on the board, waiting on the user: don't post it again; reword it with edit if its words were the trouble. If it no longer stands, resolve it and say so in a line."
+
+/** The same, where a line beside it says where the message leaves the ask: a comment's, or an answer's sent apart. */
+export const EXPLAIN_ASKED_BESIDE =
+  "  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again there. The ask stays on the board: don't post it again; reword it with edit if its words were the trouble. If it no longer stands, resolve it and say so in a line."
+
+/** The explain's line, as it follows the explain in Lee's message. */
+export const EXPLAINS = `\n${EXPLAIN_ASKED}`
+
 /** The section a row of each kind of line sits in. */
 export const SECTIONS: Record<RowKind, Row['section']> = {
   ask: 'needsYou',

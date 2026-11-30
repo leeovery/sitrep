@@ -1403,7 +1403,7 @@ test("⏎ opens a row's asks under it, as round 5 drew them: its head, `▿` in 
     '   2 Flat',
     '   3 Flat, with a quote of the one it',
     '     answers',
-    '   x Ignore  z Snooze  o Open',
+    '   x Ignore  e Explain  o Open',
     ' ● Shift schedules        Contoso  26m',
     '',
     ' 1–3 answer  ←→ ask  esc close',
@@ -1416,7 +1416,7 @@ test("⏎ opens a row's asks under it, as round 5 drew them: its head, `▿` in 
     '   1 Threaded · Recommended',
     '   2 Flat',
     '   3 Flat, with a quote of the one it answers',
-    '   x Ignore  z Snooze  o Open',
+    '   x Ignore  z Snooze  e Explain  o Open',
   ])
 })
 
@@ -1498,7 +1498,7 @@ test('a yes has one answer, its yes; the key line says `1 answer`', () => {
     '   of December',
     '   Asked 26m ago',
     '   1 Approve',
-    '   x Ignore  z Snooze  o Open',
+    '   x Ignore  e Explain  o Open',
     '',
     '',
     '',
@@ -1515,30 +1515,37 @@ test('a words ask, and a choice with no options, has no answers: its title, its 
     '   Which office moves to the new desk',
     '   first?',
     '   Asked 12m ago                  ━ ━━',
-    '   x Ignore  z Snooze  o Open',
+    '   x Ignore  e Explain  o Open',
     ' ● Shift schedules        Contoso  26m',
   ])
   expect(frame(asking(ASKING, { at: 1 }), 39, 15).at(-1)).toBe(' ←→ ask  esc close')
-  expect(frame(asking(lonely), 39, 15).slice(5, 8)).toEqual(['   Thread replies, or keep them flat?', '   Asked 4m ago', '   x Ignore  z Snooze  o Open'])
+  expect(frame(asking(lonely), 39, 15).slice(5, 8)).toEqual(['   Thread replies, or keep them flat?', '   Asked 4m ago', '   x Ignore  e Explain  o Open'])
   expect(frame(asking(lonely), 39, 15).at(-1)).toBe(' esc close')
 })
 
 test('the foot names Snooze only while Snooze offers a time; its keys bold in the terminal\'s ink, its words grey', () => {
-  expect(frame(asking(ASKING, { offersSnooze: false }), 39, 15)[11]).toBe('   x Ignore  o Open')
-  expect(drawn(asking(ASKING), 39, 15, NONE, 11, 12)).toEqual([
-    ` ${ESC}[0;7m  ${ESC}[0;1;7mx${ESC}[0;2;7m Ignore${ESC}[0;7m  ${ESC}[0;1;7mz${ESC}[0;2;7m Snooze${ESC}[0;7m  ${ESC}[0;1;7mo${ESC}[0;2;7m Open${ESC}[0;7m         ${ESC}[0m`,
+  expect(frame(asking(ASKING, { offersSnooze: false }), 69, 13)[10]).toBe('   x Ignore  e Explain  o Open')
+  expect(drawn(asking(ASKING), 69, 13, NONE, 10, 11)).toEqual([
+    ` ${ESC}[0;7m  ${ESC}[0;1;7mx${ESC}[0;2;7m Ignore${ESC}[0;7m  ${ESC}[0;1;7mz${ESC}[0;2;7m Snooze${ESC}[0;7m  ${ESC}[0;1;7me${ESC}[0;2;7m Explain${ESC}[0;7m  ${ESC}[0;1;7mo${ESC}[0;2;7m Open${ESC}[0;7m${' '.repeat(28)}${ESC}[0m`,
   ])
 })
 
-test('short of columns the foot drops whole hints, `z Snooze` first, then `x Ignore`, `o Open` kept; it never runs past W−2', () => {
+test('short of columns the foot drops whole hints, `z Snooze` first, then `e Explain`, then `x Ignore`, `o Open` kept; it never runs past W−2', () => {
+  const widths = [24, 30, 31, 40, 41]
   const footAt = (width: number) => {
     const lines = frame(asking(ASKING), width, 20)
 
     return lines.find(line => line.includes(' Open')) ?? ''
   }
 
-  expect([footAt(24), footAt(27), footAt(30)]).toEqual(['   x Ignore  o Open', '   x Ignore  o Open', '   x Ignore  z Snooze  o Open'])
-  expect([24, 27, 30].every(width => footAt(width).length <= width - 1)).toBe(true)
+  expect(widths.map(footAt)).toEqual([
+    '   x Ignore  o Open',
+    '   x Ignore  o Open',
+    '   x Ignore  e Explain  o Open',
+    '   x Ignore  e Explain  o Open',
+    '   x Ignore  z Snooze  e Explain  o Open',
+  ])
+  expect(widths.every(width => footAt(width).length <= width - 1)).toBe(true)
 })
 
 test('the page dots go where they would leave `Asked …` less than its whole words: the asks still page by `←→`, as the key line says', () => {
@@ -1629,7 +1636,7 @@ test("short of rows the opened row gives way: the head to the row's one line, th
     '   1 North',
     '   2 South',
     '   3 East',
-    '   x Ignore  z Snooze  o Open',
+    '   x Ignore  e Explain  o Open',
   ]
   const folded = ' ● Help desk redesi… 2  Northwind    ▿'
   const cut = '   Which office moves to the new desk…'
@@ -1638,7 +1645,7 @@ test("short of rows the opened row gives way: the head to the row's one line, th
   expect(blockAt(10)).toEqual(whole)
   expect(blockAt(9)).toEqual([folded, ...whole.slice(2)])
   expect(blockAt(8)).toEqual([folded, cut, ...whole.slice(4)])
-  expect(blockAt(9, 1)).toEqual([folded, cut, ...answers, '   x Ignore  z Snooze  o Open'])
+  expect(blockAt(9, 1)).toEqual([folded, cut, ...answers, '   x Ignore  e Explain  o Open'])
   expect(blockAt(8, 1)).toEqual([folded, cut, ...answers])
   expect(blockAt(8, 2)).toEqual([folded, cut, ...answers.slice(0, 2)])
   expect(blockAt(8, 3)).toEqual([folded, cut, ...answers.slice(0, 1)])
@@ -1732,7 +1739,7 @@ test("the sending line cuts the answer's words to leave the ring and `u undo` wh
 test("the answer sending shows on its own ask alone: paged to another, the asks show that ask's foot, the key line still `u undo  esc close`", () => {
   const view = { ...sendingOn(1), asking: { row: rowKey(ASKING), at: 1, offersSnooze: true } }
 
-  expect(frame(view, 39, 15).slice(5, 9)).toEqual(['   Which office moves to the new desk', '   first?', '   Asked 12m ago                  ━ ━━', '   x Ignore  z Snooze  o Open'])
+  expect(frame(view, 39, 15).slice(5, 9)).toEqual(['   Which office moves to the new desk', '   first?', '   Asked 12m ago                  ━ ━━', '   x Ignore  e Explain  o Open'])
   expect(frame(view, 39, 15).at(-1)).toBe(' u undo  esc close')
 })
 

@@ -815,7 +815,8 @@ a note had. So:
   or `This leaves the ask open: act on it, then resolve it, or reword it
   with edit to hand it back to the user.` (from 25 November 2026), or, under a
   comment while an answer of Lee's is on its way apart, that the answer
-  closes it. Before, the
+  closes it. An explain, which moves nothing, carries its own line instead
+  (30 November 2026; see "Explaining an ask"). Before, the
   line gave the reply alone, and a choice sent with a comment read as if
   the ask were open.
 - **Resolving what Lee closed passes quietly**: an ask whose yes, choice,
@@ -966,9 +967,10 @@ Redesign the dashboard, area by area in Paper
 ASKS ─────────────────────────────────────────────────── 3 waiting
 ● Review Sessions & Runway, round 1                             2h
 └ In Paper: the dashboard file, page "round 1", frames 1–6
-  [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ]
+  [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ] [ ? explain ]
   Your reply waits in Ready to send. Ignore tells Claude you've
-  seen it and won't act on it.
+  seen it and won't act on it. Explain goes at once, for Claude
+  to explain it in the chat.
 
 ● Give the go for stage 3                                       3h
 └ → Go · not sent yet ↺ undo ✎ comment
@@ -2009,9 +2011,9 @@ and a note as `with a comment`. A note of one line is quoted on the reply's
 line. Words of several lines (pasted output) go under it, fenced and
 indented, each line as typed, the fence longer than any run of backticks
 inside; so does any note of several lines, a comment's or a pick-up's alike.
-Under each ask's last reply in the message, one line says where the
-message leaves the ask (13 November 2026), from every reply it carries to
-it: a yes, a choice, words or an ignore closes it, and so does a yes or a
+Under each ask's last reply in the message that moves it, one line says
+where the message leaves the ask (13 November 2026), from every such reply
+it carries to it: a yes, a choice, words or an ignore closes it, and so does a yes or a
 choice with a comment riding along from Ready to send, `This closes the
 ask: nothing more to do with it.`, whatever else the message carries to it;
 a comment alone leaves it open, `This leaves the ask open: act on it, then
@@ -2027,7 +2029,12 @@ the inbox, or the CLI's; in a send already in flight from this window,
 ahead of this one in its queue, which Claude may have already; or in
 another live window's send, which reaches that window's Claude. Its own
 message says it closes. A pick-up has no such line. Until then the line gave the reply alone, and Claude, reading a choice
-with a comment as an ask still open, resolved it and was refused.
+with a comment as an ask still open, resolved it and was refused. An
+explain moves nothing, and its own line carries what Claude is asked (30
+November 2026; see "Explaining an ask"): so a comment and an explain to
+one ask each go with their own line under them, in the order sent, the
+explain's never under another reply, so a message written again without
+the comment keeps it whole.
 
 ````
 - Run the export → the command's output:
@@ -2080,11 +2087,36 @@ surface that answers asks:
   send"): for this session it goes in after Claude's current step,
   `on its way to this session` with its `↺ take back` while the window
   holds it; for another session's ask it goes into that session's inbox,
-  and that session's window has its Claude explain it there. Replies
-  queued in Ready to send stay queued, and go with Lee's next send. While
-  the explain is in a send, the ask's buttons give way as for any reply
+  and that session's window has its Claude explain it there, the toast
+  saying so (`Explain sent to Invoice ledger: Claude explains it in that
+  session's window.`). Replies queued in Ready to send stay queued, and go
+  with Lee's next send. While the explain is in a send of this window's,
+  frozen in Ready to send, the ask's buttons give way as for any reply
   sent from the pane; once Claude has it they are back, `? explain` with
-  them.
+  them. Taken back, the explain is a reply in the queue as any taken back,
+  under its ask with its `✕`, and send sends it.
+- **Its answers stay while one is on its way elsewhere** (30 November
+  2026). An explain out of this window's sends, in another session's inbox
+  or sent from the notch or the terminal view, bars nothing: the ask keeps
+  its answers and Snooze, and only `? explain` gives way, the row saying
+  `? explain · on its way` until that session's Claude has it.
+  `? explain` shows only while the ask waits on Lee: not on one standing
+  replied, Lee's comment Claude's to act on.
+- **A press never leaves it waiting** (30 November 2026). Pressed on an
+  ask with a reply of Lee's queued or on its way, an explain among them,
+  `? explain` does nothing, as a second press or one on a frame drawn
+  before the first went. An explain that goes nowhere leaves Ready to send
+  at once, a toast saying why after `Not explained: `: its ask closed or
+  gone, an explain on its way there already, or this window's message
+  behind the inbox's (`replies from another session are going in first.
+  Press explain again once they are in.`). A send is never claimed behind
+  the inbox's message, and an explain is no exception. A send Claude Code
+  refuses or never takes lets its explains go as well, `Not explained: `
+  and why, its other replies back in Ready to send as ever. Only a
+  take-back leaves an explain in Ready to send. An explain into another
+  session's inbox pushes nothing this window holds: a send held for Lee's
+  input after he stopped Claude's turn stays held (found in review, 30
+  November 2026).
 - **The notch and the terminal view take Lee there**, since the
   explanation is in the chat: Explain writes it into the session's inbox
   (`sitrep answer <ask> --explain`) and jumps as Open in Claude ↗ does, or,
@@ -2095,6 +2127,19 @@ surface that answers asks:
 - **One at a time.** An ask with Lee's explain on its way takes no second:
   `sitrep answer --explain` writes nothing and says nothing, so a second
   press on the notch only jumps. Once Claude has it, Explain sends again.
+  Two presses at once may both be written; Lee's message carries them as
+  one line, its mark naming both (found in review, 30 November 2026).
+- **A window on an older sitrep** cannot read an explain, so `--explain`
+  is refused while one delivers the session, as an answer is: `A window
+  holding this session runs an older sitrep: run /reload-plugins in it
+  first.` An explain written while no window held the session, which such
+  a window then took up, stays on its way until the window reloads and
+  delivers it; the refusal comes before the one-at-a-time check, so each
+  press meanwhile says why rather than only jumping (found in review, 30
+  November 2026). The pane refuses it the same way, for another session's
+  ask: `Not explained: a window holding this session runs an older sitrep:
+  run /reload-plugins in it first.`, nothing written; its own session's
+  goes in this window's own message, which no other window delivers.
 
 **What Claude reads.** The explain goes in Lee's message as a line of its
 own, and the line under it says what to do:
@@ -2102,13 +2147,24 @@ own, and the line under it says what to do:
 ```
 From the board:
 - Ship round 2, or redraw? → explain
-  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again. If it no longer stands, resolve it and say so in a line.
+  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again there. The ask stays on the board, waiting on the user: don't post it again; reword it with edit if its words were the trouble. If it no longer stands, resolve it and say so in a line.
 ```
 
 So Claude either explains, the ask still open and waiting on Lee, who
 answers it on the board or in the chat as ever; or resolves it, with no
-ceremony, and says in a line that the work has moved on. The ask tool's
-description names it beside the other replies.
+ceremony, and says in a line that the work has moved on. The line says the
+ask is on the board still, since Claude's guide has a turn ending on a
+question post it as an ask, and Claude would post it twice (found in
+review, 30 November 2026). The ask tool's description names it beside the
+other replies.
+
+Where the ask does not wait on Lee, the line leaves out `, waiting on the
+user`, and a line after it says where the ask stands:
+
+| The ask | The line after |
+|---|---|
+| Lee's answer sent apart, on its way or closing it | `An answer from the user to this ask, sent apart from this message, closes it.` |
+| Lee's comment, in the message or delivered before | `This leaves the ask open: …`, under the comment where the message carries one |
 
 **How it goes in** (see "Which replies go in", under Delivery). An explain
 is a reply of its own verdict, `explain`, which every ask takes, with no
@@ -2117,13 +2173,16 @@ nothing: the ask stands waiting on Lee as it was, never `replied`, and a
 delivered explain is never its answer. It goes void, and is dropped from a
 held message, on anything that settles its ask: closed by Claude
 (`resolved`), by Lee's answer delivered first or in the same message
-(`answered`), dropped, or its session finished. An edit leaves it on its
+(`answered`), or its session finished. It is never void `dropped`: Lee
+drops only a parked item, which takes no explain. An edit leaves it on its
 way, since every ask takes it: Claude explains the ask as it stands.
 
 ### Ready to send
 
 Everything Lee does on the pane queues here first; nothing goes one press at
-a time. The box sits at the foot of **every** view of the pane while anything
+a time, but `? explain`, which queues and sends at once, on its own, the rest
+left queued for Lee's next send (30 November 2026; see "Explaining an
+ask"). The box sits at the foot of **every** view of the pane while anything
 waits in it, grouped by where each reply goes (`to this session`,
 `to Request ledger`, a session of another project with its project's name);
 a pick-up is always `to this session`, whichever session of the project
@@ -2312,8 +2371,9 @@ between dropped it for good (found in review, 29 November 2026). A reply
 leaves the message only for what settles it, its item standing:
 
 - closed by Claude, any reply;
-- closed by Lee's answer delivered first, an answer only: a comment on its
-  way still goes in, as "Which replies go in" says, unless Claude has
+- closed by Lee's answer delivered first, an answer or an explain (30
+  November 2026; see "Explaining an ask"): a comment on its way still goes
+  in, as "Which replies go in" says, unless Claude has
   resolved the item since, which voids the comments on their way, as the
   fold does (see "Claude closing first", under Delivery);
 - dropped;
@@ -2520,7 +2580,9 @@ app (see "The menu bar").
   go in`, `○ closed: goes in when it reopens`, `✕ not delivered` once
   every reply went void), each ask shows
   `delivered 2m ago` or `on its way`, a toast sums it up, and the receiving
-  window's band flashes `✦ 2 replies from the board` for 5 seconds. In the
+  window's band flashes `✦ 2 replies from the board` for 5 seconds,
+  counting the lines Claude is given, so two explains to one ask count
+  once. In the
   destination's own view, an ask whose reply is on its way says so; one
   whose answer is on its way offers no second, while one holding only a
   comment on its way still offers its buttons.
@@ -3120,8 +3182,10 @@ app (see "The menu bar").
     waits on Lee; delivered, it moves nothing. Every ask takes it, so no
     edit leaves it unfitting. It goes void on any close, where a comment
     may still go in: `resolved`, `answered` (Lee's answer delivered first,
-    or carried in the same message), `dropped` or `finished`. A second
-    explain to an ask with one on its way is never written.
+    or carried in the same message) or `finished`; never `dropped`, since
+    only a parked item drops, and it takes no explain. A second explain to
+    an ask with one on its way is never written, and two written at once go
+    to Claude as one line.
 
   So one window gives Claude one answer to an item. While its send waits
   out Claude's turn it delivers nothing else; an answer that came into the
@@ -6871,8 +6935,11 @@ first:
   outlined "Open in Claude ↗" at its right, which jumps, for every ask.
   Snooze ▾ shows only while Snooze offers a time, as the pane's snooze
   button does: with every time switched off, or each passed for today, it
-  is gone. Explain writes Lee's explain and jumps, as Open in Claude ↗
-  does, with no hold (30 November 2026; see "Explaining an ask").
+  is gone, and Explain takes its place after Ignore. Explain writes Lee's
+  explain and jumps, as Open in Claude ↗ does, with no hold (30 November
+  2026; see "Explaining an ask"). Snooze ▾ going or coming back lays the
+  foot out again, moving Explain, so it restarts the 300ms beat (below):
+  a press meant for Snooze ▾ never explains.
 
 Keys answer since 26 November 2026, the rows showing their numbers only
 while the panel holds the keys (see "Keys"). Until then no keys answered,
@@ -6910,7 +6977,7 @@ leaves the asks panel with it, and the asks panel closes once none is left.
 **Paging** (Lee, 25 November 2026, after his first live try; until then
 the dots only showed which ask was on screen). Paging is no answer: the
 300ms beat after the ask changes holds for an answer row, Ignore, Snooze
-▾ and Undo as for any change, and an answer held stays held, its Undo
+▾, Explain and Undo as for any change, and an answer held stays held, its Undo
 with its ask.
 - **A click on a dot** shows its ask, beat or none: a dot pages the same
   whatever ask shows, so clicks from dot to dot in quick succession each
@@ -6946,8 +7013,8 @@ with its ask.
     height follows the slide from one ask's height to the other's, and
     the foot stays at its bottom, over a band of the black as tall as the
     foot and the gap above it, which the taller ask's answers pass under.
-    The foot stays because its Ignore, Snooze ▾ and Open in Claude are the
-    same for every ask: slid with its ask, the taller ask's foot was cut
+    The foot stays because its Ignore, Snooze ▾, Explain and Open in Claude
+    are the same for every ask: slid with its ask, the taller ask's foot was cut
     off at the bottom as the height closed in, the shorter's left black
     under it (the first build's still, 25 November 2026). Only a sending
     line differs, an answer held for one of the two asks: it cross-fades
@@ -7154,10 +7221,12 @@ holds them. The keys are the panel's, acting on the lit row, until:
   window in front, and the panel takes none until the pointer moves
   again, so typing into Ghostty with the pointer left on the panel goes
   on there from its first key the panel doesn't take;
-- `o` or `⏎` is pressed, whether or not it jumps, or a click jumps: what
-  is typed next is for the window jumped to, and no hold starts while the
-  jump is under way; but for either while `⌘Z` is the asks panel's
-  (below), and for `⏎` in a menu, where it chooses;
+- `o` or `⏎` is pressed, whether or not it jumps, or `e` with the asks
+  panel open, or a click jumps: what is typed next is for the window
+  jumped to, and no hold starts while the jump is under way; but for any
+  of them while `⌘Z` is the asks panel's (below), and for `⏎` in a menu,
+  where it chooses. With the asks panel closed, `e` is no key of a row:
+  taken, it does nothing and ends no hold (30 November 2026);
 - the screens sleep, the screen locks, the screen saver starts, the
   session goes to another user, or a window takes secure input, as the
   lock screen's password field and a sudo prompt do, so what is typed on

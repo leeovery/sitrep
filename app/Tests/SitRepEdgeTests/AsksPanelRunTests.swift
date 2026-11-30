@@ -13,7 +13,8 @@ import Testing
 /// front, read left to right on either edge, holding the panel open while the pointer is on it; its answers held,
 /// taken back and gone, stepping to the session's next ask and closing after the last; its dots and a horizontal swipe
 /// paging it, its asks lying out from the notch and sliding with the fingers and the spring; its Snooze ▾ snoozing the
-/// ask it shows; and an ask leaving the board leaving it.
+/// ask it shows; its Explain explaining the ask it shows and jumping, as Open in Claude does; and an ask leaving the
+/// board leaving it.
 @Suite(.backstop)
 struct AsksPanelRunTests {
     private static let stage = Stage(height: 982, visibleTop: 24, visibleBottom: 982, notchY: 491)
@@ -122,6 +123,7 @@ struct AsksPanelRunTests {
         case let .page(page): asks.dots[page]
         case .ignore: layout.ignore
         case .snooze: try #require(layout.snooze)
+        case .explain: layout.explain
         case .open: layout.open
         case .undo: layout.undo
         }
@@ -319,6 +321,103 @@ struct AsksPanelRunTests {
         #expect(run.asksShown == nil)
     }
 
+    /// Explain explains the ask it shows, the one paged to, and jumps as Open in Claude does, at once, pressing the row
+    /// in, closing it and letting go of the keys: no answer is held.
+    @Test func explainExplainsTheAskItShowsAndJumpsAsOpenInClaudeDoes() throws {
+        let run = try Self.asksOpen(), setting = Self.setting()
+
+        #expect(run.press(Self.at(run, try Self.part(.page(1), run), setting)) == .asks)
+        Self.frames(run, for: AsksPanel.settle, try Self.onAsks(run, down: 70), setting)
+        _ = try Self.settling(run)
+
+        let explain = try Self.part(.explain, run)
+
+        run.step(Self.at(run, explain, setting))
+        #expect(run.asksShown?.hover == .explain)
+        guard case let .explain(ask, jumping: session, to: target, click: click)? = run.press(
+            Self.at(run, explain, setting)
+        ) else {
+            Issue.record("Explain did not explain and jump")
+            return
+        }
+        #expect(ask == AskOf(session: AsksBoard.helpDesk, ask: "k2"))
+        #expect(session.id == AsksBoard.helpDesk && target == AsksBoard.helpDesk && click == 1)
+        #expect(run.asksShown == nil && !run.asking.isHolding && !run.holdsKeys)
+        run.step(Self.at(run, nil, setting))
+        #expect(run.frame.panel?.pressed == Self.helpDesk)
+    }
+
+    /// Every ask offers Explain, a words ask's too; with no Snooze ▾, it follows Ignore.
+    @Test func aWordsAskExplainsTooAndWithNoSnoozeExplainFollowsIgnore() throws {
+        var none = Self.setting()
+
+        none.offersSnooze = false
+        let words = try Self.asksOpen(Self.shifts), unsnoozed = try Self.asksOpen(Self.helpDesk, none)
+
+        guard case let .explain(ask, jumping: _, to: target, click: _)? = words.press(
+            Self.at(words, try Self.part(.explain, words), Self.setting())
+        ) else {
+            Issue.record("a words ask's Explain did not explain")
+            return
+        }
+        #expect(ask == AskOf(session: AsksBoard.shifts, ask: "k1") && target == AsksBoard.shifts)
+
+        let layout = try #require(unsnoozed.asksShown?.layout)
+
+        #expect(layout.explain.minX == layout.ignore.maxX + 2)
+        guard case .explain? = unsnoozed.press(Self.at(unsnoozed, try Self.part(.explain, unsnoozed, none), none))
+        else {
+            Issue.record("Explain with no Snooze ▾ did not explain")
+            return
+        }
+    }
+
+    /// While an answer is held, Explain takes no press and lights under no pointer, as Ignore: on another ask of the
+    /// session, paged to, and on another session's.
+    @Test func whileAnAnswerIsHeldExplainTakesNoPressAndLightsNot() throws {
+        let run = try Self.asksOpen(), setting = Self.setting()
+
+        run.heard(Self.held(Self.threaded), Self.at(run, nil, setting))
+        #expect(run.press(Self.at(run, try Self.part(.page(1), run), setting)) == .asks)
+        Self.frames(run, for: AsksPanel.settle, try Self.onAsks(run, down: 70), setting)
+        _ = try Self.settling(run)
+
+        let explain = try Self.part(.explain, run)
+
+        try #require(run.asksShown?.ask.id == "k2" && run.asksShown?.sending == nil)
+        run.step(Self.at(run, explain, setting))
+        #expect(run.asksShown?.hover == nil)
+        #expect(run.press(Self.at(run, explain, setting)) == nil)
+        #expect(run.asksShown?.ask.id == "k2")
+
+        #expect(run.press(Self.at(run, try Self.arrow(Self.dataImport, run), setting)) == .asks)
+
+        let other = try Self.part(.explain, run)
+
+        Self.frames(run, for: AsksPanel.settle, other, setting)
+        #expect(run.asksShown?.hover == nil)
+        #expect(run.press(Self.at(run, other, setting)) == nil)
+    }
+
+    /// For a beat after the sending line goes, a press where Explain comes back is let go, as on any part; after it,
+    /// it is taken.
+    @Test func aPressOnExplainJustAfterAnUndoIsLetGo() throws {
+        let run = try Self.asksOpen(), setting = Self.setting(), explain = try Self.part(.explain, run)
+
+        run.heard(Self.held(Self.threaded), Self.at(run, explain, setting))
+        run.heard(.undone(Self.threaded), Self.at(run, explain, setting))
+        #expect(run.asksShown?.hover == .explain)
+        #expect(run.press(Self.at(run, explain, setting)) == nil)
+
+        Self.frames(run, for: AsksPanel.settle, explain, setting)
+        guard case .explain(AskOf(session: AsksBoard.helpDesk, ask: "k1"), jumping: _, to: _, click: _)? = run.press(
+            Self.at(run, explain, setting)
+        ) else {
+            Issue.record("Explain after the beat did not explain")
+            return
+        }
+    }
+
     /// Snooze ▾ offers the snooze of the ask it shows, the one paged to, not its session's.
     @Test func snoozeOffersTheSnoozeOfTheAskItShows() throws {
         let run = try Self.asksOpen(), setting = Self.setting()
@@ -334,8 +433,8 @@ struct AsksPanelRunTests {
         #expect(run.asksShown == nil)
     }
 
-    /// While Snooze offers no time, its foot shows no Snooze ▾, and a press where it stood snoozes nothing; as Snooze
-    /// offers one again, the next moment lays it out again with Snooze ▾ back.
+    /// While Snooze offers no time, its foot shows no Snooze ▾: Explain stands where it stood, and a press there
+    /// explains; as Snooze offers one again, the next moment lays it out again with Snooze ▾ back.
     @Test func withNoSnoozeTimeOfferedTheAsksPanelHasNoSnooze() throws {
         var none = Self.setting()
 
@@ -346,11 +445,43 @@ struct AsksPanelRunTests {
 
         #expect(asks.layout.snooze == nil)
         Self.frames(run, for: AsksPanel.settle, stood, none)
-        #expect(run.press(Self.at(run, stood, none)) == nil)
+        #expect(run.asksShown?.hover == .explain)
         #expect(run.asksShown?.row == Self.helpDesk)
 
         run.step(Self.at(run, stood, Self.setting()))
         #expect(run.asksShown?.layout.snooze == offered)
+
+        let explaining = try Self.asksOpen(Self.helpDesk, none)
+
+        Self.frames(explaining, for: AsksPanel.settle, stood, none)
+        guard case .explain(AskOf(session: AsksBoard.helpDesk, ask: "k1"), jumping: _, to: _, click: _)? =
+            explaining.press(Self.at(explaining, stood, none))
+        else {
+            Issue.record("a press where Snooze ▾ stood did not explain")
+            return
+        }
+    }
+
+    /// Snooze ▾ going from under the pointer, its last time passed or switched off, lays the foot out again, Explain
+    /// moving into its place: for a beat a press there is let go, so one meant for Snooze ▾ never explains; after
+    /// it, it is taken. Snooze ▾ coming back, the same.
+    @Test func snoozeGoingOrComingUnderThePointerLetsAPressGoForABeat() throws {
+        var none = Self.setting()
+
+        none.offersSnooze = false
+        let run = try Self.asksOpen(), setting = Self.setting(), snooze = try Self.part(.snooze, run)
+
+        Self.frames(run, for: AsksPanel.settle, snooze, setting)
+        run.step(Self.at(run, snooze, none))
+        #expect(run.asksShown?.layout.snooze == nil && run.asksShown?.hover == .explain)
+        #expect(run.press(Self.at(run, snooze, none)) == nil)
+        Self.frames(run, for: AsksPanel.settle, snooze, none)
+        run.step(Self.at(run, snooze, setting))
+        #expect(run.asksShown?.hover == .snooze)
+        #expect(run.press(Self.at(run, snooze, setting)) == nil)
+
+        Self.frames(run, for: AsksPanel.settle, snooze, setting)
+        #expect(run.press(Self.at(run, snooze, setting)) == .snooze(ask: "k1", of: AsksBoard.helpDesk, at: snooze))
     }
 
     /// Held, the answer shows sending, its Undo taking a press at once; no other answer is taken meanwhile.
@@ -1185,9 +1316,11 @@ struct AsksPanelRunTests {
     /// stops, a press lands.
     @Test func aPressDuringADragOrTheSettleLandsOnNothingButADotInTheSettle() throws {
         let run = try Self.asksOpen(), setting = Self.setting(), threaded = try Self.part(.answer(0), run)
+        let explain = try Self.part(.explain, run)
 
         try Self.drag(run, 60)
         #expect(run.press(Self.at(run, threaded, setting)) == nil)
+        #expect(run.press(Self.at(run, explain, setting)) == nil)
         #expect(run.press(Self.at(run, try Self.part(.page(1), run), setting)) == nil)
         #expect(run.asksShown?.ask.id == "k1" && run.asksShown?.hover == nil)
 

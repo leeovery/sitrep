@@ -10,8 +10,11 @@ import type { SessionKey, SitrepSessionRef } from '../types'
 import type { Host } from './host'
 import { metaOf, projectKeys } from './projects'
 
+/** A ref as a press gives it: by either kind of key, or by its session's id alone, as a press the `ui.press` hook answers names it. */
+export type Pressed = Omit<SitrepSessionRef<SessionKey>, 'project'> & { project?: SessionKey }
+
 /** A ref as the window keeps it: naming the folder its session's files are in. */
-export type InItsFolder<T extends SitrepSessionRef<SessionKey>> = Omit<T, 'project'> & {
+export type InItsFolder<T extends Pressed> = Omit<T, 'project'> & {
   project: FolderKey
 }
 
@@ -47,12 +50,12 @@ export const folderAmong = async (
 }
 
 /**
- * A ref to a session, by either kind of key, as the window keeps it: naming
+ * A ref to a session, as a press gives it, as the window keeps it: naming
  * the folder its files are in, found by its id, the one `at` names tried
- * first, as an unmoved session's folder is its project's; undefined when no
- * folder's session.json of it reads.
+ * first where it names one, as an unmoved session's folder is its
+ * project's; undefined when no folder's session.json of it reads.
  */
-export const inFolder = async <T extends SitrepSessionRef<SessionKey>>(
+export const inFolder = async <T extends Pressed>(
   host: Host,
   root: string,
   at: T,

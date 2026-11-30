@@ -32,11 +32,11 @@ import { USER } from './user'
 /** What a reply says, whatever it is written as. */
 export type ReplyFields = Pick<ReplyBody, 'item' | 'verdict' | 'option' | 'note'>
 
-/** The verdicts each item takes, as its buttons offer them: by what an ask wants back. */
+/** The verdicts each item takes, as its buttons offer them: by what an ask wants back, its explain whatever that is. */
 export const VERDICTS: Record<Wants | 'park', readonly Verdict[]> = {
-  yes: ['yes', 'comment', 'ignore'],
-  choice: ['choose', 'comment', 'ignore'],
-  words: ['answer', 'ignore'],
+  yes: ['yes', 'comment', 'ignore', 'explain'],
+  choice: ['choose', 'comment', 'ignore', 'explain'],
+  words: ['answer', 'ignore', 'explain'],
   park: ['pickup'],
 }
 
@@ -70,14 +70,21 @@ const PICK_UP = 'pick it up'
 export const FROM_THE_BOARD = 'From the board:'
 
 /**
+ * Whether a reply is Lee's explain of an ask: no answer and no comment, it
+ * asks Claude to explain the ask in the chat, and moves nothing.
+ */
+export const isExplain = (reply: Pick<ReplyFields, 'verdict'>) => reply.verdict === 'explain'
+
+/**
  * Whether a reply fits its item: a verdict the item offers, with the option
  * or the words that verdict needs. A yes or a choice fits with a comment as
- * its note, or without one.
+ * its note, or without one; an explain only with neither.
  */
 export const fits = (item: Item, reply: ReplyFields) =>
   takes(item, reply.verdict) &&
   (reply.verdict !== 'choose' || Boolean(reply.option)) &&
-  (!WORDED.includes(reply.verdict) || Boolean(reply.note))
+  (!WORDED.includes(reply.verdict) || Boolean(reply.note)) &&
+  (!isExplain(reply) || (!reply.option && !reply.note))
 
 export const isOpen = (ask: Ask) => ask.state === 'waiting' || ask.state === 'replied'
 
@@ -91,6 +98,13 @@ export const yesOf = (ask: Pick<Ask, 'yes'>) => ask.yes ?? 'yes'
 export const isPending = (reply: Reply) =>
   reply.delivery === 'waiting' || reply.delivery === 'closed'
 
+/** Whether a reply on its way moves its ask once delivered: any but an explain. */
+const isMovingOnItsWay = (reply: Reply) => isPending(reply) && !isExplain(reply)
+
+/** Lee's explain on its way to an ask, which takes no second. */
+export const explainOnItsWay = (ask: Ask) =>
+  ask.replies.find(reply => isPending(reply) && isExplain(reply))
+
 /** Whether an edit rewords its ask, changing what Lee reads of it: any field but `ref`, Claude's own record. */
 const isRewording = (changes: EditBody['changes']) =>
   Object.entries(changes).some(([field, value]) => field !== 'ref' && value !== undefined)
@@ -98,13 +112,13 @@ const isRewording = (changes: EditBody['changes']) =>
 /**
  * Whether an edit hands its ask back to Lee, read on the ask as the edit
  * leaves it: one standing replied, his comment Claude's to act on, reworded,
- * with no reply of his on its way that it still takes, so that once written
- * it waits on him alone.
+ * with no reply of his on its way that it still takes and that moves it, so
+ * that once written it waits on him alone.
  */
 export const isHandedBack = (edited: Ask, changes: EditBody['changes']) =>
   edited.state === 'replied' &&
   isRewording(changes) &&
-  !edited.replies.some(reply => isPending(reply) && fits(edited, reply))
+  !edited.replies.some(reply => isMovingOnItsWay(reply) && fits(edited, reply))
 
 /**
  * Whether a verdict is Lee's answer to an item, which closes it once
@@ -130,9 +144,9 @@ export const askAfter = (ask: Ask, verdict: Verdict): AskState => {
 /** The reply that closed an ask, where Lee's answer closed it. */
 export const closingReply = (ask: Ask) => (ask.closedBy === 'answer' ? ask.answer : undefined)
 
-/** The reply an item waits on Claude with, sent from a board into its session's inbox, or in a live window's message to it from the claim: Lee's answer, else the latest comment. */
+/** The reply an item waits on Claude with, sent from a board into its session's inbox, or in a live window's message to it from the claim: Lee's answer, else the latest comment. An explain on its way leaves it waiting on Lee. */
 export const replyOnItsWay = (item: Ask | Parked) =>
-  item.answerOnItsWay ?? item.replies.findLast(isPending)
+  item.answerOnItsWay ?? item.replies.findLast(isMovingOnItsWay)
 
 /** Why an item closed each way takes no reply. */
 const BARRED_BY: Record<ClosedBy, Barred> = {
@@ -160,14 +174,22 @@ export const barredBy = (item: Ask | Parked, verdict: Verdict): Barred | undefin
 }
 
 /**
+ * Whether a reply on its way still goes in once Lee's answer closes its
+ * item: a comment, which is no answer, alone. An answer or an explain goes
+ * void with the close.
+ */
+export const outlivesAnswer = (item: Ask | Parked, verdict: Verdict) =>
+  verdict === 'comment' && !isAnswer(item, verdict)
+
+/**
  * What settles a reply on its way, so it goes in no more, as its item
  * stands: the item edited so the reply fits it no more; closed by Claude,
  * whatever the reply; dropped; or closed by Lee's answer delivered first,
- * where the reply is an answer too, a comment going in all the same unless
- * Claude resolved the item since, which voids the comments on their way,
- * as the fold does. Undefined while the item stands to take it, and for an
- * answer barred only by another still on its way: the fold sorts those two
- * out, and should the other go void, this one stands.
+ * where the reply is an answer or an explain, a comment going in all the
+ * same unless Claude resolved the item since, which voids the comments on
+ * their way, as the fold does. Undefined while the item stands to take it,
+ * and for an answer barred only by another still on its way: the fold sorts
+ * those two out, and should the other go void, this one stands.
  */
 export const settledBy = (
   item: Ask | Parked,
@@ -181,7 +203,7 @@ export const settledBy = (
     return item.closedBy === undefined ? undefined : closedReason(item)
   }
 
-  const isOther = isAnswer(item, reply.verdict) && item.answer?.id !== reply.id
+  const isOther = !outlivesAnswer(item, reply.verdict) && item.answer?.id !== reply.id
 
   return isOther || item.alsoResolvedAt !== undefined ? 'answered' : undefined
 }
@@ -190,7 +212,8 @@ export const settledBy = (
  * Whether an ask waits on Lee: open as posted, with no reply of Lee's on
  * its way to it, an answer or a comment, in its session's inbox or in a
  * live window's message from the claim. One Lee replied to waits on a
- * window to deliver the reply, and counts nowhere as needing Lee.
+ * window to deliver the reply, and counts nowhere as needing Lee; his
+ * explain on its way leaves it waiting on him.
  */
 export const waitsOnLee = (ask: Ask) => ask.state === 'waiting' && replyOnItsWay(ask) === undefined
 
@@ -280,13 +303,13 @@ const standing = (
         since: movedAt(reply),
       }
 
-/** Where Lee's reply to an ask stands, from those not history to it; on one still open, an answer Claude has may be one an edit left unfit. */
+/** Where Lee's reply to an ask stands, from those not history to it, his explains aside, which are never its reply; on one still open, an answer Claude has may be one an edit left unfit. */
 export const replyState = (ask: Ask): ReplyState | undefined => {
   if (ask.closedBy === 'answer' || ask.closedBy === 'ignore') {
     return standing(ask, 'delivered', ask.answer)
   }
 
-  const since = ask.replies.filter(reply => !reply.isHistory)
+  const since = ask.replies.filter(reply => !reply.isHistory && !isExplain(reply))
   const had = since.findLast(
     reply => reply.deliveredAt !== undefined && isAnswer(ask, reply.verdict),
   )
@@ -355,16 +378,19 @@ const words = (ask: Ask, { verdict, option, note }: ReplyFields, quote: Quote): 
       return 'ignored'
     case 'pickup':
       return PICK_UP
+    case 'explain':
+      return 'explain'
   }
 }
 
-/** The verdicts the board shows after an arrow: what Lee gave, in the ask's own words. */
-const ARROWED: readonly Verdict[] = ['yes', 'choose']
+/** The marks the board shows a verdict after: an arrow before what Lee gave, in the ask's own words; the explain button's own before his explain. */
+const MARKED: Partial<Record<Verdict, string>> = { yes: '→', choose: '→', explain: '?' }
 
 /**
  * A reply in a few words on one row, as the board shows it under its item:
- * a yes in its label's words and a choice after an arrow, an answer as its
- * words, each note, a pick-up's too, by its first line.
+ * a yes in its label's words and a choice after an arrow, an explain as its
+ * button reads, an answer as its words, each note, a pick-up's too, by its
+ * first line.
  */
 export const answerOf = (item: Ask | Parked, reply: ReplyFields) => {
   if (item.type === 'park') {
@@ -376,8 +402,9 @@ export const answerOf = (item: Ask | Parked, reply: ReplyFields) => {
   }
 
   const answer = words(item, reply, onTheBoard)
+  const mark = MARKED[reply.verdict]
 
-  return ARROWED.includes(reply.verdict) ? `→ ${answer}` : answer
+  return mark === undefined ? answer : `${mark} ${answer}`
 }
 
 /** A reply on one row as Lee sees it, each saved attachment its note names shown short (`shownWords`); Claude's reading and the CLI's JSON keep `answerOf`'s path. */
@@ -405,7 +432,13 @@ const LEFT_AS = {
   open: `  This leaves the ask open: act on it, then resolve it, or reword it with edit to hand it back to ${USER.name}.`,
 } as const
 
-/** Where a message leaves an ask, from every verdict it carries for it: closed by any answer among them, else by Lee's answer apart from it, on its way there or delivered and closing it already, else open. */
+/**
+ * Where a message leaves an ask, from the verdicts it carries for it that
+ * move it: closed by any answer among them, else by Lee's answer apart from
+ * it, on its way there or delivered and closing it already, else open, with
+ * a comment among them or one Claude has already. None where the message
+ * moves nothing of an ask waiting on Lee.
+ */
 const leftAs = (ask: Ask, verdicts: readonly Verdict[]) => {
   if (verdicts.some(verdict => isAnswer(ask, verdict))) {
     return LEFT_AS.closed
@@ -414,46 +447,121 @@ const leftAs = (ask: Ask, verdicts: readonly Verdict[]) => {
   const isApart =
     ask.answerOnItsWay !== undefined || ask.closedBy === 'answer' || ask.closedBy === 'ignore'
 
-  return isApart ? LEFT_AS.apart : LEFT_AS.open
+  if (isApart) {
+    return LEFT_AS.apart
+  }
+
+  return verdicts.length > 0 || ask.state === 'replied' ? LEFT_AS.open : undefined
 }
+
+/**
+ * What Claude is asked under Lee's explain of an ask: to explain it in the
+ * chat and put it to Lee there again, the ask on the board as it stands and
+ * never posted twice, or to resolve it where it no longer stands. It says
+ * the ask waits on Lee where no line says where the message leaves it.
+ */
+const explainAsked = (isWaiting: boolean) =>
+  `  ${USER.opening} wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to ${USER.name} again there. The ask stays on the board${isWaiting ? `, waiting on ${USER.name}` : ''}: don't post it again; reword it with edit if its words were the trouble. If it no longer stands, resolve it and say so in a line.`
 
 /** A reply a message carries, the item it answers, that item's address, and the reply's line. */
 type Carried<R> = { reply: R; item: Ask | Parked; key: string; line: string }
 
-/** A message's lines: each reply's, and under an ask's last reply in it, where the message leaves the ask. */
-const messageLines = <R extends ReplyFields>(carried: readonly Carried<R>[]) => {
-  const lastAt = new Map(carried.map(({ key }, at) => [key, at]))
-  const verdictsTo = (key: string) =>
-    carried.filter(each => each.key === key).map(each => each.reply.verdict)
+/** Where an ask's replies fall in a message: its first explain, and its last reply that moves it, with the verdicts of those that do. */
+type Placed = { explain?: number; moving?: number; verdicts: Verdict[] }
 
-  return carried.map(({ item, key, line }, at) =>
-    item.type === 'ask' && lastAt.get(key) === at
-      ? `${line}\n${leftAs(item, verdictsTo(key))}`
-      : line,
-  )
+/** Where each ask's replies fall in a message, by the ask's address. */
+const placed = <R extends ReplyFields>(carried: readonly Carried<R>[]) => {
+  const places = new Map<string, Placed>()
+
+  carried.forEach(({ key, reply }, at) => {
+    const place = places.get(key) ?? { verdicts: [] }
+
+    if (!isExplain(reply)) {
+      place.moving = at
+      place.verdicts.push(reply.verdict)
+    } else if (place.explain === undefined) {
+      place.explain = at
+    }
+
+    places.set(key, place)
+  })
+
+  return places
 }
 
-/** Lee's message carrying replies, from each reply's line in it; and, where any reply's note names a saved attachment, what to do with one. */
+/**
+ * The lines under the line of a reply to an ask, at `at` in a message: under
+ * the ask's first explain, the explain asked for, then, where nothing else
+ * in the message moves the ask, where it stands (`leftAs`); under its last
+ * reply that moves it, where the message leaves it; none under any other.
+ * Undefined for a later explain, which rides on the first's line.
+ */
+const linesUnder = (ask: Ask, place: Placed, reply: ReplyFields, at: number) => {
+  const left = leftAs(ask, place.verdicts)
+
+  if (!isExplain(reply)) {
+    return place.moving === at && left !== undefined ? [left] : []
+  }
+
+  if (place.explain !== at) {
+    return undefined
+  }
+
+  const stands = place.moving === undefined && left !== undefined ? [left] : []
+
+  return [explainAsked(left === undefined), ...stands]
+}
+
+/** A message's lines, one for each reply, each with the lines under it (`linesUnder`): empty for a later explain to an ask, which rides on the first's. */
+const messageLines = <R extends ReplyFields>(carried: readonly Carried<R>[]) => {
+  const places = placed(carried)
+
+  return carried.map(({ item, key, line, reply }, at) => {
+    const place = places.get(key)
+    const under =
+      item.type === 'ask' && place !== undefined ? linesUnder(item, place, reply, at) : []
+
+    return under === undefined ? '' : [line, ...under].join('\n')
+  })
+}
+
+/** The replies a message carries but an explain of an ask it carries Lee's answer to: that answer settles the ask, and the explain goes void as the answer is delivered. */
+const withoutAnsweredExplains = <R extends ReplyFields>(carried: readonly Carried<R>[]) => {
+  const answered = new Set(
+    carried.flatMap(({ item, key, reply }) => (isAnswer(item, reply.verdict) ? [key] : [])),
+  )
+
+  return carried.filter(({ key, reply }) => !isExplain(reply) || !answered.has(key))
+}
+
+/** Lee's message carrying replies, from each reply's line in it, an empty one adding none; and, where any reply's note names a saved attachment, what to do with one. */
 export const messageText = (
   lines: readonly string[],
   notes: readonly (string | undefined)[] = [],
 ) =>
-  [FROM_THE_BOARD, ...lines, ...(notes.some(namesSavedMedia) ? [MEDIA_HINT] : [])].join('\n')
+  [
+    FROM_THE_BOARD,
+    ...lines.filter(line => line !== ''),
+    ...(notes.some(namesSavedMedia) ? [MEDIA_HINT] : []),
+  ].join('\n')
 
 /**
  * Lee's message to a session carrying replies, the replies it carries, and
  * each one's line in it, in their order: those that fit an item of the
  * session `answered` reads each in, the message's own unless it says
  * another, as for a pick-up of an item another session of the project
- * parked; undefined when none does. Under its last reply to each ask, a line
- * says where the message leaves the ask, on that reply's line.
+ * parked, but an explain of an ask the message carries Lee's answer to;
+ * undefined when none does. Under its last reply to each ask that moves it,
+ * a line says where the message leaves the ask, on that reply's line; under
+ * an explain, what Claude is asked. Several explains to one ask go as the
+ * first's line, the rest's empty, so a press made twice asks once.
  */
 export const boardMessage = <R extends ReplyFields>(
   session: Session,
   replies: readonly R[],
   answered: (reply: R) => Session | undefined = () => session,
 ) => {
-  const carried = replies.flatMap(reply => {
+  const fitting = replies.flatMap(reply => {
     const holding = answered(reply)
     const item = holding?.items.get(reply.item)
     const elsewhere = holding?.id === session.id ? undefined : holding?.status.name
@@ -469,6 +577,7 @@ export const boardMessage = <R extends ReplyFields>(
         ]
       : []
   })
+  const carried = withoutAnsweredExplains(fitting)
 
   if (carried.length === 0) {
     return undefined

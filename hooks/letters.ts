@@ -11,7 +11,6 @@ import { append, sessionPaths, type ReplyBody, type Session, type SessionPaths }
 import type { SitrepAttachment, SitrepQueued, SitrepSessionRef } from '../types'
 import { foldAt, lookAround } from './around'
 import { rootFor, type Host } from './host'
-import { counted } from './look'
 import { freshenMedia } from './media'
 import {
   afterSend,
@@ -25,18 +24,19 @@ import {
   withSent,
   type FiledUnder,
   type LeftOut,
+  type Sending,
 } from './queue'
 import { ownText } from './reader'
 import { attached, serially } from './window'
 
 /** What went to one session: its name, and how many replies. */
-type Went = { name: string; count: number }
+export type Went = { name: string; count: number }
 
 /** What a send did for one session: what went there, if any did, and why it left each reply it did not carry. */
 type SentTo = { went?: Went; left: readonly LeftOut[] }
 
-/** What a send did for every session but the held one: whether any of it went, and why it left each reply it did not carry. */
-export type Lettered = { isLettered: boolean; left: readonly LeftOut[] }
+/** What a send did for every session but the held one: what went to each, and why it left each reply it did not carry. */
+export type Lettered = { went: readonly Went[]; left: readonly LeftOut[] }
 
 /** No session filed: letters read none, as a pick-up never goes as one (`goesTo`). */
 const unfiled: FiledUnder = () => undefined
@@ -62,19 +62,19 @@ const write = async (
 }
 
 /**
- * Takes a session's replies its items take now out of the queue, in one
- * change, so a second send finds them gone; never those a send in flight
- * carries, which are on their way as Lee's own message. Says why it left
- * the rest.
+ * Takes a session's replies of `sending` its items take now out of the
+ * queue, in one change, so a second send finds them gone; never those a
+ * send in flight carries, which are on their way as Lee's own message. Says
+ * why it left the rest.
  */
-const take = async (host: Host, held: SitrepAttachment, session: Session) => {
+const take = async (host: Host, held: SitrepAttachment, session: Session, sending: Sending) => {
   const flights = await host.state.inFlight.read()
   const folded = new Map([[session.id, session]])
   let taken: SitrepQueued[] = []
   let left: LeftOut[] = []
 
   await host.state.queue.update(waiting => {
-    const replies = unsentTo(waiting, flights, held, session.id)
+    const replies = unsentTo(waiting, flights, held, session.id).filter(sending)
     const read = { folded, filedUnder: unfiled }
 
     taken = sendable(held.session, read, replies)
@@ -86,11 +86,12 @@ const take = async (host: Host, held: SitrepAttachment, session: Session) => {
   return { taken, left }
 }
 
-/** Writes a session's replies its items take now into its inbox; a write that fails puts them back. */
+/** Writes a session's replies of `sending` its items take now into its inbox; a write that fails puts them back. */
 const sendTo = async (
   host: Host,
   held: SitrepAttachment,
   to: SitrepSessionRef,
+  sending: Sending,
 ): Promise<SentTo> => {
   const root = await rootFor(host)
   const session = await foldAt(host, root, to, await host.clock.now())
@@ -99,7 +100,7 @@ const sendTo = async (
     return { left: [] }
   }
 
-  const { taken: replies, left } = await take(host, held, session)
+  const { taken: replies, left } = await take(host, held, session, sending)
 
   if (replies.length === 0) {
     return { left }
@@ -128,24 +129,21 @@ const sendTo = async (
   return { went: { name: session.status.name, count: replies.length }, left }
 }
 
-const toastOf = (went: readonly Went[]) =>
-  `Sent ${went.map(({ name, count }) => `${counted(count, 'reply', 'replies')} to ${name}`).join(' and ')}.`
-
-/** Sends Ready to send's replies to sessions other than the held one, each into its session's inbox. */
-export const sendLetters = async (host: Host): Promise<Lettered> => {
+/** Sends Ready to send's replies of `sending` to sessions other than the held one, each into its session's inbox. */
+export const sendLetters = async (host: Host, sending: Sending): Promise<Lettered> => {
   const held = attached()
 
   if (held === undefined) {
-    return { isLettered: false, left: [] }
+    return { went: [], left: [] }
   }
 
   const queue = await host.state.queue.read()
-  const to = destinations(queue.map(reply => goesTo(held, reply)))
+  const to = destinations(queue.filter(sending).map(reply => goesTo(held, reply)))
   const went: Went[] = []
   const left: LeftOut[] = []
 
   for (const other of to.filter(each => each.session !== held.session)) {
-    const one = await serially(() => sendTo(host, held, other))
+    const one = await serially(() => sendTo(host, held, other, sending))
 
     if (one.went !== undefined) {
       went.push(one.went)
@@ -155,9 +153,8 @@ export const sendLetters = async (host: Host): Promise<Lettered> => {
   }
 
   if (went.length > 0) {
-    host.ui.toast(toastOf(went))
     await lookAround(host)
   }
 
-  return { isLettered: went.length > 0, left }
+  return { went, left }
 }

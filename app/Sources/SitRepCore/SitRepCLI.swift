@@ -75,6 +75,15 @@ public struct SitRepCLI: Sendable {
         return written(ended, by: "answer")
     }
 
+    /// Asks Claude, through the session's inbox, to explain an ask of the session in the chat, or to resolve it where
+    /// it no longer stands: no answer, so the ask still waits on Lee. With an explain on its way to it already, the CLI
+    /// writes nothing and exits 0. The ask comes after `--`, as an answer's does.
+    public func explain(_ ask: AskOf) async -> WriteAnswer {
+        let words = ["answer", "--session", ask.session, "--explain", "--", ask.ask]
+
+        return written(await sitrep(words, limit: Self.sessionLimit), by: "answer")
+    }
+
     /// Wakes the session now: everything Lee snoozed of it needs him again.
     public func wake(_ session: String) async -> WriteAnswer {
         written(await sitrep(["wake", "--session", session], limit: Self.sessionLimit), by: "wake")

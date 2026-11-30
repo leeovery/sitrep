@@ -2,7 +2,19 @@ import { expect, test, tier } from './kit'
 import { MEDIA_HINT, parseEntries } from '../core'
 import { FLASH_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
-import { CLOSES, LEAVES_OPEN, MIN, PROJECT, REVIEW, ROOT, SENDER, W1, W2 } from './data'
+import {
+  CLOSES,
+  EXPLAIN_ASKED_BESIDE,
+  EXPLAINS,
+  LEAVES_OPEN,
+  MIN,
+  PROJECT,
+  REVIEW,
+  ROOT,
+  SENDER,
+  W1,
+  W2,
+} from './data'
 import { file, reply } from './lines'
 import { asked, CONVERSATION, INLINE, kindsIn, turnSettled, world, type World } from './world'
 
@@ -83,6 +95,123 @@ test('an inbox reply whose note names a saved file has its message tell Claude t
   })
   turn.end()
   await w.clock.advance(WATCH_MS)
+})
+
+test("Lee's explain in the inbox goes in as his own message, the line under it asking Claude to explain the ask; once taken it is marked, and the ask still waits on Lee, as Claude's board reads it", async ($, on) => {
+  const w = world($, on)
+  const { paths, posted, send } = await fromSender(w)
+  const turn = w.holdPrompts()
+  const explained = `From the board:\n- Review Tickets & Replies, round 1 → explain${EXPLAINS}`
+
+  send(['e1', posted, 'explain'])
+  await w.clock.advance(TAKE_IN)
+  await turn.arrived
+
+  expect(w.state.inFlight).toMatchObject({
+    source: 'inbox',
+    replies: [{ id: 'e1', verdict: 'explain' }],
+    text: explained,
+  })
+
+  turn.end()
+  await w.clock.advance(WATCH_MS)
+
+  expect(w.prompts.map(prompt => prompt.text)).toEqual([explained])
+  expect(parseEntries(w.text(paths.log(W1))).at(-1)).toMatchObject({
+    type: 'delivered',
+    replies: ['e1'],
+  })
+  expect(w.state.board?.replies).toMatchObject([{ id: 'e1', delivery: 'delivered' }])
+  expect(w.state.board?.asks[0]).toMatchObject({ state: 'waiting' })
+  expect(w.state.board?.asks[0]?.answer).toBeUndefined()
+  expect(w.state.board?.waiting).toBe(1)
+  expect(String((await w.call('board')).result)).toContain(
+    'wants a yes (Approve), waiting on the user: Review Tickets & Replies, round 1',
+  )
+
+  await w.clock.advance(4 * WATCH_MS)
+  expect(w.prompts, 'nothing goes in twice').toHaveLength(1)
+})
+
+test("Lee's explain in the inbox beside his answer to the same ask goes in with no line of its own: the answer closes the ask, its mark names the answer alone, and the explain goes void", async ($, on) => {
+  const w = world($, on)
+  const { paths, posted, send } = await fromSender(w)
+
+  send(['e1', posted, 'explain'], ['r1', posted, 'yes'])
+  await w.clock.advance(TAKE_IN)
+  await w.clock.advance(WATCH_MS)
+
+  expect(w.prompts.map(prompt => prompt.text)).toEqual([MESSAGE])
+  expect(parseEntries(w.text(paths.log(W1))).at(-1)).toMatchObject({
+    type: 'delivered',
+    replies: ['r1'],
+  })
+  expect(w.state.board?.replies).toMatchObject([
+    { id: 'e1', delivery: 'void', voided: 'answered' },
+    { id: 'r1', delivery: 'delivered' },
+  ])
+
+  await w.clock.advance(4 * WATCH_MS)
+  expect(w.prompts, 'nothing is left to go in').toHaveLength(1)
+})
+
+test("Lee's comment and his explain to one ask in the inbox reach Claude as one message, in the order sent, each with its own line under it", async ($, on) => {
+  const w = world($, on)
+  const { posted, send } = await fromSender(w)
+
+  send(['c1', posted, 'comment', { note: 'Thinner bars' }], ['e1', posted, 'explain'])
+  await w.clock.advance(TAKE_IN)
+  await w.clock.advance(WATCH_MS)
+
+  expect(w.prompts.map(prompt => prompt.text)).toEqual([
+    [
+      'From the board:',
+      `- Review Tickets & Replies, round 1 → comment: “Thinner bars”${LEAVES_OPEN}`,
+      '- Review Tickets & Replies, round 1 → explain',
+      EXPLAIN_ASKED_BESIDE,
+    ].join('\n'),
+  ])
+  expect(w.state.board?.asks[0]).toMatchObject({ state: 'replied' })
+})
+
+test("Lee's explain pressed twice at once, both in the inbox, reaches Claude as one line, and the mark names both", async ($, on) => {
+  const w = world($, on)
+  const { paths, posted, send } = await fromSender(w)
+
+  send(['e1', posted, 'explain'], ['e2', posted, 'explain'])
+  await w.clock.advance(TAKE_IN)
+  await w.clock.advance(WATCH_MS)
+
+  expect(w.prompts.map(prompt => prompt.text)).toEqual([
+    `From the board:\n- Review Tickets & Replies, round 1 → explain${EXPLAINS}`,
+  ])
+  expect(parseEntries(w.text(paths.log(W1))).at(-1)).toMatchObject({
+    type: 'delivered',
+    replies: ['e1', 'e2'],
+  })
+
+  await w.clock.advance(4 * WATCH_MS)
+  expect(w.prompts, 'nothing is left to go in').toHaveLength(1)
+})
+
+test("Lee's explain held for Claude's turn whose ask Claude resolves meanwhile is let go as the turn ends, nothing submitted: it is void, and goes in nowhere", async ($, on) => {
+  const w = world($, on)
+  const { posted, send } = await fromSender(w)
+
+  await w.turnStarts('Carry on.')
+  send(['e1', posted, 'explain'])
+  await w.clock.advance(TAKE_IN)
+  expect(w.state.inFlight).toMatchObject({ source: 'inbox', isHeld: true })
+
+  await w.call('resolve', { item: posted, reason: 'Went another way' })
+  await w.turnEnds()
+  await w.clock.advance(4 * WATCH_MS)
+
+  expect(w.submitted).toEqual([])
+  expect(w.state.inFlight).toBeNull()
+  expect(w.state.board?.replies).toMatchObject([
+    { id: 'e1', delivery: 'void', voided: 'resolved' },
+  ])
 })
 
 test("a window that is not its session's deliverer submits nothing", async ($, on) => {
@@ -173,6 +302,19 @@ test('the receiving band flashes how many replies came in from the board, for a 
 
   await w.clock.advance(TAKE_IN)
   expect(await band.find({ type: 'Text', text: /from the board/ })).toBeUndefined()
+})
+
+test("the band's flash counts the lines Claude is given: two explains to one ask, going as one line, count once", async ($, on) => {
+  const w = world($, on)
+  const { posted, send } = await fromSender(w)
+  const band = await w.band()
+
+  send(['e1', posted, 'explain'], ['e2', posted, 'explain'])
+  await w.clock.advance(TAKE_IN)
+
+  expect(await band.find({ type: 'Text', text: /from the board/ })).toMatchObject({
+    text: '1 reply from the board',
+  })
 })
 
 test('a delivery a reload left on its way is never submitted again, and is marked when its message starts its turn', async ($, on) => {

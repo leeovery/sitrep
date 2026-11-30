@@ -24,7 +24,15 @@ export type Appended = {
   text: string
 }
 
-const VERDICTS: readonly Verdict[] = ['yes', 'choose', 'answer', 'comment', 'ignore', 'pickup']
+const VERDICTS: readonly Verdict[] = [
+  'yes',
+  'choose',
+  'answer',
+  'comment',
+  'ignore',
+  'pickup',
+  'explain',
+]
 
 const FINISHERS: readonly Finisher[] = ['lee', 'claude']
 

@@ -182,6 +182,21 @@ struct SitRepCLITests {
         ])
     }
 
+    /// An explain is no answer: no words, and no `--wants`, as every ask takes one whatever it wants.
+    @Test func anExplainRunsAnswerOfTheAskWithExplainAndNoWords() async {
+        let (cli, programs) = Self.cli(Self.exited(0))
+
+        #expect(await cli.explain(AskOf(session: "sr-4t2kq8", ask: "k1")) == .written)
+        #expect(programs.all.map(\.arguments) == [["answer", "--session", "sr-4t2kq8", "--explain", "--", "k1"]])
+        #expect(programs.all.map(\.limit) == [10])
+    }
+
+    @Test func anExplainRefusedGivesTheCLIsWords() async {
+        let (cli, _) = Self.cli(Self.exited(1, stderr: "sitrep: That ask is closed already.\n"))
+
+        #expect(await cli.explain(AskOf(session: "sr-4t2kq8", ask: "k1")) == .refused("That ask is closed already."))
+    }
+
     @Test func anAnswerRefusedGivesTheCLIsWords() async {
         let (cli, _) = Self.cli(Self.exited(1, stderr: "sitrep: k1 is answered already: its answer is on its way.\n"))
 
