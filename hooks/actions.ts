@@ -35,14 +35,14 @@ import { beginAnswering, settleAnswering } from './answering'
 import { lookAround } from './around'
 import { fromTheTop } from './clip'
 import { takeBack } from './deliver'
-import { inFolder } from './folders'
+import { inFolder, type Pressed } from './folders'
 import { logFailure, rootFor, type Host } from './host'
 import { writeHeld, writeInto, writeOwnFile } from './into'
 import { isCarriedAsShown } from './lists'
 import { changeQueue } from './media'
 import { closeBoard } from './pane'
 import { projectPlace } from './places'
-import { clearing, queuing, unqueuing } from './queue'
+import { clearing, queuing, sendingOnly, unqueuing } from './queue'
 import { send } from './send'
 import { attached, post, serially } from './window'
 
@@ -77,21 +77,21 @@ export type Actions = {
   drop: (at: SitrepItemRef<ProjectKey>) => void
 }
 
+/** What a send of Lee's does once claimed: one carrying the reply the prompt's mode would write ends the mode now, before its Enter, and a board drawn inline closes, as on a phone. */
+const onClaim = (host: Host, isDock: boolean) => async () => {
+  await settleAnswering(host)
+
+  if (!isDock) {
+    await closeBoard(host)
+  }
+}
+
 /**
  * Sends Ready to send, from the `ui.press` hook, inside Lee's press: so its
  * submit carries the press, which Claude Code takes though Lee stopped
- * Claude's turn. A board drawn inline closes once the send is claimed, as
- * on a phone.
+ * Claude's turn.
  */
-export const sendReady = (host: Host, isDock: boolean) =>
-  send(host, async () => {
-    // A send carrying the reply the mode would write ends it now, before its Enter.
-    await settleAnswering(host)
-
-    if (!isDock) {
-      await closeBoard(host)
-    }
-  })
+export const sendReady = (host: Host, isDock: boolean) => send(host, onClaim(host, isDock))
 
 const changePane = (host: Host, change: (pane: SitrepPane) => Partial<SitrepPane>) =>
   host.state.pane.update(pane => ({ ...pane, ...change(pane) }))
@@ -139,7 +139,7 @@ const GONE = 'its session is no longer on the board.'
  * or writes by one, comes through here. None where no folder holds the
  * session, a toast saying why after `refused`.
  */
-const kept = async <T extends SitrepSessionRef<SessionKey>>(host: Host, at: T, refused: string) => {
+const kept = async <T extends Pressed>(host: Host, at: T, refused: string) => {
   const keeping = await inFolder(host, await rootFor(host), at)
 
   if (keeping === undefined) {
@@ -151,13 +151,36 @@ const kept = async <T extends SitrepSessionRef<SessionKey>>(host: Host, at: T, r
 
 const UNQUEUED = 'Not queued'
 
-/** Queues a reply; one to another session has that session read, for Ready to send to draw it. */
-const queue = async (host: Host, reply: SitrepQueued<ProjectKey>) => {
-  const keeping = await kept(host, reply, UNQUEUED)
+/** Queues a reply, and gives it as queued; one to another session has that session read, for Ready to send to draw it. */
+const queue = async (
+  host: Host,
+  reply: Omit<SitrepQueued, 'project'> & Pressed,
+  refused = UNQUEUED,
+) => {
+  const keeping = await kept(host, reply, refused)
 
   if (keeping !== undefined) {
     await changeQueue(host, replies => queuing(replies, keeping))
     await readIfElsewhere(host, reply)
+  }
+
+  return keeping
+}
+
+/**
+ * Lee's explain of an ask, from the `ui.press` hook, inside his press, as a
+ * send is: queued, then sent at once on its own, the rest of Ready to send
+ * left queued for his next send.
+ */
+export const explainNow = async (
+  host: Host,
+  isDock: boolean,
+  at: Pick<SitrepItemRef, 'session' | 'item'>,
+) => {
+  const explain = await queue(host, { ...at, verdict: 'explain' }, 'Not explained')
+
+  if (explain !== undefined) {
+    await send(host, onClaim(host, isDock), sendingOnly(explain))
   }
 }
 

@@ -55,6 +55,15 @@ export const SENT_LINGER_MS = 10 * 60_000
 const isFor = (reply: Pick<SitrepQueued, 'session' | 'item'>, session: string, item: string) =>
   reply.session === session && reply.item === item
 
+/** Which of Ready to send's replies a send carries, of those their items take. */
+export type Sending = (reply: SitrepQueued) => boolean
+
+/** A send of the reply to one item alone, the rest left queued. */
+export const sendingOnly =
+  ({ session, item }: Pick<SitrepItemRef, 'session' | 'item'>): Sending =>
+  reply =>
+    isFor(reply, session, item)
+
 /** The key of the project a session is filed under, by its id, as read; undefined for one not read. */
 export type FiledUnder = (session: string) => ProjectKey | undefined
 

@@ -21,7 +21,7 @@ import { boardMessage } from '../core'
 import { deliver, sendHeld, STILL_THERE } from './deliver'
 import type { Host } from './host'
 import { sendLetters } from './letters'
-import { leftOut, replyBodies, sendable, unsentTo, type LeftOut } from './queue'
+import { leftOut, replyBodies, sendable, unsentTo, type LeftOut, type Sending } from './queue'
 import { attached, readForSend, refresh, serially } from './window'
 
 const BEHIND = `Not sent yet: replies from another session are going in first. ${STILL_THERE}`
@@ -55,13 +55,17 @@ const nothingSent = (left: readonly LeftOut[]) => {
 }
 
 /**
- * Sends the replies in Ready to send that go to the held session, its own
- * and every pick-up, that no send in flight carries and their items take
- * now (`sendable`), a pick-up's only while the session that parked its item
- * is filed under the held session's project, `claimed` running once their
- * message is claimed.
+ * Sends the replies of `sending` in Ready to send that go to the held
+ * session, its own and every pick-up, that no send in flight carries and
+ * their items take now (`sendable`), a pick-up's only while the session
+ * that parked its item is filed under the held session's project, `claimed`
+ * running once their message is claimed.
  */
-const sendHere = async (host: Host, claimed: () => Promise<void>): Promise<Here> => {
+const sendHere = async (
+  host: Host,
+  claimed: () => Promise<void>,
+  sending: Sending,
+): Promise<Here> => {
   const here = await heldNow(host)
 
   if (here === undefined) {
@@ -70,7 +74,7 @@ const sendHere = async (host: Host, claimed: () => Promise<void>): Promise<Here>
 
   const { session, held } = here
   const [queue, flights] = await Promise.all([host.state.queue.read(), host.state.inFlight.read()])
-  const replies = unsentTo(queue, flights, held, session.id)
+  const replies = unsentTo(queue, flights, held, session.id).filter(sending)
   const read = await readForSend(host, session, replies)
   const { folded } = read
   const message = boardMessage(session, sendable(session.id, read, replies), reply =>
@@ -103,17 +107,22 @@ const sendHere = async (host: Host, claimed: () => Promise<void>): Promise<Here>
 }
 
 /**
- * Sends everything in Ready to send that its item takes now: other
- * sessions' into their inboxes, then the held session's. `claimed` runs
+ * Sends what in Ready to send `sending` picks, everything unless it says,
+ * that its item takes now: other sessions' into their inboxes, then the
+ * held session's. Whatever it leaves out stays queued. `claimed` runs
  * once, as soon as any of it has gone: the held session's message claimed,
  * else the letters written; never once nothing went. A send that carried
  * nothing at all says why it left what it held. Whatever it claimed, the
  * first message in flight goes as it can: from Lee's press, though he
  * stopped Claude's turn.
  */
-export const send = async (host: Host, claimed: () => Promise<void>) => {
-  const letters = await sendLetters(host)
-  const here = await sendHere(host, claimed)
+export const send = async (
+  host: Host,
+  claimed: () => Promise<void>,
+  sending: Sending = () => true,
+) => {
+  const letters = await sendLetters(host, sending)
+  const here = await sendHere(host, claimed, sending)
 
   await sendHeld(host)
 

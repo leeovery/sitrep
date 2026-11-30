@@ -33,7 +33,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, HookFailure, Register } from 'claude-code'
 import { SNOOZE_DEFAULTS } from '../core'
-import { actionsOf, sendReady, wakeByLeesPrompt, wakeByTurnEnd } from './actions'
+import { actionsOf, explainNow, sendReady, wakeByLeesPrompt, wakeByTurnEnd } from './actions'
 import { captured, heardSurvey } from './answering'
 import { lookAround, lookEvery } from './around'
 import { clipOf, heardRows, revealFocus, scrollList } from './clip'
@@ -68,6 +68,7 @@ import {
   throughCall,
 } from './doing'
 import { BAND_ROWS, bandLast, besideBand, drawBand } from './draw/band'
+import { EXPLAIN, explainedAt } from './draw/ask'
 import { drawPane } from './draw/board'
 import { SEND, SEND_NOW } from './draw/ready'
 import { drawToolResult, drawToolRow, toolLine } from './draw/tool-row'
@@ -310,6 +311,14 @@ const pressFailed = ($: EngineInterface, e: { element: string }, next: { error: 
  */
 const failureText = ({ kind, message }: HookFailure) =>
   message === undefined ? kind : `${kind}: ${message.replace(/^\w*Error: (sitrep: )?/, '')}`
+
+/** The host inside Lee's press, whose calls carry it, and whether the board pressed on is docked there. */
+const pressedOn = async ($: EngineInterface, surface: string) => {
+  const host: Host = { ...hostOf($), isPress: true }
+  const isDock = placementOn(await host.state.pane.read(), surface) !== 'inline'
+
+  return { host, isDock }
+}
 
 /** The window's turn ending wakes a snooze of Lee's until it moves, before the turn's end is heard, so the session comes back at its turn as any turn ends. */
 const wakeOnTurnEnd = (host: Host) =>
@@ -653,11 +662,21 @@ export const register: Register = on => {
   // Claude's turn: the hook's own $ carries the press, which the board's
   // own buttons, bound to the $ it was drawn with, do not.
   on('ui.press', { plugin: 'sitrep', element: [SEND, SEND_NOW] }, async ($, e) => {
-    const host: Host = { ...hostOf($), isPress: true }
-    const isDock = placementOn(await host.state.pane.read(), e.surface) !== 'inline'
+    const { host, isDock } = await pressedOn($, e.surface)
     const pressed = e.element === SEND ? sendReady(host, isDock) : sendHeld(host)
 
     await pressed.catch(logFailure(host, 'sending'))
+
+    return { element: e.element }
+  }).catch(pressFailed)
+
+  on('ui.press', { plugin: 'sitrep', element: new RegExp(`^${EXPLAIN}`) }, async ($, e) => {
+    const { host, isDock } = await pressedOn($, e.surface)
+    const at = explainedAt(e.element)
+
+    if (at !== undefined) {
+      await explainNow(host, isDock, at).catch(logFailure(host, 'explaining an ask'))
+    }
 
     return { element: e.element }
   }).catch(pressFailed)

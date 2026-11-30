@@ -202,7 +202,7 @@ test("an opened ask hangs where and its record from its mark; its buttons and hi
   expect((await rows(ui, `ask:${heldItem('k1')}`)).slice(1, 5)).toEqual([
     '├ In Paper: page round 1',
     '└ see docs/help-desk.md',
-    '  [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ] [ snooze ]',
+    '  [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ] [ ? explain ] [ snooze ]',
     "  Your reply waits in Ready to send. Ignore tells Claude you've seen it and won't act on it.",
   ])
 })

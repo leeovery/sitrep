@@ -966,7 +966,7 @@ Redesign the dashboard, area by area in Paper
 ASKS ─────────────────────────────────────────────────── 3 waiting
 ● Review Sessions & Runway, round 1                             2h
 └ In Paper: the dashboard file, page "round 1", frames 1–6
-  [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ]
+  [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ] [ ? explain ]
   Your reply waits in Ready to send. Ignore tells Claude you've
   seen it and won't act on it.
 
@@ -2084,7 +2084,13 @@ surface that answers asks:
   queued in Ready to send stay queued, and go with Lee's next send. While
   the explain is in a send, the ask's buttons give way as for any reply
   sent from the pane; once Claude has it they are back, `? explain` with
-  them.
+  them. They give way all the same for an explain out of the queue, in
+  another session's inbox or sent from the notch or the terminal view,
+  the row saying `? explain · on its way`, until that session's Claude
+  has it: it takes no second (30 November 2026). Taken back, the explain is a reply in the queue as any taken
+  back, under its ask with its `✕`, and send sends it.
+  `? explain` shows only while the ask waits on Lee: not on one standing
+  replied, Lee's comment Claude's to act on.
 - **The notch and the terminal view take Lee there**, since the
   explanation is in the chat: Explain writes it into the session's inbox
   (`sitrep answer <ask> --explain`) and jumps as Open in Claude ↗ does, or,
@@ -2123,7 +2129,9 @@ way, since every ask takes it: Claude explains the ask as it stands.
 ### Ready to send
 
 Everything Lee does on the pane queues here first; nothing goes one press at
-a time. The box sits at the foot of **every** view of the pane while anything
+a time, but `? explain`, which queues and sends at once, on its own, the rest
+left queued for Lee's next send (30 November 2026; see "Explaining an
+ask"). The box sits at the foot of **every** view of the pane while anything
 waits in it, grouped by where each reply goes (`to this session`,
 `to Request ledger`, a session of another project with its project's name);
 a pick-up is always `to this session`, whichever session of the project
