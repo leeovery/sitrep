@@ -10,7 +10,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **current**: A session that isn't finished, and has a window, an ask waiting, or a change in the last 7 days. The first message Claude gets in a conversation lists only current sessions.
 
-**explain**: Your request for Claude to explain an ask in the chat, or to resolve the ask if it no longer stands. It goes at once, and is no answer: the ask still waits on you. You send one with `? explain` in the pane, Explain in the asks panel, or `e` in the terminal view.
+**explain**: Your request for Claude to explain an ask in the chat, or to resolve the ask if it no longer stands. It goes at once, and is no answer: the ask still waits on you. The pane, the asks panel and the terminal view each send one, and so does `sitrep answer --explain`.
 
 **finished**: A session that is closed. Claude finishes one once nothing is left on it. You can finish one from the pane if no window runs it, and its open asks then stop counting. Its parked items stay with the project.
 

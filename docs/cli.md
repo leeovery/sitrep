@@ -116,7 +116,7 @@ Every word that isn't a flag goes into the title. Quote the title if it holds a 
 
   `--ignore`, in place of an answer, ignores any ask. A comment needs the Claude Code prompt. The answer goes into the session's inbox. The session's Claude Code window sends it to Claude as your own message, now or once a window takes the session up.
 
-  `--explain`, in place of an answer, sends an explain: Claude explains the ask in the chat, or resolves it if it no longer stands. The ask still waits on you. If an explain is on its way to that ask already, `--explain` writes nothing. The asks panel and the terminal view send an explain this way.
+  `--explain`, in place of an answer, sends an explain: Claude explains the ask in the chat, or resolves the ask if it no longer stands. The ask still waits on you. If an explain is on its way to that ask already, `--explain` writes nothing. The asks panel and the terminal view send an explain this way.
 - **`snooze`** names every ask waiting on you in the session, so none is snoozed unseen. A session at your turn with no asks takes no ids. `--until <ms>` sets the wake time, in milliseconds since the epoch. Without it, the session sleeps until it moves. In the terminal view, `z` writes the same line, and its menu works out the time.
 
   `--ask <id>` in place of the ids snoozes only that ask, and needs `--until`. The other asks stay waiting. The asks panel snoozes one ask this way. The pane writes the same line through its own window.

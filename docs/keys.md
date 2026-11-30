@@ -6,7 +6,7 @@ Press `z` on a session to snooze it, `o` to go to its window, and `1` to answer 
 
 1. Open Settings › Edge. Under Keys, click **Allow…** beside Accessibility. In the macOS prompt, click **Open System Settings**, and turn SitRep on.
 2. Press ⌃⌥S. The panel opens, with the first session in Needs you chosen.
-3. Press `↓` until the chosen session has an ask. If the notch is on the right, press `←`; otherwise press `→`. The asks panel opens.
+3. If the chosen session has no ask, press `↓` until one does. If the notch is on the right, press `←`; otherwise press `→`. The asks panel opens.
 4. Press `1` to send the first answer. For two seconds, `⌘Z` takes it back.
 
 ## What happens
@@ -15,7 +15,7 @@ Press `z` on a session to snooze it, `o` to go to its window, and `1` to answer 
 - **The shortcut gives the panel every key.** Opened with ⌃⌥S, the panel holds every key until it closes. `esc` closes a menu, then the asks panel, then the panel. `⏎`, `o` and ⌃⌥S close the panel too.
 - **`⏎` goes there, and the arrow keys look closer.** `⏎` and `o` jump to the window. The arrow key pointing away from the notch opens the asks panel, then pages on. The other arrow key pages back, then closes the asks panel.
 - **Numbers choose what is open.** In the asks panel, `1` to `9` answer, and each answer row shows its number in a keycap.
-- **The pane presses buttons by key.** In Claude Code, `1` to `9` press the answers of an opened ask in order. `x` presses `✕ ignore` or `✕ drop`, and `z` presses `snooze` for that ask only.
+- **The pane presses buttons by key.** `1` to `9` press the answers of an opened ask in order. `x` presses `✕ ignore` or `✕ drop`, and `z` presses `snooze` for that ask only. The pane has no `e`: press `? explain`.
 
 ## Good to know
 
@@ -51,13 +51,13 @@ In the asks panel:
 | `←` | Show the ask before, or close |
 | `⌘Z` | Undo, while an answer sends |
 
-In the Snooze menu and the **Snooze ▾** menu, `1` to `9` choose and `z` closes. There, `k` `j` move like `↑` `↓`.
+In both Snooze menus, `1` to `9` choose and `z` closes. There, `k` `j` move like `↑` `↓`.
 
 The terminal view keeps its own list, in [The board in any terminal](terminal.md). On a row's asks, three keys differ:
 
 - `⏎` opens and closes them.
 - `←` `→` only page; `esc` closes.
-- `u` undoes an answer, because a terminal passes no ⌘ keys on to the view.
+- `u` undoes an answer, because a terminal passes no ⌘ keys.
 
 If Show is Nothing, or a full-screen app hides the notch, ⌃⌥S opens the menu bar item's menu.
 
