@@ -46,7 +46,7 @@ type Opened = {
   size?: Size
   env?: Io['env']
   answer?: string | Promise<string>
-  /** Each call of the file system's, as the board reads it, told first; one that throws fails the look. */
+  /** Each call of the file system's, as the board reads it or a write appends, told first; one that throws fails the look. */
   fs?: (call: string, path: string) => Promise<void> | void
   /** The terminal as the panel gets it. */
   wrap?: (terminal: Terminal) => Terminal
@@ -121,6 +121,7 @@ const opened = ({
       ...t.io.fs,
       list: async dir => (await told('list')(dir), t.io.fs.list(dir)),
       stat: async path => (await told('stat')(path), t.io.fs.stat(path)),
+      append: async (path, text) => (await told('append')(path), t.io.fs.append(path, text)),
     },
     err: text => {
       err += text
@@ -1674,6 +1675,94 @@ test("an explain the command refuses says why once the terminal is taken back, w
   await run.passing(0)
 
   expect(rowsOf(run.screen.writes).filter(row => row.startsWith(' !'))).toEqual([' ! Your reply to that ask is on its way to Claude.'])
+  await run.type('q')
+})
+
+/** The panel's asks open as `explaining` opens them, every append held until `land` lets them go. */
+const explainingSlowly = async (given: Opened = {}) => {
+  const appends = latch()
+  const run = await explaining({ ...given, fs: call => (call === 'append' ? appends.opened : undefined) })
+
+  return { run, land: async () => (appends.open(), run.passing(0)) }
+}
+
+test('e pressed twice quickly writes one explain and opens once: each write reads what the one before it left', async () => {
+  const { run, land } = await explainingSlowly()
+
+  await run.type('ee')
+  await land()
+
+  expect(lettersText(run).trimEnd().split('\n').map(line => JSON.parse(line))).toEqual([expect.objectContaining({ type: 'reply', item: 'k1', verdict: 'explain' })])
+  expect(run.screen.handed()).toEqual([OWN_LINE])
+  run.screen.end(0)
+  await run.type('q')
+})
+
+test('o right after e opens the session only once the explain has landed', async () => {
+  let asPicked = ''
+  const { run, land } = await explainingSlowly({
+    ps: async () => {
+      asPicked = lettersText(run)
+
+      return NO_PROCESS
+    },
+  })
+
+  await run.type('eo')
+
+  expect([run.screen.runs(), run.screen.handed()]).toEqual([[], []])
+  await land()
+
+  expect(asPicked).toContain('"verdict":"explain"')
+  expect(run.screen.handed()).toEqual([OWN_LINE])
+  run.screen.end(0)
+  await run.type('q')
+})
+
+test('q right after e leaves once the explain has landed, opening nothing', async () => {
+  const { run, land } = await explainingSlowly()
+
+  await run.type('eq')
+
+  expect(run.screen.writes).not.toContain(LEAVE)
+  await land()
+
+  expect(lettersText(run)).toContain('"verdict":"explain"')
+  expect([run.screen.runs(), run.screen.handed()]).toEqual([[], []])
+  expect(await run.ended()).toEqual({ exit: EXIT.done, err: '' })
+})
+
+test('Ctrl-Z right after e suspends once the explain has landed; taken back, nothing opens the session', async () => {
+  const { run, land } = await explainingSlowly()
+  const stopped = run.writesFrom()
+
+  await run.type('e\x1a')
+
+  expect(stopped()).not.toContain(STOPPED)
+  await land()
+
+  expect(lettersText(run)).toContain('"verdict":"explain"')
+  expect(stopped().slice(0, 3)).toEqual([LEAVE, STOPPED, ENTER])
+  await run.passing(1_000)
+
+  expect([run.screen.runs(), run.screen.handed()]).toEqual([[], []])
+  await run.type('q')
+})
+
+test("an explain refused and its pick refused too say both, the explain's words first", async () => {
+  const run = await explaining({ where: WHERE })
+
+  run.t.files.set(run.paths.letters(W1), { text: file([NOW, reply('r1', 'k1', 'yes')]), mtimeMs: NOW })
+  await run.type('e')
+
+  expect(lettersText(run)).toBe('')
+  const rows = rowsOf(run.screen.writes)
+  const said = rows.findIndex(row => row.startsWith(' !'))
+
+  expect(rows.slice(said, said + 2)).toEqual([
+    ' ! Your reply to that ask is on its way to Claude. Help desk',
+    "   redesign can't be opened here: its terminal has no tmux or zmx.",
+  ])
   await run.type('q')
 })
 
