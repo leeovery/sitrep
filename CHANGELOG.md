@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.3] - 2026-11-30
+
+Explain an ask when it no longer says enough, and have Claude explain it in the chat.
+
+✨ Added
+- Explain on asks — press Explain (or `e`) in the asks panel, or `? explain` on the board, and Claude explains the ask in the chat or resolves it if it no longer stands; the ask still waits on you.
+- Explain jumps to the ask's session as Open in Claude does, so you can read the explanation straight away.
+- `sitrep answer --explain` asks Claude to explain an ask from the command line.
+- Explain shows in the terminal panel with the `e` key and an `e Explain` hint in the foot.
+
+🔧 Changed
+- Pressing Explain twice on the same ask sends only one explain — a second press while one is on its way does nothing.
+- A refused explain shows a "Not explained" banner naming the ask, such as for an ask closed in the meantime.
+
 ## [0.13.2] - 2026-11-30
 
 Messages you send from the board now go in after Claude's current step instead of waiting for its whole turn to end.
