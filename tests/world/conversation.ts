@@ -61,6 +61,22 @@ type PromptChanging = {
   change: (input: PromptChangeInput) => Promise<PromptChangeResult>
 }
 
+/** The prompt box changed by something other than an edit, as `origin` says, left holding `text`: emptied by Lee's Enter, a recalled prompt, an undo, a plugin's fill. */
+export const boxChanged = (engine: Engine, origin: PromptChangeOrigin, text = '') =>
+  (engine.prompt as unknown as PromptChanging).change({ text, cursor: text.length, origin })
+
+/** Lee typing the slash command `command` at the prompt: his Enter empties the box, then it runs, as an immediate command does at once, mid-turn too. */
+export const commandTyped = async (engine: Engine, command: string) => {
+  await boxChanged(engine, { kind: 'clear' })
+
+  return engine.command.run({
+    command,
+    args: '',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: true, columns: 160 },
+  })
+}
+
 /** The conversation, started in `cwd`. */
 export function conversation(engine: Engine, on: On, cwd: string) {
   let id = W1
@@ -73,8 +89,7 @@ export function conversation(engine: Engine, on: On, cwd: string) {
   const aborted: string[] = []
   /** Why the engine refuses the mod's stop of a turn, as one ended meanwhile; none, it stops it. */
   let abortRefused: string | undefined
-  const boxChanges = (origin: PromptChangeOrigin, text = '') =>
-    (engine.prompt as unknown as PromptChanging).change({ text, cursor: text.length, origin })
+  const boxChanges = (origin: PromptChangeOrigin, text = '') => boxChanged(engine, origin, text)
   const clears = () => boxChanges({ kind: 'clear' })
 
   // A step answers at once beneath the mod, as a response asking for a tool.
@@ -161,6 +176,9 @@ export function conversation(engine: Engine, on: On, cwd: string) {
 
     /** The prompt box emptied by something other than an edit: Lee's Enter on a slash command typed mid-turn, which raises nothing else until the turn ends, or his clearing his draft. */
     clears,
+
+    /** Lee typing the slash command `command`, which runs at once: the box emptied, then the command run. */
+    typesCommand: (command: string) => commandTyped(engine, command),
 
     /** The prompt box changed by something other than an edit, as `origin` says, left holding `text`: a recalled prompt, an undo, a plugin's fill. */
     boxChanges,

@@ -815,7 +815,32 @@ test('send: a queued_command raised again with nothing queued, as on a resume, t
   expectStoppedAndSent(w, 'the peer taken in', [PEER])
 })
 
-test("send: a slash command Lee types mid-turn waits in Claude Code's queue unseen, the prompt box's clear all that is heard: nothing stops the turn, and the message goes a second after it ends", async ($, on) => {
+test("send: /sitrep typed mid-turn runs at once, an immediate command answering the clear its Enter made: the send pressed in the board it opens goes at the next step after a tool", async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await w.typesCommand('sitrep')
+  await claim()
+  await steppedAfterTool(w)
+  expectStoppedAndSent(w, 'the board opened mid-turn')
+})
+
+test("send: a command run between turns answers no clear of the next turn: a slash command typed mid-turn there, its clear unanswered, still keeps the message to that turn's end", async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await turnEnded(w)
+  await w.typesCommand('sitrep')
+  await w.turnStarts('Look at the failing test instead.')
+  await claim()
+  await w.clears()
+  await steppedAfterTool(w)
+  expectHeldMidTurn(w, 'send', 'held while the command may wait')
+})
+
+test("send: a slash command Lee types mid-turn waits in Claude Code's queue unseen, the prompt box's clear all that is heard, no run answering it: nothing stops the turn, and the message goes a second after it ends", async ($, on) => {
   const w = world($, on)
   const { paths, claim } = await replying.send(w)
 
@@ -858,7 +883,7 @@ test("send: what was queued and cleared over one turn, and never taken into its 
   expect(w.submitted, 'the message after the prompt').toEqual([TYPED, MESSAGE])
 })
 
-test("send: a prompt Lee sends from the bridge leaves this window's prompt box alone: it answers no clear, and a slash command typed beside it still keeps the message to the turn's end", async ($, on) => {
+test("send: a prompt or a command Lee sends from the bridge leaves this window's prompt box alone: neither answers a clear, and a slash command typed beside them still keeps the message to the turn's end", async ($, on) => {
   const w = world($, on)
   const { claim } = await replying.send(w)
 
@@ -866,6 +891,12 @@ test("send: a prompt Lee sends from the bridge leaves this window's prompt box a
   await claim()
   await w.clears()
   await w.raises(TYPED, { kind: 'bridge' })
+  await $.command.run({
+    command: 'sitrep',
+    args: '',
+    origin: { kind: 'bridge' },
+    presentation: { isFullscreen: true, columns: 160 },
+  })
   await steppedTakingIn(w)
   expect(w.aborted, 'the turn runs on').toEqual([])
   expectHeldBehindTyped(w, 'held while the command may wait')

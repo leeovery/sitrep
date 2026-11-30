@@ -2616,16 +2616,24 @@ app (see "The menu bar").
       is the prompt box's clear (`prompt.change` of origin `clear`). A
       prompt he types clears the box in the same millisecond as its
       `prompt.submit` (probe I, 30 November 2026, the real TUI under
-      `expect`). So the window counts the box's clears over the running
-      turn against the prompts raised over it from the composer, and while
-      the clears outnumber them, stops nothing in that turn. A prompt from
-      the bridge or another surface leaves the box alone, so it answers no
-      clear (read from the engine's types; no bridge was probed). A draft
-      Lee clears by hand, or a stash, reads the same, and only keeps the
-      message to the turn's end. A prompt from a click on a transcript link
-      is stamped `composer` too, and may clear nothing: one such click
-      would answer a slash command's clear in the same turn, as rare as the
-      two together are.
+      `expect`). An immediate command, `/sitrep` among them, runs at once
+      instead, mid-turn too: its `command.run` comes in the same
+      millisecond as its clear, with no `prompt.submit` (probe J, 30
+      November 2026). So the window counts the box's clears over the
+      running turn against the prompts raised over it and the commands
+      run, each from the composer, and while the clears outnumber them,
+      stops nothing in that turn. Lee typing `/sitrep` mid-turn to answer
+      and send, the main path, holds nothing. A queued command runs only
+      after the turn ends, so its clear goes unanswered through it. A
+      command run between turns lands on the ended turn's counts, which no
+      step reads again; the next turn's start resets them. A prompt or a
+      command from the bridge or another surface leaves the box alone, so
+      it answers no clear (read from the engine's types; no bridge was
+      probed). A draft Lee clears by hand, or a stash, reads the same, and
+      only keeps the message to the turn's end. A prompt from a click on a
+      transcript link is stamped `composer` too, and may clear nothing: one
+      such click would answer a slash command's clear in the same turn, as
+      rare as the two together are.
     - **A reply is left:** the message is judged (see "Dropped on the way",
       under "Ready to send") and taken to go before the turn is stopped, so
       a message left empty stops nothing.

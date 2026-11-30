@@ -21,8 +21,12 @@
  * Every prompt he types clears the box in the same moment as its
  * `prompt.submit`, so a clear with no such prompt of his raised over the
  * turn may be a command waiting unseen: the queue is not taken to be empty
- * for the rest of the turn. A draft he clears by hand, or a stash, reads the
- * same, and only keeps the message to the turn's end.
+ * for the rest of the turn. An immediate command, as /sitrep is, runs at
+ * once instead, its `command.run` in the same moment as its clear (live, 30
+ * November 2026), so it answers its own clear as a prompt does. A draft he
+ * clears by hand, or a stash, reads the same as a command waiting, and only
+ * keeps the message to the turn's end. Between turns a clear and its
+ * answer land on the turn that ended, which no step of its own reads again.
  *
  * All is counted from the turn's start as this load heard it: a load begun
  * mid-turn knows nothing queued before it, and lets nothing go mid-turn
@@ -34,7 +38,8 @@ import type { PromptOrigin, PromptSubmitResult } from 'claude-code'
  * The running turn: its id; whether a tool started in it has returned since
  * its last step; how many prompts went into Claude Code's queue over it,
  * against how many a request of its took out; and how often the prompt box
- * was cleared over it, against how many prompts Lee typed over it.
+ * was cleared over it, against how many prompts and commands Lee typed over
+ * it.
  */
 type Running = {
   turnId: string
@@ -68,6 +73,9 @@ export const toolReturned = (turnId: string | undefined) => {
   }
 }
 
+/** How many clears of the prompt box a prompt or a command of `origin` answers: one typed there, Lee's at the terminal; none from the bridge or anywhere else. */
+const typedIn = (origin: PromptOrigin) => (origin.kind === 'composer' ? 1 : 0)
+
 /**
  * Runs a prompt through its `prompt.submit` hook (`enter`), counted as
  * queued over the running turn from now should it be raised over it
@@ -82,7 +90,7 @@ export const raisedOver = async <R extends PromptSubmitResult>(
 
   if (over !== undefined) {
     over.queued += 1
-    over.typed += origin.kind === 'composer' ? 1 : 0
+    over.typed += typedIn(origin)
   }
 
   const entered = await enter()
@@ -98,6 +106,13 @@ export const raisedOver = async <R extends PromptSubmitResult>(
 export const promptAttached = (agentId: string | undefined) => {
   if (running !== undefined && agentId === undefined && running.attached < running.queued) {
     running.attached += 1
+  }
+}
+
+/** A slash command running (`command.run`): one typed in the prompt box answers the clear its Enter made. */
+export const commandRan = (origin: PromptOrigin) => {
+  if (running !== undefined) {
+    running.typed += typedIn(origin)
   }
 }
 
@@ -124,8 +139,8 @@ export const isStepAfterTool = (turnId: string) => {
 /**
  * Whether nothing waits in Claude Code's queue over the turn `turnId`, as
  * this load heard it from the turn's start: every prompt queued over it
- * taken into a request, and no clear of the box without a prompt of Lee's
- * to show for it.
+ * taken into a request, and no clear of the box without a prompt or a
+ * command of Lee's to show for it.
  */
 export const isQueueEmpty = (turnId: string) =>
   running?.turnId === turnId &&

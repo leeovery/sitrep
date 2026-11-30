@@ -75,6 +75,7 @@ import { logFailure, TOAST_MS, type Host } from './host'
 import { loadedNow } from './load'
 import { allowingSaved, processFiles, sweepMedia } from './media'
 import {
+  commandRan,
   promptAttached,
   promptCleared,
   raisedOver,
@@ -628,8 +629,11 @@ export const register: Register = on => {
   // load. Nothing is submitted while it runs: a prompt would wait on it, as
   // on a /compact, its quiet passing, or land in a conversation a /resume
   // replaces. The next look carries on, a submit from this hook being
-  // refused.
+  // refused. Typed in the prompt box, it answers the clear its Enter made:
+  // an immediate command, /sitrep among them, runs at once, mid-turn too.
   on('command.run', async ($, e, next) => {
+    commandRan(e.origin)
+
     if (!isLeesInput(e.origin)) {
       return next(e)
     }
