@@ -9,7 +9,7 @@
    2 Flat
    3 Flat, with a quote of the one it
      answers
-   x Ignore  z Snooze  o Open
+   x Ignore  e Explain  o Open
  ● Shift schedules        Contoso  26m
  ○ Email templates       Fabrikam   2h
  ● Drafted the 2.4 rel…  Tailspin  31m

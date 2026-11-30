@@ -1620,6 +1620,63 @@ test("an answer refused while Claude has the terminal, `o` having opened its ses
   await run.type('q')
 })
 
+/** The panel at 69×20, its session's window in zmx, the user's command saved, the window on this sitrep: the session's asks open. */
+const explaining = async (given: Opened = {}) => {
+  const run = opened({ size: WIDE, where: IN_ZMX, directory: REPO, command: OWN, version: PLUGIN_VERSION, ...given })
+
+  await run.passing(0)
+  await run.type('j\r')
+
+  return run
+}
+
+test("e writes the explain at once, the very text sitrep answer --explain writes, then hands the terminal to the resume command as o does; taken back, the ask still waits, and e again writes nothing and opens again", async () => {
+  let asPicked = ''
+  const run = await explaining({
+    ps: async () => {
+      asPicked = lettersText(run)
+
+      return NO_PROCESS
+    },
+  })
+
+  expect(rowsOf(run.screen.writes).find(row => row.includes('Ignore'))).toBe('   x Ignore  z Snooze  e Explain  o Open')
+  await run.type('e')
+
+  expect(lettersText(run)).toBe(await asTheCommandAnswers(ASKED, NOW, ['answer', 'k1', '--explain', '--wants', 'yes', '--session', META.id]))
+  expect(asPicked, 'written before the pick asks ps').toBe(lettersText(run))
+  expect(JSON.parse(lettersText(run))).toMatchObject({ type: 'reply', item: 'k1', verdict: 'explain' })
+  expect(run.screen.handed()).toEqual([OWN_LINE])
+  run.screen.end(0)
+  await run.passing(POLL_MS)
+
+  expect(rowsOf(run.screen.writes).find(row => row.includes('Review round 1'))).toBe('   Review round 1')
+  await run.type('e')
+
+  expect(lettersText(run).trimEnd().split('\n')).toHaveLength(1)
+  expect(run.screen.handed()).toEqual([OWN_LINE, OWN_LINE])
+  run.screen.end(0)
+  await run.passing(0)
+
+  expect(rowsOf(run.screen.writes).some(row => row.startsWith(' !'))).toBe(false)
+  await run.type('q')
+})
+
+test("an explain the command refuses says why once the terminal is taken back, writing nothing, the session opened all the same", async () => {
+  const run = await explaining()
+
+  run.t.files.set(run.paths.letters(W1), { text: file([NOW, reply('r1', 'k1', 'yes')]), mtimeMs: NOW })
+  await run.type('e')
+
+  expect(lettersText(run)).toBe('')
+  expect(run.screen.handed()).toEqual([OWN_LINE])
+  run.screen.end(0)
+  await run.passing(0)
+
+  expect(rowsOf(run.screen.writes).filter(row => row.startsWith(' !'))).toEqual([' ! Your reply to that ask is on its way to Claude.'])
+  await run.type('q')
+})
+
 /** A tap on the screen's row holding `words`, at column 5, as a terminal sends it, the screen `height` rows. */
 const tapping = (run: Run, words: string, height = SIZE.height) => `\x1b[<0;6;${screenOf(run.screen.writes, height).findIndex(row => row.includes(words)) + 1}M`
 

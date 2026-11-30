@@ -27,8 +27,8 @@ test('CSI and SS3 arrows both read as arrows, ← and → as ↑ and ↓, so app
   expect(kinds('\x1b[1;5A\x1b[1;2B\x1b[1;5D')).toEqual(['up', 'down', 'left'])
 })
 
-test('j and k move as ↓ and ↑; o opens; z snoozes; s is Snoozed; x ignores; u undoes; q and Ctrl-C leave; Ctrl-Z suspends; ⏎ comes as CR, LF or the keypad Enter', () => {
-  expect(kinds('jkozsxu')).toEqual(['down', 'up', 'open', 'snooze', 'snoozed', 'ignore', 'undo'])
+test('j and k move as ↓ and ↑; o opens; z snoozes; s is Snoozed; x ignores; e explains; u undoes; q and Ctrl-C leave; Ctrl-Z suspends; ⏎ comes as CR, LF or the keypad Enter', () => {
+  expect(kinds('jkozsxeu')).toEqual(['down', 'up', 'open', 'snooze', 'snoozed', 'ignore', 'explain', 'undo'])
   expect(kinds('q\x03')).toEqual(['quit', 'quit'])
   expect(kinds('\x1a')).toEqual(['suspend'])
   expect(kinds('\r\n\x1bOM')).toEqual(['enter', 'enter', 'enter'])

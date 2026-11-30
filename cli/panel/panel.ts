@@ -48,6 +48,10 @@
  *   process; refused, or failing, it says why in the answer. Snooze's
  *   choices are SitRep's `snooze.json` as the last look read it, core's
  *   defaults where there is none.
+ * - An explain, `e` on the asks, is written at once as `sitrep answer
+ *   --explain` writes it, in the panel's own process, then its session is
+ *   picked as `o` picks it, a refusal said in the answer and the pick going
+ *   all the same.
  * - An answer held is timed by the clock the looks and the washes share:
  *   stepped at each quarter of its hold, so its ring turns, and at its
  *   end, when it goes, written as `sitrep answer` writes it, in the panel's
@@ -60,8 +64,8 @@
  *   or a menu lands only on what the frames have shown under it a beat.
  *   The first frame on a terminal taken back, after a pick's program or a
  *   stop, is drawn afresh: nothing shown before it stands, so a tap on the
- *   asks or a menu, and a digit or `x` on the asks, wait a beat on what it
- *   shows; a menu's digits wait on none, as ever.
+ *   asks or a menu, and a digit, `x` or `e` on the asks, wait a beat on
+ *   what it shows; a menu's digits wait on none, as ever.
  * - At every look it reads SitRep's `here.json` too, the board changed,
  *   unchanged or not read at all, and draws hollow and dimmed each held
  *   session open on no device it is looked at from (core's here.ts): on
@@ -320,7 +324,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     state = next
     frame()
     sending()
-    writing(write)
+    void writing(write)
   }
 
   /** Why a write was refused, or failed as the files threw; none for one done. */
@@ -365,8 +369,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     } else {
       frame()
       sending()
-      pick(open)
-      writing(write)
+      writtenThenPicked(write, open)
     }
   }
 
@@ -495,15 +498,28 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     }, fail)
   }
 
-  /** The line the snooze menu, `z` or an answer going asks for, written as the command writes it (writes.ts); a refusal, or a failure the files threw, said in words, an answer's ask back. The board shows a write done at the next look. */
-  const writing = (write: Write | undefined) => {
-    if (write !== undefined) {
-      void refusalOf(write).then(said => {
-        if (said !== undefined) {
-          guard(() => apply({ written: said, write }))
-        }
-      })
+  /** The line the snooze menu, `z`, `e` or an answer going asks for, written as the command writes it (writes.ts); a refusal, or a failure the files threw, said in words, an answer's ask back. The board shows a write done at the next look. */
+  const writing = async (write: Write | undefined) => {
+    if (write === undefined) {
+      return
     }
+
+    const said = await refusalOf(write)
+
+    if (said !== undefined) {
+      guard(() => apply({ written: said, write }))
+    }
+  }
+
+  /** The line a key asks for written, its refusal said, then the session it asks to open picked, so `e`'s explain is in the inbox before the session opens; at once with no line. */
+  const writtenThenPicked = (write: Write | undefined, session: string | undefined) => {
+    if (write === undefined) {
+      pick(session)
+
+      return
+    }
+
+    void writing(write).then(() => guard(() => pick(session)))
   }
 
   const resized = () => {

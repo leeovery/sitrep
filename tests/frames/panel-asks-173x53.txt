@@ -8,7 +8,7 @@
    1 Threaded · Recommended
    2 Flat
    3 Flat, with a quote of the one it answers
-   x Ignore  z Snooze  o Open
+   x Ignore  z Snooze  e Explain  o Open
  ● Shift schedules                                                                                         Contoso  26m
  ○ Email templates                                                                                        Fabrikam   2h
  ● Drafted the 2.4 release notes                                                                          Tailspin  31m

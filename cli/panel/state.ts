@@ -47,8 +47,12 @@
  *   asks at once, the asks open on it stepping on as if the board had
  *   dropped it. A refusal brings the ask back, saying why. The asks left
  *   out come back once the board no longer lists them.
- * - A digit or `x` lands only once the ask shown has stood BEAT_MS since
- *   the board last changed it, by an ask leaving, an edit, or a send
+ * - `e`, or a tap on Explain, asks to write the ask shown's explain at once,
+ *   with no hold, and to open its session as `o` does: only while a line of
+ *   the ask is drawn and no answer is held. The ask stays among its row's
+ *   asks, since it still waits on Lee.
+ * - A digit, `x` or `e` lands only once the ask shown has stood BEAT_MS
+ *   since the board last changed it, by an ask leaving, an edit, or a send
  *   stepping on; the keys' own paging starts no beat.
  * - A tap on the opened asks, the ask's snooze menu or the row's lands
  *   only on a part that has stood BEAT_MS under it, as the frames drew it,
@@ -61,10 +65,10 @@
  *   standing, which shows the same ask whatever ask shows; a tap on `undo`
  *   never waits, nor does one on the board alone.
  * - The first frame on a terminal taken back is drawn afresh: nothing drawn
- *   before it stands, and with the asks open the beat of a digit or `x`
- *   starts from it, so a tap on the asks or a menu, and a digit or `x` on
- *   the asks, wait a beat on what it first shows; a menu's digits wait on
- *   none, as ever.
+ *   before it stands, and with the asks open the beat of a digit, `x` or
+ *   `e` starts from it, so a tap on the asks or a menu, and a digit, `x` or
+ *   `e` on the asks, wait a beat on what it first shows; a menu's digits
+ *   wait on none, as ever.
  * - `z` on the asks, or a tap on Snooze, opens the ask shown's snooze menu
  *   in the foot's place, while Snooze offers a time, a line of the ask is
  *   drawn, and the ask isn't the one sending: its times, and no Until it
@@ -118,13 +122,13 @@ export type PanelState = ViewState & {
   now: number
   /** The session `z` last asked to wake, until a board shows whether it woke. */
   waking?: string
-  /** When the board last changed the ask shown, the asks open: a digit or `x` lands only BEAT_MS on. */
+  /** When the board last changed the ask shown, the asks open: a digit, `x` or `e` lands only BEAT_MS on. */
   changedAt?: number
   /** What a tap lands on in the opened asks' lines, or a menu's, as the frames drew them, and since when. */
   stood?: Standing
 }
 
-/** How long the ask shown stands, once the board changes it, before a digit or `x` lands on it; and a part of the asks or a menu, once drawn where a tap finds it, before the tap lands. */
+/** How long the ask shown stands, once the board changes it, before a digit, `x` or `e` lands on it; and a part of the asks or a menu, once drawn where a tap finds it, before the tap lands. */
 export const BEAT_MS = 300
 
 /** A stretch of a drawn line a tap lands on, from its first column up to `to`, and what it lands on there, as one string. */
@@ -157,7 +161,7 @@ export type PanelEvent =
   | { size: Size }
   /** The clock, moved on: the answer held goes once its time has come. */
   | { tick: number }
-  /** A frame drawn, and when: the clock moved to then, and each part a tap lands on standing from then where it is new there; drawn afresh, every part, and with the asks open the beat of a digit or `x` with them. */
+  /** A frame drawn, and when: the clock moved to then, and each part a tap lands on standing from then where it is new there; drawn afresh, every part, and with the asks open the beat of a digit, `x` or `e` with them. */
   | Drawn
   /** A pick done: what it leaves to say, if anything. */
   | { opened: string | undefined }
@@ -172,17 +176,18 @@ export type PanelEvent =
  * A line to write, as `sitrep snooze`, `sitrep wake` or `sitrep answer`
  * writes it: a session snoozed, naming the asks its row showed, until a
  * time or until it moves; or woken; an ask answered in the words the
- * command takes, or ignored, either with what it wanted as shown; or one
- * ask snoozed alone, until a time.
+ * command takes, ignored or explained, each with what it wanted as shown;
+ * or one ask snoozed alone, until a time.
  */
 export type Write =
   | { command: 'snooze'; session: string; asks: readonly string[]; until?: number }
   | { command: 'wake'; session: string }
   | { command: 'answer'; session: string; ask: string; wants: Wants; answer: string }
   | { command: 'ignore'; session: string; ask: string; wants: Wants }
+  | { command: 'explain'; session: string; ask: string; wants: Wants }
   | { command: 'snoozeAsk'; session: string; ask: string; until: number }
 
-/** A step's state; the session to open, where `o` asks for one; and the line to write, where the snooze menu, `z` or an answer going asks for one. */
+/** A step's state; the session to open, where `o` or `e` asks for one; and the line to write, where the snooze menu, `z`, `e` or an answer going asks for one, written before the session opens. */
 export type Stepped = { state: PanelState; open?: string; write?: Write }
 
 type Tap = Extract<Key, { kind: 'tap' }>
@@ -580,6 +585,7 @@ const ON_KEY: { [K in ModeKey['kind']]: (state: PanelState, key: Extract<Key, { 
   right: only,
   digit: only,
   ignore: only,
+  explain: only,
 }
 
 /** The asks open, as the state holds them: the row's key and the ask shown, by its id. */
@@ -645,16 +651,24 @@ const answerAt = (ask: PanelAsk, index: number): HeldAnswer['answer'] => {
   return words === undefined || sends === undefined ? undefined : { words, sends }
 }
 
-/** The ask shown's answer at `index`, or, with none, its ignore, as held from `at`; none past its answers. */
-const sendingFrom = (state: PanelState, shown: AskShown, index: number | undefined, at: number): HeldAnswer | undefined => {
+/** The ask shown, and its row's session, while both are on the board. */
+const askOn = (state: PanelState, shown: AskShown): { session: string; ask: PanelAsk } | undefined => {
   const row = rowIn(state, shown.row)
   const ask = row?.answerable?.find(each => each.id === shown.ask)
 
-  if (row === undefined || ask === undefined) {
+  return row === undefined || ask === undefined ? undefined : { session: row.session, ask }
+}
+
+/** The ask shown's answer at `index`, or, with none, its ignore, as held from `at`; none past its answers. */
+const sendingFrom = (state: PanelState, shown: AskShown, index: number | undefined, at: number): HeldAnswer | undefined => {
+  const on = askOn(state, shown)
+
+  if (on === undefined) {
     return undefined
   }
 
-  const held = { row: shown.row, session: row.session, ask: ask.id, wants: ask.wants, at }
+  const { session, ask } = on
+  const held = { row: shown.row, session, ask: ask.id, wants: ask.wants, at }
 
   if (index === undefined) {
     return held
@@ -723,6 +737,15 @@ const drawnAsks = (drawn: PanelState, row: string): DrawnAsks | undefined => {
 /** Whether `drawn` draws a line of the ask shown in view, past the row's head. */
 const isAskInView = (drawn: PanelState, shown: AskShown) => drawnAsks(drawn, shown.row)?.lines.some(line => !isHeadLine(line)) ?? false
 
+/** `e` on the asks: the ask shown's explain to write, and its session to open; nothing while an answer is held, or with no line of the ask drawn. */
+const explaining = (state: PanelState, shown: AskShown, drawn: PanelState): Stepped => {
+  const on = state.sending === undefined && isAskInView(drawn, shown) ? askOn(state, shown) : undefined
+
+  return on === undefined
+    ? only(state)
+    : { state, open: on.session, write: { command: 'explain', session: on.session, ask: on.ask.id, wants: on.ask.wants } }
+}
+
 /** A digit on the asks: the answer of its number held, where `drawn` draws it. */
 const numbered = (state: PanelState, shown: AskShown, n: number, drawn: PanelState, at: number): PanelState => {
   const asks = drawnAsks(drawn, shown.row)
@@ -731,7 +754,7 @@ const numbered = (state: PanelState, shown: AskShown, n: number, drawn: PanelSta
 }
 
 /** The key each of the foot's hints, and the sending line's `undo`, stands for: a tap on one acts as its key. */
-const HINTED: Readonly<Record<string, Press>> = { x: 'ignore', z: 'snooze', o: 'open', u: 'undo' }
+const HINTED: Readonly<Record<string, Press>> = { x: 'ignore', z: 'snooze', e: 'explain', o: 'open', u: 'undo' }
 
 /** What a key does on the asks, with the ask shown, the state as it was drawn, and when it was pressed. */
 type OnAsks<K extends Key['kind']> = (state: PanelState, shown: AskShown, key: Extract<Key, { kind: K }>, drawn: PanelState, at: number) => Stepped
@@ -804,6 +827,7 @@ const ASKS_KEY: { [K in ModeKey['kind']]?: OnAsks<K> } = {
   digit: (state, shown, { n }, drawn, at) => only(numbered(state, shown, n, drawn, at)),
   ignore: (state, shown, _, drawn, at) => only(isAskInView(drawn, shown) ? holding(state, shown, undefined, at) : state),
   snooze: (state, shown, _, drawn) => (isAskInView(drawn, shown) ? snoozingAsk(state, shown) : only(state)),
+  explain: (state, shown, _, drawn) => explaining(state, shown, drawn),
   tap: tappedAsks,
   open: opened,
   wheel: (state, _, key, drawn) => ON_KEY.wheel(state, key, drawn),
@@ -891,8 +915,8 @@ const standing = (part: Part, was: readonly Stood[], at: number): Stood[] => {
 /**
  * A frame drawn at `at`: the clock moved to it, and what a tap lands on
  * standing as it is drawn now. Drawn afresh, on a terminal taken back,
- * nothing drawn before stands, and with the asks open the beat of a digit
- * or `x` on them starts from it; a menu's digits wait on no beat.
+ * nothing drawn before stands, and with the asks open the beat of a digit,
+ * `x` or `e` on them starts from it; a menu's digits wait on no beat.
  */
 const drawnAt = (state: PanelState, { drawn: at, isAfresh = false }: Drawn): PanelState => {
   const moved = { ...state, now: at, ...(isAfresh && state.asking !== undefined ? { changedAt: at } : {}) }
@@ -910,13 +934,16 @@ const hasTapStood = (drawn: PanelState, { x, y }: Tap, at: number) => {
   return part === undefined || (stood?.part === part.part && at - stood.since >= BEAT_MS)
 }
 
-/** Whether the beat holds a key pressed at `at`: a tap on a part not yet stood under it; a digit or `x` on the asks within BEAT_MS of the board changing the ask shown. */
+/** The keys on the asks that wait out the board changing the ask shown. */
+const BEATEN_KEYS: ReadonlySet<Key['kind']> = new Set(['digit', 'ignore', 'explain'])
+
+/** Whether the beat holds a key pressed at `at`: a tap on a part not yet stood under it; a digit, `x` or `e` on the asks within BEAT_MS of the board changing the ask shown. */
 const isBeaten = (drawn: PanelState, key: Key, at: number) => {
   if (key.kind === 'tap') {
     return !hasTapStood(drawn, key, at)
   }
 
-  return drawn.asking !== undefined && drawn.menu === undefined && (key.kind === 'digit' || key.kind === 'ignore') && !hasAskStood(drawn, at)
+  return drawn.asking !== undefined && drawn.menu === undefined && BEATEN_KEYS.has(key.kind) && !hasAskStood(drawn, at)
 }
 
 /** A key pressed at `at`, its answer dropped first; nothing more where the beat holds it. */
