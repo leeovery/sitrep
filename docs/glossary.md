@@ -10,9 +10,11 @@ Each word below means one thing on every page of these docs. The words are group
 
 **current**: A session that isn't finished, and has a window, an ask waiting, or a change in the last 7 days. The first message Claude gets in a conversation lists only current sessions.
 
+**explain**: Your request for Claude to explain an ask in the chat, or to resolve the ask if it no longer stands. It goes at once, and is no answer: the ask still waits on you. The pane, the asks panel and the terminal view each send one, and so does `sitrep answer --explain`.
+
 **finished**: A session that is closed. Claude finishes one once nothing is left on it. You can finish one from the pane if no window runs it, and its open asks then stop counting. Its parked items stay with the project.
 
-**inbox**: Where a reply waits until a window of its session sends it on to Claude. Replies for another session go there, and so do answers from the asks panel, the terminal view or `sitrep answer`. Each session has one.
+**inbox**: Where a reply waits until a window of its session sends it on to Claude. Replies for another session go there, and so do answers and explains from the asks panel, the terminal view or `sitrep answer`. Each session has one.
 
 **item id**: The short id of an ask or a parked item, such as `xsaq`. The `sitrep` command prints an item id when it posts an ask or parks an item. Its other commands, such as `answer` and `snooze`, take the id.
 

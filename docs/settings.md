@@ -1,6 +1,6 @@
 # Settings, pane by pane
 
-Settings is a window of its own, with five panes in a sidebar. This page lists every control, with the choices and the default for each. Each pane links to the page that explains it.
+Settings is a window of its own, with five panes in a sidebar. This page lists every control, with the choices and the default for each. Each pane links to the page that covers it.
 
 To open Settings, click the SitRep icon in the menu bar, and choose **Settings…**. If a SitRep window is in front, ⌘, opens it too. Settings opens on the pane it last showed.
 

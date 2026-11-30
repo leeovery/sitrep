@@ -22,7 +22,7 @@ You keep talking to Claude in the chat, and Claude keeps the board as it works. 
 
 - **Only the main conversation writes to the board.** A subagent that calls a sitrep tool is refused, and told to put it in its report instead.
 - **Claude can't snooze a session.** It has no tool for it: only you put a session off. Claude can finish a session once nothing is left on it, and what it parked stays with the project.
-- **An answer in the chat counts.** If you answer an ask in the chat, Claude resolves the ask itself.
+- **An answer in the chat counts.** If you answer an ask in the chat, Claude resolves the ask itself. If you send an explain, Claude explains the ask in the chat and puts it to you again, or resolves it if the work has moved on.
 - **Claude is told never to name ids to you.** Session and item ids are for the tools. In the chat, Claude names an ask or a session by its words.
 
 ## Reference
