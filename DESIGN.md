@@ -2658,6 +2658,11 @@ app (see "The menu bar").
     What holds it to the turn's end: a tool still running (a long command, a
     foreground subagent, a permission prompt, a question); a turn that runs
     no tool; a subagent's steps, which are not the main conversation's.
+    Proven live on 30 November 2026, in a window of Lee's: a send pressed
+    during a `sleep 15` went in 0.12 s after it returned, and Claude
+    carried on with the next; a prompt he typed during the next test's
+    first sleep was taken in at that step, and the send went straight
+    after, Claude answering both before its next sleep.
     Ready to send says `⧗ Goes in after Claude's current step.`, and a
     destination's state `⧗ waiting to go in`, which also covers a session
     no window runs.
