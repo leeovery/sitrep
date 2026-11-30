@@ -6,7 +6,7 @@ Press `z` on a session to snooze it, `o` to go to its window, and `1` to answer 
 
 1. Open Settings › Edge. Under Keys, click **Allow…** beside Accessibility. In the macOS prompt, click **Open System Settings**, and turn SitRep on.
 2. Press ⌃⌥S. The panel opens, with the first session in Needs you chosen.
-3. If the chosen session has no ask, press `↓` until one does. If the notch is on the right, press `←`; otherwise press `→`. The asks panel opens.
+3. Press `↓` until the chosen session has an ask. If the notch is on the right, press `←`; otherwise press `→`. The asks panel opens.
 4. Press `1` to send the first answer. For two seconds, `⌘Z` takes it back.
 
 ## What happens
@@ -44,6 +44,7 @@ In the asks panel:
 |---|---|
 | `1`–`9` | Answer with that row |
 | `x` | Ignore |
+| `e` | Explain, then jump |
 | `z` | Open the **Snooze ▾** menu |
 | `⏎`, `o` | **Open in Claude ↗** |
 | `→` | Show the next ask |
