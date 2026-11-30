@@ -221,11 +221,11 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
    * a SIGSTOP stops such a group, and nothing takes its terminal meanwhile.
    */
   let isWaking = false
-  /** A pick is under way, from `o` until it is answered or the program it ran ends. */
+  /** A pick is under way, from `o` or `e` until it is answered or the program it ran ends. */
   let isPicking = false
   /** A program has the terminal. */
   let isHanded = false
-  /** `q`, Ctrl-C or Ctrl-Z was pressed while an answer was held: the panel leaves or suspends once it is written. */
+  /** `q`, Ctrl-C or Ctrl-Z was pressed while an answer was held or a write was under way: the panel leaves or suspends once every write has landed. */
   let isSendingNow = false
   /** The terminal was taken back: the next frame drawn is drawn afresh. */
   let isAfresh = false
@@ -481,9 +481,10 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
    * it ends, unless the panel closed meanwhile, what the pick leaves to say
    * drawn with it: a SIGTERM or SIGHUP sent to the whole job as it ends, as a
    * shell's `kill %1` or a terminal closing sends it, closes the panel first.
-   * The keyed signals stay the program's until then.
+   * The keyed signals stay the program's until then. What it leaves to say
+   * comes after `before`, why the write before the pick was refused.
    */
-  const handOver = async (argv: readonly string[], name: string) => {
+  const handOver = async (argv: readonly string[], name: string, before: string | undefined) => {
     release()
     isHanded = true
 
@@ -492,14 +493,18 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     if (!isClosed) {
       later(0, () => {
         isHanded = false
-        state = step(state, { opened: said }).state
+        state = step(state, { opened: saidAfter(before, said) }).state
         takeBack()
       })
     }
   }
 
+  /** What a pick leaves to say, after why the write before it was refused, where it was. */
+  const saidAfter = (before: string | undefined, said: string | undefined) =>
+    before === undefined || said === undefined ? (said ?? before) : `${before} ${said}`
+
   /** A pick refused, saying why, after why the write before it was refused, where it was. */
-  const refused = (answer: string, before: string | undefined) => guard(() => apply({ opened: before === undefined ? answer : `${before} ${answer}` }))
+  const refused = (answer: string, before: string | undefined) => guard(() => apply({ opened: saidAfter(before, answer) }))
 
   /** The session picked opened, as the window it is carried on from reaches: refused, saying why, after `before`; or its resume command run, the terminal handed over. */
   const picked = async (feed: Feed, session: string, before: string | undefined) => {
@@ -514,7 +519,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     if (!argv.ok) {
       refused(argv.error, before)
     } else if (!isClosed) {
-      await handOver(argv.value, reach.resume.name)
+      await handOver(argv.value, reach.resume.name, before)
     }
   }
 

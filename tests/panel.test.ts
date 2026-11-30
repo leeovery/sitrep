@@ -1749,6 +1749,24 @@ test('Ctrl-Z right after e suspends once the explain has landed; taken back, not
   await run.type('q')
 })
 
+test("an explain refused whose resume command then ends saying something says both, the explain's words first", async () => {
+  const run = await explaining()
+
+  run.t.files.set(run.paths.letters(W1), { text: file([NOW, reply('r1', 'k1', 'yes')]), mtimeMs: NOW })
+  await run.type('e')
+  run.screen.end(1)
+  await run.passing(0)
+
+  const rows = rowsOf(run.screen.writes)
+  const said = rows.findIndex(row => row.startsWith(' !'))
+
+  expect(rows.slice(said, said + 2)).toEqual([
+    ' ! Your reply to that ask is on its way to Claude. The resume',
+    '   command ended with 1 for Help desk redesign.',
+  ])
+  await run.type('q')
+})
+
 test("an explain refused and its pick refused too say both, the explain's words first", async () => {
   const run = await explaining({ where: WHERE })
 
