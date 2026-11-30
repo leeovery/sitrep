@@ -1,14 +1,15 @@
 /**
- * A message the window holds while Claude is mid-turn, submitted a second
- * after the main conversation's turn ends however it ends, and Lee's take-back of his
- * own send while it is held: one update of the claim decides between the
- * two, so a take-back and the turn's end racing never both win, and never
- * lose the message.
+ * A message the window holds while Claude is mid-turn, submitted at
+ * Claude's next step after a tool of its own returned, the turn stopped
+ * there, or a second after the main conversation's turn ends, at once for a
+ * turn stopped; and Lee's take-back of his own send while it is held: one
+ * update of the claim decides between the two, so a take-back and the
+ * message going racing never both win, and never lose the message.
  */
 import type { SessionEndReason } from 'claude-code'
 import { expect, test, tier } from './kit'
 import { parsePresence, type SessionPaths } from '../core'
-import { AFTER_NOWHERE_MS, QUIET_MS, SETTLE_MS } from '../hooks/deliver'
+import { AFTER_NOWHERE_MS, QUIET_MS, SETTLE_MS, STEP_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
 import type { SitrepInFlight } from '../types'
 import { AGENT, CLOSES, MIN, SENDER, W1, W2 } from './data'
@@ -22,6 +23,8 @@ import {
   PROMPT,
   sendingIn,
   slowPrompt,
+  steppedAfterTool,
+  toolRan,
   turnEnded,
   turnSettled,
   TYPED,
@@ -36,7 +39,7 @@ type Source = 'send' | 'inbox'
 
 const MESSAGE = `From the board:\n- Review Tickets & Replies, round 1 → Approve${CLOSES}`
 
-const HELD = "⧗ Waiting for Claude's turn to end."
+const HELD = "⧗ Goes in after Claude's current step."
 
 /** A held send's take-back, by its words: found by its key (`w.takeBack()`) where it must be that send's. */
 const TAKE_BACK = '↺ take back'
@@ -566,8 +569,312 @@ for (const source of ['send', 'inbox'] as const) {
   })
 }
 
-for (const reason of ['aborted', 'error', 'refusal'] as const) {
-  test(`a turn ended ${reason === 'aborted' ? 'by Lee stopping it' : `by ${reason === 'error' ? 'an API error' : "the model's refusal"}`} lets the held message go, as an answered one does`, async ($, on) => {
+/** That the window holds its message, the turn running on unstopped, as `because` says. */
+const expectHeldMidTurn = (w: World, source: Source, because: string) => {
+  expect(w.aborted, `${because}: the turn runs on`).toEqual([])
+  expectHeld(w, source, because)
+}
+
+/** That the window stopped Claude's turn and submitted its message after what `before` lists, as `because` says. */
+const expectStoppedAndSent = (w: World, because: string, before: string[] = []) => {
+  expect(w.aborted, `${because}: the turn stopped`).toEqual(['turn-1'])
+  expect(w.submitted, `${because}: the message submitted`).toEqual([...before, MESSAGE])
+}
+
+/** A tool of Claude's own returned, the step after it carrying a prompt queued over the turn into its request, and the moment into the step passing. */
+const steppedTakingIn = async (w: World) => {
+  await toolRan(w)
+  await w.steps()
+  await w.attaches()
+  await w.clock.advance(STEP_MS)
+}
+
+for (const source of ['send', 'inbox'] as const) {
+  test(`${source}: held mid-turn, the message goes in at Claude's next step after a tool of its own returned, a moment into the step: the turn stopped there, the message submitted, written down once`, async ($, on) => {
+    const w = world($, on)
+    const { paths, claim } = await replying[source](w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await toolRan(w)
+    await w.steps()
+    await w.clock.advance(STEP_MS - 1)
+    expectHeldMidTurn(w, source, 'held until a moment into the step')
+
+    await w.clock.advance(1)
+    expectStoppedAndSent(w, 'a moment into the step')
+
+    await w.turnEnds({ isAborted: true })
+    await w.turnStarts(MESSAGE)
+    await w.clock.settle()
+    expectWrittenOnce(w, paths, source, 'its turn started')
+
+    await turnSettled(w)
+    await w.clock.advance(QUIET_MS + WATCH_MS)
+    expectWrittenOnce(w, paths, source, 'nothing after')
+    expect(w.aborted, 'one stop').toEqual(['turn-1'])
+  })
+
+  test(`${source}: Claude closing the ask by a tool of its own while the window holds the reply to it leaves the message empty at the step after: it is let go, the turn never stopped`, async ($, on) => {
+    const w = world($, on)
+    const { id, claim } = await replying[source](w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await w.call('resolve', { item: id, reason: 'Done in the chat' })
+    await w.steps()
+    await w.clock.advance(STEP_MS)
+
+    expect(w.aborted, 'the turn runs on').toEqual([])
+    expect(w.submitted).toEqual([])
+    expect(w.state.inFlight).toBeNull()
+  })
+}
+
+test("send: a step with no tool of Claude's own returned since the last step stops nothing: the message goes at a step after a tool", async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await w.steps()
+  await toolRan(w)
+  await w.steps()
+  await w.clock.advance(STEP_MS)
+  await claim()
+  await w.steps()
+  await w.clock.advance(STEP_MS)
+  expectHeldMidTurn(w, 'send', 'a step after a step')
+
+  await steppedAfterTool(w)
+  expectStoppedAndSent(w, 'the step after a tool')
+})
+
+test("send: a turn's first step stops nothing, though the last turn ended on a tool of Claude's own with no step after it", async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await toolRan(w)
+  await turnSettled(w)
+  await w.turnStarts('Carry on.')
+  await claim()
+  await w.steps()
+  await w.clock.advance(STEP_MS)
+  expectHeldMidTurn(w, 'send', "the turn's first step")
+})
+
+for (const origin of [
+  { kind: 'composer' },
+  { kind: 'task-notification' },
+  { kind: 'peer' },
+] as const) {
+  test(`send: a prompt raised over the turn (${origin.kind}) waits in Claude Code's queue, holding the message through a step whose request does not take it in; at the step that does, the message goes after it`, async ($, on) => {
+    const w = world($, on)
+    const { claim } = await replying.send(w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await w.raises(TYPED, origin)
+    await steppedAfterTool(w)
+    expect(w.aborted, 'the turn runs on').toEqual([])
+    expectHeldBehindTyped(w, 'held while the prompt is queued')
+
+    await steppedTakingIn(w)
+    expectStoppedAndSent(w, 'the prompt taken in', [TYPED])
+  })
+}
+
+test('send: a prompt Lee typed mid-turn, still in its hooks, holds the message at a step; gone on, it holds it until a step takes it in', async ($, on) => {
+  const typing = slowPrompt(on)
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+
+  const typed = w.raises()
+
+  await typing.arrived
+  await steppedAfterTool(w)
+  expectHeldMidTurn(w, 'send', 'held while in its hooks')
+
+  typing.goOn()
+  await typed
+  await steppedAfterTool(w)
+  expect(w.aborted, 'held while queued').toEqual([])
+
+  await steppedTakingIn(w)
+  expectStoppedAndSent(w, 'the prompt taken in', [TYPED])
+})
+
+test('send: a prompt raised over the turn and dropped on its way in never queues: the message goes at the step after a tool', async ($, on) => {
+  const typing = slowPrompt(on)
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+
+  const typed = w.raises()
+
+  await typing.arrived
+  typing.drop()
+  await typed
+  await steppedAfterTool(w)
+  expectStoppedAndSent(w, 'nothing queued')
+})
+
+test("send: another plugin's prompt submitted mid-turn, which waits for the session to be idle, carries no turn's id, and holds nothing at the step", async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+  const other = 'A prompt from another plugin.'
+
+  await w.turnStarts('Carry on.')
+  await claim()
+  await $.prompt.submit({ text: other, wait: false, origin: { kind: 'plugin', name: 'other' } })
+  await steppedAfterTool(w)
+  expectStoppedAndSent(w, 'nothing queued over the turn', [other])
+})
+
+test("send: a subagent's own task's notification, taken into its request with no prompt raised, takes nothing from the main conversation's queue: the message goes at the step after a tool", async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+  await toolRan(w)
+  await w.steps()
+  await w.attaches({ agentId: AGENT })
+  await w.clock.advance(STEP_MS)
+  expectStoppedAndSent(w, "the subagent's attachment counts nothing")
+})
+
+test("send: what else a request carries, as today's date, takes no prompt out of Claude Code's queue: one raised over the turn still holds the message", async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+  await w.raises()
+  await toolRan(w)
+  await w.steps()
+  await w.attaches({ type: 'date' })
+  await w.clock.advance(STEP_MS)
+  expect(w.aborted, 'the turn runs on').toEqual([])
+  expectHeldBehindTyped(w, 'held while the prompt is queued')
+})
+
+const QUESTION = {
+  questions: [
+    {
+      question: 'Which edge?',
+      header: 'Edge',
+      options: [
+        { label: 'Left', description: 'As drawn' },
+        { label: 'Right', description: 'Nearer the menu bar' },
+      ],
+      multiSelect: false,
+    },
+  ],
+}
+
+for (const [what, tool, args, result] of [
+  ['a tool', 'Read', { file_path: '/repo/DESIGN.md' }, 'read'],
+  ['a question', 'AskUserQuestion', QUESTION, { answers: { 'Which edge?': 'Left' } }],
+] as const) {
+  test(`send: ${what} of Claude's own started within the moment after the step holds the message, stopping no tool: it goes at the step after that returns`, async ($, on) => {
+    const w = world($, on)
+    const { claim } = await replying.send(w)
+
+    await w.turnStarts('Carry on.')
+    await claim()
+    await toolRan(w)
+    await w.steps()
+
+    const running = w.calls(tool, args)
+
+    await w.clock.settle()
+    await w.clock.advance(STEP_MS)
+    expectHeldMidTurn(w, 'send', `held while ${what} runs`)
+
+    running.finish(result)
+    await running.done
+    await w.steps()
+    await w.clock.advance(STEP_MS)
+    expectStoppedAndSent(w, `${what} returned`)
+  })
+}
+
+test("send: a subagent's steps, and its tools returning, are not the main conversation's: neither stops Claude's turn", async ($, on) => {
+  const w = world($, on)
+  const { claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+
+  const theirs = w.calls('Bash', { command: 'bun lint', description: 'Lint' }, { agentId: AGENT })
+
+  theirs.finish()
+  await theirs.done
+  await w.steps()
+  await w.clock.advance(STEP_MS)
+  expectHeldMidTurn(w, 'send', "a subagent's tool returned")
+
+  await toolRan(w)
+  await w.steps(AGENT)
+  await w.clock.advance(STEP_MS)
+  expectHeldMidTurn(w, 'send', "a subagent's step")
+
+  await w.steps()
+  await w.clock.advance(STEP_MS)
+  expectStoppedAndSent(w, "Claude's own step after its tool")
+})
+
+test('send: a stop refused, the turn having ended of itself meanwhile, still submits the message, and it is written down once', async ($, on) => {
+  const w = world($, on)
+  const { paths, claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+  w.refuseAborts('turn-1 is not the running turn')
+  await steppedAfterTool(w)
+  expect(w.aborted, 'refused').toEqual([])
+  expect(w.submitted, 'submitted all the same').toEqual([MESSAGE])
+  expect(w.logs).toContain(
+    "sitrep: stopping Claude's turn for the message failed: sitrep: $.turn.abort: turn-1 is not the running turn",
+  )
+
+  await turnSettled(w)
+  await w.turnStarts(MESSAGE)
+  await turnSettled(w)
+  expectWrittenOnce(w, paths, 'send', 'once')
+})
+
+test("send: the stopped turn's end, heard while the message's submit waits on Claude Code, carries nothing on: the message goes in once, as its turn starts", async ($, on) => {
+  const w = world($, on)
+  const { paths, claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+
+  const turn = w.holdPrompts()
+  const stepped = steppedAfterTool(w)
+
+  await turn.arrived
+  await w.turnEnds({ isAborted: true })
+  expect(w.submitted, 'submitted once').toEqual([MESSAGE])
+  expect(w.state.inFlight, 'on its way').toMatchObject({ isHeld: false, isTaken: false })
+
+  await w.turnStarts(MESSAGE)
+  turn.end()
+  await stepped
+  await turnSettled(w)
+  await w.clock.advance(QUIET_MS + WATCH_MS)
+  expectWrittenOnce(w, paths, 'send', 'written down once')
+})
+
+for (const reason of ['error', 'refusal'] as const) {
+  test(`a turn ended by ${reason === 'error' ? 'an API error' : "the model's refusal"} lets the held message go a second after it, as an answered one does`, async ($, on) => {
     const w = world($, on)
     const { paths, claim } = await replying.send(w)
 
@@ -578,16 +885,40 @@ for (const reason of ['aborted', 'error', 'refusal'] as const) {
     await $.turn.complete({
       answer: '',
       durationMs: 1_000,
-      isAborted: reason === 'aborted',
+      isAborted: false,
       turnId: 'turn-1',
       ...(reason === 'refusal'
         ? { reason, refusal: { category: null, explanation: null } }
         : { reason }),
     })
-    await w.clock.advance(SETTLE_MS)
-    expectWrittenOnce(w, paths, 'send', 'submitted a second after the turn ends, however it ended')
+    await w.clock.advance(SETTLE_MS - 1)
+    expectHeld(w, 'send', 'held through the second')
+
+    await w.clock.advance(1)
+    expectWrittenOnce(w, paths, 'send', 'submitted a second after the turn ends')
   })
 }
+
+test('a turn Lee stopped lets the held message go as it ends: no prompt of his is dequeued behind it, so there is no second to wait', async ($, on) => {
+  const w = world($, on)
+  const { paths, claim } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await claim()
+  await turnEnded(w, { isAborted: true })
+  expectWrittenOnce(w, paths, 'send', 'submitted as the turn ends')
+})
+
+test("Lee's send pressed within the second after he stopped Claude's turn goes at once, inside the press", async ($, on) => {
+  const w = world($, on)
+  const { paths, ui } = await replying.send(w)
+
+  await w.turnStarts('Carry on.')
+  await turnEnded(w, { isAborted: true })
+  await w.clock.advance(SETTLE_MS / 4)
+  await ui.press({ key: 'send' })
+  expectWrittenOnce(w, paths, 'send', 'goes at once')
+})
 
 test('a turn stopped on a permission prompt or a question is still mid-turn: the send stays held through the stop and after it, until the turn ends', async ($, on) => {
   const w = world($, on)
@@ -632,7 +963,7 @@ test('a turn stopped on a permission prompt or a question is still mid-turn: the
   expectWrittenOnce(w, paths, 'send', 'goes a second after the turn ends')
 })
 
-test("send: while held, Ready to send says it waits for Claude's turn to end, with its take-back; taken back, its replies are back as they were, editable and removable, the heartbeat says them no more, and the ask waits on Lee again", async ($, on) => {
+test("send: while held, Ready to send says it goes in after Claude's current step, with its take-back; taken back, its replies are back as they were, editable and removable, the heartbeat says them no more, and the ask waits on Lee again", async ($, on) => {
   const w = world($, on)
   const { paths, id, ui } = await replying.send(w)
   const key = w.item(id)

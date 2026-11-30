@@ -68,6 +68,8 @@ export type Activity = {
   turnId?: string
   /** When the last turn ended; none before the first. */
   endedAt?: number
+  /** Set where the last turn ended `aborted`, stopped by Lee or by the window: no prompt of Lee's is dequeued behind it, so it settles at once (`settlesAt`). */
+  isAborted?: true
   /** The tools the window's own loop runs, the latest started last. */
   tools: Running[]
   /** The calls put to the mode's decider and not yet shown to Lee, the oldest first. */
@@ -116,11 +118,17 @@ export const turnStarted = (activity: Activity, at: number, turnId?: string): Ac
 export const isEndOf = (activity: Activity, turnId: string | undefined) =>
   activity.turnId === undefined || turnId === undefined || activity.turnId === turnId
 
-/** The window's turn `turnId` ending: as its start, the subagents' kept, and what its Stop left pending kept, should the Stop have come first. An end of another turn than the one running (`isEndOf`) ends nothing. */
-export const turnEnded = (activity: Activity, at: number, turnId?: string): Activity =>
+/** The window's turn `turnId` ending, `isAborted` where it was stopped: as its start, the subagents' kept, and what its Stop left pending kept, should the Stop have come first. An end of another turn than the one running (`isEndOf`) ends nothing. */
+export const turnEnded = (
+  activity: Activity,
+  at: number,
+  turnId?: string,
+  isAborted = false,
+): Activity =>
   isEndOf(activity, turnId)
     ? {
         endedAt: at,
+        ...(isAborted ? { isAborted: true } : {}),
         tools: [],
         ...others(activity, undefined),
         ...(activity.work === undefined ? {} : { work: activity.work }),
@@ -147,9 +155,17 @@ export const turnStopped = (activity: Activity, pending: Pending, at: number): A
 /** Whether the main conversation is between turns, as the window heard it: no turn of its own running, whatever a subagent or its work does. A turn stopped on Lee still runs. */
 export const isBetweenTurns = (activity: Activity) => activity.turnAt === undefined
 
-/** When the main conversation, between turns as the window heard it, will have been so for `ms`: none while a turn runs; already before any turn has ended. */
+/** When the main conversation, between turns as the window heard it, will have been so for `ms`: none while a turn runs; already before any turn has ended; as it ended, after a turn stopped. */
 export const settlesAt = (activity: Activity, ms: number) =>
-  isBetweenTurns(activity) ? (activity.endedAt ?? -Infinity) + ms : undefined
+  isBetweenTurns(activity)
+    ? (activity.endedAt ?? -Infinity) + (activity.isAborted === true ? 0 : ms)
+    : undefined
+
+/** Whether the turn `turnId` runs, as the window heard it, with no tool of its own loop running or waiting on Lee: between one response's tools and the next's. */
+export const isBetweenTools = (activity: Activity, turnId: string) =>
+  activity.turnId === turnId &&
+  activity.tools.length === 0 &&
+  activity.stops.every(stop => stop.agentId !== undefined)
 
 /** A subagent's turn ending: its candidates and stops are cleared, whether or not their calls were heard to end; the activity itself where it left none. */
 export const agentTurnEnded = (activity: Activity, agentId: string): Activity => {
@@ -419,6 +435,7 @@ export const parseActivity = (raw: unknown): Activity => {
     ...(isTime(raw.turnAt) ? { turnAt: raw.turnAt } : {}),
     ...(isTime(raw.turnAt) && isFilled(raw.turnId) ? { turnId: raw.turnId } : {}),
     ...(isTime(raw.endedAt) ? { endedAt: raw.endedAt } : {}),
+    ...(isTime(raw.endedAt) && raw.isAborted === true ? { isAborted: true } : {}),
     tools: listOf(raw.tools, parseRunning),
     asked: listOf(raw.asked, parseAsked),
     stops: listOf(raw.stops, parseStop),

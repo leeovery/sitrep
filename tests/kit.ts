@@ -34,12 +34,20 @@ type Guard = { overran: string[]; isClockMovedAfter: boolean }
 /** Each test's guard, by the `on` its body was handed. */
 const guards = new WeakMap<On, Guard>()
 
+/** What a `.catch` handler's `next` carries that the guard reads: why the hook failed; and, on a streaming event, the stream beneath. */
+type Caught = { event: string; error: HookFailure } & ((e: unknown) => AsyncGenerator<unknown>)
+
 /** `on` as the guard calls it, untyped beyond what it reads: every overload's arguments passed on, and a `.catch` reading why a hook failed. */
 type Registering = (...args: readonly unknown[]) => {
   catch: (
-    handler: ($: unknown, e: unknown, next: { event: string; error: HookFailure }) => undefined,
+    handler:
+      | (($: unknown, e: unknown, next: Caught) => undefined)
+      | (($: unknown, e: unknown, next: Caught) => AsyncGenerator<unknown>),
   ) => void
 }
+
+/** The events that stream, whose hooks and their `.catch` handlers are async generators. */
+const STREAMING: readonly unknown[] = ['turn.step', 'process.spawn']
 
 /**
  * `on`, each hook it registers watched for overrunning the engine's budget,
@@ -53,14 +61,25 @@ type Registering = (...args: readonly unknown[]) => {
 const watched = (on: On, guard: Guard): On =>
   ((...args: readonly unknown[]) => {
     const registration = (on as unknown as Registering)(...args)
-
-    registration.catch(($, e, next) => {
+    const heard = (next: Caught) => {
       if (next.error.kind === 'timeout') {
         guard.overran.push(next.event)
       }
+    }
 
-      return undefined
-    })
+    registration.catch(
+      STREAMING.includes(args[0])
+        ? async function* ($, e, next) {
+            heard(next)
+
+            return yield* next(e)
+          }
+        : ($, e, next) => {
+            heard(next)
+
+            return undefined
+          },
+    )
 
     return registration
   }) as unknown as On

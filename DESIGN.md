@@ -2568,26 +2568,36 @@ app (see "The menu bar").
     mid-turn was taken in at Claude's next step. So the first message held
     no longer waits for the turn to end. Claude's next model request in the
     turn (the main loop's `turn.step`) comes once every tool of the last
-    response has returned, and once Claude Code has attached what waited in
-    its queue. At that step, after a tool of Claude's own returned, the
-    window stops the turn (`$.turn.abort`) and submits the message as Lee's
-    words, as at a turn's end. Claude Code starts it as the next turn about
-    10 ms later; Claude reads it, then carries on with its work (probes E, F
-    and H, 27 and 30 November 2026, in `.scratch/board-replies/`). It goes
-    so only if:
+    response has returned; what waited in Claude Code's queue is attached
+    to it about a millisecond after the step's hook is entered, beneath it.
+    So at a step after a tool of Claude's own returned (any main-loop
+    call's end, sitrep's own and a refused one included), the window waits
+    100 ms (`STEP_MS`), checks again, then stops the turn (`$.turn.abort`)
+    and submits the message as Lee's words, as at a turn's end. Claude Code
+    starts it as the next turn 10 to 20 ms later; Claude reads it, then
+    carries on with its work (probes E, F and H, 27 and 30 November 2026,
+    in `.scratch/board-replies/`, and the build's own). A check at the
+    step's entry would see that step's attachments still queued; a stop
+    from inside the step's hook works too, but returning without `next`
+    prints the engine's "wrong shape" line to Lee. It goes so only if:
     - **Nothing else holds it:** it would go now but for the running turn.
       A slash command running, a prompt of Lee's on its way in, a message
       ahead of it, the window stopped: each holds it as before.
     - **Nothing waits in Claude Code's queue.** A prompt raised over the
-      running turn (`prompt.submit` carrying that turn's `turnId`: Lee
-      typing mid-turn, a peer's message, a task's notification) waits there
-      until Claude Code attaches it to a request (`prompt.attachment` of
-      type `queued_command`, "The user sent a new message while you were
-      working:"), counted one for one. One never attached, as one Lee asked
-      to wait its turn (`ctrl+x enter`), keeps the message to the turn's
-      end. Stopping the turn with a prompt still queued would start that
-      prompt's turn first and queue the message behind it, past taking
-      back: the 27 November incident.
+      running turn (`prompt.submit` carrying that turn's `turnId`, gone on
+      with no drop: Lee typing mid-turn, a peer's message, a task's
+      notification) waits there until Claude Code attaches it to a request
+      of the main loop (`prompt.attachment` of type `queued_command` with
+      no `agentId`, "The user sent a new message while you were working:"),
+      counted one for one. A task's notification raises its `prompt.submit`
+      as it is delivered, just before its attachment; a subagent's own
+      task's notification goes into the subagent's request and raises no
+      `prompt.submit` (probed 30 November 2026). One never attached, as one
+      Lee asked to wait its turn (`ctrl+x enter`), keeps the message to the
+      turn's end. Stopping the turn with a prompt still queued would start
+      that prompt's turn first and queue the message behind it, past taking
+      back: the 27 November incident. A load begun mid-turn counts from the
+      next turn it hears start, so it stops nothing in that turn.
     - **A reply is left:** the message is judged (see "Dropped on the way",
       under "Ready to send") and taken to go before the turn is stopped, so
       a message left empty stops nothing.
@@ -2602,7 +2612,10 @@ app (see "The menu bar").
     after Lee's Esc. A stop refused, the turn having ended meanwhile, still
     submits the message, the queue found empty. The aborted turn's end
     carries nothing on, its message gone; one behind it goes as "Behind
-    another" says, at the next turn's first step after a tool. What holds
+    another" says, at the next turn's first step after a tool. A tool
+    started in the moment between taking the message and the stop is
+    stopped with the turn: tools start 0.7 s or more after their step in
+    every probe, and the check 100 ms on finds one already running. What holds
     it to the turn's end: a tool still running (a long command, a
     foreground subagent, a permission prompt, a question); a turn that runs
     no tool; a subagent's steps, which are not the main conversation's.

@@ -2,7 +2,7 @@
 import type { RenderPropsOf } from 'claude-code'
 import { expect, type Engine, type Mounted } from '../kit'
 import { parseEntries, parsePresence, type SessionPaths } from '../../core'
-import { SETTLE_MS } from '../../hooks/deliver'
+import { SETTLE_MS, STEP_MS } from '../../hooks/deliver'
 import { PROJECT_KEY, REVIEW, W1 } from '../data'
 import { postedId } from './calls'
 import { PROMPT } from './conversation'
@@ -44,6 +44,21 @@ export const asking = async (
 export const turnEnded = async (w: World, how?: Parameters<World['turnEnds']>[0]) => {
   await w.turnEnds(how)
   await w.clock.settle()
+}
+
+/** A tool of Claude's own called in the main conversation and returned. */
+export const toolRan = async (w: World) => {
+  const call = w.calls('Bash', { command: 'bun test', description: 'Run the tests' })
+
+  call.finish()
+  await call.done
+}
+
+/** Claude's next step after a tool of its own returned, and the moment on (`STEP_MS`) when the window sees whether its held message goes there. */
+export const steppedAfterTool = async (w: World) => {
+  await toolRan(w)
+  await w.steps()
+  await w.clock.advance(STEP_MS)
 }
 
 /** The main conversation's turn ending, and the second it waits before a held message goes passing, nothing starting meanwhile. */

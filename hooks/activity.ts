@@ -13,7 +13,15 @@
  * written over, and a later load's means this load is stale (load.ts), and
  * writes no more.
  */
-import { isBetweenTurns, isTime, parseActivity, QUIET, settlesAt, type Activity } from '../core'
+import {
+  isBetweenTools,
+  isBetweenTurns,
+  isTime,
+  parseActivity,
+  QUIET,
+  settlesAt,
+  type Activity,
+} from '../core'
 import type { SitrepActivity } from '../types'
 import { logFailure, type Host } from './host'
 import { isLater, isSuperseded, loadedNow, supersede } from './load'
@@ -101,6 +109,13 @@ export const settling = async (host: Host, ms: number) => {
   await load(host)
 
   return () => settlesAt(known ?? QUIET, ms)
+}
+
+/** Whether the turn `turnId` runs with no tool of its own loop running (`isBetweenTools`), as the window has heard it the moment the check is made: loaded first, as `betweenTurns` is. */
+export const betweenTools = async (host: Host, turnId: string) => {
+  await load(host)
+
+  return () => isBetweenTools(known ?? QUIET, turnId)
 }
 
 /**

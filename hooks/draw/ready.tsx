@@ -49,8 +49,8 @@ import {
 import type { Scene } from '../scene'
 import { answeredByTheHook, drawReplyRow, drawRewrite, notSent, type Drawing } from './kit'
 
-/** A send the window holds while Claude is mid-turn, which Lee can take back until it goes. */
-const HELD = "⧗ Waiting for Claude's turn to end."
+/** A send the window holds while Claude is mid-turn, which Lee can take back until it goes, at Claude's next step or the turn's end. */
+const HELD = "⧗ Goes in after Claude's current step."
 
 /** The first send held while Lee has stopped Claude's turn, Claude Code refusing the window's prompts until his input: Lee can send it now, or take it back. */
 const STOPPED = '⧗ Interrupted: goes after your next message.'
@@ -92,7 +92,7 @@ const UNSETTLED: Record<Voided, string> = {
 /** Where a group's sent replies stand, as its line says it. */
 const STANDING: Record<Delivery, { text: string; color: string }> = {
   delivered: { text: `${GLYPH.done} delivered`, color: C.ok },
-  waiting: { text: '⧗ waiting for its turn to end', color: C.grey },
+  waiting: { text: '⧗ waiting for its current step', color: C.grey },
   closed: { text: '○ closed: goes in when it reopens', color: C.grey },
   void: { text: '✕ not delivered', color: C.grey },
 }

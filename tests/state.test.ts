@@ -5,6 +5,7 @@ import {
   digestOf,
   digestsOf,
   heartbeat,
+  isBetweenTools,
   jsonOf,
   leave,
   parseActivity,
@@ -149,6 +150,47 @@ test('the conversation settles a given while after its last turn ended; at once 
   expect(settlesAt(ended, 1_000)).toBe(T0 + 10_000)
   expect(settlesAt(QUIET, 1_000)).toBe(-Infinity)
   expect(settlesAt(turnStarted(ended, T0 + 9_500), 1_000)).toBeUndefined()
+})
+
+test('a turn stopped, by Lee or by the window, settles as it ends, until the next turn starts and ends of itself', () => {
+  const stopped = turnEnded(turnStarted(QUIET, T0, 'turn-1'), T0 + 9_000, 'turn-1', true)
+  const next = turnStarted(stopped, T0 + 9_010, 'turn-2')
+
+  expect(settlesAt(stopped, 1_000), 'at once').toBe(T0 + 9_000)
+  expect(stateOf(stopped, T0), 'your turn since it ended').toEqual({
+    is: 'yourTurn',
+    since: T0 + 9_000,
+  })
+  expect(next, 'the next turn knows nothing of it').toEqual(turnStarted(QUIET, T0 + 9_010, 'turn-2'))
+  expect(settlesAt(turnEnded(next, T0 + 9_500, 'turn-2'), 1_000), 'its own end').toBe(T0 + 10_500)
+  expect(turnEnded(next, T0 + 9_500, 'turn-1', true), 'a late stop ends nothing').toBe(next)
+})
+
+test("a turn is between tools while it runs, by its id, with no tool of its own loop running nor waiting on Lee: a subagent's call or stop is not its own", () => {
+  const running = turnStarted(QUIET, T0, 'turn-1')
+  const agents = during(
+    activity => turnStarted(activity, T0, 'turn-1'),
+    activity => toolStarted(activity, bash('t1', 'bun test', 'agent-1'), T0 + 1_000),
+    activity => toolStarted(activity, question('q1', 'agent-1'), T0 + 2_000),
+  )
+
+  expect(isBetweenTools(running, 'turn-1')).toBe(true)
+  expect(isBetweenTools(running, 'turn-2'), 'another turn').toBe(false)
+  expect(isBetweenTools(QUIET, 'turn-1'), 'between turns').toBe(false)
+  expect(isBetweenTools(turnStarted(QUIET, T0), 'turn-1'), 'a turn of no id').toBe(false)
+  expect(
+    isBetweenTools(toolStarted(running, bash('t1', 'bun test'), T0 + 1_000), 'turn-1'),
+    'a tool of its own running',
+  ).toBe(false)
+  expect(
+    isBetweenTools(toolStarted(running, question('q1'), T0 + 1_000), 'turn-1'),
+    'a question of its own waiting on Lee',
+  ).toBe(false)
+  expect(isBetweenTools(agents, 'turn-1'), "a subagent's").toBe(true)
+  expect(
+    isBetweenTools(toolEnded(toolStarted(running, bash('t1', 'bun test'), T0), 't1'), 'turn-1'),
+    'its tool returned',
+  ).toBe(true)
 })
 
 test("a turn's end ends the turn running by its id: an earlier turn's, heard after the next began, ends nothing, the next running on, its tools kept; with no running id known, as an older load's turn or between turns, any end ends as before", () => {
@@ -524,10 +566,17 @@ test('what the window heard reads back from $.state as it was kept', () => {
   )
   const ended = turnEnded(busy, T0 + 9_000)
   const keyed = turnStarted(ended, T0 + 9_500, 'turn-2')
+  const stopped = turnEnded(keyed, T0 + 9_700, 'turn-2', true)
 
-  for (const activity of [QUIET, busy, ended, keyed]) {
+  for (const activity of [QUIET, busy, ended, keyed, stopped]) {
     expect(parseActivity(JSON.parse(JSON.stringify(activity)))).toEqual(activity)
   }
+
+  expect(parseActivity({ isAborted: true, tools: [] }), 'a stop with no end').toEqual(QUIET)
+  expect(parseActivity({ endedAt: T0, isAborted: 'yes', tools: [] }), 'a stop not so kept').toEqual({
+    ...QUIET,
+    endedAt: T0,
+  })
 })
 
 test("what an earlier load kept in another shape reads field by field: a field that does not read is QUIET's, an entry that does not is dropped", () => {
