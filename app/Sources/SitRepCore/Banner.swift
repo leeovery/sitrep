@@ -51,8 +51,19 @@ public struct Banner: Equatable, Sendable {
     /// place of its id, which Lee never sees, under its project and session, as its new ask's banner has them, a click
     /// jumping to its session. Named by nothing, in the words alone.
     public static func unanswered(_ why: String, of ask: AskNamed?) -> Banner {
+        refused("Not answered", why, of: ask)
+    }
+
+    /// An explain refused, as for an ask closed meanwhile, said of its ask as an answer's refusal is.
+    public static func unexplained(_ why: String, of ask: AskNamed?) -> Banner {
+        refused("Not explained", why, of: ask)
+    }
+
+    /// Something Lee did to an ask that the CLI refused, said of the ask where the board named it
+    /// (`unanswered(_:of:)`).
+    private static func refused(_ what: String, _ why: String, of ask: AskNamed?) -> Banner {
         guard let ask else {
-            return unanswered(why)
+            return refused(what, why)
         }
 
         let id = try? NSRegularExpression(pattern: "\\b\(NSRegularExpression.escapedPattern(for: ask.id))\\b")
@@ -61,7 +72,7 @@ public struct Banner: Equatable, Sendable {
             in: why, range: NSRange(why.startIndex..., in: why), withTemplate: title
         ) ?? why
 
-        return Banner(title: "Not answered", subtitle: ask.place, body: named, work: ask.session)
+        return Banner(title: what, subtitle: ask.place, body: named, work: ask.session)
     }
 
     /// A row's Wake now that the CLI refused, in its words.

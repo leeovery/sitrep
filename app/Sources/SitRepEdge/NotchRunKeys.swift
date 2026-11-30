@@ -45,9 +45,17 @@ struct KeyHold {
 /// click takes.
 extension NotchRun {
     /// What the tap decides each key by: the panel's hold while it holds the keys, `⌘Z` its while the asks panel takes
-    /// it (`AsksPanel.takesUndo`), every key its in the shortcut's; else nothing.
+    /// it (`AsksPanel.takesUndo`), `e` its Explain while the asks panel is open, every key its in the shortcut's; else
+    /// nothing.
     public var keySnapshot: KeySnapshot {
-        hold.isOn ? .panel(hold: hold.number, undoes: asking.takesUndo(at: time), takesAll: hold.isShortcut) : .none
+        guard hold.isOn else {
+            return .none
+        }
+
+        return .panel(
+            hold: hold.number, undoes: asking.takesUndo(at: time), explains: asking.row != nil,
+            takesAll: hold.isShortcut
+        )
     }
 
     /// Whether the panel holds the keys.
@@ -80,10 +88,11 @@ extension NotchRun {
     /// at the moment does nothing, as does one heard while a menu holds the card, the menu's. A key the tap took as
     /// `ending` a hold, as it takes `o` and `⏎` whether or not they jump (`KeyReader`), lets that hold go here too,
     /// acting or not, so the panel holds what the tap holds: the tap alone decides it. So the keys typed after it go to
-    /// the window in front, and the shortcut's panel closes where it didn't jump. `o` or `⏎` the tap took ending none,
-    /// as `⌘Z` was the asks panel's, where it can't act, acts on nothing, though the beat has passed by the time it is
-    /// heard. A held `←` `→`'s repeat, `again`, only pages the asks panel: it never opens it nor closes it; a held `↓`
-    /// or `↑` walks it along the rows, closing it on the first row with no arrow.
+    /// the window in front, and the shortcut's panel closes where it didn't jump. `o`, `⏎` or `e` the tap took ending
+    /// none, as `⌘Z` was the asks panel's, where it can't act, or `e` with the asks panel closed, acts on nothing,
+    /// though the beat has passed by the time it is heard. A held `←` `→`'s repeat, `again`, only pages the asks panel:
+    /// it never opens it nor closes it; a held `↓` or `↑` walks it along the rows, closing it on the first row with no
+    /// arrow.
     public func key(_ key: PanelKey, ending number: Int? = nil, again: Bool = false, _ moment: Moment) -> Press? {
         upToNow(moment)
 
@@ -164,7 +173,7 @@ extension NotchRun {
         case .escape:
             closePanel()
             return nil
-        case .ignore, .digit, .undo:
+        case .ignore, .explain, .digit, .undo:
             return nil
         }
     }
@@ -185,7 +194,7 @@ extension NotchRun {
             return nil
         case .enter, .open:
             return goes(in: setting)
-        case .snooze, .ignore, .digit, .undo:
+        case .snooze, .ignore, .explain, .digit, .undo:
             return asksPart(pressedBy: key).flatMap { keyAsks($0, in: setting) }
         }
         asking.close()
@@ -255,13 +264,14 @@ extension NotchRun {
         (key == .right) == (setting.mirror.a > 0)
     }
 
-    /// The part of the asks panel a key presses: `1`–`9` an answer's row, `x` Ignore, `z` Snooze ▾, and `⌘Z` the
-    /// sending line's Undo.
+    /// The part of the asks panel a key presses: `1`–`9` an answer's row, `x` Ignore, `z` Snooze ▾, `e` Explain, and
+    /// `⌘Z` the sending line's Undo.
     private func asksPart(pressedBy key: PanelKey) -> AsksPart? {
         switch key {
         case let .digit(number): .answer(number - 1)
         case .ignore: .ignore
         case .snooze: .snooze
+        case .explain: .explain
         case .undo: .undo
         case .up, .down, .left, .right, .enter, .open, .escape, .fold: nil
         }

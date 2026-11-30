@@ -416,7 +416,7 @@ struct AsksPanel {
     }
 
     /// What a press, or the pointer, at a point on the stage is on, on the asks panel as shown: while an answer is
-    /// held, no answer's row nor Ignore, as it takes no other.
+    /// held, no answer's row, Ignore nor Explain, as it takes no other.
     func part(at point: CGPoint, mirror: CGAffineTransform) -> AsksPart? {
         shown.flatMap { Self.part(of: $0, at: point, mirror: mirror, holding: isHolding) }
     }
@@ -439,7 +439,7 @@ struct AsksPanel {
         )
 
         switch part {
-        case .answer?, .ignore?:
+        case .answer?, .ignore?, .explain?:
             return holding ? nil : part
         case .page?, .snooze?, .open?, .undo?, nil:
             return part

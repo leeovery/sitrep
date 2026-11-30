@@ -5,11 +5,11 @@ import Testing
 
 /// How the tap decides each key (DESIGN, "Keys"): while the panel holds the keys every key of the set is taken, matched
 /// by what it types on the layout, the arrows, Return, keypad Enter and Esc by their codes, and pressed alone; any
-/// other goes through and ends the hold, as `o` and `⏎` end it as they are taken, but while `⌘Z` is the panel's; a key
-/// taken is taken whole, its repeats acting again only for the arrows and `k` `j`, its key-up going nowhere; in a
-/// snooze menu on its own, digits choose, `z` closes and `k` `j` go on as arrows; `⌘Z` is the one key taken with a
-/// modifier, while the asks panel's sending line shows; with nothing holding, or the row's menu open, every key goes
-/// through.
+/// other goes through and ends the hold, as `o` and `⏎` end it as they are taken, and `e` while the asks panel is open,
+/// but while `⌘Z` is the panel's; a key taken is taken whole, its repeats acting again only for the arrows and `k` `j`,
+/// its key-up going nowhere; in a snooze menu on its own, digits choose, `z` closes and `k` `j` go on as arrows; `⌘Z`
+/// is the one key taken with a modifier, while the asks panel's sending line shows; with nothing holding, or the row's
+/// menu open, every key goes through.
 @Suite(.backstop)
 struct KeyReaderTests {
     private static let holding = KeySnapshot.panel(hold: 1)
@@ -29,20 +29,24 @@ struct KeyReaderTests {
         return TapKey(code: code, typed: "\u{1E}", flags: own.union(flags), stroke: stroke)
     }
 
-    /// The key that jumps, `o` or Return.
+    /// The key that jumps, `o`, `e` or Return.
     private static func jumping(_ key: PanelKey) -> TapKey {
-        key == .open ? typing("o") : code(KeyCode.enter)
+        switch key {
+        case .open: typing("o")
+        case .explain: typing("e")
+        default: code(KeyCode.enter)
+        }
     }
 
     private static let qwerty: [String: UInt16] = [
-        "k": 40, "j": 38, "o": 31, "z": 6, "s": 1, "x": 7, "a": 0, "t": 17, "0": 29,
+        "k": 40, "j": 38, "o": 31, "z": 6, "s": 1, "x": 7, "e": 14, "a": 0, "t": 17, "0": 29,
         "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28, "9": 25,
     ]
 
     // MARK: The panel's keys
 
     @Test(arguments: [
-        ("k", PanelKey.up), ("j", .down), ("z", .snooze), ("s", .fold), ("x", .ignore),
+        ("k", PanelKey.up), ("j", .down), ("z", .snooze), ("s", .fold), ("x", .ignore), ("e", .explain),
         ("1", .digit(1)), ("5", .digit(5)), ("9", .digit(9)),
     ])
     func eachLetterAndDigitOfTheSetIsTakenWhileThePanelHoldsTheKeys(_ typed: String, _ key: PanelKey) {
@@ -117,6 +121,28 @@ struct KeyReaderTests {
         #expect(reader.read(Self.typing("k"), in: .panel(hold: 1, takesAll: takesAll)) == .pass)
         #expect(reader.read(lifted, in: .panel(hold: 1, takesAll: takesAll)) == .take(nil))
         #expect(reader.read(key, in: .panel(hold: 2, takesAll: takesAll)) == .take(.panel(panelKey, ends: 2)))
+    }
+
+    /// `e` is Explain while the asks panel is open, which jumps: it ends its hold as it is taken, under either hold, as
+    /// `o` does.
+    @Test(arguments: [false, true])
+    func eEndsItsHoldWhileTheAsksPanelExplains(takesAll: Bool) {
+        var reader = KeyReader()
+        let explaining = KeySnapshot.panel(hold: 1, explains: true, takesAll: takesAll)
+
+        #expect(reader.read(Self.typing("e"), in: explaining) == .take(.panel(.explain, ends: 1)))
+        #expect(reader.read(Self.typing("k"), in: explaining) == .pass)
+    }
+
+    /// With the asks panel closed, `e` is no key of a row: taken, it ends no hold, so the next key is the panel's
+    /// still.
+    @Test(arguments: [false, true])
+    func eOnTheListIsTakenAndEndsNoHold(takesAll: Bool) {
+        var reader = KeyReader()
+        let listing = KeySnapshot.panel(hold: 1, takesAll: takesAll)
+
+        #expect(reader.read(Self.typing("e"), in: listing) == .take(.panel(.explain)))
+        #expect(reader.read(Self.typing("k"), in: listing) == .take(.panel(.up)))
     }
 
     @Test(arguments: [KeySnapshot.none, .menu(choices: nil)])
@@ -226,12 +252,12 @@ struct KeyReaderTests {
         #expect(reader.read(Self.typing("z", .maskCommand, .up), in: Self.holding) == .take(nil))
     }
 
-    /// `o` or `⏎` while `⌘Z` is the panel's can't jump: it keeps the hold, either hold, ending none as it is handed on,
-    /// so the `⌘Z` after it is still the panel's.
-    @Test(arguments: [PanelKey.open, .enter], [false, true])
+    /// `o`, `⏎` or `e` while `⌘Z` is the panel's can't jump: it keeps the hold, either hold, ending none as it is
+    /// handed on, so the `⌘Z` after it is still the panel's.
+    @Test(arguments: [PanelKey.open, .enter, .explain], [false, true])
     func oOrReturnWhileTheSendingLineShowsKeepsTheHold(_ panelKey: PanelKey, takesAll: Bool) {
         var reader = KeyReader()
-        let undoing = KeySnapshot.panel(hold: 1, undoes: true, takesAll: takesAll)
+        let undoing = KeySnapshot.panel(hold: 1, undoes: true, explains: true, takesAll: takesAll)
 
         #expect(reader.read(Self.jumping(panelKey), in: undoing) == .take(.panel(panelKey)))
         #expect(reader.read(Self.typing("z", .maskCommand), in: undoing) == .take(.panel(.undo)))
