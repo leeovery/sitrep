@@ -10,8 +10,10 @@ import {
   checkWakeAsk,
   explainOnItsWay,
   heldSnooze,
+  isDeliveredByOld,
   isSessionAsleepAt,
   isUntilItMoves,
+  OLD_WINDOW,
   replyOnItsWay,
   snoozeAt,
   wakeWords,
@@ -46,6 +48,7 @@ import { closeBoard } from './pane'
 import { projectPlace } from './places'
 import { clearing, queuedOn, queuing, unqueuing } from './queue'
 import { send, sendExplain } from './send'
+import { versionNow } from './version'
 import { attached, post, serially } from './window'
 
 export type Actions = {
@@ -163,12 +166,28 @@ const queue = async (host: Host, reply: SitrepQueued<ProjectKey>) => {
   }
 }
 
-/** Whether Lee has a reply on its way to an ask, his explain among them, its session read afresh. */
-const isOnItsWay = async (host: Host, at: SitrepQueued) => {
-  const [root, now] = await Promise.all([rootFor(host), host.clock.now()])
-  const item = (await foldAt(host, root, at, now))?.items.get(at.item)
+/**
+ * Why a press of explain on an ask goes no further, its session read
+ * afresh: a reply of Lee's on its way there, his explain among them; or, for
+ * another session's ask, the window delivering its inbox runs an older
+ * sitrep, which would drop the explain (`isDeliveredByOld`).
+ */
+const unexplainable = async (host: Host, at: SitrepQueued) => {
+  const [root, now, version] = await Promise.all([
+    rootFor(host),
+    host.clock.now(),
+    versionNow(host),
+  ])
+  const session = await foldAt(host, root, at, now)
+  const item = session?.items.get(at.item)
 
-  return item?.type === 'ask' && (replyOnItsWay(item) ?? explainOnItsWay(item)) !== undefined
+  if (item?.type === 'ask' && (replyOnItsWay(item) ?? explainOnItsWay(item)) !== undefined) {
+    return 'onItsWay'
+  }
+
+  const isElsewhere = session !== undefined && at.session !== attached()?.session
+
+  return isElsewhere && isDeliveredByOld(session, version) ? 'old' : undefined
 }
 
 /**
@@ -199,7 +218,8 @@ const queueExplain = async (host: Host, explain: SitrepQueued) => {
  * rest of Ready to send left queued for his next send (`sendExplain`).
  * Nothing where he has a reply on the ask already, queued or on its way, his
  * explain among them: a second press, or one on a frame drawn before the
- * first went.
+ * first went; a toast where the window that would deliver it runs an older
+ * sitrep.
  */
 export const explainNow = async (
   host: Host,
@@ -208,11 +228,17 @@ export const explainNow = async (
 ) => {
   const explain = await kept(host, { ...at, verdict: 'explain' as const }, 'Not explained')
 
-  if (explain === undefined || (await isOnItsWay(host, explain))) {
+  if (explain === undefined) {
     return
   }
 
-  if (await queueExplain(host, explain)) {
+  const why = await unexplainable(host, explain)
+
+  if (why === 'old') {
+    host.ui.toast(`Not explained: ${OLD_WINDOW.after}`)
+  }
+
+  if (why === undefined && (await queueExplain(host, explain))) {
     await sendExplain(host, onClaim(host, isDock), explain)
   }
 }

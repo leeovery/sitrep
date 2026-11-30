@@ -2110,8 +2110,13 @@ surface that answers asks:
   gone, an explain on its way there already, or this window's message
   behind the inbox's (`replies from another session are going in first.
   Press explain again once they are in.`). A send is never claimed behind
-  the inbox's message, and an explain is no exception. Only a take-back
-  leaves an explain in Ready to send.
+  the inbox's message, and an explain is no exception. A send Claude Code
+  refuses or never takes lets its explains go as well, `Not explained: `
+  and why, its other replies back in Ready to send as ever. Only a
+  take-back leaves an explain in Ready to send. An explain into another
+  session's inbox pushes nothing this window holds: a send held for Lee's
+  input after he stopped Claude's turn stays held (found in review, 30
+  November 2026).
 - **The notch and the terminal view take Lee there**, since the
   explanation is in the chat: Explain writes it into the session's inbox
   (`sitrep answer <ask> --explain`) and jumps as Open in Claude ↗ does, or,
@@ -2131,7 +2136,10 @@ surface that answers asks:
   a window then took up, stays on its way until the window reloads and
   delivers it; the refusal comes before the one-at-a-time check, so each
   press meanwhile says why rather than only jumping (found in review, 30
-  November 2026).
+  November 2026). The pane refuses it the same way, for another session's
+  ask: `Not explained: a window holding this session runs an older sitrep:
+  run /reload-plugins in it first.`, nothing written; its own session's
+  goes in this window's own message, which no other window delivers.
 
 **What Claude reads.** The explain goes in Lee's message as a line of its
 own, and the line under it says what to do:
@@ -2572,7 +2580,9 @@ app (see "The menu bar").
   go in`, `○ closed: goes in when it reopens`, `✕ not delivered` once
   every reply went void), each ask shows
   `delivered 2m ago` or `on its way`, a toast sums it up, and the receiving
-  window's band flashes `✦ 2 replies from the board` for 5 seconds. In the
+  window's band flashes `✦ 2 replies from the board` for 5 seconds,
+  counting the lines Claude is given, so two explains to one ask count
+  once. In the
   destination's own view, an ask whose reply is on its way says so; one
   whose answer is on its way offers no second, while one holding only a
   comment on its way still offers its buttons.

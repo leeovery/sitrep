@@ -304,6 +304,19 @@ test('the receiving band flashes how many replies came in from the board, for a 
   expect(await band.find({ type: 'Text', text: /from the board/ })).toBeUndefined()
 })
 
+test("the band's flash counts the lines Claude is given: two explains to one ask, going as one line, count once", async ($, on) => {
+  const w = world($, on)
+  const { posted, send } = await fromSender(w)
+  const band = await w.band()
+
+  send(['e1', posted, 'explain'], ['e2', posted, 'explain'])
+  await w.clock.advance(TAKE_IN)
+
+  expect(await band.find({ type: 'Text', text: /from the board/ })).toMatchObject({
+    text: '1 reply from the board',
+  })
+})
+
 test('a delivery a reload left on its way is never submitted again, and is marked when its message starts its turn', async ($, on) => {
   const w = world($, on)
   const { paths, posted, send } = await fromSender(w)

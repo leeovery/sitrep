@@ -136,18 +136,22 @@ const isSent = ({ went, here }: Sent) => went.length > 0 || here.is === 'claimed
  * other sessions' into their inboxes, then the held session's. Whatever it
  * leaves out stays queued. `claimed` runs once, as soon as any of it has
  * gone: the held session's message claimed, else the letters written;
- * never once nothing went. Whatever it claimed, the first message in flight
- * goes as it can: from Lee's press, though he stopped Claude's turn.
+ * never once nothing went. Where Lee's press is for the held session, the
+ * first message in flight goes as it can, whatever it claimed: from his
+ * press, though he stopped Claude's turn.
  */
 const sendPicked = async (
   host: Host,
   claimed: () => Promise<void>,
   sending: Sending,
+  isForHeld: boolean,
 ): Promise<Sent> => {
   const letters = await sendLetters(host, sending)
   const here = await sendHere(host, claimed, sending)
 
-  await sendHeld(host)
+  if (isForHeld) {
+    await sendHeld(host)
+  }
 
   if (letters.went.length > 0 && here.is !== 'claimed') {
     await claimed()
@@ -165,7 +169,7 @@ const sentWords = (went: readonly Went[]) =>
  * inbox's; one that carried nothing at all says why it left what it held.
  */
 export const send = async (host: Host, claimed: () => Promise<void>) => {
-  const sent = await sendPicked(host, claimed, () => true)
+  const sent = await sendPicked(host, claimed, () => true, true)
 
   if (sent.went.length > 0) {
     host.ui.toast(sentWords(sent.went))
@@ -218,7 +222,8 @@ const unqueueLeft = async (host: Host, explain: SitrepQueued) => {
 
 /**
  * Sends Lee's explain, queued, at once and on its own, the rest of Ready to
- * send left queued. One that went nowhere leaves the queue too, a toast
+ * send left queued; one into another session's inbox pushes nothing this
+ * window holds. One that went nowhere leaves the queue too, a toast
  * saying why: an explain is pressed again, never left to wait in Ready to
  * send. Behind the inbox's message it claims nothing, as any send.
  */
@@ -227,7 +232,12 @@ export const sendExplain = async (
   claimed: () => Promise<void>,
   explain: SitrepQueued,
 ) => {
-  const sent = await sendPicked(host, claimed, sendingOnly(explain))
+  const sent = await sendPicked(
+    host,
+    claimed,
+    sendingOnly(explain),
+    explain.session === attached()?.session,
+  )
   const [went] = sent.went
 
   if (went !== undefined) {

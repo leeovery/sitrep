@@ -829,16 +829,20 @@ const brokenBy = <Why>(rules: readonly AskRule<Why>[], asks: readonly Ask[]) => 
 
 const FINISHED = 'This session is finished: its asks wait on you no more.'
 
-const OLD_WINDOW =
-  'A window holding this session runs an older sitrep: run /reload-plugins in it first.'
+/** Why an answer or an explain is refused while the window delivering the session runs an older sitrep (`isDeliveredByOld`): alone, as the CLI says it, and after the pane's "Not explained: ". */
+export const OLD_WINDOW: AskWhy = {
+  alone: 'A window holding this session runs an older sitrep: run /reload-plugins in it first.',
+  after: 'a window holding this session runs an older sitrep: run /reload-plugins in it first.',
+}
 
 /**
  * Whether the window that delivers the session's inbox runs a sitrep behind
- * `version`, the CLI's, and needs `/reload-plugins`, as `watch` tells it
- * (`needsReload`): it delivers by its release's rules, and one from before
- * second answers were voided would give Claude two at once.
+ * `version`, the CLI's or the pane's window's own, and needs
+ * `/reload-plugins`, as `watch` tells it (`needsReload`): it delivers by its
+ * release's rules, and one from before second answers were voided would
+ * give Claude two at once, one from before explains drop them.
  */
-const isDeliveredByOld = (session: Session, version: string | undefined) => {
+export const isDeliveredByOld = (session: Session, version: string | undefined) => {
   const window = session.presence.find(each => each.writer === session.deliverer)
 
   return window !== undefined && needsReload(window.version, version)
@@ -934,7 +938,7 @@ const askAnswered = (
 
   const ask = askIn(session, fields.ask)
 
-  return ask.ok && isDeliveredByOld(session, version) ? refuse(OLD_WINDOW) : ask
+  return ask.ok && isDeliveredByOld(session, version) ? refuse(OLD_WINDOW.alone) : ask
 }
 
 /**

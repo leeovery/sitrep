@@ -16,6 +16,7 @@ import {
   EXPLAINS,
   LEDGER,
   MIN,
+  PLUGIN_VERSION,
   PROJECT,
   REVIEW,
   reviewRound,
@@ -24,6 +25,7 @@ import {
   SENDER,
   THEMES,
   W1,
+  W2,
 } from './data'
 import { delivered, file, reply, resolve, yesAsk } from './lines'
 import {
@@ -75,6 +77,13 @@ const approvedFirst = async (w: World) => {
   return reviewing
 }
 
+/** The ledger's window beating, attached now, on `version`, this sitrep's unless told: one on an older sitrep cannot read an explain. */
+const ledgerBeats = (w: World, version = PLUGIN_VERSION) => {
+  const now = w.clock.now()
+
+  w.beat(LEDGER.id, { writer: W2, attachedAt: now, seenAt: now, version })
+}
+
 /** The ledger, open in another window, with an ask of its own, and the board on its project's view, its ask opened, a minute on. */
 const onLedgersAsk = async (w: World, props = DOCKED) => {
   const ledger = w.elsewhere(LEDGER)
@@ -82,7 +91,7 @@ const onLedgersAsk = async (w: World, props = DOCKED) => {
   ledger.write(yesAsk('k3', 'Review the ledger schema'))
   await w.begin()
   await w.clock.advance(MIN)
-  ledger.beat()
+  ledgerBeats(w)
 
   const ui = await w.opened(props)
   const key = `${LEDGER.id}:k3`
@@ -278,7 +287,7 @@ test("explain on another session's ask goes into its inbox at once, its group li
   expect(await ui.find({ key: `explain:${key}` }), 'no second explain').toBeUndefined()
 
   ledger.write(delivered(letter?.id ?? ''))
-  ledger.beat()
+  ledgerBeats(w)
   await w.clock.advance(AROUND_MS)
 
   expect(await ui.find({ type: 'Text', text: '· delivered just now' })).toBeDefined()
@@ -313,7 +322,7 @@ test("explain on another session's ask sends it alone: replies queued to a third
   const own = await asked(w, REVIEW)
 
   await w.clock.advance(MIN)
-  ledger.beat()
+  ledgerBeats(w)
 
   const ui = await w.opened()
 
@@ -477,4 +486,87 @@ test("explain pressed while Lee writes a comment on another ask leaves the promp
   expect(w.submitted).toEqual([explaining('Review round 2')])
   expect(w.state.answering).toEqual(mode)
   expect(w.state.queue, "nothing queued, the mode's ask's least of all").toEqual([])
+})
+
+test("explain on another session's ask whose delivering window runs an older sitrep writes nothing, and says to reload it", async ($, on) => {
+  const w = world($, on)
+  const { ui, key } = await onLedgersAsk(w)
+
+  await w.clock.advance(AROUND_MS)
+  ledgerBeats(w, '0.1.0')
+  await pressExplain(ui, key)
+
+  expect(w.files.has(LETTERS), 'no letter written').toBe(false)
+  expect(w.state.queue ?? []).toEqual([])
+  expect(notExplained(w)).toEqual([
+    'Not explained: a window holding this session runs an older sitrep: run /reload-plugins in it first.',
+  ])
+})
+
+test("explain on another session's ask, pressed while Lee has stopped Claude's turn, leaves the send held for this session held", async ($, on) => {
+  const w = world($, on)
+  const ledger = w.elsewhere(LEDGER)
+  const own = `From the board:\n- ${REVIEW.title} → Approve${CLOSES}`
+
+  ledger.write(yesAsk('k3', 'Review the ledger schema'))
+  await w.begin()
+
+  const posted = await asked(w, REVIEW)
+
+  await w.clock.advance(MIN)
+  ledgerBeats(w)
+
+  const ui = await w.opened()
+
+  await pressYes(ui, w.item(posted))
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+  w.dropPrompts('the session was stopped and nobody has sent input since')
+  await turnSettled(w, { isAborted: true })
+  expect(w.state.stopped).toBe(true)
+
+  w.dropPrompts()
+  await toProject(ui)
+  await ui.press({ key: `pick:${LEDGER.id}:k3` })
+  await pressExplain(ui, `${LEDGER.id}:k3`)
+  await w.clock.settle()
+
+  expect(repliesIn(w, LETTERS)).toMatchObject([{ item: 'k3', verdict: 'explain' }])
+  expect(w.submitted, 'only the refused one').toEqual([own])
+  expect(w.state.stopped).toBe(true)
+  expect(w.flights()).toMatchObject([{ source: 'send', isHeld: true }])
+})
+
+test('an explain whose send Claude Code refuses leaves Ready to send, the toast saying why, with no word of replies left on the board', async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await asking(w)
+
+  w.dropPrompts('the session is closing')
+  await pressExplain(ui, w.item(id))
+
+  expect(w.state.inFlight).toBeNull()
+  expect(w.state.queue).toEqual([])
+  expect(w.toasts.filter(toast => toast.startsWith('Not'))).toEqual([
+    'Not explained: the session is closing.',
+  ])
+})
+
+test('a send Claude Code refuses lets the explain held behind it go as well: the explain leaves Ready to send, the other replies come back', async ($, on) => {
+  const w = world($, on)
+  const { ids, ui } = await approvedFirst(w)
+  const [first = '', second = ''] = ids
+
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+  await openAsk(w, ui, w.item(second))
+  await pressExplain(ui, w.item(second))
+  w.dropPrompts('the session is closing')
+  await turnSettled(w)
+
+  expect(w.flights()).toEqual([])
+  expect(w.state.queue?.map(({ item, verdict }) => [item, verdict])).toEqual([[first, 'yes']])
+  expect(w.toasts.filter(toast => toast.startsWith('Not'))).toEqual([
+    'Not sent: the session is closing. Your replies are still on the board.',
+    'Not explained: the session is closing.',
+  ])
 })
