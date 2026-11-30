@@ -21,6 +21,9 @@ const NOW = T0 + 60 * MIN
 
 const SIZE: Size = { width: 39, height: 30 }
 
+/** Wide enough for every hint of the foot: at 39 columns `z Snooze` gives way. */
+const WIDE: Size = { width: 60, height: 30 }
+
 const [ASKING, YES, PROMPT, TURN, WORKING, ASLEEP] = ['sr-nw0001', 'sr-co0002', 'sr-lw0003', 'sr-ts0004', 'sr-wg0005', 'sr-fa0006'] as const
 
 const THREAD = boardAsk('k1', 'Thread replies, or keep them flat?', { wants: 'choice', options: ['Flat', 'Threaded'], recommended: 'Threaded' }, NOW - 4 * MIN)
@@ -329,7 +332,7 @@ test('the asks are kept whole in sight with their row as they open and as they p
 
 // ---------------------------------------------------------------- answering
 
-const [X, U, Q, SUSPEND] = (['ignore', 'undo', 'quit', 'suspend'] as const).map(press) as [Key, Key, Key, Key]
+const [X, E, U, Q, SUSPEND] = (['ignore', 'explain', 'undo', 'quit', 'suspend'] as const).map(press) as [Key, Key, Key, Key, Key]
 
 const digit = (n: number): Key => ({ kind: 'digit', n })
 
@@ -413,6 +416,61 @@ test("the check stays on the answer sending, found by its words, as an edit reor
   expect(lineHolding(dropped, 'Sending')).toBe('   Sending Flat  ◑  u undo')
 })
 
+/** Help desk redesign's choice explained, as `sitrep answer --explain` takes it. */
+const EXPLAIN: Write = { command: 'explain', session: ASKING, ask: 'k1', wants: 'choice' }
+
+test("e asks at once to write the ask shown's explain and to open its session, as o opens it: nothing held, no ring, no `u undo`; the ask stays open among its row's asks", () => {
+  const opened = open()
+  const { state, open: session, write } = step(opened, { key: E })
+  const paged = step(pressed(opened, RIGHT), { key: E })
+  const yes = step(pressed(onRow(read(), 1), ENTER), { key: E })
+
+  expect([session, write]).toEqual([ASKING, EXPLAIN])
+  expect([state.sending, state.sent, state.asking]).toEqual([undefined, undefined, { row: ASKING, ask: 'k1' }])
+  expect(frameOf(state)).toEqual(frameOf(opened))
+  expect(tickedAt(state, SEND_MS).write).toBeUndefined()
+  expect([paged.open, paged.write]).toEqual([ASKING, { command: 'explain', session: ASKING, ask: 'k2', wants: 'words' }])
+  expect([yes.open, yes.write]).toEqual([YES, { command: 'explain', session: YES, ask: 'k1', wants: 'yes' }])
+})
+
+test(
+  "e does nothing while an answer is held, on any ask, as x does; nor with the asks closed, the ask's snooze menu open, or no line of the ask in view",
+  inLondon(() => {
+    const held = holdingFlat()
+    const scrolled = pressed(open(board(), { width: 39, height: 12 }), { kind: 'wheel', by: 1 })
+
+    for (const [why, state] of [
+      ['held', held],
+      ['held, paged', pressed(held, RIGHT)],
+      ['closed', onRow(read(), 0)],
+      ['menu', pressed(open(), Z)],
+      ['scrolled out', scrolled],
+    ] as const) {
+      const { open: session, write } = step(state, { key: E })
+
+      expect([session, write], why).toEqual([undefined, undefined])
+    }
+  }),
+)
+
+test("e within 300ms of the board changing the ask shown does nothing, as a digit or x; a beat on it lands; the keys' own paging starts no beat", () => {
+  const opened = open(board([THREAD, SHIP]))
+  const edited = boardedAt(opened, board([{ ...THREAD, title: 'Thread the replies?' }, SHIP]), 1_000)
+  const early = step(edited, { key: E, at: NOW + 1_000 + BEAT_MS - 1 })
+
+  expect([early.open, early.write]).toEqual([undefined, undefined])
+  expect(step(edited, { key: E, at: NOW + 1_000 + BEAT_MS }).write).toMatchObject({ command: 'explain', ask: 'k1' })
+  expect(step(pressedAt(opened, 1_000, RIGHT), { key: E, at: NOW + 1_000 }).write).toMatchObject({ command: 'explain', ask: 'k3' })
+})
+
+test("an explain refused says the command's words in the answer line, the ask staying as it was; the pick that follows, ending with nothing to say, keeps them", () => {
+  const words = 'That ask is resolved already.'
+  const refused = stepped(step(open(), { key: E }).state, { written: words, write: EXPLAIN })
+
+  expect([refused.answer, refused.sent, refused.asking]).toEqual([words, undefined, { row: ASKING, ask: 'k1' }])
+  expect(stepped(refused, { opened: undefined }).answer).toBe(words)
+})
+
 test("x holds the ask's ignore the same way: no answer held, the foot's place `Ignoring  ◔  u undo`", () => {
   const ignoring = pressed(open(), X)
 
@@ -461,7 +519,7 @@ test('u, or a tap on undo, takes the answer back within its two seconds, nothing
   for (const back of [undone, pressedAt(held, 1_500, tapOn(held, 'undo')), pressedAt(held, 1_500, tapOn(held, 'u undo'))]) {
     expect(back.sending).toBeUndefined()
     expect(tickedAt(back, SEND_MS).write).toBeUndefined()
-    expect(lineHolding(back, 'Ignore')).toBe('   x Ignore  z Snooze  o Open')
+    expect(lineHolding(back, 'Ignore')).toBe('   x Ignore  e Explain  o Open')
     expect(frameOf(back).at(-1)).toBe(' 1–2 answer  ←→ ask  esc close')
   }
 
@@ -496,11 +554,11 @@ test("a tap on undo lands beat or none, so an undo is never lost; undoing starts
   const edited = boardedAt(held, board([{ ...THREAD, title: 'Thread the replies?' }, SHIP]), 1_000)
   const undone = pressedAt(held, 500, tap(y, 20))
 
-  expect([lineHolding(held, 'Sending'), lineHolding(undone, 'x Ignore')]).toEqual(['   Sending Flat  ◔  u undo', '   x Ignore  z Snooze  o Open'])
+  expect([lineHolding(held, 'Sending'), lineHolding(undone, 'x Ignore')]).toEqual(['   Sending Flat  ◔  u undo', '   x Ignore  e Explain  o Open'])
   expect(pressedAt(edited, 1_100, tapOn(edited, 'undo')).sending, "within the edit's beat").toBeUndefined()
-  expect(pressedAt(undone, 500 + BEAT_MS - 1, tap(y, 20)).menu, 'z Snooze, where u stood').toBeUndefined()
+  expect(step(undone, { key: tap(y, 20), at: NOW + 500 + BEAT_MS - 1 }).write, 'e Explain, where u stood').toBeUndefined()
   expect(step(undone, { key: tap(y, 24), at: NOW + 500 + BEAT_MS - 1 }).open, 'o Open, where undo stood').toBeUndefined()
-  expect(pressedAt(undone, 500 + BEAT_MS, tap(y, 20)).menu).toMatchObject({ ask: 'k1' })
+  expect(step(undone, { key: tap(y, 20), at: NOW + 500 + BEAT_MS }).write).toMatchObject({ command: 'explain', ask: 'k1' })
   expect(step(undone, { key: tap(y, 24), at: NOW + 500 + BEAT_MS }).open).toBe(ASKING)
 })
 
@@ -513,7 +571,7 @@ test('while an answer is held, digits and x do nothing, on any ask; every other 
   expect(shown(pressed(held, ESC))).toEqual([ASKING, undefined])
   expect(shown(pressed(held, DOWN))).toEqual([YES, { row: YES, ask: 'k1' }])
   expect(pressed(held, RIGHT).asking?.ask).toBe('k2')
-  expect(lineHolding(pressed(held, RIGHT), 'Ignore'), "another ask's foot is its own").toBe('   x Ignore  z Snooze  o Open')
+  expect(lineHolding(pressed(held, RIGHT), 'Ignore'), "another ask's foot is its own").toBe('   x Ignore  e Explain  o Open')
   expect(frameOf(pressed(held, RIGHT)).at(-1)).toBe(' u undo  esc close')
 
   for (const keys of [[ESC], [DOWN], [RIGHT], [S], [O]]) {
@@ -527,7 +585,7 @@ test("an answer held still goes as ↓ opens the next row's asks, and u still ta
   expect(tickedAt(moved, SEND_MS).write).toEqual(FLAT)
   expect(pressed(moved, U).sending).toBeUndefined()
   expect(frameOf(moved).at(-1)).toBe(' u undo  esc close')
-  expect(lineHolding(moved, 'Ignore'), "the new row's foot is its own").toBe('   x Ignore  z Snooze  o Open')
+  expect(lineHolding(moved, 'Ignore'), "the new row's foot is its own").toBe('   x Ignore  e Explain  o Open')
   expect(frameOf(pressed(moved, U)).at(-1)).toBe(' 1 answer  esc close')
 })
 
@@ -574,6 +632,7 @@ test('what goes says what its ask wanted as shown: a yes its yes, a choice its o
 test("each write runs its command on the words the app gives it: an answer and its ask after `--`, so its words arrive whole; one ask's snooze by `--ask`", () => {
   expect(wordsOf({ ...FLAT, answer: '--force' })).toEqual(['--session', ASKING, '--wants', 'choice', '--', 'k1', '--force'])
   expect(wordsOf({ command: 'ignore', session: ASKING, ask: 'k2', wants: 'words' })).toEqual(['--session', ASKING, '--wants', 'words', '--ignore', '--', 'k2'])
+  expect(wordsOf(EXPLAIN)).toEqual(['--session', ASKING, '--wants', 'choice', '--explain', '--', 'k1'])
   expect(wordsOf({ command: 'snoozeAsk', session: ASKING, ask: 'k1', until: NOW })).toEqual(['--ask', 'k1', '--until', String(NOW), '--session', ASKING])
 })
 
@@ -653,7 +712,7 @@ test("a row leaving above moves the asks up a line: a tap where Flat was, on the
   const flat = lineWith(opened, '2 Flat')
   const moved = boardedAt(opened, under([]), 1_000)
 
-  expect(frameOf(moved)[flat]).toBe('   x Ignore  z Snooze  o Open')
+  expect(frameOf(moved)[flat]).toBe('   x Ignore  e Explain  o Open')
   expect(pressedAt(moved, 1_050, tap(flat, 5)).sending).toBeUndefined()
   expect(pressedAt(moved, 1_000 + BEAT_MS, tap(flat, 5)).sending).toEqual({ row: ASKING, session: ASKING, ask: 'k1', wants: 'choice', at: NOW + 1_000 + BEAT_MS })
 })
@@ -679,7 +738,7 @@ test("the asks giving way moves the ask under the tap: an answer line taking row
   const said = stepped(drawnAt(opened, 1_000), { written: 'Something else waits on you now, in another session.' })
 
   expect(frameOf(said)[0]).toBe(' ● Help desk redesi… 3  Northwind    ▿')
-  expect(frameOf(said)[threaded]).toBe('   x Ignore  z Snooze  o Open')
+  expect(frameOf(said)[threaded]).toBe('   x Ignore  e Explain  o Open')
   expect(pressedAt(said, 1_050, tap(threaded, 5)).sending).toBeUndefined()
   expect(pressedAt(said, 1_000 + BEAT_MS, tap(threaded, 5)).sending).toMatchObject({ ask: 'k1' })
 })
@@ -767,12 +826,12 @@ test(
   "z opens the ask's menu by the clock the frame showed the foot on: Snooze's last time drawn still to come opens, though it passes before the press; drawn past, the foot drops `z Snooze` and z does nothing",
   inLondon(() => {
     const tonightOnly = snoozeSettingsOf('{"v":1,"hour":{"on":false},"later":{"on":false},"tonight":{"on":true,"at":"10:54"},"tomorrow":{"on":false},"weekend":{"on":false},"week":{"on":false}}')
-    const opened = stepped(open(), { snoozeSettings: tonightOnly })
+    const opened = stepped(open(board(), WIDE), { snoozeSettings: tonightOnly })
     const past = drawnAt(opened, MIN)
 
-    expect(lineHolding(opened, 'x Ignore')).toBe('   x Ignore  z Snooze  o Open')
+    expect(lineHolding(opened, 'x Ignore')).toBe('   x Ignore  z Snooze  e Explain  o Open')
     expect(pressedAt(opened, MIN, Z).menu?.options.map(option => option.title)).toEqual(['Tonight'])
-    expect(lineHolding(past, 'x Ignore')).toBe('   x Ignore  o Open')
+    expect(lineHolding(past, 'x Ignore')).toBe('   x Ignore  e Explain  o Open')
     expect(pressedAt(past, MIN, Z).menu).toBeUndefined()
   }),
 )
@@ -810,16 +869,25 @@ test(
   }),
 )
 
-test("taps on the foot's Ignore, Snooze and Open act as their keys, each on its key or its word, once the foot has stood a beat; between them, nothing", () => {
-  const opened = open()
+test("taps on the foot's Ignore, Snooze, Explain and Open act as their keys, each on its key or its word, once the foot has stood a beat; between them, nothing", () => {
+  const opened = open(board(), WIDE)
   const foot = lineHolding(opened, 'x Ignore')
   const at = (key: Key, ms = BEAT_MS) => pressedAt(opened, ms, key)
   const between = at(tap(lineWith(opened, 'x Ignore'), foot.indexOf('Ignore') + 'Ignore'.length + 1))
+  const explained = (key: Key, ms: number = BEAT_MS) => step(opened, { key, at: NOW + ms })
 
   expect(at(tapOn(opened, 'Ignore')).sending).toEqual({ row: ASKING, session: ASKING, ask: 'k1', wants: 'choice', at: NOW + BEAT_MS })
   expect(at(tapOn(opened, 'x Ignore')).sending).toMatchObject({ ask: 'k1' })
   expect(at(tapOn(opened, 'Snooze')).menu).toMatchObject({ ask: 'k1' })
   expect(step(opened, { key: tapOn(opened, 'Open'), at: NOW + BEAT_MS }).open).toBe(ASKING)
+
+  for (const words of ['Explain', 'e Explain']) {
+    const { open: early, write: unwritten } = explained(tapOn(opened, words), BEAT_MS - 1)
+
+    expect(explained(tapOn(opened, words)), words).toMatchObject({ open: ASKING, write: { command: 'explain', session: ASKING, ask: 'k1', wants: 'choice' } })
+    expect([early, unwritten], words).toEqual([undefined, undefined])
+  }
+
   expect(at(tapOn(opened, 'Ignore'), BEAT_MS - 1).sending).toBeUndefined()
   expect([between.sending, between.menu, between.asking]).toEqual([undefined, undefined, opened.asking])
 })
@@ -856,7 +924,7 @@ test("closing the ask's menu brings the foot back a beat before a tap lands on i
   const y = lineWith(menu, '1 In an hour')
   const back = pressedAt(menu, 2_000, ESC)
 
-  expect(frameOf(back)[y]).toBe('   x Ignore  z Snooze  o Open')
+  expect(frameOf(back)[y]).toBe('   x Ignore  e Explain  o Open')
   expect(pressedAt(back, 2_100, tap(y, 5)).sending).toBeUndefined()
   expect(pressedAt(back, 2_000 + BEAT_MS, tap(y, 5)).sending).toMatchObject({ ask: 'k1' })
 }))

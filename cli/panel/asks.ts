@@ -17,9 +17,9 @@
  *   ` · Recommended` follows its words, or stands on a line of its own
  *   within the two where they leave no room, the words cut before it past
  *   two lines, so it always shows.
- * - The foot: `x Ignore  z Snooze  o Open`, `z Snooze` only while Snooze
- *   offers a time. Short of columns whole hints go, `z Snooze` first, then
- *   `x Ignore`; `o Open` always stays.
+ * - The foot: `x Ignore  z Snooze  e Explain  o Open`, `z Snooze` only
+ *   while Snooze offers a time. Short of columns whole hints go, `z Snooze`
+ *   first, then `e Explain`, then `x Ignore`; `o Open` always stays.
  * - An answer sending, found among the ask's by the words it sends, so an
  *   edit that reorders them leaves the check on it, and none where no
  *   answer has them now: its lines held, the check at column W−2 on its
@@ -89,6 +89,8 @@ const FOLDED: AsksLine = { part: 'folded' }
 const IGNORE: Hint = ['x', 'Ignore']
 
 const SNOOZE: Hint = ['z', 'Snooze']
+
+const EXPLAIN: Hint = ['e', 'Explain']
 
 const OPEN: Hint = ['o', 'Open']
 
@@ -193,9 +195,9 @@ const answerRuns = (words: string, isPick: boolean, cells: number): Tagged<Answe
   return [...before, [{ text: cut(last, cells - widthOf(TAG)), tag: 'pick' }, { text: TAG, tag: 'tag' }]]
 }
 
-/** The foot's hints in `cells`: whole ones given way to fit, `z Snooze` first, then `x Ignore`; `o Open` always stays. */
+/** The foot's hints in `cells`: whole ones given way to fit, `z Snooze` first, then `e Explain`, then `x Ignore`; `o Open` always stays. */
 const footOf = (offersSnooze: boolean, cells: number): Hint[] =>
-  [[IGNORE, ...(offersSnooze ? [SNOOZE] : []), OPEN], [IGNORE, OPEN]].find(hints => hintsWidth(hints) <= cells) ?? [OPEN]
+  [[IGNORE, ...(offersSnooze ? [SNOOZE] : []), EXPLAIN, OPEN], [IGNORE, EXPLAIN, OPEN], [IGNORE, OPEN]].find(hints => hintsWidth(hints) <= cells) ?? [OPEN]
 
 /** Runs cut to `cells`, the one that runs past them cut with `…`, those after it dropped. */
 const cutRuns = (runs: readonly Tagged<AnswerTag>[], cells: number): Tagged<AnswerTag>[] =>

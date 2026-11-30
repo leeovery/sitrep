@@ -1,6 +1,6 @@
 /**
- * The lines the panel writes: a snooze, a wake, an answer or an ignore, and
- * one ask snoozed alone, each run as `sitrep snooze`, `sitrep wake` or
+ * The lines the panel writes: a snooze, a wake, an answer, an ignore or an
+ * explain, and one ask snoozed alone, each run as `sitrep snooze`, `sitrep wake` or
  * `sitrep answer` runs it (acts.ts), on the words the app gives the command
  * (`SitRepCLI.snooze`, `.wake`, `.answer`), so each is the command's own
  * line in the command's own file, refused as the command refuses it. An
@@ -17,9 +17,9 @@ import type { Io } from '../io'
 import type { Write } from './state'
 
 /** The command each write runs. */
-const COMMANDS: Record<Write['command'], SessionCommand> = { snooze, wake, answer, ignore: answer, snoozeAsk: snooze }
+const COMMANDS: Record<Write['command'], SessionCommand> = { snooze, wake, answer, ignore: answer, explain: answer, snoozeAsk: snooze }
 
-/** The words `sitrep` is given after the command's name: a snooze's time, where it has one, its session, then after `--` the asks its row showed, so none reads as a flag; an answer's session and what its ask wanted, then after `--` the ask and its answer. */
+/** The words `sitrep` is given after the command's name: a snooze's time, where it has one, its session, then after `--` the asks its row showed, so none reads as a flag; an answer's session and what its ask wanted, then `--ignore` or `--explain` in place of an answer, and after `--` the ask and its answer, where it has one. */
 export const wordsOf = (write: Write): string[] => {
   switch (write.command) {
     case 'wake':
@@ -32,6 +32,8 @@ export const wordsOf = (write: Write): string[] => {
       return ['--session', write.session, '--wants', write.wants, '--', write.ask, write.answer]
     case 'ignore':
       return ['--session', write.session, '--wants', write.wants, '--ignore', '--', write.ask]
+    case 'explain':
+      return ['--session', write.session, '--wants', write.wants, '--explain', '--', write.ask]
   }
 }
 
