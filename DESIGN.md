@@ -2595,7 +2595,13 @@ app (see "The menu bar").
       request can take it in, and is taken off if it drops on its way. An
       attachment counts only while a prompt counted waits for it: a resume
       raises old ones again, which would otherwise stand in for a prompt
-      raised after them. A task's notification raises its `prompt.submit`
+      raised after them. One raised again while a prompt counted is still
+      in its hooks can still stand in for it, a peer's message or a task's
+      notification, Lee's own being held as it arrives: accepted (review,
+      30 November 2026), no probe saying a resume raises old ones past its
+      first request. A slash command typed in the moment before sitrep
+      hears its turn start is counted against the turn before, and goes
+      unseen: accepted too. A task's notification raises its `prompt.submit`
       as it is delivered, just before its attachment; a subagent's own
       task's notification goes into the subagent's request and raises no
       `prompt.submit` (probed 30 November 2026). One never attached, as one

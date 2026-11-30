@@ -13,7 +13,8 @@
  * way. A subagent's own task's notification goes into the subagent's
  * request with no `prompt.submit`, so only the main loop's attachments
  * count; and none beyond the prompts counted, as a resume raises old ones
- * again, so none can stand in for a prompt raised after it.
+ * again, so none can stand in for a prompt raised after it (one raised
+ * again while a counted prompt is still in its hooks can: accepted).
  *
  * A slash command Lee types mid-turn waits in the queue too, raising nothing
  * but the prompt box's clear until the turn ends (live, 30 November 2026).

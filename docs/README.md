@@ -4,7 +4,7 @@ Find the page for what you want to do. Each line says what the page answers.
 
 ## Get started
 
-- [The README](../README.md): what SitRep does, how to install it, and the first steps.
+- [The README](../README.md): what SitRep does, how to install it, and how to start.
 - [Installing and removing SitRep](install.md): what the install sets up, what SitRep asks macOS for, and how to update or remove it.
 - [The board in Claude Code](pane.md): what the pane and the band show, and how to move around the board.
 - [How Claude keeps the board](claude-and-sitrep.md): when Claude starts a session, when it asks, and the tools it uses.
