@@ -35,6 +35,7 @@ Settled with Lee on 16 October 2026.
 | **ask** | Something only Lee can do or decide, posted by Claude. Counted on the band, unless snoozed. | |
 | **parked** | Something raised and put off, to circle back to. Its project's, naming the session that parked it (11 November 2026; see "Parked items are the project's"). Not counted; Lee drops one from the pane (18 November 2026; see "Dropping a parked item"). | |
 | **reply** | Lee's answer to an ask, or a pick-up of a parked item, waiting in Ready to send. | |
+| **explain** | Lee's press asking Claude to explain an ask in the chat, or to resolve it where it no longer stands (30 November 2026; see "Explaining an ask"). Sent at once; no answer, so the ask still waits on Lee. | `? explain`, Explain |
 | **resolved** | An item done with: an ask a reply closed, or any item Claude resolved. Resolved lists a session's resolved asks. | |
 | **snoozed** | A session Lee put off until a time, its asks and its turn together (13 November 2026; an ask alone from 23 October; see "Snooze"): nothing of it counts as waiting on Lee until then, and it is back as it wakes, as Lee wakes it, as a new ask lands there, or as Lee writes to it; snoozed until it moves, as its turn next ends too. | Snoozed |
 | **finished** | A session Claude or Lee finished, once it was complete with nothing left on it; what it parked is its project's, and stays. | |
@@ -1465,9 +1466,9 @@ shape is ever shown as a word:
 
 | Claude asks for | Buttons |
 |---|---|
-| **a yes**: a go, an approval, "it works", "done" | `✓ <its yes>` · `✎ comment` · `✕ ignore` |
-| **a choice** | one button per option, the one Claude recommends ending `· recommended`, in a darker lilac, inside it · `✎ comment` · `✕ ignore` |
-| **words**: an answer, a command's output, feedback | `✎ Answer` · `✕ ignore` |
+| **a yes**: a go, an approval, "it works", "done" | `✓ <its yes>` · `✎ comment` · `✕ ignore` · `? explain` |
+| **a choice** | one button per option, the one Claude recommends ending `· recommended`, in a darker lilac, inside it · `✎ comment` · `✕ ignore` · `? explain` |
+| **words**: an answer, a command's output, feedback | `✎ Answer` · `✕ ignore` · `? explain` |
 
 - **The yes is in Claude's words.** Claude gives the button's label as the
   verb Lee is giving: `✓ Go` on "Give the go for stage 3", `✓ Approve`,
@@ -1584,6 +1585,8 @@ shape is ever shown as a word:
     gone, so it recommends none now.`), refusing nothing. Gone, it does not
     come back with its option.
 - **Ignore** tells Claude Lee has seen it and won't act on it.
+- **Explain** has Claude explain it in the chat, or resolve it where it no
+  longer stands, sent at once (30 November 2026; see "Explaining an ask").
 - **Snooze** follows the buttons, dim, on an ask waiting on Lee: none while
   it waits on Claude (Lee's comment) or on a reply of Lee's on its way, once
   it is snoozed, nor in a finished session, where nothing waits on Lee; nor
@@ -2044,6 +2047,78 @@ comment is still its answer, closing it, so its button reads `✎ answer`,
 the band `answers`, and the transcript `Your answer waits…`. An edit that
 leaves such an ask's shape as it is keeps its kind (see Storage), so the
 replies queued for it, or on their way, keep their meaning.
+
+### Explaining an ask
+
+Decided with Lee on 30 November 2026. An ask goes on the board, the hours
+pass and the work moves on; Lee comes back to the session, and the ask's
+one line no longer says enough. The board is kept short by design, and
+what the ask is about sits somewhere in the window's scrollback, maybe
+thousands of lines up. Until then Lee wrote a comment to have Claude
+explain it, which is no comment: it handed the ask to Claude. Lee: "The
+explain button should just be to prompt Claude to explain what the ask is
+in the chat … If it's no longer relevant, get rid of it. No point
+explaining and labouring the fact."
+
+**Explain** asks Claude to explain an ask in the chat, or to resolve it
+where it no longer stands. It is no answer and no comment: it carries no
+words of Lee's, and the ask still waits on Lee throughout, counted where a
+waiting ask counts, Snooze offered, its answers there to press. Every ask
+waiting on Lee offers it, a yes, a choice or a words ask alike, on every
+surface that answers asks:
+
+| Surface | Explain | Then |
+|---|---|---|
+| the pane | `? explain`, after `✕ ignore` | sends at once |
+| the asks panel | Explain, in the foot; key `e` | sends, and jumps to the session |
+| the terminal view | `e Explain`, in the foot | sends, and runs the resume command |
+
+- **It sends at once,** on its own (Lee's choice, 30 November 2026, over
+  queuing it in Ready to send as every other press on the pane queues):
+  one press, and the explanation comes. On the pane it is a send of its
+  own, sealed as every send is (see "A send is sealed", under "Ready to
+  send"): for this session it goes in after Claude's current step,
+  `on its way to this session` with its `↺ take back` while the window
+  holds it; for another session's ask it goes into that session's inbox,
+  and that session's window has its Claude explain it there. Replies
+  queued in Ready to send stay queued, and go with Lee's next send. While
+  the explain is in a send, the ask's buttons give way as for any reply
+  sent from the pane; once Claude has it they are back, `? explain` with
+  them.
+- **The notch and the terminal view take Lee there**, since the
+  explanation is in the chat: Explain writes it into the session's inbox
+  (`sitrep answer <ask> --explain`) and jumps as Open in Claude ↗ does, or,
+  in the terminal view, runs the resume command as `o` does. It has no two
+  seconds to undo, as an answer has: it decides nothing, and the jump has
+  gone. A refusal, the ask closed meanwhile, posts a banner "Not
+  explained" over the CLI's words, the jump going all the same.
+- **One at a time.** An ask with Lee's explain on its way takes no second:
+  `sitrep answer --explain` writes nothing and says nothing, so a second
+  press on the notch only jumps. Once Claude has it, Explain sends again.
+
+**What Claude reads.** The explain goes in Lee's message as a line of its
+own, and the line under it says what to do:
+
+```
+From the board:
+- Ship round 2, or redraw? → explain
+  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again. If it no longer stands, resolve it and say so in a line.
+```
+
+So Claude either explains, the ask still open and waiting on Lee, who
+answers it on the board or in the chat as ever; or resolves it, with no
+ceremony, and says in a line that the work has moved on. The ask tool's
+description names it beside the other replies.
+
+**How it goes in** (see "Which replies go in", under Delivery). An explain
+is a reply of its own verdict, `explain`, which every ask takes, with no
+note. It is on its way until delivered or void, but bars nothing and moves
+nothing: the ask stands waiting on Lee as it was, never `replied`, and a
+delivered explain is never its answer. It goes void, and is dropped from a
+held message, on anything that settles its ask: closed by Claude
+(`resolved`), by Lee's answer delivered first or in the same message
+(`answered`), dropped, or its session finished. An edit leaves it on its
+way, since every ask takes it: Claude explains the ask as it stands.
 
 ### Ready to send
 
@@ -3040,6 +3115,13 @@ app (see "The menu bar").
   - **Delivery.** A delivered answer closes its item, as Lee's, and voids
     the other answers on their way to it, `answered`, leaving a comment on
     its way to go in; a delivered comment voids nothing.
+  - **An explain** (30 November 2026; see "Explaining an ask") is neither
+    an answer nor a comment: on its way it bars nothing, and the ask still
+    waits on Lee; delivered, it moves nothing. Every ask takes it, so no
+    edit leaves it unfitting. It goes void on any close, where a comment
+    may still go in: `resolved`, `answered` (Lee's answer delivered first,
+    or carried in the same message), `dropped` or `finished`. A second
+    explain to an ask with one on its way is never written.
 
   So one window gives Claude one answer to an item. While its send waits
   out Claude's turn it delivers nothing else; an answer that came into the
@@ -6785,10 +6867,12 @@ first:
   with no options to choose from. Until 25 November 2026 it had one
   outlined row, its keycap holding ↗, reading "Answer in Claude", which
   jumped as Open in Claude ↗ does (Lee: it duplicated it).
-- **The foot:** Ignore and Snooze ▾, in the soft grey, and an outlined
-  "Open in Claude ↗" at its right, which jumps, for every ask. Snooze ▾
-  shows only while Snooze offers a time, as the pane's snooze button does:
-  with every time switched off, or each passed for today, it is gone.
+- **The foot:** Ignore, Snooze ▾ and Explain, in the soft grey, and an
+  outlined "Open in Claude ↗" at its right, which jumps, for every ask.
+  Snooze ▾ shows only while Snooze offers a time, as the pane's snooze
+  button does: with every time switched off, or each passed for today, it
+  is gone. Explain writes Lee's explain and jumps, as Open in Claude ↗
+  does, with no hold (30 November 2026; see "Explaining an ask").
 
 Keys answer since 26 November 2026, the rows showing their numbers only
 while the panel holds the keys (see "Keys"). Until then no keys answered,
@@ -7000,6 +7084,7 @@ see "Answering from the panel").
 | `z` | snoozes: on a row that needs Lee, the snooze menu; on a snoozed row, wakes it; in the asks panel, the snooze menu for the ask shown; in a snooze menu, closes it |
 | `1`–`9` | chooses by number in what is open: a snooze menu's times, an ask's answers |
 | `x` | ignores the ask shown; on the pane, presses ✕ |
+| `e` | explains the ask shown: in the asks panel, Explain, which jumps; in the terminal view, `e Explain`, which runs the resume command (30 November 2026; see "Explaining an ask") |
 | `←` `→` | on the notch, steps along one line out from it: the arrow pointing away from the notch opens the lit row's asks panel and pages on through its asks; the arrow pointing back pages back and, from the first ask, closes it; in the terminal view, with a row's asks open, pages them, as the dots lie |
 | `s` | folds or unfolds Snoozed |
 | `esc` | closes the innermost: a menu, then the asks panel, then the panel; in the terminal view, the menu, else the band |
@@ -11349,7 +11434,7 @@ look", the pick on its page "FINAL · one line, asks under the row · signed off
   - **What opens:** the row's name and project; the ask's title; "Asked
     4m ago" with page dots, `━━` orange for the ask shown; its answers,
     each after its number, Claude's pick first, in the lilac with
-    "· Recommended"; and `x Ignore  z Snooze  o Open`. The band lies over
+    "· Recommended"; and `x Ignore  z Snooze  o Open` (`e Explain` joined it on 30 November 2026; see "Explaining an ask"). The band lies over
     all of it, one card, as the asks panel stands on its own black. A words
     ask opens its session by `o`.
   - **Two seconds to undo:** a digit or a tap holds the answer, its row
