@@ -612,7 +612,7 @@ export const drawWrite = (
       ]
 }
 
-/** What a queued reply's words are written again as: an answer, a pick-up's note, else a comment, alone or with a yes or a choice; nothing for an ignore. */
+/** What a queued reply's words are written again as: an answer, a pick-up's note, else a comment, alone or with a yes or a choice; nothing for an ignore or an explain. */
 const REWRITTEN_AS: Record<Verdict, SitrepAnswering['as'] | undefined> = {
   yes: 'comment',
   choose: 'comment',
@@ -620,6 +620,7 @@ const REWRITTEN_AS: Record<Verdict, SitrepAnswering['as'] | undefined> = {
   comment: 'comment',
   ignore: undefined,
   pickup: 'pickup',
+  explain: undefined,
 }
 
 /**

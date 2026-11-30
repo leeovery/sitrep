@@ -12,6 +12,7 @@ import {
   boardText,
   checkAnswer,
   checkAsk,
+  checkExplain,
   checkFinish,
   checkMove,
   checkMoveTo,
@@ -32,6 +33,8 @@ import {
   type ProjectParked,
   type ProjectSessions,
   type Random,
+  type ReplyBody,
+  type Session,
 } from '../core'
 import type { Arg, Fields, Flag, Grammar } from './args'
 import { boardJson, listing, listJson, listText } from './output'
@@ -124,7 +127,7 @@ const quietly = (checked: Checked<Body>): Checked<Outcome> => posted(checked, ()
 const ASKS_SHOWN: Arg = {
   field: 'ask',
   about: `each ask the session's row shows, by its id, as the board lists it: an ask waiting on ${USER.name} left out refuses the snooze, so none is snoozed unseen; none for a row of its turn alone`,
-  or: 'ask',
+  or: ['ask'],
   isMany: true,
 }
 
@@ -223,16 +226,33 @@ const board: SessionCommand = {
   }),
 }
 
+/** An explain as it comes out: its line, printing nothing; nothing at all where one is on its way already. */
+const explained = (
+  checked: Checked<Omit<ReplyBody, 'id'> | undefined>,
+  session: Session,
+  random: Random,
+): Checked<Outcome> => {
+  if (!checked.ok) {
+    return checked
+  }
+
+  const { value } = checked
+
+  return value === undefined
+    ? { ok: true, value: { post: [], print: '' } }
+    : posted(withId({ ok: true, value }, session, random), () => '')
+}
+
 export const answer: SessionCommand = {
   name: 'answer',
-  about: `Answer a yes, a choice or a words ask, or ignore any ask, as ${USER.name} does on the board: into the session's inbox, which its window gives Claude as ${USER.possessive} own message, now or once a window takes the session up. Words keep to one line. A comment and a permission prompt need Claude Code's prompt. Prints nothing.`,
+  about: `Answer a yes, a choice or a words ask, or ignore any ask, as ${USER.name} does on the board: into the session's inbox, which its window gives Claude as ${USER.possessive} own message, now or once a window takes the session up. Words keep to one line. With --explain, Claude explains the ask in the chat, or resolves it if it no longer stands: no answer, so the ask still waits on ${USER.name}; with an explain on its way to it already, it writes nothing. A comment and a permission prompt need Claude Code's prompt. Prints nothing.`,
   grammar: {
     args: [
       { field: 'ask', about: "the ask's id, as the board lists it" },
       {
         field: 'answer',
         about: "a yes ask's yes, one of a choice ask's options, or a words ask's words",
-        or: 'ignore',
+        or: ['ignore', 'explain'],
       },
     ],
     flags: {
@@ -241,11 +261,16 @@ export const answer: SessionCommand = {
         form: 'switch',
         about: `in place of an answer: ${USER.name} has seen it and won't act on it`,
       },
+      explain: {
+        field: 'explain',
+        form: 'switch',
+        about: `in place of an answer: Claude explains it in the chat, or resolves it if it no longer stands; it still waits on ${USER.name}`,
+      },
       wants: {
         field: 'wants',
         form: 'one',
         value: WANTS.join('|'),
-        about: `what the ask wanted as ${USER.name} saw it: refused if it now wants something else`,
+        about: `what the ask wanted as ${USER.name} saw it: an answer or an ignore is refused if it now wants something else`,
       },
       ...SESSION,
     },
@@ -253,7 +278,9 @@ export const answer: SessionCommand = {
   on: 'session',
   into: 'inbox',
   act: ({ session }, input, { random, version }) =>
-    posted(withId(checkAnswer(session, input, version), session, random), () => ''),
+    input.explain === true
+      ? explained(checkExplain(session, input, version), session, random)
+      : posted(withId(checkAnswer(session, input, version), session, random), () => ''),
 }
 
 export const snooze: SessionCommand = {

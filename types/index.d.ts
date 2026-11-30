@@ -16,7 +16,14 @@ export type SitrepWants = 'yes' | 'choice' | 'words'
 
 export type SitrepAskKind = 'review' | 'decide' | 'try' | 'do'
 
-export type SitrepVerdict = 'yes' | 'choose' | 'answer' | 'comment' | 'ignore' | 'pickup'
+export type SitrepVerdict =
+  | 'yes'
+  | 'choose'
+  | 'answer'
+  | 'comment'
+  | 'ignore'
+  | 'pickup'
+  | 'explain'
 
 export type SitrepDelivery = 'delivered' | 'waiting' | 'closed' | 'void'
 

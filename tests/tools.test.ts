@@ -390,7 +390,7 @@ test('edit gives a decide written before asks had options a new title, its optio
   )
 })
 
-test('the ask and edit tools take wants, yes, options and needs; the ask says how to choose a shape, word its yes, and say it in the chat', () => {
+test("the ask and edit tools take wants, yes, options and needs; the ask says how to choose a shape, word its yes, say it in the chat, and what the user's explain asks", () => {
   const [ask, edit] = ['ask', 'edit'].map(name => SPECS.find(spec => spec.name === name))
 
   for (const field of ['wants', 'yes', 'options', 'needs']) {
@@ -408,6 +408,9 @@ test('the ask and edit tools take wants, yes, options and needs; the ask says ho
   )
   expect(ask?.description).toContain(
     'say it in full in the chat as well, after your last tool call: the board never stands in for the chat.',
+  )
+  expect(ask?.description, "the user's explain, beside the other replies").toContain(
+    'an explain asks you to explain the ask in the chat and put it to the user again, or, if it no longer stands, to resolve it and say so in a line, and leaves it waiting on the user.',
   )
 })
 

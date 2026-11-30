@@ -14,6 +14,7 @@ import {
   checkAnswer,
   checkAsk,
   checkDrop,
+  checkExplain,
   checkEdit,
   checkFinish,
   checkJoin,
@@ -152,10 +153,14 @@ test("a board message's lines, each way it leaves an ask, name no person and gue
     { item: 'k1', verdict: 'yes' },
     { item: 'k2', verdict: 'comment', note: 'After lunch' },
     { item: 'k3', verdict: 'comment', note: 'Still fails' },
+    { item: 'k4', verdict: 'explain' },
     { item: 'p1', verdict: 'pickup' },
   ])?.text
 
   expect(message).toContain('This closes the ask: nothing more to do with it.')
+  expect(message).toContain(
+    'The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again.',
+  )
   expect(message).toContain(
     'An answer from the user to this ask, sent apart from this message, closes it.',
   )
@@ -245,6 +250,12 @@ test("every refusal core's checks give names no person and guesses at no pronoun
     checkAnswer(SESSION, { ask: 'k1', answer: 'Go' }),
     checkAnswer(SESSION, { ask: 'k1', answer: 'Approve', ignore: true }),
     checkAnswer(SESSION, { ask: 'p1', answer: 'Yes' }),
+    checkExplain(FINISHED, { ask: 'k1' }),
+    checkExplain(SESSION, { ask: 'k9' }),
+    checkExplain(SESSION, { ask: 'k2' }),
+    checkExplain(SESSION, { ask: 'k3' }),
+    checkExplain(SESSION, { ask: 'k1', ignore: true }),
+    checkExplain(SESSION, { ask: 'k1', answer: 'Approve' }),
     checkSnooze(FINISHED, { ask: ['k1'], until: LATER }, NOW),
     checkSnooze(SESSION, { ask: [], until: LATER }, NOW),
     checkSnooze(QUIET, { ask: [], until: LATER }, NOW),
@@ -266,5 +277,14 @@ test("every refusal core's checks give names no person and guesses at no pronoun
     "A project's name is one line, as the user would say it, with a letter or a digit.",
   )
   expect(refusals).toContain('you dropped it already.')
+  expect(refusals).toEqual(
+    expect.arrayContaining([
+      'That ask is closed already.',
+      'Your reply to that ask is on its way to Claude.',
+      "That ask waits on Claude: your comment is Claude's to act on.",
+      'Give --ignore or --explain, not both.',
+      'Give an answer or --explain, not both.',
+    ]),
+  )
   expect(refusals.join('\n')).not.toMatch(PERSON)
 })

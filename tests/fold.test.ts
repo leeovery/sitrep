@@ -15,6 +15,8 @@ import {
   reply,
   resolve,
   scripted,
+  snooze,
+  snoozeSession,
   status,
   unfinish,
   yesAsk,
@@ -491,6 +493,26 @@ test('a pick-up and its mark, written together into a finished session, pick its
     ['r1', 'delivered', undefined],
   ])
   expect(session.updatedAt, 'nor does it move its time').toBe(T0 + MIN)
+})
+
+test("Lee's explain wakes his snooze of the session as any reply of his to an ask it holds does, and leaves his own snooze of the ask standing, delivered or not: it moves nothing of the ask", () => {
+  const asked: Line = [T0, yesAsk('k1', 'Review round 1')]
+  const until = T0 + 2 * 60 * MIN
+  const inbox = { [CLI]: file([T0 + 2 * MIN, reply('e1', 'k1', 'explain')]) }
+  const sessionSnoozed = fold({
+    logs: { [W1]: file(asked, [T0 + MIN, snoozeSession(until, 'k1')]) },
+    inbox,
+  })
+  const askSnoozed = (...more: Line[]) =>
+    fold({ logs: { [W1]: file(asked, [T0 + MIN, snooze('k1', until)], ...more) }, inbox })
+
+  expect(sessionSnoozed.snooze).toBeUndefined()
+  expect(sessionSnoozed.waiting).toBe(1)
+
+  for (const session of [askSnoozed(), askSnoozed([T0 + 3 * MIN, delivered('e1')])]) {
+    expect(session.asks[0]).toMatchObject({ state: 'waiting', snoozedUntil: until })
+    expect(session.waiting).toBe(0)
+  }
 })
 
 test('two windows picking up one item each give their Claude the pick-up: both delivered, the item picked once', () => {

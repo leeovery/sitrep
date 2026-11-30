@@ -8,11 +8,15 @@ import {
   deliveredMark,
   deliverer,
   deliveryOf,
+  explainOnItsWay,
+  fits,
   FROM_THE_BOARD,
   messageText,
   parseEntries,
+  replyOnItsWay,
   replyState,
   sentLines,
+  settledBy,
   STALE_MS,
   standingComment,
   takenOff,
@@ -1083,6 +1087,193 @@ test("under its item, the board shows a yes in its button's words and a choice a
   ).toBe('pick it up, with a comment: “Before the release”')
 })
 
+/** Lee's explain of k1, the review, in the CLI's letters a minute in. */
+const EXPLAINED = { [CLI]: file([T0 + MIN, reply('e1', 'k1', 'explain')]) }
+
+test('every ask takes an explain with nothing more, whatever it wants back, one read from its kind too; none with words or an option, and no parked item', () => {
+  const session = fold({ logs: { [W1]: file(...SHAPED, ...OLD, [T0, PARKED]) } })
+  const fitsIn = (id: string, extra: { option?: string; note?: string } = {}) => {
+    const item = session.items.get(id)
+
+    return item !== undefined && fits(item, { item: id, verdict: 'explain', ...extra })
+  }
+
+  for (const id of ['k5', 'k6', 'k2', ...Object.values(OLD_IDS)]) {
+    expect(fitsIn(id), id).toBe(true)
+  }
+
+  expect(fitsIn('k6', { note: 'Why now?' })).toBe(false)
+  expect(fitsIn('k2', { option: 'Forever' })).toBe(false)
+  expect(fitsIn('p1')).toBe(false)
+})
+
+test("Lee's explain goes in his message as a line of its own, and the line under it asks Claude to explain the ask in the chat, or resolve it where it no longer stands, whatever else is on its way to it apart", () => {
+  const session = fold({ logs: { [W1]: file(...POSTED) } })
+  const apart = fold({
+    logs: { [W1]: file(...POSTED) },
+    inbox: { [SENDER]: file([T0 + MIN, reply('r1', 'k2', 'choose', { option: 'Forever' })]) },
+  })
+  const explained = [
+    FROM_THE_BOARD,
+    '- Keep the ledger 400 days, or forever? → explain',
+    '  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again. If it no longer stands, resolve it and say so in a line.',
+  ].join('\n')
+
+  expect(boardMessage(session, [{ item: 'k2', verdict: 'explain' }])?.text).toBe(explained)
+  expect(boardMessage(apart, [{ item: 'k2', verdict: 'explain' }])?.text).toBe(explained)
+})
+
+test("a comment and an explain to one ask in one message both go: under the last, the explain asked for, then where the comment leaves the ask", () => {
+  const session = fold({ logs: { [W1]: file(...POSTED) } })
+
+  expect(
+    boardMessage(session, [
+      { item: 'k1', verdict: 'explain' },
+      { item: 'k1', verdict: 'comment', note: 'Thinner bars' },
+    ])?.text,
+  ).toBe(
+    [
+      FROM_THE_BOARD,
+      '- Review Tickets & Replies, round 1 → explain',
+      '- Review Tickets & Replies, round 1 → comment: “Thinner bars”',
+      '  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again. If it no longer stands, resolve it and say so in a line.',
+      '  This leaves the ask open: act on it, then resolve it, or reword it with edit to hand it back to the user.',
+    ].join('\n'),
+  )
+})
+
+test("a message carrying Lee's answer to an ask carries no explain of it, a yes, a choice, an ignore or an old decide's comment alike: the answer closes the ask, and an explain of another ask still goes", () => {
+  const session = fold({ logs: { [W1]: file(...POSTED, ...OLD) } })
+  const answers: ReplyFields[] = [
+    { item: 'k1', verdict: 'yes' },
+    { item: 'k2', verdict: 'choose', option: 'Forever' },
+    { item: 'k4', verdict: 'ignore' },
+    { item: 'o2', verdict: 'comment', note: 'Forever' },
+  ]
+
+  for (const answer of answers) {
+    const explain = { item: answer.item, verdict: 'explain' } as const
+    const other = { item: 'k3', verdict: 'explain' } as const
+
+    expect(boardMessage(session, [explain, answer, other])?.replies, answer.verdict).toEqual([
+      answer,
+      other,
+    ])
+    expect(boardMessage(session, [answer, explain])?.lines, answer.verdict).toEqual(
+      boardMessage(session, [answer])?.lines,
+    )
+  }
+})
+
+test("an explain left out beside Lee's answer stays in the inbox until that answer is delivered, then goes void, answered: nothing is left to deliver", () => {
+  const presence = { [W1]: seen(W1, NOW) }
+  const inbox = {
+    [CLI]: file(
+      [T0 + MIN, reply('e1', 'k1', 'explain')],
+      [T0 + MIN, reply('r1', 'k1', 'yes')],
+      [T0 + MIN, reply('e2', 'k3', 'explain')],
+    ),
+  }
+  const waiting = fold({ logs: { [W1]: file(...POSTED) }, inbox, presence })
+  const message = boardMessage(waiting, toDeliver(waiting, W1))
+
+  expect(message?.text).toBe(
+    [
+      FROM_THE_BOARD,
+      '- Review Tickets & Replies, round 1 → Approve',
+      '  This closes the ask: nothing more to do with it.',
+      '- Try signing in on the iPad → explain',
+      '  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again. If it no longer stands, resolve it and say so in a line.',
+    ].join('\n'),
+  )
+
+  const carried = (message?.replies ?? []).map(each => each.id)
+  const marked = fold({
+    logs: { [W1]: file(...POSTED, [T0 + 2 * MIN, delivered(...carried)]) },
+    inbox,
+    presence,
+  })
+
+  expect(marked.replies.map(each => [each.id, each.delivery, each.voided])).toEqual([
+    ['e1', 'void', 'answered'],
+    ['r1', 'delivered', undefined],
+    ['e2', 'delivered', undefined],
+  ])
+  expect(toDeliver(marked, W1)).toEqual([])
+})
+
+test("Lee's explain on its way leaves its ask waiting on him: counted, offered a snooze, with no reply of his on its way nor standing, and no bar to an answer", () => {
+  const session = fold({ logs: { [W1]: file(...POSTED) }, inbox: EXPLAINED })
+  const ask = session.asks[0]!
+
+  expect(ask.replies).toMatchObject([{ id: 'e1', verdict: 'explain', delivery: 'closed' }])
+  expect(explainOnItsWay(ask)?.id).toBe('e1')
+  expect(waitsOnLee(ask)).toBe(true)
+  expect(replyOnItsWay(ask)).toBeUndefined()
+  expect(replyState(ask)).toBeUndefined()
+  expect(ask.answerOnItsWay).toBeUndefined()
+  expect(session.waiting).toBe(4)
+  expect(checkSnoozeAsk(session, 'k1', NOW + MIN, NOW).ok).toBe(true)
+  expect(barredBy(ask, 'yes')).toBeUndefined()
+})
+
+test("Lee's explain, delivered, moves nothing: its ask waits on him as it was, never replied, with no answer and no reply standing; once Claude closes the ask after, no reply of his was left undelivered", () => {
+  const explained = [...POSTED, ...sent(T0 + 2 * MIN, 'e1', 'k1', 'explain')]
+  const session = fold({ logs: { [W1]: file(...explained) } })
+  const ask = session.asks[0]!
+  const leftByClaude = fold({
+    logs: { [W1]: file(...POSTED, [T0 + 2 * MIN, resolve('k1')]) },
+    inbox: EXPLAINED,
+  })
+
+  expect(ask).toMatchObject({
+    state: 'waiting',
+    openedAt: T0,
+    replies: [{ delivery: 'delivered' }],
+  })
+  expect(ask.answer).toBeUndefined()
+  expect(explainOnItsWay(ask)).toBeUndefined()
+  expect(replyState(ask)).toBeUndefined()
+  expect(session.waiting).toBe(4)
+  expect(leftByClaude.replies).toMatchObject([{ id: 'e1', voided: 'resolved' }])
+  expect(replyState(leftByClaude.asks[0]!)).toBeUndefined()
+})
+
+test("an explain on its way is settled as a held message judges it by its ask closing alone: by Claude, or by Lee's answer delivered first, as an answer is; an edit leaves it fitting", () => {
+  const settled = (logs: Line[], letters = '') => {
+    const session = fold({ logs: { [W1]: file(...POSTED, ...logs) }, inbox: { [CLI]: letters } })
+
+    return settledBy(session.asks[0]!, { id: 'e1', item: 'k1', verdict: 'explain' })
+  }
+
+  expect(settled([]), 'on its way').toBeUndefined()
+  expect(settled([[T0 + 2 * MIN, DECIDED]]), 'edited').toBeUndefined()
+  expect(settled([[T0 + 2 * MIN, resolve('k1')]]), 'closed by Claude').toBe('resolved')
+  expect(settled(sent(T0 + 2 * MIN, 'r1', 'k1', 'yes')), "closed by Lee's yes").toBe('answered')
+  expect(settled(sent(T0 + 2 * MIN, 'r1', 'k1', 'ignore')), "or his ignore").toBe('answered')
+  expect(
+    settled([], file([T0 + MIN, reply('r1', 'k1', 'yes')])),
+    "Lee's answer still on its way",
+  ).toBeUndefined()
+})
+
+test("Claude's edit rewording an ask Lee commented on hands it back though his explain is on its way: the explain moves nothing", () => {
+  const explainedAfter = { [CLI]: file([T0 + 2 * MIN, reply('e1', 'k3', 'explain')]) }
+  const session = fold({
+    logs: { [W1]: file(...POSTED, ...COMMENTED_ON, [T0 + 3 * MIN, RETITLED_TRY]) },
+    inbox: explainedAfter,
+  })
+
+  expect(k3Of(session)).toMatchObject({ state: 'waiting', openedAt: T0 + 3 * MIN })
+  expect(session.replies.find(each => each.id === 'e1')?.delivery).toBe('closed')
+})
+
+test("under its ask, the board shows Lee's explain as its button reads", () => {
+  const review = fold({ logs: { [W1]: file(...POSTED) } }).asks[0]!
+
+  expect(answerOf(review, { item: 'k1', verdict: 'explain' })).toBe('? explain')
+})
+
 test('replies sent into an inbox are delivered once every one is marked; until then they wait on the window, or for one', () => {
   const letters = {
     [SENDER]: file([T0 + MIN, reply('r1', 'k1', 'yes')], [T0 + MIN, reply('r2', 'k4', 'yes')]),
@@ -1949,6 +2140,131 @@ const REPLY_RULES: ReplyRule[] = [
     ],
     replies: ['c0 delivered', 'a1 void changed', 'a2 delivered'],
     k1: 'ignored',
+  },
+  {
+    rule: "an explain on its way leaves its ask waiting on Lee, counted as one: it is no reply of Lee's that moves it",
+    letters: [to(1, 'e1', 'k1', 'explain')],
+    replies: ['e1 waiting'],
+    k1: 'waiting',
+    waiting: 4,
+  },
+  {
+    rule: 'an explain bars no answer: both go in',
+    letters: [to(1, 'e1', 'k1', 'explain'), to(2, 'r1', 'k1', 'yes')],
+    replies: ['e1 waiting', 'r1 waiting'],
+    waiting: 3,
+  },
+  {
+    rule: 'an answer on its way bars no explain',
+    letters: [to(1, 'r1', 'k1', 'yes'), to(2, 'e1', 'k1', 'explain')],
+    replies: ['r1 waiting', 'e1 waiting'],
+  },
+  {
+    rule: 'a delivered explain moves nothing: its ask waits on Lee as it did, never replied',
+    logs: [[at(2), delivered('e1')]],
+    letters: [to(1, 'e1', 'k1', 'explain')],
+    replies: ['e1 delivered'],
+    k1: 'waiting',
+    waiting: 4,
+  },
+  {
+    rule: 'a delivered explain voids nothing: the answer on its way still goes in',
+    logs: [[at(2), delivered('e1')]],
+    letters: [to(1, 'r1', 'k1', 'yes'), to(1, 'e1', 'k1', 'explain')],
+    replies: ['r1 waiting', 'e1 delivered'],
+    k1: 'waiting',
+  },
+  {
+    rule: "Claude's close voids an explain on its way, resolved",
+    logs: [[at(2), resolve('k1')]],
+    letters: [to(1, 'e1', 'k1', 'explain')],
+    replies: ['e1 void resolved'],
+  },
+  {
+    rule: 'a delivered answer voids an explain on its way, answered, where a comment on its way still goes in',
+    logs: [[at(2), delivered('r1')]],
+    letters: [
+      to(1, 'e1', 'k1', 'explain'),
+      to(1, 'c1', 'k1', 'comment', TIGHTEN),
+      to(1, 'r1', 'k1', 'yes'),
+    ],
+    replies: ['e1 void answered', 'c1 waiting', 'r1 delivered'],
+    k1: 'closed',
+  },
+  {
+    rule: 'and so does a delivered ignore',
+    logs: sent(at(2), 'r1', 'k1', 'ignore'),
+    letters: [to(1, 'e1', 'k1', 'explain')],
+    replies: ['e1 void answered', 'r1 delivered'],
+    k1: 'ignored',
+  },
+  {
+    rule: "an explain reaching an ask Lee's answer closed is void, answered",
+    logs: sent(at(1), 'r1', 'k1', 'yes'),
+    letters: [to(2, 'e1', 'k1', 'explain')],
+    replies: ['r1 delivered', 'e1 void answered'],
+  },
+  {
+    rule: 'an explain reaching an ask Claude closed is void, resolved',
+    logs: [[at(1), resolve('k1')]],
+    letters: [to(2, 'e1', 'k1', 'explain')],
+    replies: ['e1 void resolved'],
+  },
+  {
+    rule: 'finishing the session voids an explain on its way, finished',
+    logs: [[at(2), finish('lee')]],
+    letters: [to(1, 'e1', 'k1', 'explain')],
+    replies: ['e1 void finished'],
+  },
+  {
+    rule: 'every ask takes an explain, so no edit leaves one unfit: it stays on its way through the ask becoming a choice, then words',
+    logs: [
+      [at(2), DECIDED],
+      [at(3), WORDED],
+    ],
+    letters: [to(1, 'e1', 'k1', 'explain')],
+    replies: ['e1 waiting'],
+    k1: 'waiting',
+    waiting: 4,
+  },
+  {
+    rule: 'an explain with words fits no ask: void, changed',
+    letters: [to(1, 'e1', 'k1', 'explain', TIGHTEN)],
+    replies: ['e1 void changed'],
+  },
+  {
+    rule: "a mark delivers an explain void as resolved, its message having crossed Claude's close, which stands: it moves nothing",
+    logs: [
+      [at(2), resolve('k1')],
+      [at(3), delivered('e1')],
+    ],
+    letters: [to(1, 'e1', 'k1', 'explain')],
+    replies: ['e1 delivered'],
+    k1: 'closed',
+  },
+  {
+    rule: 'a mark naming an explain void before its ask reopened makes it delivered and settles nothing: the reopened ask waits on Lee',
+    logs: [
+      [at(2), resolve('k1')],
+      [at(3), reopen('k1')],
+      [at(4), delivered('e1')],
+    ],
+    letters: [to(1, 'e1', 'k1', 'explain')],
+    replies: ['e1 delivered resolved'],
+    k1: 'waiting',
+    waiting: 4,
+  },
+  {
+    rule: 'an explain on its way across a reopen of a replied ask stays live, and once marked leaves the reopened ask waiting on Lee',
+    logs: [
+      ...sent(at(1), 'c1', 'k1', 'comment', TIGHTEN),
+      [at(3), reopen('k1')],
+      [at(4), delivered('e1')],
+    ],
+    letters: [to(2, 'e1', 'k1', 'explain')],
+    replies: ['c1 delivered', 'e1 delivered'],
+    k1: 'waiting',
+    waiting: 4,
   },
 ]
 

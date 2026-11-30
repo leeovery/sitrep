@@ -187,6 +187,9 @@ export const CLOSES = '\n  This closes the ask: nothing more to do with it.'
 /** The line under a comment in Lee's message saying it left its ask open. */
 export const LEAVES_OPEN = '\n  This leaves the ask open: act on it, then resolve it, or reword it with edit to hand it back to the user.'
 
+/** The line under Lee's explain in his message, asking Claude to explain the ask in the chat, or resolve it where it no longer stands. */
+export const EXPLAINS = '\n  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again. If it no longer stands, resolve it and say so in a line.'
+
 /** The section a row of each kind of line sits in. */
 export const SECTIONS: Record<RowKind, Row['section']> = {
   ask: 'needsYou',

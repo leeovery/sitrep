@@ -177,6 +177,7 @@ const buttonsFor = (
         />,
       ]
     case 'pickup':
+    case 'explain':
       return []
   }
 }

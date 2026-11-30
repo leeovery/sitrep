@@ -28,9 +28,11 @@ import {
   closedReason,
   fits,
   isAnswer,
+  isExplain,
   isHandedBack,
   isOpen,
   isPending,
+  outlivesAnswer,
   reaches,
   waitingOnLee,
   type ReplyFields,
@@ -313,8 +315,9 @@ const voidOnItsWay = (
  * A reply Claude has, as a mark says, whatever else is true of it. One its
  * item changed under, or history, settles nothing, and stays as it was: the
  * item stands as it is now. Any other, one on its way across a reopen among
- * them, goes in as if never void, settling its item, and an answer voids
- * any other on its way there.
+ * them, goes in as if never void, settling its item, but an explain, which
+ * moves nothing; and an answer voids what is on its way there but a comment
+ * (`outlivesAnswer`).
  */
 const deliver = (fold: Fold, reply: Reply, at: number) => {
   const item = fold.items.get(reply.item)
@@ -335,6 +338,10 @@ const deliver = (fold: Fold, reply: Reply, at: number) => {
   reply.voided = undefined
   reply.voidedAt = undefined
 
+  if (isExplain(reply)) {
+    return
+  }
+
   if (item.type === 'ask') {
     settleAsk(fold, item, reply, at)
   } else {
@@ -342,7 +349,7 @@ const deliver = (fold: Fold, reply: Reply, at: number) => {
   }
 
   if (isAnswer(item, reply.verdict)) {
-    voidOnItsWay(fold, item, at, 'answered', other => isAnswer(item, other.verdict))
+    voidOnItsWay(fold, item, at, 'answered', other => !outlivesAnswer(item, other.verdict))
   }
 }
 
