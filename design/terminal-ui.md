@@ -272,7 +272,7 @@ A row on one line cuts its words short, and says either the session's name or wh
    2 Flat
    3 Flat, with a quote of the one it
      answers
-   x Ignore  z Snooze  o Open
+   x Ignore  z Snooze  e Explain  o Open
  ● Shift schedules        Contoso  26m
 
  1–3 answer  ←→ ask  esc close
@@ -286,16 +286,17 @@ A row on one line cuts its words short, and says either the session's name or wh
   - **when it was asked,** `Asked 4m ago` in grey, its age counted as its line on the row counts it; at its right, ending at column W−2, the page dots, where the row has more than one ask: `━━` in orange for the ask shown, `━` in faint for each other, a space between. Where the dots would cut the `Asked` words, the dots go, and `←` `→` still page: the notch's dots never give way, since its panel is as wide as they need;
   - **its answers,** a row each: its number in grey in the names' column, a space, its words from column 5, wrapped there to two lines at most, the second cut with `…`. A yes has one, its yes; a choice one for each option, Claude's pick first. Claude's pick is in Claude Code's suggestion lilac `#B1B9F9`, ` · Recommended` after its words in `#9AA2EE`, on a line of its own within the two where its words leave no room, the words cut before it past two lines, so it always shows. Any other answer's words are in the terminal's ink. No answer has a ground of its own: a ground in a terminal reads as the band;
   - **a words ask** has no answers, nor has a choice with no options: its title, its age, then the foot, whose `o Open` opens its session, as the notch's Open in Claude does;
-  - **the foot:** `x Ignore  z Snooze  o Open`, each key bold in the terminal's ink, its word grey, as the key line's hints. `z Snooze` shows only while Snooze offers a time, as the notch's Snooze ▾ does. Short of columns, whole hints go: `z Snooze` first, then `x Ignore`, `o Open` last.
+  - **the foot:** `x Ignore  z Snooze  e Explain  o Open`, each key bold in the terminal's ink, its word grey, as the key line's hints. `z Snooze` shows only while Snooze offers a time, as the notch's Snooze ▾ does. Short of columns, whole hints go: `z Snooze` first, then `e Explain`, then `x Ignore`, `o Open` last.
 - **Its keys,** the notch's asks panel's (DESIGN.md, "Keys"), but `⏎`, which on the notch's asks panel is Open in Claude and here closes, since `⏎` never opens a session in the view (Lee, 20 November 2026):
   - `1` to `9` send the answer of that number, `1` the first, Claude's pick where Claude has one; a digit past the answers does nothing;
   - `x` ignores the ask shown, with the same two seconds;
   - `z` opens a menu of Snooze's times in the foot's place, as the row's snooze menu, for the ask shown alone, and no Until it moves; `esc` or `z` closes it, back to the ask;
+  - `e` explains the ask shown: it writes Lee's explain into the session's inbox at once, with no two seconds, then opens the session as `o` does, so Lee reads Claude's explanation there (DESIGN.md, "Explaining an ask", 30 November 2026). An ask with an explain on its way takes no second, and `e` only opens;
   - `o` opens the session, as `o` on the row does (see "Picking a row");
   - `←` `→` show the ask before or after, as the dots lie, one a press, at once; nothing wraps;
   - `⏎` and `esc` close the asks; `↑` `↓`, `k` `j` move the band and keep them open, showing the next row's asks under it at its first ask, whichever ask was shown, as the notch's asks panel stays open (Lee, 29 November 2026). Onto a row with no asks the view answers, they close them, and they stay closed until `⏎` opens them again; with them closed, `↑` `↓` never open them. At the first or last row, `↑` `↓` do nothing. A key after the move acts at once, as after paging; a tap waits its beat on what the move redrew. PgUp, PgDn, Home, End and taps on another row still close them;
   - `s` does nothing while they are open; `q`, `Ctrl-C` and `Ctrl-Z` work as ever.
-- **Its taps,** as the notch's clicks: a tap on an answer sends it, as its digit; on a dot, shows its ask; on `Ignore`, `Snooze` or `Open`, acts as its key; on `undo` while an answer sends, takes it back. A tap anywhere else, on the row's head or another row, closes the asks and does nothing more, as a click off a Mac submenu only closes it; the next tap acts.
+- **Its taps,** as the notch's clicks: a tap on an answer sends it, as its digit; on a dot, shows its ask; on `Ignore`, `Snooze`, `Explain` or `Open`, acts as its key; on `undo` while an answer sends, takes it back. A tap anywhere else, on the row's head or another row, closes the asks and does nothing more, as a click off a Mac submenu only closes it; the next tap acts.
 - **A press lands only on what has stood 300ms,** as the notch's does.
   - **A tap** on the asks or on a snooze menu lands only on the part drawn under it, an answer, a hint, a dot or a menu's choice, that has stood in that cell for 300ms. So a row arriving above, the head rewrapping, the asks giving way, an edit, a send stepping on, an undo, or a menu opening in the foot's place each make the cells they change wait a beat, and a double tap on `z Snooze` doesn't land on the menu's first choice. A tap on `undo` never waits.
   - **A digit or `x`** within 300ms of the board changing the ask shown, an ask leaving, an edit, a send stepping on, does nothing. The keys' own paging starts no beat. A menu's digits wait on none.
