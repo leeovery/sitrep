@@ -8,12 +8,12 @@ import Testing
 
 /// The asks panel's keys as the notch's run has them (DESIGN, "Keys", "On the asks panel"): while it is open and the
 /// panel holds the keys, wherever the pointer is on the panel, `1`–`9` press that answer's row, `x` Ignore, `z`
-/// Snooze ▾ and `⏎` and `o` Open in Claude, each as its click does; the arrow pointing away from the notch shows the
-/// next ask and the one pointing back the one before, as the dots lie, sliding as a dot's click does, closing it from
-/// the first ask; `s` does nothing. While an answer is sending, digits and `x` do nothing and `⌘Z` is the sending
-/// line's Undo, every other key acting and the answer still going. The 300ms beat holds a key after a change the keys
-/// didn't make, and none after their own paging or `↑` `↓` moving it to another row. The answers show their keycaps
-/// while the panel holds the keys and no answer is held.
+/// Snooze ▾, `e` Explain and `⏎` and `o` Open in Claude, each as its click does, `e` ending the hold as `o` does; the
+/// arrow pointing away from the notch shows the next ask and the one pointing back the one before, as the dots lie,
+/// sliding as a dot's click does, closing it from the first ask; `s` does nothing. While an answer is sending, digits
+/// and `x` do nothing and `⌘Z` is the sending line's Undo, every other key acting and the answer still going. The 300ms
+/// beat holds a key after a change the keys didn't make, and none after their own paging or `↑` `↓` moving it to
+/// another row. The answers show their keycaps while the panel holds the keys and no answer is held.
 @Suite(.backstop)
 struct AsksPanelKeysRunTests {
     private static let stage = Stage(height: 982, visibleTop: 24, visibleBottom: 982, notchY: 491)
@@ -260,6 +260,41 @@ struct AsksPanelKeysRunTests {
         #expect(!run.holdsKeys && run.keySnapshot == .none && run.phase == .open)
     }
 
+    /// `e` is Explain: the ask shown explained, the row pressed in, the jump asked for, the asks panel closed and the
+    /// hold ended, as a click on Explain does, on either edge.
+    @Test(arguments: [false, true])
+    func eIsExplain(right: Bool) throws {
+        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpen(Self.helpDesk, setting)
+        let (clicked, _) = try Self.asksOpen(Self.helpDesk, setting)
+        let click = clicked.press(Self.at(clicked, try Self.part(.explain, clicked, setting), setting))
+        let key = Self.press(.explain, run, pointer, setting, ending: 1)
+
+        guard case let .explain(ask, jumping: session, to: target, click: _)? = key else {
+            Issue.record("e did not explain")
+            return
+        }
+        #expect(ask == AskOf(session: AsksBoard.helpDesk, ask: "k1"))
+        #expect(session.id == AsksBoard.helpDesk && target == AsksBoard.helpDesk && click == key)
+        #expect(run.asksShown == nil && !run.holdsKeys)
+        run.step(Self.at(run, pointer, setting))
+        #expect(run.frame.panel?.pressed == Self.helpDesk)
+    }
+
+    /// The tap is told `e` is Explain only while the asks panel is open, so it ends the hold there alone: on the list,
+    /// it is no key of a row, and does nothing, the hold kept.
+    @Test func eIsExplainOnlyWithTheAsksPanelOpen() throws {
+        let setting = Self.setting(), run = Self.opened(setting, board: AsksBoard.board())
+        let pointer = try Self.words(Self.helpDesk, run, setting)
+
+        run.step(Self.at(run, pointer, setting))
+        #expect(run.keySnapshot == .panel(hold: 1, explains: false))
+        #expect(Self.press(.explain, run, pointer) == nil)
+        #expect(run.holdsKeys && run.asksShown == nil && run.phase == .open)
+
+        try #require(run.key(Self.outward(setting), Self.at(run, pointer, setting)) == .asks)
+        #expect(run.keySnapshot == .panel(hold: 1, explains: true))
+    }
+
     @Test func sDoesNothingThere() throws {
         let (run, pointer) = try Self.asksOpen(), folded = run.folded
 
@@ -269,21 +304,33 @@ struct AsksPanelKeysRunTests {
 
     // MARK: While an answer is sending
 
+    /// While an answer is held, `e` does nothing, as Explain takes no click then, on another ask paged to; the tap
+    /// ended the hold with it, as `o` on nothing, and the answer still goes.
+    @Test func whileSendingEDoesNothing() throws {
+        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+
+        run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
+        #expect(Self.press(.right, run, pointer) == .asks)
+        try #require(run.asksShown?.ask.id == "k2" && run.keySnapshot == .panel(hold: 1, explains: true))
+        #expect(Self.press(.explain, run, pointer, ending: 1) == nil)
+        #expect(run.asksShown?.ask.id == "k2" && run.asking.isHolding && !run.holdsKeys)
+    }
+
     /// As the answer rows and Ignore take no click then, digits and `x` do nothing; `⌘Z` is the sending line's Undo,
     /// the tap told it is the panel's while the line shows, and through the beat after it goes.
     @Test func whileSendingDigitsAndXDoNothingAndCommandZUndoes() throws {
         let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
 
-        #expect(run.keySnapshot == .panel(hold: 1, undoes: false))
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
-        #expect(run.keySnapshot == .panel(hold: 1, undoes: true))
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: true, explains: true))
         #expect(Self.press(.digit(2), run, pointer) == nil)
         #expect(Self.press(.ignore, run, pointer) == nil)
         #expect(Self.press(.undo, run, pointer) == .undo)
 
         run.heard(.undone(Self.threaded), Self.at(run, pointer, setting))
         Self.frames(run, for: AsksPanel.settle, pointer, setting)
-        #expect(run.keySnapshot == .panel(hold: 1, undoes: false))
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
     }
 
     /// Every other key acts as its click would, the answer still held to go: `→` pages to the next ask, whose foot
@@ -294,7 +341,7 @@ struct AsksPanelKeysRunTests {
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         #expect(Self.press(.right, run, pointer) == .asks)
         #expect(run.asksShown?.ask.id == "k2" && run.asking.isHolding)
-        #expect(run.keySnapshot == .panel(hold: 1, undoes: false))
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
         #expect(Self.press(.undo, run, pointer) == nil)
         #expect(Self.press(.digit(1), run, pointer) == nil)
         guard case .snooze(ask: "k2", of: AsksBoard.helpDesk, at: _)? = Self.press(.snooze, run, pointer) else {
@@ -311,7 +358,7 @@ struct AsksPanelKeysRunTests {
     @Test func withNoSendingLineCommandZDoesNothing() throws {
         let (run, pointer) = try Self.asksOpen()
 
-        #expect(run.keySnapshot == .panel(hold: 1, undoes: false))
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
         #expect(Self.press(.undo, run, pointer) == nil)
     }
 
@@ -470,6 +517,27 @@ struct AsksPanelKeysRunTests {
         #expect(Self.press(.digit(1), run, onPanel) == .answer(Self.approve))
     }
 
+    /// `e` within the beat after a change the keys didn't make does nothing, the tap ending the hold with it as with
+    /// `o` on nothing; after the beat, it explains.
+    @Test func eWithinTheBeatAfterAChangeTheKeysDidntMakeDoesNothing() throws {
+        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let onPanel = try Self.change(.board, run, pointer)
+
+        #expect(Self.press(.explain, run, onPanel, ending: 1) == nil)
+        #expect(run.asksShown?.ask.id == "k2" && !run.holdsKeys)
+
+        let (settled, onIt) = try Self.asksOpen()
+
+        _ = try Self.change(.board, settled, onIt)
+        Self.frames(settled, for: AsksPanel.settle, onIt, setting)
+        guard case .explain(AskOf(session: AsksBoard.helpDesk, ask: "k2"), jumping: _, to: _, click: _)? = Self.press(
+            .explain, settled, onIt, ending: 1
+        ) else {
+            Issue.record("e after the beat did not explain")
+            return
+        }
+    }
+
     /// The arrows page beat or none, as a dot does: `←` straight after a dot's click goes back.
     @Test func theArrowsPageWithinTheBeatAsADotDoes() throws {
         let (run, pointer) = try Self.asksOpen()
@@ -573,7 +641,7 @@ struct AsksPanelKeysRunTests {
         }
         #expect(run.asksShown?.row == Self.helpDesk && run.asksShown?.ask.id == "k1")
 
-        for key in [PanelKey.enter, .open] {
+        for key in [PanelKey.enter, .open, .explain] {
             let (carried, onRow) = try Self.asksOpen()
 
             try Self.drag(carried, 60)
@@ -581,22 +649,22 @@ struct AsksPanelKeysRunTests {
         }
     }
 
-    /// `⏎` or `o` while the ask's own answer is sending can't jump, and leaves the hold its `⌘Z`.
-    @Test(arguments: [PanelKey.enter, .open])
+    /// `⏎`, `o` or `e` while the ask's own answer is sending can't jump, and leaves the hold its `⌘Z`.
+    @Test(arguments: [PanelKey.enter, .open, .explain])
     func returnOrOWhileSendingKeepsTheHoldForCommandZ(_ key: PanelKey) throws {
         let (run, pointer) = try Self.asksOpen()
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, Self.setting()))
         #expect(Self.press(key, run, pointer) == nil)
-        #expect(run.holdsKeys && run.keySnapshot == .panel(hold: 1, undoes: true))
+        #expect(run.holdsKeys && run.keySnapshot == .panel(hold: 1, undoes: true, explains: true))
         #expect(Self.press(.undo, run, pointer) == .undo)
     }
 
-    /// The tap alone decides whether `⏎` or `o` ends the hold, and the panel follows it whatever it reads by the time
-    /// it hears the key: `1` then the key, the tap ending the hold at it before the answer showed, lets the hold go
-    /// though the sending line shows by then; the key the tap read with the line showing keeps it though the answer
+    /// The tap alone decides whether `⏎`, `o` or `e` ends the hold, and the panel follows it whatever it reads by the
+    /// time it hears the key: `1` then the key, the tap ending the hold at it before the answer showed, lets the hold
+    /// go though the sending line shows by then; the key the tap read with the line showing keeps it though the answer
     /// went since.
-    @Test(arguments: [PanelKey.enter, .open])
+    @Test(arguments: [PanelKey.enter, .open, .explain])
     func whetherReturnOrOEndsTheHoldIsTheTapsDecision(_ key: PanelKey) throws {
         let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
 
@@ -627,19 +695,21 @@ struct AsksPanelKeysRunTests {
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         run.heard(went ? .went(Self.threaded) : .undone(Self.threaded), Self.at(run, pointer, setting))
         try #require(run.asksShown?.sending == nil && run.asksShown?.ask.id == (went ? "k2" : "k1"))
-        #expect(run.keySnapshot == .panel(hold: 1, undoes: true))
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: true, explains: true))
         #expect(run.needsFrames(at: run.time))
         #expect(Self.press(.undo, run, pointer) == nil)
         #expect(Self.press(.open, run, pointer) == nil && run.holdsKeys)
         #expect(Self.press(.enter, run, pointer) == nil && run.holdsKeys)
+        #expect(Self.press(.explain, run, pointer) == nil && run.holdsKeys)
 
         Self.frames(run, for: AsksPanel.settle, pointer, setting)
-        #expect(run.keySnapshot == .panel(hold: 1, undoes: false))
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
     }
 
-    /// `⏎` or `o` the tap took ending no hold, as `⌘Z` was the panel's then, acts on nothing, though the main thread
-    /// hears it only once the beat has passed, when Open in Claude would jump; the key ending the hold there jumps.
-    @Test(arguments: [PanelKey.enter, .open])
+    /// `⏎`, `o` or `e` the tap took ending no hold, as `⌘Z` was the panel's then, acts on nothing, though the main
+    /// thread hears it only once the beat has passed, when Open in Claude would jump, or Explain explain; the key
+    /// ending the hold there jumps.
+    @Test(arguments: [PanelKey.enter, .open, .explain])
     func returnOrOTheTapKeptTheHoldWithActsOnNothingThoughTheBeatPassed(_ key: PanelKey) throws {
         let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
 
@@ -648,9 +718,11 @@ struct AsksPanelKeysRunTests {
         Self.frames(run, for: AsksPanel.settle, pointer, setting)
         #expect(Self.press(key, run, pointer) == nil)
         #expect(run.holdsKeys && run.asksShown != nil)
-        guard case .jump? = Self.press(key, run, pointer, ending: 1) else {
-            Issue.record("\(key) ending the hold did not jump")
-            return
+        switch Self.press(key, run, pointer, ending: 1) {
+        case .jump?, .explain?:
+            break
+        case let other:
+            Issue.record("\(key) ending the hold did not jump: \(String(describing: other))")
         }
     }
 
@@ -660,10 +732,10 @@ struct AsksPanelKeysRunTests {
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         run.heard(.went(Self.threaded), Self.at(run, pointer, setting))
-        try #require(run.keySnapshot == .panel(hold: 1, undoes: true))
+        try #require(run.keySnapshot == .panel(hold: 1, undoes: true, explains: true))
         #expect(Self.press(.escape, run, pointer) == .asks && run.asksShown == nil)
         #expect(Self.press(.right, run, pointer) == .asks)
-        #expect(run.asksShown != nil && run.keySnapshot == .panel(hold: 1, undoes: false))
+        #expect(run.asksShown != nil && run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
     }
 
     /// The keys paging away from the sending line start no beat, though they page within one a click's paging began:
@@ -681,7 +753,7 @@ struct AsksPanelKeysRunTests {
         try #require(run.asksShown?.sending != nil)
         Self.frames(run, for: 150, onPanel, setting)
         #expect(Self.press(.right, run, onPanel) == .asks)
-        #expect(run.asksShown?.ask.id == "k2" && run.keySnapshot == .panel(hold: 1, undoes: false))
+        #expect(run.asksShown?.ask.id == "k2" && run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
     }
 
     /// Only the sending line going starts it: paging away from the line with `→` leaves `⌘Z` a chord at once, and
@@ -691,7 +763,7 @@ struct AsksPanelKeysRunTests {
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         #expect(Self.press(.right, run, pointer) == .asks)
-        #expect(run.keySnapshot == .panel(hold: 1, undoes: false))
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
 
         let (alone, onIt) = try Self.asksOpen(Self.dataImport)
         let answering = Answering(.words("Map"), to: "k1", of: AsksBoard.dataImport, wanting: .yes)
@@ -713,11 +785,11 @@ struct AsksPanelKeysRunTests {
         if inTheBeat {
             run.heard(.went(Self.threaded), Self.at(run, pointer, setting))
         }
-        try #require(run.keySnapshot == .panel(hold: 1, undoes: true))
+        try #require(run.keySnapshot == .panel(hold: 1, undoes: true, explains: true))
         #expect(Self.press(.down, run, pointer) == .asks)
         #expect(run.asksShown?.row == Self.shifts && run.asksShown?.sending == nil)
         #expect(run.asking.isHolding == !inTheBeat)
-        #expect(run.keySnapshot == .panel(hold: 1, undoes: false))
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
         #expect(Self.press(.undo, run, pointer) == nil)
 
         run.heard(.went(Self.threaded), Self.at(run, pointer, setting))

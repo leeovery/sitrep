@@ -423,7 +423,7 @@ struct ShortcutRunTests {
             .held(HeldAnswer(answering: threaded, heldAt: now, goesAt: now.addingTimeInterval(2))),
             Self.at(run, Self.away, setting)
         )
-        try #require(run.keySnapshot == .panel(hold: 1, undoes: true, takesAll: true))
+        try #require(run.keySnapshot == .panel(hold: 1, undoes: true, explains: true, takesAll: true))
         #expect(Self.press(key, run) == nil)
         #expect(run.phase == .open && run.holdsKeys && run.asksShown != nil)
         #expect(Self.press(.undo, run) == .undo)
@@ -463,11 +463,11 @@ struct ShortcutRunTests {
         )
         run.heard(.went(threaded), Self.at(run, Self.away, setting))
         try #require(run.asksShown?.sending == nil && run.asksShown != nil)
-        #expect(run.keySnapshot == .panel(hold: 1, undoes: true, takesAll: true))
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: true, explains: true, takesAll: true))
         #expect(Self.press(.undo, run) == nil && run.phase == .open)
 
         Self.frames(run, for: AsksPanel.settle, Self.away, setting)
-        #expect(run.keySnapshot == .panel(hold: 1, undoes: false, takesAll: true))
+        #expect(run.keySnapshot == .panel(hold: 1, undoes: false, explains: true, takesAll: true))
     }
 
     /// Letting go of the keys, as the screens sleep or a window takes secure input, leaves the panel open holding

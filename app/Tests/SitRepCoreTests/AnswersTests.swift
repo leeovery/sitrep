@@ -4,13 +4,16 @@ import SitRepTestSupport
 import Testing
 
 /// Lee's answers (DESIGN, "Answering from the panel"): the asks panel's held two seconds, Undo taking it back with
-/// nothing written, one held at a time; a refusal from the CLI posted as "Not answered" in its words. On a clock the test moves, and a CLI that runs nothing.
+/// nothing written, one held at a time; a refusal from the CLI posted as "Not answered" in its words. His explains
+/// (DESIGN, "Explaining an ask"): sent at once, telling no news, a refusal posted as "Not explained". On a clock the
+/// test moves, and a CLI that runs nothing.
 @MainActor
 @Suite(.backstop)
 struct AnswersTests {
     private static let heldAt = Date(timeIntervalSince1970: 1_792_486_181)
     private static let approve = Answering(.words("Approve"), to: "k1", of: "sr-4t2kq8", wanting: .yes)
     private static let ignore = Answering(.ignore, to: "k2", of: "sr-4t2kq8", wanting: .choice)
+    private static let explain = AskOf(session: "sr-4t2kq8", ask: "k1")
 
     @Test func aHeldAnswerGoesTwoSecondsOn() async {
         let (answers, clock, cli) = Self.made()
@@ -211,6 +214,74 @@ struct AnswersTests {
         #expect(cli.news.last == .ended(Self.approve, .refused(why)))
     }
 
+    // MARK: Explain
+
+    /// An explain decides nothing: it goes to the CLI at once, with no hold to undo, and tells no news, as its ask
+    /// still waits on Lee; nothing is held meanwhile, so an answer is held after it.
+    @Test func anExplainGoesAtOnceAndTellsNoNews() async {
+        let (answers, clock, cli) = Self.made()
+
+        answers.explain(Self.explain)
+        await until(turns: 100_000) { cli.explained.count == 1 }
+
+        #expect(cli.explained == [Self.explain])
+        #expect(clock.sleeps.isEmpty && answers.held == nil)
+        #expect(cli.news.isEmpty && cli.ran.isEmpty && cli.banners.isEmpty)
+        #expect(answers.hold(Self.approve))
+    }
+
+    /// A refusal, as for an ask closed meanwhile, posts "Not explained" in the CLI's words, naming the ask as the board
+    /// showed it as the explain went, a click jumping to its session.
+    @Test func aRefusedExplainPostsNotExplainedNamingTheAsk() async throws {
+        let box = BoardBox(try Self.board(WatchLine.Ask(id: "k1", title: "Pick the export format"), row: .needsYou))
+        let gate = Gate()
+        let (answers, _, cli) = Self.made(answering: .refused("k1 is already closed."), gate: gate) { box.board }
+
+        answers.explain(Self.explain)
+        await until(turns: 100_000) { gate.waiting == 1 }
+        box.board = nil
+        gate.open()
+        await until(turns: 100_000) { cli.banners.count == 1 }
+
+        #expect(cli.banners == [Banner(
+            title: "Not explained", subtitle: "Northwind · Ledger export",
+            body: "“Pick the export format” is already closed.", work: "sr-4t2kq8"
+        )])
+        #expect(cli.news.isEmpty)
+    }
+
+    @Test func aRefusedExplainOfAnAskNoBoardNamesPostsTheCLIsWords() async {
+        let why = "k1 is already closed."
+        let (answers, _, cli) = Self.made(answering: .refused(why))
+
+        answers.explain(Self.explain)
+        await until(turns: 100_000) { cli.banners.count == 1 }
+
+        #expect(cli.banners == [Banner(title: "Not explained", subtitle: nil, body: why, work: nil)])
+    }
+
+    /// Quitting waits on an explain the CLI is not done with, as on an answer gone.
+    @Test func finishingWaitsOnAnExplainTheCLIIsNotDoneWith() async {
+        let gate = Gate()
+        let (answers, _, cli) = Self.made(gate: gate)
+        var finished = false
+
+        answers.explain(Self.explain)
+        await until(turns: 100_000) { gate.waiting == 1 }
+        #expect(answers.isAnswering)
+
+        let finishing = Task {
+            await answers.finish()
+            finished = true
+        }
+
+        await Self.settle()
+        #expect(!finished)
+        gate.open()
+        await finishing.value
+        #expect(cli.explained == [Self.explain] && !answers.isAnswering)
+    }
+
     // MARK: A refusal, named
 
     /// A refusal names the ask by its title, under its project and session, a click jumping there: named as the board
@@ -298,6 +369,10 @@ struct AnswersTests {
                 await gate?.pass()
                 return cli.run(answering)
             },
+            explain: { ask in
+                await gate?.pass()
+                return cli.explain(ask)
+            },
             post: { cli.banners.append($0) }, board: board, sleep: { try await clock.sleep(for: $0) },
             now: { heldAt }
         )
@@ -324,11 +399,13 @@ private final class BoardBox {
     }
 }
 
-/// A CLI answering every run as given, and what it heard: the answers run, the news told, and the banners posted.
+/// A CLI answering every run as given, and what it heard: the answers run, the asks explained, the news told, and the
+/// banners posted.
 @MainActor
 private final class CLI {
     private let written: WriteAnswer
     private(set) var ran: [Answering] = []
+    private(set) var explained: [AskOf] = []
     var news: [AnswerNews] = []
     var banners: [Banner] = []
 
@@ -338,6 +415,11 @@ private final class CLI {
 
     func run(_ answering: Answering) -> WriteAnswer {
         ran.append(answering)
+        return written
+    }
+
+    func explain(_ ask: AskOf) -> WriteAnswer {
+        explained.append(ask)
         return written
     }
 }

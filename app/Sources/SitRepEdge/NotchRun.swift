@@ -83,6 +83,8 @@ public final class NotchRun: Framed {
         /// Snooze ▾ on the asks panel: the ask it shows, by its id, and its session's, to snooze from a menu at this
         /// point on the stage.
         case snooze(ask: String, of: String, at: CGPoint)
+        /// Explain on the asks panel: the ask it shows, to explain, and the jump its row makes, as `jump`'s.
+        case explain(AskOf, jumping: Session, to: String, click: Int)
         /// `z` on a Needs you row: its session, to snooze from a menu beside the row, which stands in this box on the
         /// stage.
         case snoozeRow(Session, row: CGRect)

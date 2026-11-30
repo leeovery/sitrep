@@ -26,7 +26,7 @@ final class Edge: ShortcutNotch {
 
     /// What Lee set, followed as it changes; `jump` jumps to a session, and tells once it answers whether it jumped;
     /// `snoozes` snoozes and wakes a row's asks from its menu, and snoozes the ask the asks panel shows; `answers`
-    /// holds and sends the asks panel's answers, and tells the notch of each.
+    /// holds and sends the asks panel's answers, and tells the notch of each, and sends its explains.
     init(
         _ preferences: Preferences, jump: @escaping (String, @escaping (JumpAnswer) -> Void) -> Void, snoozes: Snoozes,
         answers: Answers
@@ -42,6 +42,7 @@ final class Edge: ShortcutNotch {
         notch.onWake = { snoozes.wakeRow($0) }
         notch.onAnswer = { answers.hold($0) }
         notch.onUndo = { answers.undo() }
+        notch.onExplain = { answers.explain($0) }
         answers.heard = { [unowned self] in notch.heard($0) }
         notch.onMoved = { [unowned self] in moved($0) }
         fullScreen.onChange = { [unowned self] in show() }

@@ -48,7 +48,7 @@ public enum AsksPart: Hashable, Sendable {
     case answer(Int)
     /// A page dot, by the place of its ask among the session's.
     case page(Int)
-    case ignore, snooze, open
+    case ignore, snooze, explain, open
     /// The sending line's Undo.
     case undo
 }
@@ -82,9 +82,9 @@ public struct AsksMeasure: Sendable {
 
 /// Where the asks panel lays out one ask (Paper's boards F and H3): its top line, the session's name and project and
 /// its page dots; the ask's title and its age; its answers' rows, each as tall as the lines its words wrap to, none for
-/// an ask Lee answers in Claude; and its foot, Ignore, Snooze ▾ where Snooze offers a time, and Open in Claude, which
-/// the sending line takes the place of while an answer is held. Every box is in the asks panel's own frame, from its
-/// top left, 372 wide.
+/// an ask Lee answers in Claude; and its foot, Ignore, Snooze ▾ where Snooze offers a time, Explain, and Open in
+/// Claude, which the sending line takes the place of while an answer is held. Every box is in the asks panel's own
+/// frame, from its top left, 372 wide.
 public struct AsksLayout: Equatable, Sendable {
     public static let width = 372.0, radius = 24.0
     /// How far it overlaps the list's front, on top of it, and how far its top stands above its row's.
@@ -121,7 +121,8 @@ public struct AsksLayout: Equatable, Sendable {
     public static let ring = 12.0, ringGap = 6.0
 
     /// The words the foot sets, which its buttons are as wide as.
-    public static let ignoreWords = "Ignore", snoozeWords = "Snooze", openWords = "Open in Claude", openMark = "↗"
+    public static let ignoreWords = "Ignore", snoozeWords = "Snooze", explainWords = "Explain"
+    public static let openWords = "Open in Claude", openMark = "↗"
     public static let undoWords = "Undo"
 
     /// The top line's words: the session's name and project at the left, page dots at the right.
@@ -134,8 +135,9 @@ public struct AsksLayout: Equatable, Sendable {
     /// The lines each answer's words wrap to on its row.
     public let answerLines: [Int]
     public let foot: CGRect
-    public let ignore, open: CGRect
-    /// None while Snooze offers no time, as Lee switched every one off, or each has passed for today.
+    public let ignore, explain, open: CGRect
+    /// None while Snooze offers no time, as Lee switched every one off, or each has passed for today: Explain stands
+    /// in its place, after Ignore.
     public let snooze: CGRect?
     public let countdown: CGRect
     /// The sending line's words: "Sending" and the answer, or "Ignoring".
@@ -177,6 +179,10 @@ public struct AsksLayout: Equatable, Sendable {
             width: 2 * Self.buttonPad + word(Self.snoozeWords) + Self.wordsGap + Self.snoozeChevron.width,
             height: Self.footHeight
         ) : nil
+        explain = CGRect(
+            x: (snooze ?? ignore).maxX + Self.footGap, y: footTop, width: 2 * Self.buttonPad + word(Self.explainWords),
+            height: Self.footHeight
+        )
 
         let openWidth = 2 * Self.openPad + word(Self.openWords) + Self.wordsGap + word(Self.openMark)
         let undoWidth = 2 * Self.undoPad + word(Self.undoWords)
@@ -240,6 +246,9 @@ public struct AsksLayout: Equatable, Sendable {
         }
         if snooze?.contains(point) == true {
             return .snooze
+        }
+        if explain.contains(point) {
+            return .explain
         }
         return open.contains(point) ? .open : nil
     }
@@ -389,6 +398,8 @@ public struct AsksLayout: Equatable, Sendable {
             return ignore
         case .snooze:
             return snooze
+        case .explain:
+            return explain
         case .open:
             return open
         case .undo:

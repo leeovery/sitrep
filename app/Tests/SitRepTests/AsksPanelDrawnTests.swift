@@ -10,10 +10,11 @@ import Testing
 /// row's lift, lit #34343B with its chevron white, pointing away from the screen's edge, turned back while its asks
 /// panel is open, turning in 0.2 seconds or at once under Reduce motion; the asks panel's black, its hairline and its
 /// shadow, its page dots, its title and age, its answers' rows, their words alone, Claude's pick in lilac with its tag
-/// after its words, each lighter under the pointer, a words ask with none, its foot's Open in Claude for every ask and
-/// Snooze ▾ only while Snooze offers a time; each answer's number in a keycap at its right end while the panel holds the
-/// keys, its words wrapping alike with or without; and while an answer is held, its row white with its check in its
-/// keycap's room, the countdown's arc half run out a second in, and Undo.
+/// after its words, each lighter under the pointer, a words ask with none, its foot's Explain and Open in Claude for
+/// every ask, Explain fitting beside Snooze ▾, and Snooze ▾ only while Snooze offers a time; each answer's number in a
+/// keycap at its right end while the panel holds the keys, its words wrapping alike with or without; and while an
+/// answer is held, its row white with its check in its keycap's room, the countdown's arc half run out a second in, and
+/// Undo.
 @MainActor
 @Suite(.backstop)
 struct AsksPanelDrawnTests {
@@ -364,13 +365,31 @@ struct AsksPanelDrawnTests {
         #expect(Self.brightest(Self.tag, in: CGRect(x: row.maxX - 140, y: lines[1].minY, width: 128, height: 18), of: drawn))
     }
 
-    /// Lee switched every Snooze time off: the foot shows Ignore and Open in Claude, nothing between them.
+    /// Lee switched every Snooze time off: the foot shows Ignore, Explain in Snooze ▾'s place, and Open in Claude,
+    /// nothing between the last two.
     @Test func withNoSnoozeTimeOfferedItsFootHasNoSnooze() throws {
-        let (offered, asks) = try Self.drawn(), (none, _) = try Self.drawn(offersSnooze: false)
-        let snooze = Self.placed(try #require(asks.layout.snooze))
+        let (offered, asks) = try Self.drawn(), (none, unsnoozed) = try Self.drawn(offersSnooze: false)
+        let snooze = Self.placed(try #require(asks.layout.snooze)), layout = unsnoozed.layout
+        let between = Self.placed(CGRect(
+            x: layout.explain.maxX, y: layout.foot.minY, width: layout.open.minX - layout.explain.maxX,
+            height: layout.foot.height
+        )).insetBy(dx: 1, dy: 0)
 
         #expect(Self.brightest(Self.soft, in: snooze, of: offered))
-        #expect(try #require(none.pixels(in: snooze).max { $0.lightness < $1.lightness }).lightness < 0.01)
+        #expect(Self.brightest(Self.soft, in: Self.placed(layout.explain), of: none))
+        #expect(try #require(none.pixels(in: between).max { $0.lightness < $1.lightness }).lightness < 0.01)
+    }
+
+    /// Explain in the soft grey, as Ignore is, white under the pointer, as Ignore lights; and it fits, with Snooze ▾
+    /// before it and Open in Claude after, across the 372 the asks panel is wide.
+    @Test func explainIsSoftAsIgnoreIsAndWhiteUnderThePointer() throws {
+        let (drawn, asks) = try Self.drawn(), (lit, _) = try Self.drawn(hover: .explain), layout = asks.layout
+        let explain = Self.placed(layout.explain)
+
+        #expect(Self.brightest(Self.soft, in: Self.placed(layout.ignore), of: drawn))
+        #expect(Self.brightest(Self.soft, in: explain, of: drawn))
+        #expect(Self.brightest(Self.white, in: explain, of: lit))
+        #expect(try #require(layout.snooze).maxX < layout.explain.minX && layout.explain.maxX < layout.open.minX)
     }
 
     /// A words ask draws no row between its age and its foot: only the black, and its foot's Open in Claude.

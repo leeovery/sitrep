@@ -80,8 +80,8 @@ extension NotchRun {
         asking.place(isOut: isOut, on: ground, pointer: seen, at: time, offersSnooze: setting.offersSnooze)
     }
 
-    /// A press on the asks panel (`AsksPanel.press`): Open in Claude jumps as the row does, closing it. Nowhere on it
-    /// carries the notch.
+    /// A press on the asks panel (`AsksPanel.press`): Open in Claude jumps as the row does, closing it, and Explain
+    /// with it. Nowhere on it carries the notch.
     func pressAsks(at point: CGPoint, in setting: Setting) -> Press? {
         pressed(asking.press(
             at: point, panelRows, board, mirror: setting.mirror, reducesMotion: setting.reducesMotion, at: time
@@ -113,9 +113,19 @@ extension NotchRun {
         case let .answer(answering)?: return .answer(answering)
         case .undo?: return .undo
         case let .snooze(ask, of: session, at: point)?: return .snooze(ask: ask, of: session, at: point)
+        case let .explain(ask, row)?: return explaining(ask, row)
         case let .open(row)?: return list.index(of: row).flatMap { jump($0) }
         case nil: return nil
         }
+    }
+
+    /// Explain: the ask explained as its row jumps, as Open in Claude jumps; nothing where the row makes no jump.
+    private func explaining(_ ask: AskOf, _ row: String) -> Press? {
+        guard case let .jump(session, to: target, click: click)? = list.index(of: row).flatMap({ jump($0) }) else {
+            return nil
+        }
+
+        return .explain(ask, jumping: session, to: target, click: click)
     }
 
     /// The asks panel opened beside the row at this index, moved to it, or closed.
