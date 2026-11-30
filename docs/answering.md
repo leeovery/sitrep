@@ -2,7 +2,7 @@
 
 An ask waits in the pane with its buttons, so you answer it without finding the window or scrolling back through the chat. Each answer queues a reply. Then one send carries every reply to the right Claude, in this session or another. It helps most when several sessions wait on you.
 
-![Claude Code in Ghostty, with the pane docked beside the chat. In the chat, a message from the board reads "From the board:", then "Which editor should replies use? → Markdown", then "This closes the ask: nothing more to do with it." In the pane, a choice asks "Thread replies, or keep them flat?", with the buttons Threaded · recommended, Flat, comment, ignore and snooze.](../art/screens/claude-code.webp)
+![Claude Code in Ghostty, with the pane docked beside the chat. In the chat, a message from the board reads "From the board:", then "Which editor should replies use? → Markdown", then "This closes the ask: nothing more to do with it." In the pane, a choice asks "Thread replies, or keep them flat?", with the buttons Threaded · recommended, Flat, comment, ignore, explain and snooze.](../art/screens/claude-code.webp)
 
 *A reply sent from the pane reaches Claude as "From the board:", while the next ask waits.*
 
