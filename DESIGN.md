@@ -815,7 +815,8 @@ a note had. So:
   or `This leaves the ask open: act on it, then resolve it, or reword it
   with edit to hand it back to the user.` (from 25 November 2026), or, under a
   comment while an answer of Lee's is on its way apart, that the answer
-  closes it. Before, the
+  closes it. An explain, which moves nothing, carries its own line instead
+  (30 November 2026; see "Explaining an ask"). Before, the
   line gave the reply alone, and a choice sent with a comment read as if
   the ask were open.
 - **Resolving what Lee closed passes quietly**: an ask whose yes, choice,
@@ -2009,9 +2010,9 @@ and a note as `with a comment`. A note of one line is quoted on the reply's
 line. Words of several lines (pasted output) go under it, fenced and
 indented, each line as typed, the fence longer than any run of backticks
 inside; so does any note of several lines, a comment's or a pick-up's alike.
-Under each ask's last reply in the message, one line says where the
-message leaves the ask (13 November 2026), from every reply it carries to
-it: a yes, a choice, words or an ignore closes it, and so does a yes or a
+Under each ask's last reply in the message that moves it, one line says
+where the message leaves the ask (13 November 2026), from every such reply
+it carries to it: a yes, a choice, words or an ignore closes it, and so does a yes or a
 choice with a comment riding along from Ready to send, `This closes the
 ask: nothing more to do with it.`, whatever else the message carries to it;
 a comment alone leaves it open, `This leaves the ask open: act on it, then
@@ -2027,7 +2028,12 @@ the inbox, or the CLI's; in a send already in flight from this window,
 ahead of this one in its queue, which Claude may have already; or in
 another live window's send, which reaches that window's Claude. Its own
 message says it closes. A pick-up has no such line. Until then the line gave the reply alone, and Claude, reading a choice
-with a comment as an ask still open, resolved it and was refused.
+with a comment as an ask still open, resolved it and was refused. An
+explain moves nothing, and its own line carries what Claude is asked (30
+November 2026; see "Explaining an ask"): so a comment and an explain to
+one ask each go with their own line under them, in the order sent, the
+explain's never under another reply, so a message written again without
+the comment keeps it whole.
 
 ````
 - Run the export → the command's output:
@@ -2101,6 +2107,16 @@ surface that answers asks:
 - **One at a time.** An ask with Lee's explain on its way takes no second:
   `sitrep answer --explain` writes nothing and says nothing, so a second
   press on the notch only jumps. Once Claude has it, Explain sends again.
+  Two presses at once may both be written; Lee's message carries them as
+  one line, its mark naming both (found in review, 30 November 2026).
+- **A window on an older sitrep** cannot read an explain, so `--explain`
+  is refused while one delivers the session, as an answer is: `A window
+  holding this session runs an older sitrep: run /reload-plugins in it
+  first.` An explain written while no window held the session, which such
+  a window then took up, stays on its way until the window reloads and
+  delivers it; the refusal comes before the one-at-a-time check, so each
+  press meanwhile says why rather than only jumping (found in review, 30
+  November 2026).
 
 **What Claude reads.** The explain goes in Lee's message as a line of its
 own, and the line under it says what to do:
@@ -2108,13 +2124,24 @@ own, and the line under it says what to do:
 ```
 From the board:
 - Ship round 2, or redraw? → explain
-  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again. If it no longer stands, resolve it and say so in a line.
+  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again there. The ask stays on the board, waiting on the user: don't post it again; reword it with edit if its words were the trouble. If it no longer stands, resolve it and say so in a line.
 ```
 
 So Claude either explains, the ask still open and waiting on Lee, who
 answers it on the board or in the chat as ever; or resolves it, with no
-ceremony, and says in a line that the work has moved on. The ask tool's
-description names it beside the other replies.
+ceremony, and says in a line that the work has moved on. The line says the
+ask is on the board still, since Claude's guide has a turn ending on a
+question post it as an ask, and Claude would post it twice (found in
+review, 30 November 2026). The ask tool's description names it beside the
+other replies.
+
+Where the ask does not wait on Lee, the line leaves out `, waiting on the
+user`, and a line after it says where the ask stands:
+
+| The ask | The line after |
+|---|---|
+| Lee's answer sent apart, on its way or closing it | `An answer from the user to this ask, sent apart from this message, closes it.` |
+| Lee's comment, in the message or delivered before | `This leaves the ask open: …`, under the comment where the message carries one |
 
 **How it goes in** (see "Which replies go in", under Delivery). An explain
 is a reply of its own verdict, `explain`, which every ask takes, with no
@@ -2123,7 +2150,8 @@ nothing: the ask stands waiting on Lee as it was, never `replied`, and a
 delivered explain is never its answer. It goes void, and is dropped from a
 held message, on anything that settles its ask: closed by Claude
 (`resolved`), by Lee's answer delivered first or in the same message
-(`answered`), dropped, or its session finished. An edit leaves it on its
+(`answered`), or its session finished. It is never void `dropped`: Lee
+drops only a parked item, which takes no explain. An edit leaves it on its
 way, since every ask takes it: Claude explains the ask as it stands.
 
 ### Ready to send
@@ -2320,8 +2348,9 @@ between dropped it for good (found in review, 29 November 2026). A reply
 leaves the message only for what settles it, its item standing:
 
 - closed by Claude, any reply;
-- closed by Lee's answer delivered first, an answer only: a comment on its
-  way still goes in, as "Which replies go in" says, unless Claude has
+- closed by Lee's answer delivered first, an answer or an explain (30
+  November 2026; see "Explaining an ask"): a comment on its way still goes
+  in, as "Which replies go in" says, unless Claude has
   resolved the item since, which voids the comments on their way, as the
   fold does (see "Claude closing first", under Delivery);
 - dropped;
@@ -3128,8 +3157,10 @@ app (see "The menu bar").
     waits on Lee; delivered, it moves nothing. Every ask takes it, so no
     edit leaves it unfitting. It goes void on any close, where a comment
     may still go in: `resolved`, `answered` (Lee's answer delivered first,
-    or carried in the same message), `dropped` or `finished`. A second
-    explain to an ask with one on its way is never written.
+    or carried in the same message) or `finished`; never `dropped`, since
+    only a parked item drops, and it takes no explain. A second explain to
+    an ask with one on its way is never written, and two written at once go
+    to Claude as one line.
 
   So one window gives Claude one answer to an item. While its send waits
   out Claude's turn it delivers nothing else; an answer that came into the

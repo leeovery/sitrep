@@ -618,6 +618,28 @@ test('a finished session takes no explain, nor does one whose delivering window 
   expect(older.files.has(olderPaths.letters(WRITER))).toBe(false)
 })
 
+test('an explain written while no window holds its session, then stranded by a window on an older sitrep taking it up, which cannot read it: the next --explain says why, never silent, until that window reloads', async () => {
+  const t = terminal()
+  const paths = t.seed(META, { lines: POSTED })
+
+  expect((await t.run('answer', 'k1', '--explain', ...SESSION)).exit).toBe(EXIT.done)
+
+  t.window(paths, META.by, NOW, undefined, '0.1.9')
+  expect(await t.run('answer', 'k1', '--explain', ...SESSION)).toEqual({
+    exit: EXIT.refused,
+    out: '',
+    err: 'sitrep: A window holding this session runs an older sitrep: run /reload-plugins in it first.\n',
+  })
+
+  t.window(paths, META.by, NOW, undefined, PLUGIN_VERSION)
+  expect(await t.run('answer', 'k1', '--explain', ...SESSION)).toEqual({
+    exit: EXIT.done,
+    out: '',
+    err: '',
+  })
+  expect(letters(t, paths), 'the one on its way goes in once reloaded: no second').toHaveLength(1)
+})
+
 test('a finished session takes no answer; an unknown one is no such session', async () => {
   const t = terminal()
 

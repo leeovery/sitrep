@@ -31,11 +31,23 @@ import {
   type SessionFiles,
   type Verdict,
 } from '../core'
-import { CLI, MIN, SENDER, T0, W1, W2 } from './data'
+import {
+  CLI,
+  EXPLAIN_ASKED,
+  EXPLAIN_ASKED_BESIDE,
+  EXPLAINS,
+  LEAVES_OPEN,
+  MIN,
+  SENDER,
+  T0,
+  W1,
+  W2,
+} from './data'
 import {
   beat,
   choiceAsk,
   delivered,
+  drop,
   file,
   finish,
   fold,
@@ -1107,39 +1119,100 @@ test('every ask takes an explain with nothing more, whatever it wants back, one 
   expect(fitsIn('p1')).toBe(false)
 })
 
-test("Lee's explain goes in his message as a line of its own, and the line under it asks Claude to explain the ask in the chat, or resolve it where it no longer stands, whatever else is on its way to it apart", () => {
+test("Lee's explain goes in his message as a line of its own, and the line under it asks Claude to explain the ask in the chat and put it to him there, never posting it again, the ask waiting on him on the board; or to resolve it where it no longer stands", () => {
   const session = fold({ logs: { [W1]: file(...POSTED) } })
-  const apart = fold({
-    logs: { [W1]: file(...POSTED) },
-    inbox: { [SENDER]: file([T0 + MIN, reply('r1', 'k2', 'choose', { option: 'Forever' })]) },
-  })
-  const explained = [
-    FROM_THE_BOARD,
-    '- Keep the ledger 400 days, or forever? → explain',
-    '  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again. If it no longer stands, resolve it and say so in a line.',
-  ].join('\n')
 
-  expect(boardMessage(session, [{ item: 'k2', verdict: 'explain' }])?.text).toBe(explained)
-  expect(boardMessage(apart, [{ item: 'k2', verdict: 'explain' }])?.text).toBe(explained)
+  expect(boardMessage(session, [{ item: 'k2', verdict: 'explain' }])?.text).toBe(
+    [
+      FROM_THE_BOARD,
+      '- Keep the ledger 400 days, or forever? → explain',
+      "  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again there. The ask stays on the board, waiting on the user: don't post it again; reword it with edit if its words were the trouble. If it no longer stands, resolve it and say so in a line.",
+    ].join('\n'),
+  )
 })
 
-test("a comment and an explain to one ask in one message both go: under the last, the explain asked for, then where the comment leaves the ask", () => {
-  const session = fold({ logs: { [W1]: file(...POSTED) } })
+test("an explain alone to an ask Lee's answer from elsewhere is on its way to, or closed already, says that answer closes it, and never that the ask waits on Lee", () => {
+  const letters = {
+    [SENDER]: file([T0 + MIN, reply('r1', 'k2', 'choose', { option: 'Forever' })]),
+  }
+  const onItsWay = fold({ logs: { [W1]: file(...POSTED) }, inbox: letters })
+  const closed = fold({
+    logs: { [W1]: file(...POSTED, [T0 + 2 * MIN, delivered('r1')]) },
+    inbox: letters,
+  })
 
-  expect(
-    boardMessage(session, [
-      { item: 'k1', verdict: 'explain' },
-      { item: 'k1', verdict: 'comment', note: 'Thinner bars' },
-    ])?.text,
-  ).toBe(
+  for (const session of [onItsWay, closed]) {
+    expect(boardMessage(session, [{ item: 'k2', verdict: 'explain' }])?.text).toBe(
+      [
+        FROM_THE_BOARD,
+        '- Keep the ledger 400 days, or forever? → explain',
+        EXPLAIN_ASKED_BESIDE,
+        '  An answer from the user to this ask, sent apart from this message, closes it.',
+      ].join('\n'),
+    )
+  }
+})
+
+test("an explain alone to an ask standing replied, Lee's comment Claude's already, says it leaves the ask open for Claude, and never that it waits on Lee", () => {
+  const session = fold({ logs: { [W1]: file(...POSTED, ...COMMENTED_ON) } })
+
+  expect(boardMessage(session, [{ item: 'k3', verdict: 'explain' }])?.lines).toEqual([
+    `- Try signing in on the iPad → explain\n${EXPLAIN_ASKED_BESIDE}${LEAVES_OPEN}`,
+  ])
+})
+
+test("a comment and an explain to one ask in one message both go, in the order sent, each with its own line under it: the explain asked for under the explain, where the comment leaves the ask under the comment", () => {
+  const session = fold({ logs: { [W1]: file(...POSTED) } })
+  const explain = { item: 'k1', verdict: 'explain' } as const
+  const comment = { item: 'k1', verdict: 'comment', note: 'Thinner bars' } as const
+  const leftOpen = LEAVES_OPEN.slice(1)
+
+  expect(boardMessage(session, [explain, comment])?.text).toBe(
     [
       FROM_THE_BOARD,
       '- Review Tickets & Replies, round 1 → explain',
+      EXPLAIN_ASKED_BESIDE,
       '- Review Tickets & Replies, round 1 → comment: “Thinner bars”',
-      '  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again. If it no longer stands, resolve it and say so in a line.',
-      '  This leaves the ask open: act on it, then resolve it, or reword it with edit to hand it back to the user.',
+      leftOpen,
     ].join('\n'),
   )
+  expect(boardMessage(session, [comment, explain])?.text).toBe(
+    [
+      FROM_THE_BOARD,
+      '- Review Tickets & Replies, round 1 → comment: “Thinner bars”',
+      leftOpen,
+      '- Review Tickets & Replies, round 1 → explain',
+      EXPLAIN_ASKED_BESIDE,
+    ].join('\n'),
+  )
+  expect(boardMessage(session, [explain, comment])?.lines[0], 'whole on its own line').toBe(
+    `- Review Tickets & Replies, round 1 → explain\n${EXPLAIN_ASKED_BESIDE}`,
+  )
+})
+
+test('several explains to one ask in one message, a press made twice, ask once: one line, the rest empty, every one among the replies its mark names', () => {
+  const presence = { [W1]: seen(W1, NOW) }
+  const inbox = {
+    [CLI]: file([T0 + MIN, reply('e1', 'k1', 'explain')], [T0 + MIN, reply('e2', 'k1', 'explain')]),
+  }
+  const waiting = fold({ logs: { [W1]: file(...POSTED) }, inbox, presence })
+  const message = boardMessage(waiting, toDeliver(waiting, W1))
+  const marked = fold({
+    logs: { [W1]: file(...POSTED, [T0 + 2 * MIN, delivered('e1', 'e2')]) },
+    inbox,
+    presence,
+  })
+
+  expect(message?.text).toBe(
+    `${FROM_THE_BOARD}\n- Review Tickets & Replies, round 1 → explain${EXPLAINS}`,
+  )
+  expect(message?.lines).toEqual([`- Review Tickets & Replies, round 1 → explain${EXPLAINS}`, ''])
+  expect(message?.replies.map(each => each.id)).toEqual(['e1', 'e2'])
+  expect(marked.replies.map(each => [each.id, each.delivery])).toEqual([
+    ['e1', 'delivered'],
+    ['e2', 'delivered'],
+  ])
+  expect(messageText(message?.lines ?? [])).toBe(message?.text)
 })
 
 test("a message carrying Lee's answer to an ask carries no explain of it, a yes, a choice, an ignore or an old decide's comment alike: the answer closes the ask, and an explain of another ask still goes", () => {
@@ -1183,7 +1256,7 @@ test("an explain left out beside Lee's answer stays in the inbox until that answ
       '- Review Tickets & Replies, round 1 → Approve',
       '  This closes the ask: nothing more to do with it.',
       '- Try signing in on the iPad → explain',
-      '  The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again. If it no longer stands, resolve it and say so in a line.',
+      EXPLAIN_ASKED,
     ].join('\n'),
   )
 
@@ -2215,6 +2288,18 @@ const REPLY_RULES: ReplyRule[] = [
     logs: [[at(2), finish('lee')]],
     letters: [to(1, 'e1', 'k1', 'explain')],
     replies: ['e1 void finished'],
+  },
+  {
+    rule: 'an explain reaching a finished session is void, finished',
+    logs: [[at(1), finish('lee')]],
+    letters: [to(2, 'e1', 'k1', 'explain')],
+    replies: ['e1 void finished'],
+  },
+  {
+    rule: 'an explain never goes void dropped: a parked item, the only item Lee drops, takes none, so one to it is void, changed, and stays so through the drop',
+    logs: [[at(2), drop('p1')]],
+    letters: [to(1, 'e1', 'p1', 'explain')],
+    replies: ['e1 void changed'],
   },
   {
     rule: 'every ask takes an explain, so no edit leaves one unfit: it stays on its way through the ask becoming a choice, then words',

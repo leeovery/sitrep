@@ -2,7 +2,19 @@ import { expect, test, tier } from './kit'
 import { MEDIA_HINT, parseEntries } from '../core'
 import { FLASH_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
-import { CLOSES, EXPLAINS, LEAVES_OPEN, MIN, PROJECT, REVIEW, ROOT, SENDER, W1, W2 } from './data'
+import {
+  CLOSES,
+  EXPLAIN_ASKED_BESIDE,
+  EXPLAINS,
+  LEAVES_OPEN,
+  MIN,
+  PROJECT,
+  REVIEW,
+  ROOT,
+  SENDER,
+  W1,
+  W2,
+} from './data'
 import { file, reply } from './lines'
 import { asked, CONVERSATION, INLINE, kindsIn, turnSettled, world, type World } from './world'
 
@@ -138,6 +150,45 @@ test("Lee's explain in the inbox beside his answer to the same ask goes in with 
     { id: 'e1', delivery: 'void', voided: 'answered' },
     { id: 'r1', delivery: 'delivered' },
   ])
+
+  await w.clock.advance(4 * WATCH_MS)
+  expect(w.prompts, 'nothing is left to go in').toHaveLength(1)
+})
+
+test("Lee's comment and his explain to one ask in the inbox reach Claude as one message, in the order sent, each with its own line under it", async ($, on) => {
+  const w = world($, on)
+  const { posted, send } = await fromSender(w)
+
+  send(['c1', posted, 'comment', { note: 'Thinner bars' }], ['e1', posted, 'explain'])
+  await w.clock.advance(TAKE_IN)
+  await w.clock.advance(WATCH_MS)
+
+  expect(w.prompts.map(prompt => prompt.text)).toEqual([
+    [
+      'From the board:',
+      `- Review Tickets & Replies, round 1 → comment: “Thinner bars”${LEAVES_OPEN}`,
+      '- Review Tickets & Replies, round 1 → explain',
+      EXPLAIN_ASKED_BESIDE,
+    ].join('\n'),
+  ])
+  expect(w.state.board?.asks[0]).toMatchObject({ state: 'replied' })
+})
+
+test("Lee's explain pressed twice at once, both in the inbox, reaches Claude as one line, and the mark names both", async ($, on) => {
+  const w = world($, on)
+  const { paths, posted, send } = await fromSender(w)
+
+  send(['e1', posted, 'explain'], ['e2', posted, 'explain'])
+  await w.clock.advance(TAKE_IN)
+  await w.clock.advance(WATCH_MS)
+
+  expect(w.prompts.map(prompt => prompt.text)).toEqual([
+    `From the board:\n- Review Tickets & Replies, round 1 → explain${EXPLAINS}`,
+  ])
+  expect(parseEntries(w.text(paths.log(W1))).at(-1)).toMatchObject({
+    type: 'delivered',
+    replies: ['e1', 'e2'],
+  })
 
   await w.clock.advance(4 * WATCH_MS)
   expect(w.prompts, 'nothing is left to go in').toHaveLength(1)

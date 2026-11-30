@@ -409,8 +409,12 @@ test("the ask and edit tools take wants, yes, options and needs; the ask says ho
   expect(ask?.description).toContain(
     'say it in full in the chat as well, after your last tool call: the board never stands in for the chat.',
   )
+  expect(ask?.description, 'every reply has a line under it, an explain alike').toContain(
+    'A reply from the user arrives as a message from the board, with a line under it saying what to do:',
+  )
+  expect(ask?.description).not.toContain('whether it closed the ask')
   expect(ask?.description, "the user's explain, beside the other replies").toContain(
-    'an explain asks you to explain the ask in the chat and put it to the user again, or, if it no longer stands, to resolve it and say so in a line, and leaves it waiting on the user.',
+    'An explain asks you to explain the ask in the chat and put it to the user again there, or, if it no longer stands, to resolve it and say so in a line: it leaves the ask on the board as it stands, so never post it again, but reword it with edit if its words were the trouble.',
   )
 })
 

@@ -159,7 +159,7 @@ test("a board message's lines, each way it leaves an ask, name no person and gue
 
   expect(message).toContain('This closes the ask: nothing more to do with it.')
   expect(message).toContain(
-    'The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again.',
+    'The user wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to the user again there. The ask stays on the board, waiting on the user:',
   )
   expect(message).toContain(
     'An answer from the user to this ask, sent apart from this message, closes it.',

@@ -432,7 +432,13 @@ const LEFT_AS = {
   open: `  This leaves the ask open: act on it, then resolve it, or reword it with edit to hand it back to ${USER.name}.`,
 } as const
 
-/** Where a message leaves an ask, from every verdict it carries for it: closed by any answer among them, else by Lee's answer apart from it, on its way there or delivered and closing it already, else open. */
+/**
+ * Where a message leaves an ask, from the verdicts it carries for it that
+ * move it: closed by any answer among them, else by Lee's answer apart from
+ * it, on its way there or delivered and closing it already, else open, with
+ * a comment among them or one Claude has already. None where the message
+ * moves nothing of an ask waiting on Lee.
+ */
 const leftAs = (ask: Ask, verdicts: readonly Verdict[]) => {
   if (verdicts.some(verdict => isAnswer(ask, verdict))) {
     return LEFT_AS.closed
@@ -441,41 +447,82 @@ const leftAs = (ask: Ask, verdicts: readonly Verdict[]) => {
   const isApart =
     ask.answerOnItsWay !== undefined || ask.closedBy === 'answer' || ask.closedBy === 'ignore'
 
-  return isApart ? LEFT_AS.apart : LEFT_AS.open
-}
+  if (isApart) {
+    return LEFT_AS.apart
+  }
 
-/** What Claude is asked under Lee's explain of an ask: to explain it in the chat and put it to Lee again, or to resolve it where it no longer stands. */
-const EXPLAIN_ASKED = `  ${USER.opening} wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to ${USER.name} again. If it no longer stands, resolve it and say so in a line.`
+  return verdicts.length > 0 || ask.state === 'replied' ? LEFT_AS.open : undefined
+}
 
 /**
- * What a message tells Claude under an ask's last reply in it, from every
- * reply it carries to it: the explain asked for, then where the rest leave
- * the ask. Explains alone leave it as it stood, waiting on Lee, and say no
- * more.
+ * What Claude is asked under Lee's explain of an ask: to explain it in the
+ * chat and put it to Lee there again, the ask on the board as it stands and
+ * never posted twice, or to resolve it where it no longer stands. It says
+ * the ask waits on Lee where no line says where the message leaves it.
  */
-const underAsk = (ask: Ask, replies: readonly ReplyFields[]) => {
-  const moving = replies.filter(reply => !isExplain(reply)).map(reply => reply.verdict)
-
-  return [
-    ...(replies.some(isExplain) ? [EXPLAIN_ASKED] : []),
-    ...(moving.length === 0 ? [] : [leftAs(ask, moving)]),
-  ]
-}
+const explainAsked = (isWaiting: boolean) =>
+  `  ${USER.opening} wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to ${USER.name} again there. The ask stays on the board${isWaiting ? `, waiting on ${USER.name}` : ''}: don't post it again; reword it with edit if its words were the trouble. If it no longer stands, resolve it and say so in a line.`
 
 /** A reply a message carries, the item it answers, that item's address, and the reply's line. */
 type Carried<R> = { reply: R; item: Ask | Parked; key: string; line: string }
 
-/** A message's lines: each reply's, and under an ask's last reply in it, what the message tells Claude of the ask (`underAsk`). */
-const messageLines = <R extends ReplyFields>(carried: readonly Carried<R>[]) => {
-  const lastAt = new Map(carried.map(({ key }, at) => [key, at]))
-  const repliesTo = (key: string) =>
-    carried.filter(each => each.key === key).map(each => each.reply)
+/** Where an ask's replies fall in a message: its first explain, and its last reply that moves it, with the verdicts of those that do. */
+type Placed = { explain?: number; moving?: number; verdicts: Verdict[] }
 
-  return carried.map(({ item, key, line }, at) =>
-    item.type === 'ask' && lastAt.get(key) === at
-      ? [line, ...underAsk(item, repliesTo(key))].join('\n')
-      : line,
-  )
+/** Where each ask's replies fall in a message, by the ask's address. */
+const placed = <R extends ReplyFields>(carried: readonly Carried<R>[]) => {
+  const places = new Map<string, Placed>()
+
+  carried.forEach(({ key, reply }, at) => {
+    const place = places.get(key) ?? { verdicts: [] }
+
+    if (!isExplain(reply)) {
+      place.moving = at
+      place.verdicts.push(reply.verdict)
+    } else if (place.explain === undefined) {
+      place.explain = at
+    }
+
+    places.set(key, place)
+  })
+
+  return places
+}
+
+/**
+ * The lines under the line of a reply to an ask, at `at` in a message: under
+ * the ask's first explain, the explain asked for, then, where nothing else
+ * in the message moves the ask, where it stands (`leftAs`); under its last
+ * reply that moves it, where the message leaves it; none under any other.
+ * Undefined for a later explain, which rides on the first's line.
+ */
+const linesUnder = (ask: Ask, place: Placed, reply: ReplyFields, at: number) => {
+  const left = leftAs(ask, place.verdicts)
+
+  if (!isExplain(reply)) {
+    return place.moving === at && left !== undefined ? [left] : []
+  }
+
+  if (place.explain !== at) {
+    return undefined
+  }
+
+  const stands = place.moving === undefined && left !== undefined ? [left] : []
+
+  return [explainAsked(left === undefined), ...stands]
+}
+
+/** A message's lines, one for each reply, each with the lines under it (`linesUnder`): empty for a later explain to an ask, which rides on the first's. */
+const messageLines = <R extends ReplyFields>(carried: readonly Carried<R>[]) => {
+  const places = placed(carried)
+
+  return carried.map(({ item, key, line, reply }, at) => {
+    const place = places.get(key)
+    const under =
+      item.type === 'ask' && place !== undefined ? linesUnder(item, place, reply, at) : []
+
+    return under === undefined ? '' : [line, ...under].join('\n')
+  })
 }
 
 /** The replies a message carries but an explain of an ask it carries Lee's answer to: that answer settles the ask, and the explain goes void as the answer is delivered. */
@@ -487,12 +534,16 @@ const withoutAnsweredExplains = <R extends ReplyFields>(carried: readonly Carrie
   return carried.filter(({ key, reply }) => !isExplain(reply) || !answered.has(key))
 }
 
-/** Lee's message carrying replies, from each reply's line in it; and, where any reply's note names a saved attachment, what to do with one. */
+/** Lee's message carrying replies, from each reply's line in it, an empty one adding none; and, where any reply's note names a saved attachment, what to do with one. */
 export const messageText = (
   lines: readonly string[],
   notes: readonly (string | undefined)[] = [],
 ) =>
-  [FROM_THE_BOARD, ...lines, ...(notes.some(namesSavedMedia) ? [MEDIA_HINT] : [])].join('\n')
+  [
+    FROM_THE_BOARD,
+    ...lines.filter(line => line !== ''),
+    ...(notes.some(namesSavedMedia) ? [MEDIA_HINT] : []),
+  ].join('\n')
 
 /**
  * Lee's message to a session carrying replies, the replies it carries, and
@@ -500,9 +551,10 @@ export const messageText = (
  * session `answered` reads each in, the message's own unless it says
  * another, as for a pick-up of an item another session of the project
  * parked, but an explain of an ask the message carries Lee's answer to;
- * undefined when none does. Under its last reply to each ask, a line says
- * where the message leaves the ask, on that reply's line, after the explain
- * asked for where the message carries one.
+ * undefined when none does. Under its last reply to each ask that moves it,
+ * a line says where the message leaves the ask, on that reply's line; under
+ * an explain, what Claude is asked. Several explains to one ask go as the
+ * first's line, the rest's empty, so a press made twice asks once.
  */
 export const boardMessage = <R extends ReplyFields>(
   session: Session,

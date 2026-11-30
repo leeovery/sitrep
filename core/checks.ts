@@ -1164,7 +1164,9 @@ const besideAnswer = (fields: Fields) => {
  * ask no longer waiting on him (`WAITING_RULES`), each refusal a sentence
  * alone. Every ask takes it, whatever it wants back, so the shape the
  * caller showed is read, never judged. Nothing to write, none, where his
- * explain is on its way to the ask already: it takes no second.
+ * explain is on its way to the ask already: it takes no second. The older
+ * window is refused first, so an explain such a window cannot read, there
+ * since before it took the session up, makes no press after it silent.
  */
 export const checkExplain = (
   session: Session,
