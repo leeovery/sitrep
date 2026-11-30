@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.2] - 2026-11-30
+
+Messages you send from the board now go in after Claude's current step instead of waiting for its whole turn to end.
+
+✨ Added
+- Held messages go in at Claude's next step after a tool returns — the turn is stopped there and your message is submitted, rather than waiting for the turn to finish.
+
+🔧 Changed
+- Held messages wait a second after a turn ends before going in, so a prompt you typed mid-turn goes first; after a stopped turn they go at once.
+- Replies are checked again as a held message goes in, and any whose item was closed, dropped, edited or no longer parked is left out of it and out of Ready to send with no word.
+- Ready to send now reads "Goes in after Claude's current step" and "waiting to go in" in place of the old wording about waiting for the turn to end.
+- Messages no longer go in while a prompt you typed is still on its way in, so they can't queue behind it.
+
+🐛 Fixed
+- A turn's end heard late, after the next turn has begun, no longer marks the window as between turns, so held messages don't go in mid-turn.
+- When Claude resolves an ask after your answer already closed it, comments still on their way to it are now voided instead of delivered.
+- Pick-ups whose item can't be confirmed because a session's files read only in part are held back in Ready to send instead of being dropped.
+
 ## [0.13.1] - 2026-11-29
 
 🔧 Changed
