@@ -6871,8 +6871,11 @@ first:
   outlined "Open in Claude ↗" at its right, which jumps, for every ask.
   Snooze ▾ shows only while Snooze offers a time, as the pane's snooze
   button does: with every time switched off, or each passed for today, it
-  is gone. Explain writes Lee's explain and jumps, as Open in Claude ↗
-  does, with no hold (30 November 2026; see "Explaining an ask").
+  is gone, and Explain takes its place after Ignore. Explain writes Lee's
+  explain and jumps, as Open in Claude ↗ does, with no hold (30 November
+  2026; see "Explaining an ask"). Snooze ▾ going or coming back lays the
+  foot out again, moving Explain, so it restarts the 300ms beat (below):
+  a press meant for Snooze ▾ never explains.
 
 Keys answer since 26 November 2026, the rows showing their numbers only
 while the panel holds the keys (see "Keys"). Until then no keys answered,
@@ -6910,7 +6913,7 @@ leaves the asks panel with it, and the asks panel closes once none is left.
 **Paging** (Lee, 25 November 2026, after his first live try; until then
 the dots only showed which ask was on screen). Paging is no answer: the
 300ms beat after the ask changes holds for an answer row, Ignore, Snooze
-▾ and Undo as for any change, and an answer held stays held, its Undo
+▾, Explain and Undo as for any change, and an answer held stays held, its Undo
 with its ask.
 - **A click on a dot** shows its ask, beat or none: a dot pages the same
   whatever ask shows, so clicks from dot to dot in quick succession each
@@ -6946,8 +6949,8 @@ with its ask.
     height follows the slide from one ask's height to the other's, and
     the foot stays at its bottom, over a band of the black as tall as the
     foot and the gap above it, which the taller ask's answers pass under.
-    The foot stays because its Ignore, Snooze ▾ and Open in Claude are the
-    same for every ask: slid with its ask, the taller ask's foot was cut
+    The foot stays because its Ignore, Snooze ▾, Explain and Open in Claude
+    are the same for every ask: slid with its ask, the taller ask's foot was cut
     off at the bottom as the height closed in, the shorter's left black
     under it (the first build's still, 25 November 2026). Only a sending
     line differs, an answer held for one of the two asks: it cross-fades
@@ -7154,10 +7157,12 @@ holds them. The keys are the panel's, acting on the lit row, until:
   window in front, and the panel takes none until the pointer moves
   again, so typing into Ghostty with the pointer left on the panel goes
   on there from its first key the panel doesn't take;
-- `o` or `⏎` is pressed, whether or not it jumps, or a click jumps: what
-  is typed next is for the window jumped to, and no hold starts while the
-  jump is under way; but for either while `⌘Z` is the asks panel's
-  (below), and for `⏎` in a menu, where it chooses;
+- `o` or `⏎` is pressed, whether or not it jumps, or `e` with the asks
+  panel open, or a click jumps: what is typed next is for the window
+  jumped to, and no hold starts while the jump is under way; but for any
+  of them while `⌘Z` is the asks panel's (below), and for `⏎` in a menu,
+  where it chooses. With the asks panel closed, `e` is no key of a row:
+  taken, it does nothing and ends no hold (30 November 2026);
 - the screens sleep, the screen locks, the screen saver starts, the
   session goes to another user, or a window takes secure input, as the
   lock screen's password field and a sudo prompt do, so what is typed on

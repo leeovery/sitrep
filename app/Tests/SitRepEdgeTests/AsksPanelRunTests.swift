@@ -433,8 +433,8 @@ struct AsksPanelRunTests {
         #expect(run.asksShown == nil)
     }
 
-    /// While Snooze offers no time, its foot shows no Snooze ▾, and a press where it stood snoozes nothing, Explain
-    /// standing there; as Snooze offers one again, the next moment lays it out again with Snooze ▾ back.
+    /// While Snooze offers no time, its foot shows no Snooze ▾: Explain stands where it stood, and a press there
+    /// explains; as Snooze offers one again, the next moment lays it out again with Snooze ▾ back.
     @Test func withNoSnoozeTimeOfferedTheAsksPanelHasNoSnooze() throws {
         var none = Self.setting()
 
@@ -450,6 +450,38 @@ struct AsksPanelRunTests {
 
         run.step(Self.at(run, stood, Self.setting()))
         #expect(run.asksShown?.layout.snooze == offered)
+
+        let explaining = try Self.asksOpen(Self.helpDesk, none)
+
+        Self.frames(explaining, for: AsksPanel.settle, stood, none)
+        guard case .explain(AskOf(session: AsksBoard.helpDesk, ask: "k1"), jumping: _, to: _, click: _)? =
+            explaining.press(Self.at(explaining, stood, none))
+        else {
+            Issue.record("a press where Snooze ▾ stood did not explain")
+            return
+        }
+    }
+
+    /// Snooze ▾ going from under the pointer, its last time passed or switched off, lays the foot out again, Explain
+    /// moving into its place: for a beat a press there is let go, so one meant for Snooze ▾ never explains; after
+    /// it, it is taken. Snooze ▾ coming back, the same.
+    @Test func snoozeGoingOrComingUnderThePointerLetsAPressGoForABeat() throws {
+        var none = Self.setting()
+
+        none.offersSnooze = false
+        let run = try Self.asksOpen(), setting = Self.setting(), snooze = try Self.part(.snooze, run)
+
+        Self.frames(run, for: AsksPanel.settle, snooze, setting)
+        run.step(Self.at(run, snooze, none))
+        #expect(run.asksShown?.layout.snooze == nil && run.asksShown?.hover == .explain)
+        #expect(run.press(Self.at(run, snooze, none)) == nil)
+        Self.frames(run, for: AsksPanel.settle, snooze, none)
+        run.step(Self.at(run, snooze, setting))
+        #expect(run.asksShown?.hover == .snooze)
+        #expect(run.press(Self.at(run, snooze, setting)) == nil)
+
+        Self.frames(run, for: AsksPanel.settle, snooze, setting)
+        #expect(run.press(Self.at(run, snooze, setting)) == .snooze(ask: "k1", of: AsksBoard.helpDesk, at: snooze))
     }
 
     /// Held, the answer shows sending, its Undo taking a press at once; no other answer is taken meanwhile.

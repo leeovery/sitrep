@@ -389,7 +389,8 @@ struct AsksPanelDrawnTests {
         #expect(Self.brightest(Self.soft, in: Self.placed(layout.ignore), of: drawn))
         #expect(Self.brightest(Self.soft, in: explain, of: drawn))
         #expect(Self.brightest(Self.white, in: explain, of: lit))
-        #expect(try #require(layout.snooze).maxX < layout.explain.minX && layout.explain.maxX < layout.open.minX)    }
+        #expect(try #require(layout.snooze).maxX < layout.explain.minX && layout.explain.maxX < layout.open.minX)
+    }
 
     /// A words ask draws no row between its age and its foot: only the black, and its foot's Open in Claude.
     @Test func aWordsAskHasNoRowsAndItsFootsOpenInClaude() throws {
