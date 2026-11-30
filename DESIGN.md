@@ -2103,7 +2103,8 @@ send that sent nothing leaves the pane open. A docked pane stays open.
 
 **Taking a send back** (22 October 2026). While the window holds Lee's send
 for its turn (see Delivery), Ready to send says so under the replies it
-carries, `⧗ Waiting for Claude's turn to end.`, with `↺ take back` beside
+carries, `⧗ Goes in after Claude's current step.` (until 30 November 2026
+`⧗ Waiting for Claude's turn to end.`), with `↺ take back` beside
 it; the replies stay above it, frozen, and their asks say `on its way`.
 Taking it back lets go of its claim: its replies are in the queue as they
 were before the send, each with its `✕`, `↺ undo` and `✎ edit` again, its
@@ -2154,7 +2155,7 @@ behind, and replies after it start the queue afresh.
 │ on its way to this session                            │
 │ Review round 1                                        │
 │ └ → Approve                                           │
-│ ⧗ Waiting for Claude's turn to end.       ↺ take back │
+│ ⧗ Goes in after Claude's current step.    ↺ take back │
 │                                                       │
 │ to this session                                       │
 │ Review round 2                                      ✕ │
@@ -2441,7 +2442,7 @@ app (see "The menu bar").
     Claude: a mark lets in a reply its item's close voided `answered` (see
     "Which replies go in"), so both Claudes are told.
 - The send box shows each destination's state (`✓ delivered`, `⧗ waiting for its
-  turn to end`, `○ closed: goes in when it reopens`, `✕ not delivered` once
+  current step`, `○ closed: goes in when it reopens`, `✕ not delivered` once
   every reply went void), each ask shows
   `delivered 2m ago` or `on its way`, a toast sums it up, and the receiving
   window's band flashes `✦ 2 replies from the board` for 5 seconds. In the
@@ -2478,7 +2479,9 @@ app (see "The menu bar").
 - **Held while Claude is mid-turn** (22 October 2026, Lee's choice: "Hold
   the reply in SitRep and send it as the turn ends."). Every message the
   window claims, a send or the inbox's, it holds while the main
-  conversation is mid-turn, and submits once it has been between turns for
+  conversation is mid-turn, and submits at Claude's next step, stopping the
+  turn there (see "Sent after Claude's current step", below), or once it
+  has been between turns for
   a second (see "A typed prompt goes first", below): at once when it has
   been at the claim, else a second after the turn ends, however it ends
   (`turn.complete` without an `agentId`: answered, stopped by Lee, failed on
@@ -2559,6 +2562,59 @@ app (see "The menu bar").
     update that takes the message to go, still holds it; one that arrives
     after that update, in the moment before the submit, queues behind the
     message.
+  - **Sent after Claude's current step** (30 November 2026, Lee's choice:
+    "Build it next, as a second PR with a live test"). Lee's report: a send
+    waited out Claude's whole turn, up to an hour, while a prompt he typed
+    mid-turn was taken in at Claude's next step. So the first message held
+    no longer waits for the turn to end. Claude's next model request in the
+    turn (the main loop's `turn.step`) comes once every tool of the last
+    response has returned, and once Claude Code has attached what waited in
+    its queue. At that step, after a tool of Claude's own returned, the
+    window stops the turn (`$.turn.abort`) and submits the message as Lee's
+    words, as at a turn's end. Claude Code starts it as the next turn about
+    10 ms later; Claude reads it, then carries on with its work (probes E, F
+    and H, 27 and 30 November 2026, in `.scratch/board-replies/`). It goes
+    so only if:
+    - **Nothing else holds it:** it would go now but for the running turn.
+      A slash command running, a prompt of Lee's on its way in, a message
+      ahead of it, the window stopped: each holds it as before.
+    - **Nothing waits in Claude Code's queue.** A prompt raised over the
+      running turn (`prompt.submit` carrying that turn's `turnId`: Lee
+      typing mid-turn, a peer's message, a task's notification) waits there
+      until Claude Code attaches it to a request (`prompt.attachment` of
+      type `queued_command`, "The user sent a new message while you were
+      working:"), counted one for one. One never attached, as one Lee asked
+      to wait its turn (`ctrl+x enter`), keeps the message to the turn's
+      end. Stopping the turn with a prompt still queued would start that
+      prompt's turn first and queue the message behind it, past taking
+      back: the 27 November incident.
+    - **A reply is left:** the message is judged (see "Dropped on the way",
+      under "Ready to send") and taken to go before the turn is stopped, so
+      a message left empty stops nothing.
+
+    Stopping the turn there loses nothing. The request it cancels carries
+    only what the next turn's will. A prompt attached to it stays in the
+    conversation: in probe H Claude read Lee's typed prompt and the
+    message, in that order. Claude's background work runs on: in probe F a
+    background shell and a background subagent each finished and reported
+    into the next turn. The engine's abort leaves no interruption marker
+    and does not mark the session stopped, so the submit is taken, unlike
+    after Lee's Esc. A stop refused, the turn having ended meanwhile, still
+    submits the message, the queue found empty. The aborted turn's end
+    carries nothing on, its message gone; one behind it goes as "Behind
+    another" says, at the next turn's first step after a tool. What holds
+    it to the turn's end: a tool still running (a long command, a
+    foreground subagent, a permission prompt, a question); a turn that runs
+    no tool; a subagent's steps, which are not the main conversation's.
+    Ready to send says `⧗ Goes in after Claude's current step.`, and a
+    destination's state `⧗ waiting for its current step`.
+  - **A stopped turn settles nothing** (30 November 2026). A turn that ends
+    `aborted`, stopped by Lee or by the window, starts no second's wait:
+    the second is for a prompt queued behind a turn that ends of itself.
+    After Lee's Esc, Claude Code takes no plugin's prompt but one made
+    inside his press, so his press of send or `↑ send now` goes at once,
+    and any other submit is refused and held for his input, as before. A
+    press within a second of his Esc no longer needs `↑ send now` too.
   - **Behind another** (5 November 2026). Only the first message in flight
     is ever submitted. One behind it stays held, whatever the turn, until
     the one ahead has ended, written down or let go; then it goes as the
