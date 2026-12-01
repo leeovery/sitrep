@@ -39,10 +39,9 @@ It needs:
 - **Bun**: the `bin/sitrep` of a checkout under `app/plugin here` runs on it, the gates run `bunx`, and `app/bundle` compiles the app's CLI with `bun build --compile`;
 - **Xcode**, for Swift 6 and the `actool` that compiles the icon;
 - **jq**, which `app/plugin` reads Claude Code's lists with;
-- **press**, the owner's release tool (one script in kit-config, `~/bin/press`, its Mac's signing, notary, tap and folders in `~/.config/press/config.toml`), which signs every build of the app as `.press.toml` lists its parts;
-- **the Developer ID certificate**, `Developer ID Application: PointsBox Limited (CQKZZ4FN6V)`, in the signing keychain, `~/Library/Keychains/signing.keychain-db`, which kit's developer-id step makes: press signs with it, and stops without it. The keychain opens with `DEVELOPER_ID_P12_PASSWORD`, which kit writes to `~/.secrets.zsh`; press unlocks it itself, reading the password from `~/.secrets.zsh` where the shell lacks it or holds an old one, so nothing asks, at the Mac or over SSH.
+- **press**, the owner's release tool, set up on the Mac with its Developer ID, which signs every build of the app as `.press.toml` lists its parts.
 
-`app/bundle <folder> <version>` lays the app out, unsigned, and needs neither. Without them `app/build` can't run: a contributor without them runs the gates below, and Lee builds and installs the app.
+`app/bundle <folder> <version>` lays the app out, unsigned, and needs no press. Without it `app/build` can't run: a contributor without it runs the gates below, and Lee builds and installs the app.
 
 The engine's types live in `.claude-plugin/types/`, which git leaves out; `.worktreeinclude` copies them into a worktree.
 
@@ -62,34 +61,16 @@ swift test --package-path app     # the app's tests
 
 ## Releasing
 
-A release is cut and built on a Mac, by mint:
+Lee releases sitrep, on a Mac, with `./release`, which runs mint. mint sets the version in `.claude-plugin/plugin.json`, which the app takes too.
 
-```bash
-./release              # a patch release; -m minor, -M major
-./release --dry-run    # the plan, with nothing changed and no hooks run
-```
+No CI runs the tests, so a release runs every gate above before its tag, once it has checked that `tests/real-names.txt` is there: without it the app's tests skip their scans for real names, unseen in a passing run. The app is built, signed, notarized and stapled before the tag too, so a failure in any of that stops the release with nothing public yet. After the tag, the zip goes up to the GitHub release, and the cask in `leeovery/homebrew-tools` moves on to it.
 
-mint sets the version in `.claude-plugin/plugin.json`, which the app takes too. The app is built, signed and notarized before mint's tag, so a failure in any of that stops the release with nothing public yet. Its `preflight` hook, `press check`, checks in seconds that the Mac can sign and notarize: the signing keychain opens, and notarytool's profile signs in. Its `pre_tag` hook runs every gate above, since no CI does, then `press prepare`, which, as `.press.toml` says:
+sitrep ships through press, its config `.press.toml`: an agent runs `press agent` before changing its release.
 
-1. stops when the checkout has uncommitted changes, or the tag is taken;
-2. builds the app from HEAD, in a worktree of its own, by HEAD's own `app/bundle`, stamped with the version mint is about to tag (its `Info.plist` without a pre-release's suffix, the plugin with the version whole);
-3. signs it inside out (the CLI, the notices helper, then the app), notarizes and staples it, and checks that Gatekeeper accepts a quarantined copy as notarized, unpacked from the zip as a download;
-4. checks HEAD is still the commit built, then keeps the zip, its sha256 and the commit built in `~/Library/Caches/press/sitrep/<version>/`, where other versions' builds are kept a month.
+Leave the clone alone while mint runs: a commit or a pull made after the gates and before the tag is tagged without them.
 
-Then mint writes the notes, commits the version and the changelog, tags `v<version>`, pushes, and makes the GitHub release. Its `post_release` hook runs `press upload`, which:
+Once per Mac that releases:
 
-1. checks the kept zip is whole and was built from what the tag holds, but for mint's bookkeeping (the version in `plugin.json`, `CHANGELOG.md`, `.mint.toml`), and builds the tag again, which notarizes again, where it wasn't;
-2. uploads it as `SitRep-<version>.zip` to the release, replacing one there, and checks GitHub lists it at its size;
-3. when the release is the latest, sends the cask in `leeovery/homebrew-tools` the version and the zip's sha256, and waits for the tap's workflow to commit them. A rerun for an older release leaves the cask alone, since the cask on an older version would downgrade every Mac.
-
-Both log everything to `~/Library/Logs/press/sitrep-<version>.log`. mint only warns when `post_release` fails, so run it again by hand, `press upload <version>` (`--dry-run` says what it would upload and send): it uploads what's kept, or the tag built again, and sends the cask again. When the upload went and a step before the tap's run failed (finding the latest release, listing the tap's runs, sending the cask) or the tap started no run within a minute, it prints the command that sends the cask again. When the tap's run started, it prints the run's URL, and if that run fails, the URL and the command. `press prepare 0.0.0-check` checks signing and notarizing without releasing anything.
-
-Leave the clone alone while mint runs. `pre_tag`'s checks end with it, and mint then writes the notes and waits at the review gate before it tags: a commit or a pull made then, or an edit to `plugin.json` beyond its version, is tagged unbuilt, and `press upload` builds the tag again before it uploads. Closing the gap needs a mint hook nearer the tag.
-
-The cask downloads the zip from the release's public URL, `https://github.com/leeovery/sitrep/releases/download/v<version>/SitRep-<version>.zip`, with no token. A rerun of `press upload` uploads the same kept zip, with the same sha256, but `gh release upload --clobber` deletes the old asset first: if that upload fails, installs of the current version get a 404 until a rerun succeeds. Only after the tag is built again does the zip's sha256 change: until the tap's workflow commits the new one, about a minute later, installs fail the cask's checksum, and if the sending or the update fails in between, they keep failing until a rerun or the printed command sends it again.
-
-Once per Mac that releases, beside the Developer ID certificate:
-
-- notarytool's login saved in the signing keychain as the Mac's one profile `notarytool`, shared by every app built here, which kit's notarytool step makes;
-- `gh` logged in as an account that can upload to this repository's releases and dispatch to `leeovery/homebrew-tools`;
+- press, set up as `press agent setup` says;
+- `gh` logged in as an account that can upload to this repository's releases;
 - mint: `brew install leeovery/tools/mint`.

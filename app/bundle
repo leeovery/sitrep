@@ -2,11 +2,11 @@
 # Lays SitRep.app out, unsigned, into the folder given, at the version given:
 # the app, carrying the plugin, its CLI and the notices helper. press signs
 # what it lays out, as .press.toml lists the parts: app/build runs it, then
-# press sign --dev, then installs what it made, and a release's press prepare
-# runs it in a worktree of its own, then signs, notarizes and staples it. The
-# folder must be outside the repository, and the bundle gone once installed: a
-# second signed copy left about could be the one macOS launches by its bundle
-# id.
+# press sign --dev, then installs what it made, and a release's press run
+# prepare runs it in a worktree of its own, then signs, notarizes and staples
+# it. The folder must be outside the repository, and the bundle gone once
+# installed: a second signed copy left about could be the one macOS launches by
+# its bundle id.
 set -euo pipefail
 
 if [[ $# -ne 2 || -z $2 ]]; then
