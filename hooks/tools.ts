@@ -124,7 +124,7 @@ const YES = text(
   `For wants yes: the button's words, the verb ${USER.name} is giving, a word or two: Go, Approve, It works, Done, Ship it.`,
 )
 const OPTIONS = lines(
-  `For wants choice: the choices, one line each; two at least, each speaking to ${USER.name}, Claude named "Claude", never "I" or "me". Never write "recommended" into one: give it as recommended.`,
+  `For wants choice: the choices, one line each; two at least, each speaking to ${USER.name}, Claude named "Claude", never "I", "me", "my" or "mine". Never write "recommended" into one: give it as recommended.`,
 )
 const RECOMMENDED = text(
   `For wants choice: the option you lean toward, in its words as in options. Give it whenever you lean toward one; ${USER.name} sees it marked beside that option.`,
@@ -683,7 +683,7 @@ const TOOLS = [
   posting(
     spec(
       'ask',
-      `Post an ask: something only ${USER.name} can do or decide. Ask when you cannot go on without ${USER.name}, when ${USER.possessive} judgement changes what happens next, or when you leave ${USER.name} something to do, such as a release, a merge or a command to run; say it in full in the chat as well, after your last tool call: the board never stands in for the chat. An ask speaks to ${USER.name} in every word: "you" in it is ${USER.name}, and Claude is "Claude", never "I", "me", "my" or "mine" ("Claude merges the eight", "You merge them, then tell Claude to swap"). Want a yes for a go, an approval, or word that it works or is done, its button the verb given (Go, Approve, Done); a choice for one of options, giving recommended whenever you lean toward one, never the word in an option; words for something written back, such as a command's output (needs says what). A reply from ${USER.name} arrives as a message from the board, with a line under it saying what to do: a yes, a choice, an answer or an ignore closes the ask by itself, a comment going with a yes or a choice too; a comment alone leaves it open for you to act on, then resolve, unless an answer to it was sent apart from that message, which closes it; rewording such an ask with edit instead hands it back, waiting on ${USER.name} again. An explain asks you to explain the ask in the chat and put it to ${USER.name} again there, or, if it no longer stands, to resolve it and say so in a line: it leaves the ask on the board as it stands, so never post it again, but reword it with edit if its words were the trouble. If ${USER.name} answers in the chat instead, resolve the ask yourself, saying so in the reason.`,
+      `Post an ask: something only ${USER.name} can do or decide. Ask when you cannot go on without ${USER.name}, when ${USER.possessive} judgement changes what happens next, or when you leave ${USER.name} something to do, such as a release, a merge or a command to run; say it in full in the chat as well, after your last tool call: the board never stands in for the chat. An ask speaks to ${USER.name} in every word: "you" in it is ${USER.name}, and Claude is "Claude", never "I", "me", "my" or "mine" ("Claude merges the eight", "You merge them, then tell Claude to swap"); words in backticks or double quotes are left out, for a name, a path or the words ${USER.name} will send. Want a yes for a go, an approval, or word that it works or is done, its button the verb given (Go, Approve, Done); a choice for one of options, giving recommended whenever you lean toward one, never the word in an option; words for something written back, such as a command's output (needs says what). A reply from ${USER.name} arrives as a message from the board, with a line under it saying what to do: a yes, a choice, an answer or an ignore closes the ask by itself, a comment going with a yes or a choice too; a comment alone leaves it open for you to act on, then resolve, unless an answer to it was sent apart from that message, which closes it; rewording such an ask with edit instead hands it back, waiting on ${USER.name} again. An explain asks you to explain the ask in the chat and put it to ${USER.name} again there, or, if it no longer stands, to resolve it and say so in a line: it leaves the ask on the board as it stands, so never post it again, but reword it with edit if its words were the trouble. If ${USER.name} answers in the chat instead, resolve the ask yourself, saying so in the reason.`,
       {
         wants: WANTS_BACK,
         yes: YES,
@@ -702,7 +702,7 @@ const TOOLS = [
   posting(
     spec(
       'park',
-      `Park something raised and put off, to come back to, on the attached session's project: any session of it sees it. A parked item may be dropped by ${USER.name} from the board: one gone that you didn't close was dropped, so leave it, and park it again or reopen it only at ${USER.possessive} word. Its words speak to ${USER.name}, as an ask's do: Claude is "Claude", never "I", "me" or "my".`,
+      `Park something raised and put off, to come back to, on the attached session's project: any session of it sees it. A parked item may be dropped by ${USER.name} from the board: one gone that you didn't close was dropped, so leave it, and park it again or reopen it only at ${USER.possessive} word. Its words speak to ${USER.name}, as an ask's do: Claude is "Claude", never "I", "me", "my" or "mine".`,
       { title: text(LINE), where: WHERE, ref: REF },
       ['title'],
     ),

@@ -483,9 +483,9 @@ test('an edit answers for the rules of the shape it changes, not for one its ask
   ).toBe('A choice ask needs at least 2 options.')
 })
 
-/** What a refusal of Claude's own voice says before the lines it names, for an ask or a parked item. */
-const inClaudesVoice = (noun: string) =>
-  `${noun} speaks to the user: in its words “you” is the user, and Claude is “Claude”, never “I”, “me”, “my” or “mine” (“Claude merges them”, “You merge them, then tell Claude to swap”). Reword`
+/** A refusal of Claude's own voice, for an ask or a parked item, naming the lines to reword. */
+const inClaudesVoice = (noun: string, reword: string) =>
+  `${noun} speaks to the user: in its words “you” is the user, and Claude is “Claude”, never “I”, “me”, “my” or “mine” (“Claude merges them”, “You merge them, then tell Claude to swap”). Reword ${reword}. Words in backticks or double quotes are left out: quote a name, a path or a flag.`
 
 test("an ask or a parked item speaking in Claude's own voice is refused, quoting the line by its field and the word in it", () => {
   const options = [
@@ -496,10 +496,10 @@ test("an ask or a parked item speaking in Claude's own voice is refused, quoting
   expect(
     refusal(spokenTo(checkAsk({ wants: 'choice', title: 'Choose who merges', options }))),
   ).toBe(
-    `${inClaudesVoice('An ask')} options “I merge the eight myself, then tell you to swap” (“I”).`,
+    'An ask speaks to the user: in its words “you” is the user, and Claude is “Claude”, never “I”, “me”, “my” or “mine” (“Claude merges them”, “You merge them, then tell Claude to swap”). Reword options “I merge the eight myself, then tell you to swap” (“I”). Words in backticks or double quotes are left out: quote a name, a path or a flag.',
   )
   expect(refusal(spokenTo(checkPark({ title: 'Look at my glance again' })))).toBe(
-    `${inClaudesVoice('A parked item')} title “Look at my glance again” (“my”).`,
+    inClaudesVoice('A parked item', 'title “Look at my glance again” (“my”)'),
   )
 })
 
@@ -517,14 +517,17 @@ test("a refusal of Claude's own voice names every line that speaks in it, in pla
       ),
     ),
   ).toBe(
-    `${inClaudesVoice('An ask')} title “Tell me which goes first” (“me”), where “In my branch” (“my”) and options “Hand me the merges” (“me”).`,
+    inClaudesVoice(
+      'An ask',
+      'title “Tell me which goes first” (“me”), where “In my branch” (“my”) and options “Hand me the merges” (“me”)',
+    ),
   )
   expect(
     refusal(spokenTo(checkAsk({ wants: 'yes', title: 'Give the go', yes: 'I’m ready' }))),
-  ).toBe(`${inClaudesVoice('An ask')} yes “I’m ready” (“I’m”).`)
+  ).toBe(inClaudesVoice('An ask', 'yes “I’m ready” (“I’m”)'))
   expect(
     refusal(spokenTo(checkAsk({ wants: 'words', title: 'Run the export', needs: 'what I need' }))),
-  ).toBe(`${inClaudesVoice('An ask')} needs “what I need” (“I”).`)
+  ).toBe(inClaudesVoice('An ask', 'needs “what I need” (“I”)'))
 })
 
 test("an ask or a parked item speaking to the user passes as checked; ref and recommended are never read for Claude's voice, and a refusal stays one", () => {
@@ -545,19 +548,35 @@ test("an edit speaking in Claude's own voice is refused on the fields it gives a
     editSpokenTo(SESSION, input, checkEdit(SESSION, input))
 
   expect(refusal(edited({ item: 'k1', text: 'Review what I drew' }))).toBe(
-    `${inClaudesVoice('An ask')} text “Review what I drew” (“I”).`,
+    inClaudesVoice('An ask', 'text “Review what I drew” (“I”)'),
   )
   expect(refusal(edited({ item: 'k1', title: 'Review what I drew' }))).toBe(
-    `${inClaudesVoice('An ask')} title “Review what I drew” (“I”).`,
+    inClaudesVoice('An ask', 'title “Review what I drew” (“I”)'),
   )
   expect(refusal(edited({ item: 'p1', text: 'Later, on my branch' }))).toBe(
-    `${inClaudesVoice('A parked item')} text “Later, on my branch” (“my”).`,
+    inClaudesVoice('A parked item', 'text “Later, on my branch” (“my”)'),
   )
   expect(
     value(edited({ item: 'k1', ref: 'my notes', reason: 'I moved it' })),
     'ref and reason',
   ).toMatchObject({ changes: { ref: 'my notes' }, reason: 'I moved it' })
+  expect(refusal(edited({ item: 'k2', options: ['I keep it', 'You drop it'] }))).toBe(
+    inClaudesVoice('An ask', 'options “I keep it” (“I”)'),
+  )
+  expect(refusal(edited({ item: 'k1', yes: 'I’m in' }))).toBe(
+    inClaudesVoice('An ask', 'yes “I’m in” (“I’m”)'),
+  )
   expect(refusal(edited({ item: 'k1', title: ' ' }))).toContain('cannot leave title empty')
+})
+
+test("an edit clearing needs is read only for the words it gives: beside a line in Claude's own voice it is refused for that line alone, and on its own it passes", () => {
+  const edited = (input: { item: string; [field: string]: unknown }) =>
+    editSpokenTo(SESSION, input, checkEdit(SESSION, input))
+
+  expect(refusal(edited({ item: 'k4', needs: '', title: 'Run what I set up' }))).toBe(
+    inClaudesVoice('An ask', 'title “Run what I set up” (“I”)'),
+  )
+  expect(value(edited({ item: 'k4', needs: '' }))?.changes).toEqual({ needs: '' })
 })
 
 test("an edit leaving an older line in Claude's own voice untouched passes: only what it gives is read", () => {

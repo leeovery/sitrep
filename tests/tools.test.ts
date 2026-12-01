@@ -413,7 +413,7 @@ test("the ask and edit tools take wants, yes, options and needs; the ask says ho
     'A reply from the user arrives as a message from the board, with a line under it saying what to do:',
   )
   expect(ask?.description, 'who is who in an ask').toContain(
-    'An ask speaks to the user in every word: "you" in it is the user, and Claude is "Claude", never "I", "me", "my" or "mine" ("Claude merges the eight", "You merge them, then tell Claude to swap").',
+    'An ask speaks to the user in every word: "you" in it is the user, and Claude is "Claude", never "I", "me", "my" or "mine" ("Claude merges the eight", "You merge them, then tell Claude to swap"); words in backticks or double quotes are left out, for a name, a path or the words the user will send.',
   )
   expect(ask?.description).not.toContain('whether it closed the ask')
   expect(ask?.description, "the user's explain, beside the other replies").toContain(
@@ -428,10 +428,10 @@ test('the options, park and edit each say their words speak to the user, Claude 
 
   expect(ask?.inputSchema?.properties).toHaveProperty(
     'options.description',
-    'For wants choice: the choices, one line each; two at least, each speaking to the user, Claude named "Claude", never "I" or "me". Never write "recommended" into one: give it as recommended.',
+    'For wants choice: the choices, one line each; two at least, each speaking to the user, Claude named "Claude", never "I", "me", "my" or "mine". Never write "recommended" into one: give it as recommended.',
   )
   expect(park?.description).toContain(
-    'Its words speak to the user, as an ask\'s do: Claude is "Claude", never "I", "me" or "my".',
+    'Its words speak to the user, as an ask\'s do: Claude is "Claude", never "I", "me", "my" or "mine".',
   )
   expect(edit?.description).toContain("The words it gives speak to the user, as an ask's do.")
 })
@@ -687,14 +687,14 @@ test("ask, park and edit refuse words in Claude's own voice, after their own che
   const mine = ['Hand me the merges', 'You merge them, then tell Claude to swap']
 
   expect((await w.call('ask', { ...choice, options: mine })).deny).toBe(
-    `${IN_CLAUDES_VOICE('An ask')} (“Claude merges them”, “You merge them, then tell Claude to swap”). Reword options “Hand me the merges” (“me”).`,
+    `${IN_CLAUDES_VOICE('An ask')} (“Claude merges them”, “You merge them, then tell Claude to swap”). Reword options “Hand me the merges” (“me”). Words in backticks or double quotes are left out: quote a name, a path or a flag.`,
   )
   expect(
     (await w.call('ask', { ...choice, options: ['I merge them'] })).deny,
     'its own checks first',
   ).toBe('A choice ask needs at least 2 options.')
   expect((await w.call('park', { title: 'Look at my glance again' })).deny).toContain(
-    `${IN_CLAUDES_VOICE('A parked item')}`,
+    IN_CLAUDES_VOICE('A parked item'),
   )
   expect(w.files.has(paths.log(W1))).toBe(false)
 
@@ -707,13 +707,19 @@ test("ask, park and edit refuse words in Claude's own voice, after their own che
   const parked = postedId(
     await w.call('park', { title: 'Look at the glance again', ref: 'my notes' }),
   )
+  const posted = w.text(paths.log(W1))
+  const refused = [
+    await w.call('edit', { item: ask, text: 'Choose who merges for me' }),
+    await w.call('edit', { item: ask, options: ['I merge them', 'You merge them'] }),
+    await w.call('edit', { item: parked, where: 'In my branch' }),
+  ]
 
-  expect((await w.call('edit', { item: ask, text: 'Choose who merges for me' })).deny).toContain(
-    `${IN_CLAUDES_VOICE('An ask')}`,
-  )
-  expect((await w.call('edit', { item: parked, where: 'In my branch' })).deny).toContain(
-    'Reword where “In my branch” (“my”).',
-  )
+  expect(refused.map(answer => answer.deny)).toEqual([
+    expect.stringContaining(IN_CLAUDES_VOICE('An ask')),
+    expect.stringContaining('Reword options “I merge them” (“I”).'),
+    expect.stringContaining('Reword where “In my branch” (“my”).'),
+  ])
+  expect(w.text(paths.log(W1)), 'no refused edit written').toBe(posted)
   expect(
     (
       await w.call('edit', {
@@ -724,6 +730,24 @@ test("ask, park and edit refuse words in Claude's own voice, after their own che
     ).result,
   ).toBe(`Edited ${ask}.`)
   expect(w.state.board?.asks[0]?.title).toBe('Choose who merges the eight')
+})
+
+test("an edit in Claude's own voice to what another session of the project parked is refused, writing nothing in either session", async ($, on) => {
+  const w = world($, on)
+  const ledger = ledgerParked(w)
+  const kept = w.text(ledger.log(W2))
+
+  await w.clock.advance(MIN)
+
+  const { paths } = await w.begin()
+
+  expect(
+    (await w.call('edit', { item: 'p1', session: LEDGER.id, title: 'Export my ledger as CSV' }))
+      .deny,
+  ).toContain(IN_CLAUDES_VOICE('A parked item'))
+  expect(w.files.has(ledger.log(W1)), 'nothing written there').toBe(false)
+  expect(w.text(ledger.log(W2)), "the ledger's own lines as they were").toBe(kept)
+  expect(w.files.has(paths.log(W1)), 'nothing written here').toBe(false)
 })
 
 test("an edit leaving an older line in Claude's own voice untouched passes: only the words it gives are read", async ($, on) => {

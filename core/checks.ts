@@ -791,7 +791,7 @@ const inClaudesVoice = (type: Item['type'], lines: readonly SpokenLine[]) => {
 
   return found.length === 0
     ? undefined
-    : `${capitalised(NOUNS[type])} speaks to ${USER.name}: in its words “you” is ${USER.name}, and Claude is “Claude”, never “I”, “me”, “my” or “mine” (“Claude merges them”, “You merge them, then tell Claude to swap”). Reword ${inWords(found)}.`
+    : `${capitalised(NOUNS[type])} speaks to ${USER.name}: in its words “you” is ${USER.name}, and Claude is “Claude”, never “I”, “me”, “my” or “mine” (“Claude merges them”, “You merge them, then tell Claude to swap”). Reword ${inWords(found)}. Words in backticks or double quotes are left out: quote a name, a path or a flag.`
 }
 
 /**
