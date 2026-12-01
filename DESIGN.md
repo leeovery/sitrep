@@ -5690,8 +5690,10 @@ alone: there is no Sparkle.
   board's folder, nor `~/Library/Logs/press`, where a release logs on a
   Mac that releases (`~/Library/Logs/SitRep` until 22 November 2026). A zap leaves Claude Code with the plugin registered
   from the folder it removed, so the README says to uninstall it there.
-  The tap's `update-formula` workflow writes each release's version and
-  sha256 into it, sent by `press upload` (`app/release-upload` until 22
+  press writes each release's version and sha256 into it, filling
+  `packaging/homebrew/sitrep.rb` and pushing the cask to the tap itself,
+  since 1 December 2026. Before that the tap's `update-formula` workflow
+  wrote them, sent by `press upload` (`app/release-upload` until 22
   November 2026); until 18 November 2026 it
   wrote the asset's id too (see "Public, with no token", under stage 4).
   They were placeholders until the first release, 0.3.0 on 28 October 2026.
