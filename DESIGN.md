@@ -628,7 +628,7 @@ orchestrator decides what reaches the board.
 |---|---|
 | `start` / `join` | begin a session (name, summary, its project's name, and its directory once known) and get its id; or join one by id, in whichever project it is filed |
 | `status` | set the name, summary, the list of what is under way, and what is next |
-| `ask` | post an ask: what it wants back (`wants`: a yes, a choice or words), its title, and where to look; a yes's button (`yes`: the verb Lee gives, `Go`, `Approve`, `It works`), a choice's `options` and the one Claude leans toward (`recommended`), or what a words ask's words are (`needs`: "the command's output"), each only on its own shape |
+| `ask` | post an ask: what it wants back (`wants`: a yes, a single choice, a multi-choice or words), its title, and where to look; a yes's button (`yes`: the verb Lee gives, `Go`, `Approve`, `It works`), a single or multi-choice's `options` and the one or ones Claude leans toward (`recommended`), or what a words ask's words are (`needs`: "the command's output"), each only on its own shape |
 | `park` | park something to come back to, on the attached session's project |
 | `resolve` / `reopen` / `edit` | close, reopen or correct an item, with a reason. Resolving what Lee closed, an ask he answered or ignored or a parked item he picked up or dropped, passes quietly, changing nothing (below). An edit takes an item's one line as `text` or `title` alike, whatever the item, and may change what an ask wants, its `yes`, `options`, `recommended` and `needs`, under the checks `ask` makes for what it changes (see Storage); an empty `needs` or `recommended` clears it. An edit rewording an ask Lee commented on, standing replied, with no reply of his on its way, hands it back, waiting on Lee again (see "A reworded ask waits on Lee again"). An item of the attached session, or a parked item another session of its project parked, named with that session's id (`session`) and written into that session, in this window's own file there; another session's ask, or a session of another project, is refused |
 | `finish` | finish the attached session, with a reason, once it is complete and nothing is left on it; what it parked stays its project's and holds no finish back. The window stays attached, and joining it again reopens it |
@@ -763,12 +763,15 @@ Wording rules, in the tool descriptions:
   ask's answer says the same:
   `Posted ask k3f9. Put it to Lee in full after your last tool call.`
 - Choose the shape by what Lee gives back: a yes for a go, an approval, "it
-  works" or "done"; a choice for one of options; words when Lee must write
-  something back. A yes's button is the verb Lee is giving, a word or two
-  (`Go` for "Give the go for stage 3", never a stock `done`).
-- A choice Claude leans toward one option of gives that option as
+  works" or "done"; a single choice for one of options; a multi-choice for
+  any of them, one at least, "None of these" an option of its own where
+  none is a real answer; words when Lee must write something back. A yes's
+  button is the verb Lee is giving, a word or two (`Go` for "Give the go
+  for stage 3", never a stock `done`).
+- A single choice Claude leans toward one option of gives that option as
   `recommended`, whenever it leans, never the word in the option's text
-  (below, under "Answering an ask").
+  (below, under "Answering an ask"); a multi-choice gives every option it
+  leans toward (below, "A multi-choice ask").
 - One line, plain words, starting with the verb. No internal codes (no P-numbers,
   no D-numbers). "Where" says where to look in words: "In Paper: the dashboard
   file, page "round 1", frames 1–6".
@@ -1537,7 +1540,8 @@ shape is ever shown as a word:
 | Claude asks for | Buttons |
 |---|---|
 | **a yes**: a go, an approval, "it works", "done" | `✓ <its yes>` · `✎ comment` · `✕ ignore` · `? explain` |
-| **a choice** | one button per option, the one Claude recommends ending `· recommended`, in a darker lilac, inside it · `✎ comment` · `✕ ignore` · `? explain` |
+| **a choice**, a single choice since 1 December 2026 | one button per option, the one Claude recommends ending `· recommended`, in a darker lilac, inside it · `✎ comment` · `✕ ignore` · `? explain` |
+| **a multi-choice** (1 December 2026) | one button per option, a box leading it, ticked or not, each Claude recommends ending `· recommended` · `✎ comment` · `✕ ignore` · `? explain`; ticks queue one pick (see "A multi-choice ask") |
 | **words**: an answer, a command's output, feedback | `✎ Answer` · `✕ ignore` · `? explain` |
 
 - **The yes is in Claude's words.** Claude gives the button's label as the
@@ -2252,6 +2256,196 @@ ask stayed waiting until Lee pressed Done; then Explain in the asks panel's
 foot jumped to the window and the explain arrived through the inbox, the ask
 again waiting until Done. Not run live: the terminal view's `e`, an explain
 Claude resolves as moved on, and the refusals.
+
+### A multi-choice ask
+
+Decided with Lee on 1 December 2026, and drawn in Paper (the file "SitRep ·
+side panel", the page "Multi-choice asks"; board A taken, board B, Send as
+the last numbered row, drawn and not taken). Some questions are a pick of
+several: which reports to write, which pages to rewrite. A choice ask took
+one option, so Claude squeezed such a question into it, as options naming
+combinations or as one ask an option, which Lee found clunky. Lee: "the
+ability to add multiple-choice asks would be handy."
+
+**Two shapes of choice.** A choice ask takes one option; a multi-choice ask
+takes any of its options, at least one. Lee: "'Choice' was actually a bad
+term for picking an option … single choice versus multi-choice." So the
+shapes Claude and Lee read are `yes`, `single`, `multi` and `words`:
+
+- **`single`** is the choice ask, renamed in everything read: the ask and
+  edit tools' `wants`, their descriptions, Claude's board text, the
+  refusals (`A single-choice ask needs at least 2 options.`), the CLI's
+  `--wants`, its help, `board --json` and the watch line, and the docs.
+  Elsewhere in this document "a choice" means a single choice.
+- **`choice` stays on disk.** A single-choice ask's line keeps `"wants":
+  "choice"`, so a window on an older sitrep, not yet reloaded, still reads
+  every single-choice ask, and an older release reads them after a
+  rollback. Only the line reader and writer know the old word. The ask and
+  edit tools, `sitrep ask --wants` and `sitrep answer --wants` take
+  `choice` as `single`, so a Claude that remembers the old word is never
+  refused for it.
+- **`multi`** is new on disk. An older reader skips a multi-choice ask's
+  line, as it skips any ask line it cannot read, and the replies and edits
+  naming it with it; an edit making a single-choice ask multi is skipped
+  there too, the ask still single to that reader. A window shows them from
+  its next `/reload-plugins`.
+
+**What Claude gives.** A multi-choice ask takes `options` as a single
+choice does, two at least, each read for a `recommended` marker as ever.
+Its `recommended` is a list: every option Claude leans toward, each one of
+the options in its words, none twice. A single text is taken as a list of
+one, and a marker in several options names each of them, so none of the
+"Recommend one option" refusals applies to it. A single-choice ask still
+takes one, as text; a list there is refused (`A single-choice ask
+recommends one option: give multi to recommend several.`). An edit making
+an ask multi keeps its recommended option as a list of one; one making it
+single keeps a list of one as that option, and refuses a list of more,
+saying so. Options an edit removes leave the list, as a single choice's
+recommended goes with its option, and the edit's answer names those gone.
+
+**Lee's answer is one or more options.** None ticked is no answer: Send
+stays off until one is. Ignore is not "none of these": it discards the ask,
+which Claude reads however the context lets it (Lee: "'ignore' means I'm
+not answering this … 'I'm not giving a choice' is a valid choice. But 'no
+choice at all' isn't valid."). Where "none" is a real answer, Claude offers
+it as an option, "None of these", which the ask tool's description says.
+Such an option is ticked as any other, and nothing stops it ticked beside
+others; Claude reads what was ticked.
+
+**Claude's picks are marked, never ticked.** Each option Claude recommends
+is drawn as a single choice's is, the lilac and `Recommended`, first in the
+options in Claude's order, then the rest in Claude's order. None is ticked
+for Lee: he ticks what he wants, so he can take two of Claude's three, the
+third still marked. Lee: "if you have a single choice item and it's
+recommended, you still have to click it to pick it. I think that should be
+the same with the choices."
+
+**Its reply** is a verdict of its own, `pick`, with the options ticked as
+`picked`, in the ask's order of its options, whatever order they were
+ticked in; a comment may ride as its note, as on a yes or a single choice.
+It closes the ask once delivered, as a single choice does. A pick fits its
+ask while it wants multi and every option picked is among its options; an
+edit that drops one, or makes the ask want anything else, voids a pick on
+its way, as any reply the edit leaves unfitting goes void.
+
+**What Claude reads.** A pick's line gives how many of how many, then the
+options ticked as a list under it, so an option's commas never run into
+the next. A single choice reads as ever.
+
+```text
+- Choose which reports the nightly export writes → 2 of 4:
+  - Open tickets by queue
+  - Customer satisfaction scores
+  This closes the ask: nothing more to do with it.
+```
+
+A note goes under the list, `with a comment:` and the comment, quoted on
+the line where it is one line, fenced under it where it is several. On the
+board, under the ask and in Ready to send, a pick shows on one row as `→`
+and its options joined by `, `, clipped to the row. Claude's board text
+says what an ask wants as `one of its options` for a single choice and `any
+of its options` for a multi-choice ask (until now `a choice`), its options
+and its recommended ones joined by ` | ` after them.
+
+**On every surface,** an option leads with a box: empty, or ticked. A
+press, a click, a tap or the option's digit ticks it or unticks it and sends
+nothing. Sending is a step of its own, after the ticks.
+
+| Surface | Tick | Send |
+|---|---|---|
+| the pane | a press, or its digit | Ready to send's send, as ever |
+| the asks panel | a click, its digit, or space or `⏎` on the focused option | Send, `⌘⏎`, or space or `⏎` on Send |
+| the terminal view | a tap, its digit, or space or `⏎` on the focused option | Send: a tap, or space or `⏎` on it |
+
+- **The pane** has its send already, so it needs none of its own. Each
+  option is a button, `[ ☐ Open tickets by queue · recommended ]`,
+  `[ ☑ Customer satisfaction scores ]` once ticked. The first tick queues
+  one pick in Ready to send; each tick or untick after it changes that
+  pick, in place; unticking the last takes it out. The buttons stay while
+  the pick waits there, unlike a single choice's, which give way to its
+  reply: more can be ticked. Under the ask, the pick's row reads `→ Open
+  tickets by queue, Customer satisfaction scores · not sent yet ↺ undo ✎
+  comment`; `↺ undo` takes the whole pick out, every box empty again, and
+  `✎ comment` adds its note, as on a single choice. Sent, the buttons give
+  way as any reply's do.
+- **The asks panel** (board A). Each answer row leads with a box, 16
+  across, radius 5, a 1.5pt border in white at 32% while empty, filled in
+  white with an ink check once ticked, 10 from the row's words; the row
+  keeps its fill, the lilac for Claude's picks and the grey for the rest,
+  and its keycap at its right end while the panel holds the keys. A line
+  of its own under the answer rows, 28 tall, says `Choose any` in the faint
+  grey with nothing ticked, `2 chosen` in the soft grey with some, and
+  ends in Send, a pill 26 tall: outlined, its word faint, while nothing is
+  ticked, and doing nothing; filled white once one is, reading `Send 2`
+  in ink, then `⌘⏎` in ink at 45% while the panel holds the keys. The foot
+  stays as it is, Open in Claude ↗ among it.
+- **The terminal view.** Each answer reads `1 ☐ Open tickets by queue`,
+  `☑` once ticked, the words from the column after the box, wrapping
+  there. A line under them reads `Choose any` or `2 chosen` in grey and
+  ends in `Send` at column W−2, faint while nothing is ticked, `Send 2` in
+  the terminal's ink once one is. The foot stays.
+
+**The keys of a multi-choice ask** (Lee, 1 December 2026: "space or Enter
+on the options selects and deselects, and then Command + Enter would
+submit. Pressing Enter to submit is not usually what you do with
+multi-select."). On the asks panel and in the terminal view, while a
+multi-choice ask is shown, one of its options or its Send has the focus:
+
+- **`↑` `↓` walk** its options, then Send once something is ticked, then
+  on to the next row, as the arrows go with the asks open (Lee's pick, 1
+  December 2026, over the arrows staying inside the ask until it closed,
+  which would have left `↓` unable to open the asks again). Coming by `↓`,
+  or opening the asks onto it, the focus starts on its first option;
+  coming by `↑`, on its last stop. A single choice, a yes and a words ask
+  have no focus: the arrows pass their rows as before.
+- **Space or `⏎`** ticks or unticks the focused option, and presses Send
+  where it has the focus. On a multi-choice ask `⏎` is never Open in
+  Claude, as on the notch, nor a close, as in the terminal view: `o` and
+  `esc` are.
+- **A digit** ticks or unticks its option, and takes the focus there.
+- **`⌘⏎`** sends from anywhere on the asks panel once something is
+  ticked; with nothing ticked it does nothing. It is the asks panel's
+  second key held with ⌘, beside `⌘Z`. The terminal view reads keys as
+  plain bytes, which carry no ⌘, and a terminal sends `⌘⏎` as `⏎`, over
+  mosh from the phone always: there Send is the walk's last stop, reached
+  by `↓` and pressed by `⏎`, or tapped.
+- **Under the pointer** on the asks panel, the focus follows it: the
+  option or Send under the pointer has the focus, as its hover shows. The
+  focus is drawn as the hover is, the row lifted.
+- `x`, `z`, `e`, `o`, `←` `→` and `esc` do what they do on any ask.
+
+**Ticks last while the ask is shown or comes back.** They are held for
+each ask until it is sent, the asks close (the asks panel, or the
+terminal view's asks under their row), or the ask leaves or stops wanting
+multi; an edit to its options keeps the ticks on options still there.
+Paging to another ask or walking to another row keeps them, so coming
+back finds them.
+
+**Sending, with two seconds to undo,** as a single choice's answer:
+Send holds the pick, its ticked rows turning white, their words in ink,
+Claude's tag in ink at half and their boxes filled in ink with a white
+check; the rest take no click. The asks panel's Send line and foot give
+way to its sending line, `Sending` and the options ticked joined by `, `,
+clipped, its ring and Undo; the terminal view's ticked rows turn ink on
+white, `✓` at column W−2, the foot reading `Sending Open tickets by
+queue, Cust…  ◑  u undo`. After 2 seconds the pick is written by `sitrep
+answer <ask> --pick <option> --pick <option> --wants multi`, and the asks
+step to the session's next ask. Undo takes it back, ticks and all as they
+were. A refusal posts its banner, or its answer line in the terminal view,
+as a single choice's does, and the ticks stay.
+
+**The CLI.** `sitrep ask` takes `--wants single|multi` (and `choice`, as
+single), its options as ever, and `--recommended` once on a single choice
+and as often as it leans on a multi-choice ask. `sitrep answer` answers a
+multi-choice ask with `--pick <option>`, given once a ticked option,
+matched exactly as an option is; an answer given in words, or a `--pick`
+on any other ask, is refused (`k4 wants any of its options: give each as
+--pick.`), and so is a `--pick` naming no option, or one given twice. The
+watch line and `board --json` give `wants` as `single` or `multi` (until
+now `choice`), and a multi-choice ask's `recommended` as a list. `v` stays
+3, by plan, as for `onItsWork`: the app reads the new values in the same
+change, so an app built before it refuses a line holding them until it is
+built again (see "One engine, two front ends").
 
 ### Ready to send
 
@@ -4169,10 +4363,13 @@ $XDG_STATE_HOME/sitrep/, else ~/.local/state/sitrep/
   {"v":1,"at":1760000000000,"seq":4,"type":"ask","id":"k3f9","wants":"yes","yes":"Go","title":"Give the go for stage 3"}
   ```
 
-  An ask's line holds what it `wants` back (`yes`, `choice` or `words`) and
+  An ask's line holds what it `wants` back (`yes`, `choice` or `words`, and
+  `multi` since 1 December 2026, `choice` on disk a single choice; see "A
+  multi-choice ask") and
   its `title`; a yes ask its button's words, as `yes`; a choice its
   `options`, and the one Claude recommends, where it gives one, as
-  `recommended` (13 November 2026); a words ask, where it says, what its
+  `recommended` (13 November 2026), a multi-choice the same, its
+  `recommended` a list; a words ask, where it says, what its
   words are, as `needs`; and `where` and `ref` where it has them. An
   edit's changes name the fields they set; an empty `needs` or
   `recommended` clears it, where any other empty field is refused. An edit
@@ -4183,8 +4380,10 @@ $XDG_STATE_HOME/sitrep/, else ~/.local/state/sitrep/
   never names the drop. A line without `recommended` reads as before, and
   an old reader passes over the field, skipping an edit that changes it
   alone, as it skips any line it cannot read. A reply's verdict is `yes`, `choose` (with its
-  `option`), `answer` (a words ask's words, as its `note`), `comment`,
-  `ignore` or `pickup`; a yes or a choice may carry a comment as its note.
+  `option`), `pick` (a multi-choice's, with the options ticked as
+  `picked`), `answer` (a words ask's words, as its `note`), `comment`,
+  `ignore` or `pickup`; a yes, a choice or a pick may carry a comment as
+  its note.
   A pick-up names the session its message went to, by its id (`to`, 17
   November 2026; see "Parked's picked up"): an older reader passes over the
   field, and a pick-up written before it reads as going to no session
@@ -4793,10 +4992,10 @@ truth. There is still no background service. None of it is built now. Lee:
   finishes through it.
 
   ```
-  sitrep ask <title> --wants yes|choice|words [--yes <label>] [--option <choice>]... [--recommended <choice>] [--needs <words>] [--where <words>] [--ref <ref>]
+  sitrep ask <title> --wants yes|single|multi|words [--yes <label>] [--option <choice>]... [--recommended <choice>]... [--needs <words>] [--where <words>] [--ref <ref>]
   sitrep park <title> [--where <words>] [--ref <ref>]
   sitrep status [--name <words>] [--summary <line>] [--now <line>]... [--next <line>]
-  sitrep answer <ask> (<answer> | --ignore) [--wants yes|choice|words]
+  sitrep answer <ask> (<answer> | --pick <option>... | --ignore) [--wants yes|single|multi|words]
   sitrep snooze <ask>... --until <ms>
   sitrep snooze --ask <id> --until <ms>
   sitrep wake
