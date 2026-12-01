@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.4] - 2026-12-01
+
+🔧 Changed
+
+- Asks and parked items posted by Claude are now refused if they speak in Claude's own voice ("I", "me", "my") — Claude must reword them so they address you and name Claude as "Claude".
+- Edits to an ask or parked item are held to the same rule, so reworded text can't slip back into first person.
+
 ## [0.13.3] - 2026-11-30
 
 Explain an ask when it no longer says enough, and have Claude explain it in the chat.
