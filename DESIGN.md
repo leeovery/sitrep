@@ -2320,15 +2320,15 @@ third still marked. Lee: "if you have a single choice item and it's
 recommended, you still have to click it to pick it. I think that should be
 the same with the choices."
 
-**Its reply** is a verdict of its own, `pick`, with the options ticked as
-`picked`, in the ask's order of its options, whatever order they were
+**Its reply** is a verdict of its own, `tick`, with the options ticked as
+`ticked`, in the ask's order of its options, whatever order they were
 ticked in; a comment may ride as its note, as on a yes or a single choice.
-It closes the ask once delivered, as a single choice does. A pick fits its
-ask while it wants multi and every option picked is among its options; an
-edit that drops one, or makes the ask want anything else, voids a pick on
+It closes the ask once delivered, as a single choice does. The reply fits its
+ask while it wants multi and every option ticked is among its options; an
+edit that drops one, or makes the ask want anything else, voids one on
 its way, as any reply the edit leaves unfitting goes void.
 
-**What Claude reads.** A pick's line gives how many of how many, then the
+**What Claude reads.** Its reply's line gives how many of how many, then the
 options ticked as a list under it, so an option's commas never run into
 the next. A single choice reads as ever.
 
@@ -2341,7 +2341,7 @@ the next. A single choice reads as ever.
 
 A note goes under the list, `with a comment:` and the comment, quoted on
 the line where it is one line, fenced under it where it is several. On the
-board, under the ask and in Ready to send, a pick shows on one row as `→`
+board, under the ask and in Ready to send, the reply shows on one row as `→`
 and its options joined by `, `, clipped to the row. Claude's board text
 says what an ask wants as `one of its options` for a single choice and `any
 of its options` for a multi-choice ask (until now `a choice`), its options
@@ -2360,12 +2360,12 @@ nothing. Sending is a step of its own, after the ticks.
 - **The pane** has its send already, so it needs none of its own. Each
   option is a button, `[ ☐ Open tickets by queue · recommended ]`,
   `[ ☑ Customer satisfaction scores ]` once ticked. The first tick queues
-  one pick in Ready to send; each tick or untick after it changes that
-  pick, in place; unticking the last takes it out. The buttons stay while
-  the pick waits there, unlike a single choice's, which give way to its
-  reply: more can be ticked. Under the ask, the pick's row reads `→ Open
+  one reply in Ready to send; each tick or untick after it changes that
+  reply, in place; unticking the last takes it out. The buttons stay while
+  the reply waits there, unlike a single choice's, which give way to its
+  reply: more can be ticked. Under the ask, its row reads `→ Open
   tickets by queue, Customer satisfaction scores · not sent yet ↺ undo ✎
-  comment`; `↺ undo` takes the whole pick out, every box empty again, and
+  comment`; `↺ undo` takes the whole reply out, every box empty again, and
   `✎ comment` adds its note, as on a single choice. Sent, the buttons give
   way as any reply's do.
 - **The asks panel** (board A). Each answer row leads with a box, 16
@@ -2422,14 +2422,14 @@ Paging to another ask or walking to another row keeps them, so coming
 back finds them.
 
 **Sending, with two seconds to undo,** as a single choice's answer:
-Send holds the pick, its ticked rows turning white, their words in ink,
+Send holds the reply, its ticked rows turning white, their words in ink,
 Claude's tag in ink at half and their boxes filled in ink with a white
 check; the rest take no click. The asks panel's Send line and foot give
 way to its sending line, `Sending` and the options ticked joined by `, `,
 clipped, its ring and Undo; the terminal view's ticked rows turn ink on
 white, `✓` at column W−2, the foot reading `Sending Open tickets by
-queue, Cust…  ◑  u undo`. After 2 seconds the pick is written by `sitrep
-answer <ask> --pick <option> --pick <option> --wants multi`, and the asks
+queue, Cust…  ◑  u undo`. After 2 seconds the reply is written by `sitrep
+answer <ask> --tick <option> --tick <option> --wants multi`, and the asks
 step to the session's next ask. Undo takes it back, ticks and all as they
 were. A refusal posts its banner, or its answer line in the terminal view,
 as a single choice's does, and the ticks stay.
@@ -2437,10 +2437,10 @@ as a single choice's does, and the ticks stay.
 **The CLI.** `sitrep ask` takes `--wants single|multi` (and `choice`, as
 single), its options as ever, and `--recommended` once on a single choice
 and as often as it leans on a multi-choice ask. `sitrep answer` answers a
-multi-choice ask with `--pick <option>`, given once a ticked option,
-matched exactly as an option is; an answer given in words, or a `--pick`
+multi-choice ask with `--tick <option>`, given once a ticked option,
+matched exactly as an option is; an answer given in words, or a `--tick`
 on any other ask, is refused (`k4 wants any of its options: give each as
---pick.`), and so is a `--pick` naming no option, or one given twice. The
+--tick.`), and so is a `--tick` naming no option, or one given twice. The
 watch line and `board --json` give `wants` as `single` or `multi` (until
 now `choice`), and a multi-choice ask's `recommended` as a list. `v` stays
 3, by plan, as for `onItsWork`: the app reads the new values in the same
@@ -4380,9 +4380,9 @@ $XDG_STATE_HOME/sitrep/, else ~/.local/state/sitrep/
   never names the drop. A line without `recommended` reads as before, and
   an old reader passes over the field, skipping an edit that changes it
   alone, as it skips any line it cannot read. A reply's verdict is `yes`, `choose` (with its
-  `option`), `pick` (a multi-choice's, with the options ticked as
-  `picked`), `answer` (a words ask's words, as its `note`), `comment`,
-  `ignore` or `pickup`; a yes, a choice or a pick may carry a comment as
+  `option`), `tick` (a multi-choice's, with the options ticked as
+  `ticked`), `answer` (a words ask's words, as its `note`), `comment`,
+  `ignore` or `pickup`; a yes, a choice or a tick may carry a comment as
   its note.
   A pick-up names the session its message went to, by its id (`to`, 17
   November 2026; see "Parked's picked up"): an older reader passes over the
@@ -4995,7 +4995,7 @@ truth. There is still no background service. None of it is built now. Lee:
   sitrep ask <title> --wants yes|single|multi|words [--yes <label>] [--option <choice>]... [--recommended <choice>]... [--needs <words>] [--where <words>] [--ref <ref>]
   sitrep park <title> [--where <words>] [--ref <ref>]
   sitrep status [--name <words>] [--summary <line>] [--now <line>]... [--next <line>]
-  sitrep answer <ask> (<answer> | --pick <option>... | --ignore) [--wants yes|single|multi|words]
+  sitrep answer <ask> (<answer> | --tick <option>... | --ignore) [--wants yes|single|multi|words]
   sitrep snooze <ask>... --until <ms>
   sitrep snooze --ask <id> --until <ms>
   sitrep wake
