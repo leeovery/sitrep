@@ -20,7 +20,7 @@ diff_exclude = [
 # version line in its bookkeeping, as mint writes it here.
 version_file = '.claude-plugin/plugin.json'
 version_pattern = '"version": "{version}"'
-diff_exclude = [".press.toml", "screens/", "app/screens", "art/screens/", "CONTRIBUTING.md", ".gitignore", "tsconfig.json", "design/", "cli/frames/", "docs/"]
+diff_exclude = [".press.toml", "screens/", "app/screens", "art/screens/", "CONTRIBUTING.md", ".gitignore", "tsconfig.json", "design/", "cli/frames/", "docs/", "packaging/"]
 
 [release.hooks]
 # No CI runs the tests or builds a release, so both happen here, before the
