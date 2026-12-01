@@ -772,8 +772,68 @@ Wording rules, in the tool descriptions:
 - One line, plain words, starting with the verb. No internal codes (no P-numbers,
   no D-numbers). "Where" says where to look in words: "In Paper: the dashboard
   file, page "round 1", frames 1–6".
+- An ask and a parked item speak to Lee: in their words "you" is Lee, and
+  Claude is "Claude", never "I", "me", "my" or "mine" (below, "Who's who
+  in an ask").
 - A changed status is noticed by the board itself (it compares the new
   status with the last), so Claude does nothing extra for it.
+
+**Who's who in an ask** (1 December 2026). An ask and a parked item speak
+to Lee in every word of them Lee reads: the title, `where`, the options,
+`needs` and the yes button. In them "you" is Lee, and Claude is "Claude",
+never "I", "me", "my", "mine" or "myself". Live, a session's choice ask
+mixed two voices, so Lee could not tell who would do what:
+
+```text
+Choose who merges the eight project PRs moving to the Go press
+… terrace #5 (press #13 is mine)
+[ Hand me the merges: I merge all nine and swap in one go ]
+[ I merge the eight myself, then tell you to swap ]
+```
+
+The first option is in Claude's voice and the second in Lee's, so "me" in
+one and "I" in the other read to Lee as the same person; only the title's
+"who merges" told them apart. Written to the rule:
+
+```text
+… terrace #5 (press #13 is Claude's)
+[ Claude merges all nine and swaps in one go ]
+[ You merge the eight, then tell Claude to swap ]
+```
+
+Options in Lee's voice, "I" for Lee and "you" for Claude, as a chat's
+quick replies are, were weighed and dropped. The rest of the card already
+says "you" to Lee (the title's "Choose…", the hint's "Your reply waits in
+Ready to send"), so "you" would change sides halfway down one card. Naming
+Claude never changes sides.
+
+- **The tools say it:** the `ask` description gives the rule with that
+  example, the `options` field says it again, and `park` and `edit` say
+  their words speak to the user as an ask's do.
+- **First person is refused:** an `ask`, a `park` or an `edit` whose
+  title, `where`, options, `needs` or yes holds "I", "I'm", "I'll", "I've",
+  "I'd", "me", "my", "mine" or "myself" is refused, quoting each line and
+  the word in it, so Claude rewrites it before Lee sees it: `An ask speaks
+  to the user: in its words “you” is the user, and Claude is “Claude”,
+  never “I”, “me”, “my” or “mine” (“Claude merges them”, “You merge them,
+  then tell Claude to swap”). Reword options “I merge the eight myself,
+  then tell you to swap” (“I”).` A parked item's starts `A parked item
+  speaks to the user`, and an edit's names its item so. An edit is
+  checked only on the fields it gives, each by the name Claude gave it
+  (`text` or `title`). "I" counts only as a capital
+  standing on its own, not touching a "/" or after a "-" (`I/O`, `-I`); the
+  rest count in any case, as whole words.
+- **Quotes and code pass:** words in backticks or in double quotes,
+  straight or curly, are left out of the check, so an ask can name a flag
+  or quote the words Lee will send ("Reply “I can make Tuesday” to the
+  email").
+- **Not checked:** `ref`, Claude's own record of it; `recommended`, which
+  is one of the options already checked, or one an older ask offers; and
+  the CLI's `ask` and `park`, which scripts post, since the rule is about
+  Claude's voice.
+- **Accepted, not built:** a word such as "mine" used as a verb ("Mine
+  the logs for the failures") is refused too, and Claude rewords it; a
+  refusal costs a turn and harms nothing.
 
 **The user** (18 November 2026). Every text Claude reads names the person
 the board is for "the user", as Claude Code's own prompt does: the guide,
