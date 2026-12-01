@@ -29,8 +29,10 @@ import {
   checkStart,
   checkStatus,
   checkWake,
+  editSpokenTo,
   onBoardText,
   reopenedText,
+  spokenTo,
   startText,
   summarise,
   summariseProject,
@@ -198,6 +200,7 @@ test("the CLI's help names no person and guesses at no pronoun", () => {
 
 test("every refusal core's checks give names no person and guesses at no pronoun; the person's own presses meet you", () => {
   const ask = { wants: 'choice', title: 'Keep it?' }
+  const edited = { item: 'k1', text: 'Review what I drew' }
   const refusals = [
     checkAsk({ ...ask, options: ['Keep it (recommended)', 'Drop it - recommended'] }),
     checkAsk({ ...ask, options: ['Keep it (recommended)', 'Drop it'], recommended: 'Drop it' }),
@@ -214,6 +217,9 @@ test("every refusal core's checks give names no person and guesses at no pronoun
     checkAsk({ title: 'Run it' }),
     checkAsk({ wants: 'words' }),
     checkPark({}),
+    spokenTo(checkAsk({ ...ask, options: ['I keep it', 'You drop it'] })),
+    spokenTo(checkPark({ title: 'Look at my glance again' })),
+    editSpokenTo(SESSION, edited, checkEdit(SESSION, edited)),
     checkStart({ summary: 'Area by area' }),
     checkStart({ name: 'Help desk' }),
     checkStart({ name: 'Help desk', summary: 'Area by area' }),
@@ -277,6 +283,7 @@ test("every refusal core's checks give names no person and guesses at no pronoun
     "A project's name is one line, as the user would say it, with a letter or a digit.",
   )
   expect(refusals).toContain('you dropped it already.')
+  expect(refusals.filter(each => each.includes('speaks to the user'))).toHaveLength(3)
   expect(refusals).toEqual(
     expect.arrayContaining([
       'That ask is closed already.',

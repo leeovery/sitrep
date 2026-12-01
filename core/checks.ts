@@ -25,7 +25,7 @@ import {
 import { turnEndOf } from './rows'
 import { kindShape, WANTS } from './shapes'
 import type { StatusFields } from './status'
-import { inWords, oneLine } from './text'
+import { capitalised, inWords, oneLine } from './text'
 import {
   EDITABLE,
   type Ask,
@@ -51,6 +51,7 @@ import {
   type Session,
 } from './types'
 import { USER } from './user'
+import { firstPerson } from './voice'
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 
@@ -746,6 +747,83 @@ export const checkEdit = (session: Session, input: unknown): Checked<EditBody> =
         reason: line(fields.reason),
       })
     : refuse(misfit)
+}
+
+/** The words of an item the user reads: its one line, where, options, needs and yes; not ref, Claude's own record, nor recommended, one of the options already. */
+type Spoken = {
+  title?: string
+  where?: string
+  options?: readonly string[]
+  needs?: string
+  yes?: string
+}
+
+/** A line an item says to the user, by the name of its field. */
+type SpokenLine = readonly [field: string, said: string]
+
+/** Each line an item says to the user, by the name of its field, its one line by the name Claude gave it; an empty one, which clears its field, left out. */
+const spokenLines = (
+  { title, where, options = [], needs, yes }: Spoken,
+  titleAs = 'title',
+): SpokenLine[] => {
+  const given: (readonly [field: string, said: string | undefined])[] = [
+    [titleAs, title],
+    ['where', where],
+    ...options.map(option => ['options', option] as const),
+    ['needs', needs],
+    ['yes', yes],
+  ]
+
+  return given.flatMap(([field, said]) => (said ? [[field, said] as const] : []))
+}
+
+/**
+ * Why an item's words speak in Claude's own voice, naming each line that
+ * does, by its field, and the first such word in it; undefined where they
+ * all speak to the user (DESIGN.md, "Who's who in an ask").
+ */
+const inClaudesVoice = (type: Item['type'], lines: readonly SpokenLine[]) => {
+  const found = lines.flatMap(([field, said]) => {
+    const [word] = firstPerson(said)
+
+    return word === undefined ? [] : [`${field} “${said}” (“${word}”)`]
+  })
+
+  return found.length === 0
+    ? undefined
+    : `${capitalised(NOUNS[type])} speaks to ${USER.name}: in its words “you” is ${USER.name}, and Claude is “Claude”, never “I”, “me”, “my” or “mine” (“Claude merges them”, “You merge them, then tell Claude to swap”). Reword ${inWords(found)}.`
+}
+
+/**
+ * A checked ask or park whose words speak to the user, Claude named
+ * "Claude"; refused where any line holds Claude's own "I" or "me". Only the
+ * mod's tools hold Claude to it: the CLI's ask and park, which scripts post,
+ * take what they are given.
+ */
+export const spokenTo = <B extends Omit<AskBody, 'id'> | Omit<ParkBody, 'id'>>(
+  checked: Checked<B>,
+): Checked<B> => {
+  const voiced = checked.ok
+    ? inClaudesVoice(checked.value.type, spokenLines(checked.value))
+    : undefined
+
+  return voiced === undefined ? checked : refuse(voiced)
+}
+
+/** A checked edit whose words speak to the user, as `spokenTo` holds a post: only the fields it gives, each by the name Claude gave it. */
+export const editSpokenTo = (
+  session: Session,
+  input: unknown,
+  checked: Checked<EditBody>,
+): Checked<EditBody> => {
+  const item = checked.ok ? session.items.get(checked.value.item) : undefined
+  const titleAs = fieldsOf(input).title === undefined ? TEXT : 'title'
+  const voiced =
+    checked.ok && item !== undefined
+      ? inClaudesVoice(item.type, spokenLines(checked.value.changes, titleAs))
+      : undefined
+
+  return voiced === undefined ? checked : refuse(voiced)
 }
 
 /** Finishes the session, by Lee or by Claude, with Claude's reason; refused once it is. */

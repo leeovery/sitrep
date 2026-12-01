@@ -118,6 +118,29 @@ test("the CLI's park is in Parked as the mod folds it, and its ask counts as wai
   ])
 })
 
+test("the CLI's ask and park, which scripts post, take words in the first person: only Claude's own tools hold an ask to the user's voice", async () => {
+  const t = terminal()
+  const paths = t.seed(META)
+
+  await t.run('park', 'Look at my glance again', ...SESSION)
+  await t.run(
+    'ask',
+    'Choose who merges',
+    '--wants',
+    'choice',
+    '--option',
+    'I merge them',
+    '--option',
+    'Hand me the merges',
+    ...SESSION,
+  )
+
+  const session = folded(t, paths)
+
+  expect(session.parked.map(each => each.title)).toEqual(['Look at my glance again'])
+  expect(session.asks.map(each => each.options)).toEqual([['I merge them', 'Hand me the merges']])
+})
+
 test('a choice ask takes its options, one --option each', async () => {
   const t = terminal()
   const paths = t.seed(META)
