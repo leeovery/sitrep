@@ -27,7 +27,7 @@ import {
   W1,
   W2,
 } from './data'
-import { delivered, file, finish, kindAsk, oldNote, park, reply, yesAsk } from './lines'
+import { choiceAsk, delivered, file, finish, kindAsk, oldNote, park, reply, yesAsk } from './lines'
 import { asked, CONVERSATION, postedId, PROMPT, startedId, world, type World } from './world'
 
 tier('user')
@@ -412,10 +412,28 @@ test("the ask and edit tools take wants, yes, options and needs; the ask says ho
   expect(ask?.description, 'every reply has a line under it, an explain alike').toContain(
     'A reply from the user arrives as a message from the board, with a line under it saying what to do:',
   )
+  expect(ask?.description, 'who is who in an ask').toContain(
+    'An ask speaks to the user in every word: "you" in it is the user, and Claude is "Claude", never "I", "me", "my" or "mine" ("Claude merges the eight", "You merge them, then tell Claude to swap"); words in backticks or double quotes are left out, for a name, a path or the words the user will send.',
+  )
   expect(ask?.description).not.toContain('whether it closed the ask')
   expect(ask?.description, "the user's explain, beside the other replies").toContain(
     'An explain asks you to explain the ask in the chat and put it to the user again there, or, if it no longer stands, to resolve it and say so in a line: it leaves the ask on the board as it stands, so never post it again, but reword it with edit if its words were the trouble.',
   )
+})
+
+test('the options, park and edit each say their words speak to the user, Claude named Claude', () => {
+  const [ask, park, edit] = ['ask', 'park', 'edit'].map(name =>
+    SPECS.find(spec => spec.name === name),
+  )
+
+  expect(ask?.inputSchema?.properties).toHaveProperty(
+    'options.description',
+    'For wants choice: the choices, one line each; two at least, each speaking to the user, Claude named "Claude", never "I", "me", "my" or "mine". Never write "recommended" into one: give it as recommended.',
+  )
+  expect(park?.description).toContain(
+    'Its words speak to the user, as an ask\'s do: Claude is "Claude", never "I", "me", "my" or "mine".',
+  )
+  expect(edit?.description).toContain("The words it gives speak to the user, as an ask's do.")
 })
 
 test('park puts an item by to come back to; one with no title is refused', async ($, on) => {
@@ -656,6 +674,98 @@ test("edit takes an item's one line as text or as title alike: an ask's text, a 
   expect((await w.call('edit', { item: parked, text: 'Later', title: 'Sooner' })).deny).toBe(
     "An edit gives an item's one line as text or as title, not both with different words.",
   )
+})
+
+/** How a refusal of Claude's own voice starts, for an ask or a parked item. */
+const IN_CLAUDES_VOICE = (noun: string) =>
+  `${noun} speaks to the user: in its words “you” is the user, and Claude is “Claude”, never “I”, “me”, “my” or “mine”`
+
+test("ask, park and edit refuse words in Claude's own voice, after their own checks, writing nothing; spoken to the user, each posts", async ($, on) => {
+  const w = world($, on)
+  const { paths } = await w.begin()
+  const choice = { wants: 'choice', title: 'Choose who merges' }
+  const mine = ['Hand me the merges', 'You merge them, then tell Claude to swap']
+
+  expect((await w.call('ask', { ...choice, options: mine })).deny).toBe(
+    `${IN_CLAUDES_VOICE('An ask')} (“Claude merges them”, “You merge them, then tell Claude to swap”). Reword options “Hand me the merges” (“me”). Words in backticks or double quotes are left out: quote a name, a path or a flag.`,
+  )
+  expect(
+    (await w.call('ask', { ...choice, options: ['I merge them'] })).deny,
+    'its own checks first',
+  ).toBe('A choice ask needs at least 2 options.')
+  expect((await w.call('park', { title: 'Look at my glance again' })).deny).toContain(
+    IN_CLAUDES_VOICE('A parked item'),
+  )
+  expect(w.files.has(paths.log(W1))).toBe(false)
+
+  const ask = await asked(w, {
+    ...choice,
+    options: ['Claude merges them', 'You merge them, then tell Claude to swap'],
+    recommended: 'Claude merges them',
+    ref: 'DESIGN.md: what I found',
+  })
+  const parked = postedId(
+    await w.call('park', { title: 'Look at the glance again', ref: 'my notes' }),
+  )
+  const posted = w.text(paths.log(W1))
+  const refused = [
+    await w.call('edit', { item: ask, text: 'Choose who merges for me' }),
+    await w.call('edit', { item: ask, options: ['I merge them', 'You merge them'] }),
+    await w.call('edit', { item: parked, where: 'In my branch' }),
+  ]
+
+  expect(refused.map(answer => answer.deny)).toEqual([
+    expect.stringContaining(IN_CLAUDES_VOICE('An ask')),
+    expect.stringContaining('Reword options “I merge them” (“I”).'),
+    expect.stringContaining('Reword where “In my branch” (“my”).'),
+  ])
+  expect(w.text(paths.log(W1)), 'no refused edit written').toBe(posted)
+  expect(
+    (
+      await w.call('edit', {
+        item: ask,
+        title: 'Choose who merges the eight',
+        reason: 'I misread it',
+      })
+    ).result,
+  ).toBe(`Edited ${ask}.`)
+  expect(w.state.board?.asks[0]?.title).toBe('Choose who merges the eight')
+})
+
+test("an edit in Claude's own voice to what another session of the project parked is refused, writing nothing in either session", async ($, on) => {
+  const w = world($, on)
+  const ledger = ledgerParked(w)
+  const kept = w.text(ledger.log(W2))
+
+  await w.clock.advance(MIN)
+
+  const { paths } = await w.begin()
+
+  expect(
+    (await w.call('edit', { item: 'p1', session: LEDGER.id, title: 'Export my ledger as CSV' }))
+      .deny,
+  ).toContain(IN_CLAUDES_VOICE('A parked item'))
+  expect(w.files.has(ledger.log(W1)), 'nothing written there').toBe(false)
+  expect(w.text(ledger.log(W2)), "the ledger's own lines as they were").toBe(kept)
+  expect(w.files.has(paths.log(W1)), 'nothing written here').toBe(false)
+})
+
+test("an edit leaving an older line in Claude's own voice untouched passes: only the words it gives are read", async ($, on) => {
+  const w = world($, on)
+  const { paths } = await w.begin()
+
+  w.writer(paths)(choiceAsk('k2', 'Choose who merges', ['I merge them', 'You merge them']))
+  await w.clock.advance(WATCH_MS)
+
+  expect(
+    (
+      await w.call('edit', {
+        item: 'k2',
+        title: 'Choose who merges the eight',
+        recommended: 'I merge them',
+      })
+    ).result,
+  ).toBe('Edited k2.')
 })
 
 /** The ledger, open and parking `parked`, beside this session, whose Claude has been told of them by its first prompt: the ledger's own file. */

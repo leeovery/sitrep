@@ -10,6 +10,7 @@
  */
 import { parseVersioned } from './entries'
 import type { SessionMeta } from './meta'
+import { capitalised } from './text'
 import { versionOf, type Upgrade } from './versions'
 
 /** A project's file: its name and directory, and when and by whom it was first written. */
@@ -77,9 +78,6 @@ export const newProjectKey = (name: string, taken: ReadonlySet<string>) => {
     }
   }
 }
-
-/** A name as a folder from before projects were named shows it: its first letter a capital. */
-const capitalised = (name: string) => name.charAt(0).toUpperCase() + name.slice(1)
 
 /**
  * The name a folder from before projects were named goes by, as its sessions

@@ -817,23 +817,31 @@ Claude never changes sides.
   to the user: in its words “you” is the user, and Claude is “Claude”,
   never “I”, “me”, “my” or “mine” (“Claude merges them”, “You merge them,
   then tell Claude to swap”). Reword options “I merge the eight myself,
-  then tell you to swap” (“I”).` A parked item's starts `A parked item
-  speaks to the user`, and an edit's names its item so. An edit is
-  checked only on the fields it gives, each by the name Claude gave it
-  (`text` or `title`). "I" counts only as a capital
-  standing on its own, not touching a "/" or after a "-" (`I/O`, `-I`); the
-  rest count in any case, as whole words.
+  then tell you to swap” (“I”). Words in backticks or double quotes are
+  left out: quote a name, a path or a flag.` A parked item's starts `A
+  parked item speaks to the user`, and an edit's names its item so. An
+  edit is checked only on the fields it gives, each by the name Claude
+  gave it (`text` or `title`).
+- **A word counts standing on its own:** one touching a letter, a digit, a
+  combining mark, "_", "-" or "/" on either side is part of a longer word,
+  a name or a path, and passes (`I/O`, `-I`, `I-95`, `my-app`,
+  `~/Code/me/notes`). "I" counts only as a capital; the rest count in any
+  case.
 - **Quotes and code pass:** words in backticks or in double quotes,
   straight or curly, are left out of the check, so an ask can name a flag
   or quote the words Lee will send ("Reply “I can make Tuesday” to the
-  email").
+  email"). The refusal and the `ask` description both say so, since a name
+  such as "Phase I" counts, and quoting it is the way past (review, 1
+  December 2026).
 - **Not checked:** `ref`, Claude's own record of it; `recommended`, which
   is one of the options already checked, or one an older ask offers; and
   the CLI's `ask` and `park`, which scripts post, since the rule is about
   Claude's voice.
 - **Accepted, not built:** a word such as "mine" used as a verb ("Mine
   the logs for the failures") is refused too, and Claude rewords it; a
-  refusal costs a turn and harms nothing.
+  refusal costs a turn and harms nothing. So too "Phase I" and "A.I."; a
+  lowercase "i'm" passes; and two straight inch marks (`27"` and `24"`)
+  pair as a quote and hide what lies between them.
 
 **The user** (18 November 2026). Every text Claude reads names the person
 the board is for "the user", as Claude Code's own prompt does: the guide,
