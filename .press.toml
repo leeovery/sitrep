@@ -1,7 +1,17 @@
-# How press builds, signs and ships SitRep: `press prepare` before mint tags a
-# release, `press upload` after (.mint.toml's hooks). app/build signs an
-# everyday build through it too, with press sign --dev.
+# How press builds, signs and ships SitRep, by the process mac-app:
+# press run prepare before mint tags a release, press run publish after
+# (.mint.toml's hooks). app/build signs an everyday build through it too,
+# with press sign --dev.
+schema = 2
 name = "sitrep"
+process = "mac-app"
+# What mint commits between prepare and the tag: the changelog, its own
+# config, and plugin.json's version line, which is the app's version too.
+bookkeeping = [
+  "CHANGELOG.md",
+  ".mint.toml",
+  { path = ".claude-plugin/plugin.json", line = '"version": "{version}"' },
+]
 
 # SitRep.app is the product: laid out by app/bundle, unsigned, then signed
 # inside out, notarized and stapled. It may send Apple Events (Ghostty).
@@ -28,7 +38,6 @@ identifier = "com.leeovery.sitrep.notices"
 [package]
 name = "SitRep-{version}.zip"
 
-# The cask in leeovery/homebrew-tools, moved on to each release that is the
-# latest and no pre-release.
-[tap]
-kind = "cask"
+# The cask in leeovery/homebrew-tools, filled from packaging/homebrew/sitrep.rb
+# for each release that is the latest and no pre-release.
+[output.cask]
