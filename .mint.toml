@@ -47,5 +47,11 @@ pre_tag = [
 # Once the tag and the release are pushed: press run publish uploads the kept
 # zip to the release and fills the cask from packaging/homebrew/sitrep.rb. A
 # failure here only warns, and press run publish <version>, run again by hand,
-# finishes it.
-post_release = ['press run publish "$MINT_NEW_VERSION"']
+# finishes it. Then this Mac takes the release from the tap, as every release
+# is taken here anyway: brew upgrade replaces the app and Homebrew reopens it.
+# The hooks stop at the first failure, so a publish that failed upgrades
+# nothing.
+post_release = [
+    'press run publish "$MINT_NEW_VERSION"',
+    'brew update && brew upgrade leeovery/tools/sitrep',
+]
