@@ -37,9 +37,8 @@ cask "sitrep" do
 
   # Never ~/.local/state/sitrep: that is the board itself, not the app's. Nor
   # ~/Library/Logs/press, where press logs every project's releases on a Mac
-  # that releases, sitrep's among them: its logs keep what resending the cask
-  # needs. ~/Library/Logs/SitRep, where sitrep's release scripts logged before
-  # press, nothing writes now.
+  # that releases, sitrep's among them. ~/Library/Logs/SitRep, where sitrep's
+  # release scripts logged before press, nothing writes now.
   zap trash: [
     "~/Library/Application Support/sitrep",
     "~/Library/Caches/com.leeovery.sitrep",
