@@ -110,15 +110,15 @@ A multi-choice ask takes `--wants multi`. Give `--recommended` once for each opt
 
 ```console
 $ sitrep ask \
-    "Which reports should the export write?" \
-    --wants multi \
-    --option "Open tickets by queue" \
-    --option "Agent response times" \
-    --option "Customer satisfaction scores" \
-    --option "None of these" \
-    --recommended "Open tickets by queue" \
-    --recommended "Agent response times" \
-    --session sr-nw0001
+  "Choose which reports the nightly export writes" \
+  --wants multi \
+  --option "Open tickets by queue" \
+  --option "Agent response times" \
+  --option "Customer satisfaction scores" \
+  --option "None of these" \
+  --recommended "Open tickets by queue" \
+  --recommended "Agent response times" \
+  --session sr-nw0001
 k4tz
 ```
 
@@ -130,15 +130,15 @@ Every word that isn't a flag goes into the title. Quote the title if it holds a 
 ## Other flags
 
 - **`status`** takes `--name`, `--summary`, `--now` and `--next`. Give `--now` once for each line under way: together they replace the whole list. `--now ""` empties it, and `--next ""` clears it.
-- **`answer`** takes the ask id, then the answer. For a yes, that is the word on its button, such as `Approve`. For a single-choice ask, it is one of the options. For a words ask, it is your words, on one line. `--wants`, such as `--wants single`, says what the ask wanted when you saw it: if the ask now wants something else, the answer is refused.
+- **`answer`** takes the ask id, then the answer. For a yes, that is the word on its button, such as `Approve`. For a single-choice ask, it is one of the options. For a words ask, it is your words, on one line. With `--wants`, you say what the ask wanted when you saw it, such as `single`. If the ask now wants something else, the answer is refused.
 
   A multi-choice ask takes `--tick <option>` in place of an answer, once for each option you tick:
 
-  ```bash
-  sitrep answer k4tz \
-    --tick "Open tickets by queue" \
-    --tick "Customer satisfaction scores" \
-    --session sr-nw0001
+  ```console
+  $ sitrep answer k4tz \
+      --tick "Open tickets by queue" \
+      --tick "Customer satisfaction scores" \
+      --session sr-nw0001
   ```
 
   Claude reads how many you ticked, then the list, such as `2 of 4:`. Words, or a `--tick` on any other ask, are refused.
@@ -171,7 +171,7 @@ sitrep snooze xsaq \
 
 The text form of `board` lists every item parked in the project, not only this session's.
 
-In `board --json` and `watch`, `wants` names the shape as `--wants` does, such as `multi`. A single or multi-choice ask lists the options Claude recommends first, then the rest in Claude's order. The text form keeps Claude's order. `recommended` is one option or `null`, and a list on a multi-choice ask.
+In `board --json` and `watch`, `wants` names the shape as `--wants` does, such as `multi`. A single or multi-choice ask lists the options Claude recommends first, then the rest in Claude's order. The text form keeps Claude's order. `recommended` is one option or `null`. On a multi-choice ask, it is a list, empty if Claude recommends none.
 
 ## Exit codes
 

@@ -4,7 +4,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 ## On the board
 
-**ask**: Something only you can do or decide, posted by Claude. It wants a yes, one of its options, any of its options, or words back. It waits on you until you send a reply, Claude resolves it, or its session is finished. Snoozing its session only pauses it.
+**ask**: Something only you can do or decide, posted by Claude. It wants a yes, one option, one or more options, or words back. It waits on you until you send a reply, Claude resolves it, or its session is finished. Snoozing its session only pauses it.
 
 **the board**: Everything Claude keeps for you: projects, the sessions in them, and their items. It is a folder of files in `~/.local/state/sitrep`, with no server, account or database. In Claude Code, the button that opens the pane says `▸ show board`.
 
@@ -42,7 +42,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **Stopped**: A session at your turn: Claude has stopped and waits for your next message, with no ask waiting. The Mac app shows it in blue, and titles its banner Stopped. The pane has no label for it, and says "your turn there" only when it asks whether to snooze a session.
 
-**tick**: Marking an option of a multi-choice ask as one you want, or the mark itself, `☑`. A tick sends nothing: Send, or **send to Claude** in the pane, sends every tick as one reply.
+**tick**: Marking an option of a multi-choice ask as one you want. The option then shows a ticked box, `☑`. A tick sends nothing: Send, or **send to Claude** in the pane, sends every tick as one reply.
 
 **Until it moves**: The snooze choice with no time. It wakes the session when Claude next ends a turn there, or sooner, the way any snooze wakes.
 

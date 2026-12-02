@@ -65,7 +65,7 @@ Each Claude Code window runs the old plugin until you type `/reload-plugins` the
 Until that reload, the window misses what the new plugin adds. For example:
 
 - The window shows no multi-choice ask.
-- The pane in another window won't send a tick or an explain to a session the old window holds. A toast starts `Not ticked:` or `Not explained:`, and asks you to run `/reload-plugins` there first.
+- The pane in another window won't tick an option or send an explain for a session the old window holds. A toast starts `Not ticked:` or `Not explained:`, and asks you to run `/reload-plugins` in the old window first.
 
 ## Removing SitRep
 

@@ -1,6 +1,6 @@
 # The board in any terminal
 
-Type `sitrep` in a terminal, and the terminal view fills it with the board: what waits on you, and what is running. Answer a yes or a single choice with one key, even from a phone over SSH. Open a session no window runs, and your resume command carries it on.
+Type `sitrep` in a terminal, and the terminal view fills it with the board: what waits on you, and what is running. Answer a yes or a single choice with one key, even from a phone. Open a session no window runs, and your resume command carries it on.
 
 ![The terminal view in a window titled sitrep. Under NEEDS YOU, Help desk redesign is the chosen row, its asks open under it. The ask reads "Thread replies, or keep them flat?", asked 4m ago, with two short bars at the right, the first orange. Its answers are 1 Threaded · Recommended, 2 Flat, and 3 Flat, with a quote of the one it answers. Under them reads x Ignore, z Snooze, e Explain, o Open. Below come Data import, dimmed, and a blue row, Drafted the new rota. WORKING 2 and a folded SNOOZED 1 follow. The last line reads 1–3 answer, ←→ ask, esc close.](../art/screens/terminal.webp)
 
@@ -8,7 +8,7 @@ Type `sitrep` in a terminal, and the terminal view fills it with the board: what
 
 ## Try it
 
-1. Open a terminal on your Mac, or sign in to it over SSH, with Remote Login on in System Settings › General › Sharing.
+1. Open a terminal on your Mac, or reach it over SSH, with Remote Login on in System Settings › General › Sharing.
 2. Type `sitrep`. The board fills the terminal.
 3. Press `↓` until the chosen row shows `▹`, then `⏎`. Its asks open under it.
 4. Press `1` to send the first answer. For two seconds, `u` takes it back.
@@ -17,7 +17,7 @@ Homebrew links `sitrep` into its `bin` folder, which must be on your PATH.
 
 ## What happens
 
-- **Each session takes one line.** Snoozed rows and rows of asks show the session name, with a count if more than one thing waits. A Stopped or Working row shows what Claude did or is doing. The project and time stand at the right.
+- **Each session takes one line.** Snoozed rows and ask rows show the session name, with a count if more than one thing waits. A Stopped or Working row shows what Claude did or is doing. The project and time stand at the right.
 - **A dot says what waits.** An orange dot has asks or a permission prompt waiting, and a blue dot is Stopped. In Working, `✻` runs a turn, and `◌` waits on work of its own. A dimmed row isn't open on the device you're looking from; in Needs you its dot is hollow.
 - **`⏎` opens a row's asks if the row shows the asks mark, `▹`.** Each ask shows its title and age, then numbered answers, recommended first. A multi-choice ask puts a box on each: see [Ticking several options](multi-choice.md). With several asks, `←` `→` page.
 - **A number key answers, with two seconds to undo.** The line under the answers reads `Sending Threaded` beside a filling ring and `u undo`. A window of that session sends the answer on, starting "From the board:". `q` sends a held answer first, then leaves.
@@ -27,7 +27,7 @@ Homebrew links `sitrep` into its `bin` folder, which must be on your PATH.
 ## Good to know
 
 - **Some asks need Claude Code.** A row of only permission prompts shows no `▹`. A words ask shows no answers: press `o` to answer it in Claude.
-- **`o` runs your resume command here.** Set it in Settings › General. Afterwards, the terminal view comes back. The default refuses a session a window still runs, because it would start a second Claude: see [A click takes you there](jump.md).
+- **`o` runs your resume command here.** Set it in Settings › General. Then the terminal view returns. The default refuses a session a window still runs, because it would start a second Claude: see [A click takes you there](jump.md).
 - **The command runs in your login shell,** which must be sh, bash, zsh, dash or ksh. In zsh it reads `.zprofile` but not `.zshrc`, so an alias belongs in a script on your PATH.
 
 ## Reference
@@ -37,7 +37,7 @@ The last line names the keys that work now.
 | Key | What it does |
 |---|---|
 | `↑` `↓`, `k` `j`, a tap | Choose a row |
-| `⏎`, or a tap on the chosen row | Open its asks, or expand it; `⏎` again closes |
+| `⏎`, or a tap on the chosen row | Open its asks, or expand it; `⏎` again closes, but ticks on a multi-choice |
 | `1`–`9` | Answer or tick; or a Snooze menu choice |
 | `←` `→` | Show the ask before or after |
 | `u` | Take back an answer |
