@@ -62,6 +62,11 @@ Homebrew quits SitRep and swaps in the new app. If SitRep was running, Homebrew 
 
 Each Claude Code window runs the old plugin until you type `/reload-plugins` there. Until then, the menu lists it under "Needs /reload-plugins".
 
+Until that reload, the window misses what the new plugin adds. For example:
+
+- The window shows no multi-choice ask.
+- The pane in another window won't tick an option or send an explain for a session the old window holds. A toast starts `Not ticked:` or `Not explained:`, and asks you to run `/reload-plugins` in the old window first.
+
 ## Removing SitRep
 
 Remove the app first. A SitRep still installed puts the plugin back at its next start.

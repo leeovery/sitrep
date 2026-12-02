@@ -2437,12 +2437,16 @@ multi; an edit to its options keeps the ticks on options still there.
 Paging to another ask or walking to another row keeps them, so coming
 back finds them. An ask whose reply is held, or whose write is on its
 way, keeps its ticks through the asks closing, the ask its row's only one
-or `esc` pressed in the hold, until the write is done or the board lists
-the ask no more: a refusal, or Undo after the asks closed, finds them as
-they were (found in review, 2 December 2026). The focus holds its option
-by its words, and Send as its own stop, so an edit that reorders the
-options never moves it; where its option goes, it falls to the nearest
-stop.
+or `esc` pressed in the hold, until the reply is written: a refusal, or
+Undo after the asks closed, finds them as they were while the ask still
+waits (found in review, 2 December 2026). The focus holds its option by
+its words, and Send as its own stop, from the moment it lands, so an edit
+that reorders the options or adds one before it never moves it. Where an
+edit takes its option away, the focus falls to the nearest stop in the
+terminal view and to the first option on the asks panel; where Send goes,
+nothing ticked any more, to the last option. Paging onto a multi-choice
+ask always starts on its first option, and arriving by `↑` lands on the
+last stop drawn.
 
 **Sending, with two seconds to undo,** as a single choice's answer:
 Send holds the reply, its ticked rows turning white, their words in ink,

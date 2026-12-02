@@ -4,7 +4,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 ## On the board
 
-**ask**: Something only you can do or decide, posted by Claude. It wants a yes, a choice or words back. It waits on you until you send a reply, Claude resolves it, or its session is finished. Snoozing its session only pauses it.
+**ask**: Something only you can do or decide, posted by Claude. It wants a yes, one option, one or more options, or words back. It waits on you until you send a reply, Claude resolves it, or its session is finished. Snoozing its session only pauses it.
 
 **the board**: Everything Claude keeps for you: projects, the sessions in them, and their items. It is a folder of files in `~/.local/state/sitrep`, with no server, account or database. In Claude Code, the button that opens the pane says `▸ show board`.
 
@@ -18,6 +18,8 @@ Each word below means one thing on every page of these docs. The words are group
 
 **item id**: The short id of an ask or a parked item, such as `xsaq`. The `sitrep` command prints an item id when it posts an ask or parks an item. Its other commands, such as `answer` and `snooze`, take the id.
 
+**multi-choice ask**: An ask that wants any of its options, at least one. Each option has a box to tick, and Claude marks the options it recommends without ticking them. Your ticks go to Claude as one reply.
+
 **old session**: A session that is no longer current: finished, or 7 days with no window, no ask waiting and no change. A project in the pane folds its old sessions under `show old sessions`.
 
 **parked item**: Something Claude raised and put off, to come back to later. It belongs to the project, and names the session that parked it. It never counts as waiting on you. Under PARKED in the pane, `show picked up` lists the items you picked up or dropped, and those Claude closed.
@@ -30,6 +32,8 @@ Each word below means one thing on every page of these docs. The words are group
 
 **session id**: The id the board gives a session, such as `sr-nw0001`. Claude uses it to join a session. The pane and the Mac app never show it, but the `sitrep` command does. It is not Claude Code's own session id, which names one conversation and changes on `/clear`.
 
+**single-choice ask**: An ask that wants one of its options. Each option is a button, and the option Claude recommends is marked and comes first. A press or a click on an option answers the ask. The docs also call it a single choice.
+
 **Snooze menu**: The list of snooze choices, each with the time it wakes, then Until it moves. On the notch and in the terminal view, `z` opens it for the chosen row, with a number for each choice. A right-click on a row opens it under **Snooze**, with no numbers. **Snooze ▾** in the asks panel offers the times only, for one ask, numbered too. In the terminal view, `z` on a row's asks offers the same times, for the ask shown.
 
 **snoozed**: Put off by you until a time you pick: a whole session, or one ask. In a snoozed session, the asks and your turn there stop counting until it wakes, and a new ask wakes it at once. A session can also snooze until it moves. A snoozed ask stops counting by itself, and nothing new wakes it. Only you can snooze: Claude has no way to.
@@ -37,6 +41,8 @@ Each word below means one thing on every page of these docs. The words are group
 **status**: Where a session stands: its name, a one-line summary, what is under way now, and what comes next.
 
 **Stopped**: A session at your turn: Claude has stopped and waits for your next message, with no ask waiting. The Mac app shows it in blue, and titles its banner Stopped. The pane has no label for it, and says "your turn there" only when it asks whether to snooze a session.
+
+**tick**: Marking an option of a multi-choice ask as one you want. The option then shows a ticked box, `☑`. A tick sends nothing: Send, or **send to Claude** in the pane, sends every tick as one reply.
 
 **Until it moves**: The snooze choice with no time. It wakes the session when Claude next ends a turn there, or sooner, the way any snooze wakes.
 
@@ -66,7 +72,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **Accessibility**: The macOS setting that lets SitRep read keys while the panel is open. You allow it from Settings › Edge, and System Settings keeps it under Privacy & Security › Accessibility.
 
-**asks panel**: What the arrow on a row opens, beside the panel, as does the arrow key pointing away from the notch: one session's asks, one at a time. A click answers a yes or a choice, with two seconds to undo. A words ask shows there too, with **Open in Claude ↗** to answer it in Claude.
+**asks panel**: What the arrow on a row opens, beside the panel, as does the arrow key pointing away from the notch: one session's asks, one at a time. A click answers a yes or a single-choice ask, with two seconds to undo. A multi-choice ask has a Send line. A words ask shows there too, with **Open in Claude ↗** to answer it in Claude.
 
 **banner**: A macOS notification from SitRep, for a new ask or for Claude stopping. A click on one takes you to the session. Both are off until you turn them on in Settings › Notifications. **Turn On…** in the welcome window also turns on the banner for a new ask. A failure banner, such as "SitRep could not jump", "Not snoozed" or "Not answered", shows even with both switches off.
 
@@ -76,7 +82,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **holding the keys**: The panel taking its keys, so none reaches the window in front, even one with no use at that moment. It starts when the panel opens under the pointer, or when the pointer moves onto the panel. It ends at the first key that isn't one of the panel's keys. Opened with the shortcut, the panel holds every key until it closes.
 
-**keycap**: The number at the right end of an answer row in the asks panel, while the panel is holding the keys. Press that number to answer with the row.
+**keycap**: The number at the right end of an answer row in the asks panel, while the panel is holding the keys. Press that number to answer with the row, or to tick it on a multi-choice ask.
 
 **the menu bar item**: The SitRep icon in the menu bar, and its menu. The menu lists your sessions under one total, such as "3 need you". The icon lights the same way the notch does. SitRep has no Dock icon, so this is where you reach it.
 
@@ -90,7 +96,9 @@ Each word below means one thing on every page of these docs. The words are group
 
 **row**: A session in the panel, in the terminal view, or in the menu of the menu bar item. In the panel, a row in Needs you has a line for each ask or permission prompt waiting. In the terminal view, a row takes one line until you expand it, with the project and the time at the right.
 
-**row's arrow**: The button on a row in Needs you that opens the asks panel. It sits at the end of the row nearer the middle of the screen. At the left edge it takes the place of the time, and at the right edge the place of the dot. It shows only if the session has an ask: a yes, a choice or a words ask. It shows while the pointer is on the row, and stays lit while the asks panel for that row is open.
+**row's arrow**: The button on a row in Needs you that opens the asks panel. It sits at the end of the row nearer the middle of the screen. At the left edge it takes the place of the time, and at the right edge the place of the dot. It shows only if the session has an ask, of any shape. It shows while the pointer is on the row, and stays lit while the asks panel for that row is open.
+
+**Send line**: The line under the options of a multi-choice ask, in the asks panel and the terminal view. It reads `Choose any`, or a count such as `2 chosen`, and ends in Send. Send sends the ticks, with two seconds to undo.
 
 **the shortcut**: The key that opens the panel holding the keys, from any app: ⌃⌥S by default. You change or clear it in Settings › Edge. With Show set to Nothing, it opens the menu of the menu bar item.
 
@@ -100,11 +108,11 @@ Each word below means one thing on every page of these docs. The words are group
 
 ## In a terminal
 
-**asks mark**: The `▹` at the right end of the chosen row in the terminal view, in place of the time. It shows only if the session has an ask: a yes, a choice or a words ask. It turns to `▿` while the row's asks are open.
+**asks mark**: The `▹` at the right end of the chosen row in the terminal view, in place of the time. It shows only if the session has an ask, of any shape. It turns to `▿` while the row's asks are open.
 
 **expand**: To show a row of the terminal view whole, with `⏎` or a tap on the chosen row; `⏎` again folds it. Its name and words wrap over as many lines as they need, and several lines waiting take a line each. A row with the asks mark opens its asks instead.
 
-**a row's asks**: The asks of a session, shown under its row in the terminal view after `⏎` on the asks mark. They show one at a time: the ask title, how long ago it was asked, and numbered answers. A number key holds its answer for two seconds, and `u` takes it back.
+**a row's asks**: The asks of a session, shown under its row in the terminal view after `⏎` on the asks mark. They show one at a time: the ask title, how long ago it was asked, and numbered answers. A number key holds its answer for two seconds, and `u` takes it back. On a multi-choice ask, a number key ticks its option instead.
 
 **terminal notification**: A notification that the terminal itself shows, such as Ghostty showing a macOS notification. The terminal view sends one for each new ask, unless you open it with `sitrep --no-notify`.
 
