@@ -21,6 +21,12 @@
  *   terminal's ink, from its number's column to W−2, `✓` at W−2, the band
  *   not under it (round 5); the sending line stands in the foot's place,
  *   and the key line reads `u undo  esc close`.
+ * - A multi-choice's option leads with its box, `☐` in grey, `☑` in the
+ *   ink once ticked; the focus, `›`, bold in the ink, stands before the
+ *   number of the option that has it, or before the Send line's words. The
+ *   Send line says `Choose any` or how many are chosen in grey, and Send
+ *   faint until one is ticked, then in the ink. Its digits tick: the key
+ *   line reads `1–4 tick`.
  * - An empty board, and one not yet read, stand centred in the body's place.
  * - The snooze menu stands under the chosen row, a choice a line, each of
  *   the first nine after its number, the band on the choice picked rather
@@ -38,16 +44,21 @@ import {
   ANSWER,
   askingIn,
   asksLinesOf,
+  BOX,
   CHECK,
+  FOCUS,
   hintColumns,
   hintsWidth,
+  OPTION,
   sendingColumns,
   UNDO,
   type AnswerTag,
   type Asking,
   type AsksLine,
   type Hint,
+  type Option,
   type SendingLine,
+  type SendLine,
 } from './asks'
 import { cellsOf, cut, graphemesOf, widthOf, wrapIn, type Size, type Tagged } from './cells'
 import { expandedOf, type Tag } from './expand'
@@ -76,6 +87,10 @@ const STYLE = {
   shownDot: { tone: 'orange', bold: true },
   otherDot: { tone: 'rule', isMeta: true },
   ring: { tone: 'orange' },
+  box: { tone: 'grey', isMeta: true },
+  ticked: { tone: 'ink' },
+  send: { tone: 'rule', isMeta: true },
+  sendReady: { tone: 'ink' },
 } satisfies Record<string, Style>
 
 /** On the chosen row, where the view answers one of its asks: its asks to open, or open. */
@@ -292,17 +307,45 @@ const hinted = (grid: Grid, pens: Pens, x: number, y: number, hints: readonly Hi
 
 const ANSWER_STYLES: Record<AnswerTag, Style> = { answer: STYLE.answer, pick: STYLE.pick, tag: STYLE.pickTag }
 
-/** An answer's line: its number in grey on its first, for the first nine, then its words; held, all in ink on white, the check at its first line's right. */
-const answerLine = ({ grid, layout, pens }: Frame, y: number, line: Extract<AsksLine, { part: 'answer' }>) => {
+/** The focus, in the column before a stop's first line, where the stop has it. */
+const focused = ({ grid, pens }: Frame, y: number, isFocus: boolean) => {
+  if (isFocus) {
+    put(grid, NAME - 1, y, FOCUS, pens.of(STYLE.strong))
+  }
+}
+
+/** A multi-choice's option's box, on its first line: empty in grey, or ticked in the ink; held, in ink on white. */
+const box = ({ grid, pens }: Frame, y: number, { isTicked }: Option, isHeld: boolean) =>
+  put(grid, ANSWER, y, isTicked ? BOX.ticked : BOX.empty, isHeld ? pens.held : pens.of(isTicked ? STYLE.ticked : STYLE.box))
+
+/** An answer's line: its number in grey on its first, for the first nine, a multi-choice's box and focus with it, then its words; held, all in ink on white, the check at its first line's right. */
+const answerLine = (frame: Frame, y: number, line: Extract<AsksLine, { part: 'answer' }>) => {
+  const { grid, layout, pens } = frame
+  const { option } = line
   const number = line.isFirst && line.index < DIGITS ? String(line.index + 1) : ''
   const runPen = (tag: AnswerTag) => (line.isHeld ? (tag === 'tag' ? pens.heldTag : pens.held) : pens.of(ANSWER_STYLES[tag]))
 
   put(grid, NAME, y, number.padEnd(1), line.isHeld ? pens.held : pens.of(STYLE.meta))
-  line.runs.reduce((x, run) => put(grid, x, y, run.text, runPen(run.tag)), ANSWER)
+
+  if (option !== undefined && line.isFirst) {
+    box(frame, y, option, line.isHeld)
+    focused(frame, y, option.isFocus)
+  }
+
+  line.runs.reduce((x, run) => put(grid, x, y, run.text, runPen(run.tag)), option === undefined ? ANSWER : OPTION)
 
   if (line.isHeld && line.isFirst) {
     put(grid, layout.width - 2, y, CHECK, pens.held)
   }
+}
+
+/** A multi-choice's Send line: `Choose any`, or how many are chosen, in grey; then Send, faint until one is ticked, then in the ink; the focus before it where Send has it. */
+const sendLine = (frame: Frame, y: number, line: SendLine) => {
+  const { grid, pens } = frame
+
+  focused(frame, y, line.isFocus)
+  put(grid, NAME, y, line.lead, pens.of(STYLE.meta))
+  put(grid, line.x, y, line.send, pens.of(line.isReady ? STYLE.sendReady : STYLE.send))
 }
 
 /** The sending line: `Sending` in grey and the answer's words in the ink, or `Ignoring`, then the ring in orange and `u undo`. */
@@ -334,6 +377,8 @@ const asksLine = (frame: Frame, y: number, line: AsksLine, asking: Asking, lane:
       return line.dots.forEach(dot => put(grid, dot.x, y, dot.text, pens.of(dot.isShown ? STYLE.shownDot : STYLE.otherDot)))
     case 'answer':
       return answerLine(frame, y, line)
+    case 'send':
+      return sendLine(frame, y, line)
     case 'foot':
       return hinted(grid, pens, NAME, y, line.hints)
     case 'sending':
@@ -551,14 +596,15 @@ const bandHints = (view: PanelView): Hint[] => {
   return view.band === undefined ? [] : [['⏎', lookCloser(row, view)], ['o', 'open'], ...snoozeHint(row)]
 }
 
-/** The keys a row's asks take, open: while an answer sends, `u undo`; else the digits of the ask's answers, `1–3`, or `1` for one; `←→` where the row has more than one ask. */
+/** The keys a row's asks take, open: while an answer sends, `u undo`; else the digits of the ask's answers, `1–3`, or `1` for one, which tick a multi-choice's; `←→` where the row has more than one ask. */
 const askingHints = ({ ask, asks }: Asking, view: PanelView): Hint[] => {
   if (view.sending !== undefined) {
     return [UNDO]
   }
 
   const answers = Math.min(ask.answers.length, DIGITS)
-  const digits: Hint[] = answers === 0 ? [] : [[answers === 1 ? '1' : `1–${answers}`, 'answer']]
+  const word = ask.wants === 'multi' ? 'tick' : 'answer'
+  const digits: Hint[] = answers === 0 ? [] : [[answers === 1 ? '1' : `1–${answers}`, word]]
 
   return [...digits, ...(asks.length > 1 ? [['←→', 'ask'] satisfies Hint] : [])]
 }

@@ -1,11 +1,13 @@
 /**
- * The lines the panel writes: a snooze, a wake, an answer, an ignore or an
- * explain, and one ask snoozed alone, each run as `sitrep snooze`, `sitrep wake` or
- * `sitrep answer` runs it (acts.ts), on the words the app gives the command
- * (`SitRepCLI.snooze`, `.wake`, `.answer`), so each is the command's own
- * line in the command's own file, refused as the command refuses it. An
- * answer names what its ask wanted as shown (`--wants`), and comes after
- * `--` with its ask, so words such as `--force` arrive whole. A snooze whose
+ * The lines the panel writes: a snooze, a wake, an answer, a multi-choice's
+ * ticks, an ignore or an explain, and one ask snoozed alone, each run as
+ * `sitrep snooze`, `sitrep wake` or `sitrep answer` runs it (acts.ts), on
+ * the words the app gives the command (`SitRepCLI.snooze`, `.wake`,
+ * `.answer`), so each is the command's own line in the command's own file,
+ * refused as the command refuses it. An answer names what its ask wanted as
+ * shown (`--wants`), and comes after `--` with its ask, so words such as
+ * `--force` arrive whole; each option ticked is a `--tick`'s value, which
+ * takes the word after it whole. A snooze whose
  * time has come already writes nothing, said as the notch says it
  * (`WakeTime.comeAlready`), as Tonight's has on a menu opened before its
  * time and chosen after.
@@ -17,9 +19,9 @@ import type { Io } from '../io'
 import type { Write } from './state'
 
 /** The command each write runs. */
-const COMMANDS: Record<Write['command'], SessionCommand> = { snooze, wake, answer, ignore: answer, explain: answer, snoozeAsk: snooze }
+const COMMANDS: Record<Write['command'], SessionCommand> = { snooze, wake, answer, tick: answer, ignore: answer, explain: answer, snoozeAsk: snooze }
 
-/** The words `sitrep` is given after the command's name: a snooze's time, where it has one, its session, then after `--` the asks its row showed, so none reads as a flag; an answer's session and what its ask wanted, then `--ignore` or `--explain` in place of an answer, and after `--` the ask and its answer, where it has one. */
+/** The words `sitrep` is given after the command's name: a snooze's time, where it has one, its session, then after `--` the asks its row showed, so none reads as a flag; an answer's session and what its ask wanted, then a `--tick` for each option ticked, or `--ignore` or `--explain`, in place of an answer, and after `--` the ask and its answer, where it has one. */
 export const wordsOf = (write: Write): string[] => {
   switch (write.command) {
     case 'wake':
@@ -30,6 +32,8 @@ export const wordsOf = (write: Write): string[] => {
       return ['--ask', write.ask, '--until', String(write.until), '--session', write.session]
     case 'answer':
       return ['--session', write.session, '--wants', write.wants, '--', write.ask, write.answer]
+    case 'tick':
+      return ['--session', write.session, '--wants', write.wants, ...write.ticked.flatMap(option => ['--tick', option]), '--', write.ask]
     case 'ignore':
       return ['--session', write.session, '--wants', write.wants, '--ignore', '--', write.ask]
     case 'explain':

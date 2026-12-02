@@ -47,13 +47,28 @@
  *   asks at once, the asks open on it stepping on as if the board had
  *   dropped it. A refusal brings the ask back, saying why. The asks left
  *   out come back once the board no longer lists them.
+ * - On a multi-choice shown, one stop of its walk has the focus: one of its
+ *   options, or Send once one is ticked. `↑` `↓` walk them, then on to the
+ *   row before or after as they go with the asks open; coming by `↓`, or
+ *   opening the asks onto it, the focus starts on its first option, coming
+ *   by `↑` on its last stop. Space or ⏎ ticks or unticks the option with
+ *   the focus, or presses Send where it has it; a digit, or a tap on an
+ *   option, ticks or unticks that option, the focus taken there; a tap on
+ *   Send presses it; each only on what is drawn, and ⏎ never closes the
+ *   asks there. Send holds the options ticked as an answer is held, and
+ *   does nothing with none ticked. No tick changes while an answer is held.
+ * - The ticks last for each multi-choice while the asks stay open, paging
+ *   and walking to other rows among them, and on the options its board ask
+ *   still offers while it waits on Lee wanting multi; a held send taken back
+ *   or refused finds them as they were. The asks closing drops them all.
  * - `e`, or a tap on Explain, asks to write the ask shown's explain at once,
  *   with no hold, and to open its session as `o` does: only while a line of
  *   the ask is drawn and no answer is held. The ask stays among its row's
  *   asks, since it still waits on Lee.
- * - A digit, `x` or `e` lands only once the ask shown has stood BEAT_MS
- *   since the board last changed it, by an ask leaving, an edit, or a send
- *   stepping on; the keys' own paging starts no beat.
+ * - A digit, space, `x` or `e`, and ⏎ on a multi-choice, lands only once the
+ *   ask shown has stood BEAT_MS since the board last changed it, by an ask
+ *   leaving, an edit, or a send stepping on; the keys' own paging starts no
+ *   beat.
  * - A tap on the opened asks, the ask's snooze menu or the row's lands
  *   only on a part that has stood BEAT_MS under it, as the frames drew it,
  *   one gate ahead of every table: the same answer of the same ask, as it
@@ -105,10 +120,23 @@
 import { answerableAsks, SNOOZE_DEFAULTS, type Feed, type SnoozeSettings, type Wants } from '../../core'
 import type { Size } from './cells'
 import type { Key, Press } from './keys'
-import { askingIn, asksLinesOf, isAnswerDrawn, isHeadLine, tapOn, tapsOn, type Asking, type AsksLine, type AsksTap } from './asks'
+import { askingIn, asksLinesOf, isAnswerDrawn, isHeadLine, isSendDrawn, tapOn, tapsOn, type Asking, type AsksLine, type AsksTap } from './asks'
 import { layoutOf, topFor } from './layout'
 import { snoozeOptions, snoozeTimes, type Menu } from './menu'
-import { askKey, NEW_MS, rowKey, SEND_MS, viewOf, type HeldAnswer, type PanelAsk, type PanelRow, type ViewState } from './view'
+import {
+  askKey,
+  NEW_MS,
+  rowKey,
+  SEND_MS,
+  stopsOf,
+  viewOf,
+  type HeldAnswer,
+  type HeldWords,
+  type PanelAsk,
+  type PanelRow,
+  type Ticking,
+  type ViewState,
+} from './view'
 
 export type PanelState = ViewState & {
   /** The board last read; none before the first. */
@@ -176,13 +204,14 @@ export type PanelEvent =
  * A line to write, as `sitrep snooze`, `sitrep wake` or `sitrep answer`
  * writes it: a session snoozed, naming the asks its row showed, until a
  * time or until it moves; or woken; an ask answered in the words the
- * command takes, ignored or explained, each with what it wanted as shown;
- * or one ask snoozed alone, until a time.
+ * command takes, its options ticked, ignored or explained, each with what
+ * it wanted as shown; or one ask snoozed alone, until a time.
  */
 export type Write =
   | { command: 'snooze'; session: string; asks: readonly string[]; until?: number }
   | { command: 'wake'; session: string }
   | { command: 'answer'; session: string; ask: string; wants: Wants; answer: string }
+  | { command: 'tick'; session: string; ask: string; wants: Wants; ticked: readonly string[] }
   | { command: 'ignore'; session: string; ask: string; wants: Wants }
   | { command: 'explain'; session: string; ask: string; wants: Wants }
   | { command: 'snoozeAsk'; session: string; ask: string; until: number }
@@ -220,7 +249,7 @@ const keysIn = (state: PanelState) => openRows(state).map(rowKey)
 const rowIn = (state: PanelState, key: string | undefined) => openRows(state).find(row => rowKey(row) === key)
 
 /** The state with `field` set, or without it, given none. */
-const withField = <K extends 'band' | 'expanded' | 'menu' | 'asking' | 'answer' | 'reason' | 'waking' | 'sending' | 'sent' | 'changedAt' | 'stood'>(
+const withField = <K extends 'band' | 'expanded' | 'menu' | 'asking' | 'ticks' | 'answer' | 'reason' | 'waking' | 'sending' | 'sent' | 'changedAt' | 'stood'>(
   state: PanelState,
   field: K,
   value: PanelState[K],
@@ -317,8 +346,11 @@ const stillAsking = (before: PanelState, after: PanelState): PanelState => {
     ? asking.ask
     : ([...was.slice(at + 1), ...was.slice(0, at).reverse()].find(id => now.includes(id)) ?? now[0])
 
-  return ask === undefined ? withField(after, 'asking', undefined) : { ...after, asking: { ...asking, ask } }
+  return ask === undefined ? withField(after, 'asking', undefined) : { ...after, asking: onAsk(asking, ask) }
 }
+
+/** The asks open at the ask `ask`: as they were where it is the one shown; else on it, the focus on a multi-choice's first option. */
+const onAsk = (shown: AskShown, ask: string): AskShown => (ask === shown.ask ? shown : { row: shown.row, ask })
 
 /** The ask's snooze menu closed where its ask is no longer the one shown. */
 const stillOnItsAsk = (state: PanelState): PanelState =>
@@ -336,7 +368,7 @@ const shownAsk = (state: PanelState): PanelAsk | undefined => {
 }
 
 /** What an ask reads as, its age aside: another ask, or the same reworded, reads otherwise. */
-const readingOf = ({ id, title, wants, answers, sends, pick }: PanelAsk) => JSON.stringify([id, title, wants, answers, sends, pick])
+const readingOf = ({ id, title, wants, answers, sends, picks }: PanelAsk) => JSON.stringify([id, title, wants, answers, sends, picks])
 
 /** `after`, the beat started at `now` where the ask shown reads otherwise than it did `before`; as it was, where either shows none. */
 const beaten = (before: PanelState, after: PanelState, now: number): PanelState => {
@@ -360,9 +392,33 @@ const stillListed = (sent: ReadonlySet<string> | undefined, board: Feed) => {
   return kept.length === 0 ? undefined : new Set(kept)
 }
 
+/** The options ticked on each multi-choice the board still lists among those the view answers, wanting multi, kept where it still offers them; none where none are left. */
+const ticksStanding = (ticks: PanelState['ticks'], board: Feed) => {
+  if (ticks === undefined) {
+    return undefined
+  }
+
+  const offered = new Map(
+    [...answerableAsks(board)].flatMap(([session, asks]) =>
+      asks.flatMap(({ ask }) => (ask.wants === 'multi' ? [[askKey(session, ask.id), ask.options ?? []] as const] : [])),
+    ),
+  )
+  const kept = [...ticks].flatMap(([key, options]) => {
+    const still = [...options].filter(option => offered.get(key)?.includes(option))
+
+    return still.length === 0 ? [] : [[key, new Set(still)] as const]
+  })
+
+  return kept.length === 0 ? undefined : new Map(kept)
+}
+
 const boarded = (state: PanelState, { board, news, now, at = now, notHere = state.notHere }: Board): PanelState => {
   const read: PanelState = {
-    ...withField(withField(withField(state, 'reason', undefined), 'waking', undefined), 'sent', stillListed(state.sent, board)),
+    ...withField(
+      withField(withField(withField(state, 'reason', undefined), 'waking', undefined), 'sent', stillListed(state.sent, board)),
+      'ticks',
+      ticksStanding(state.ticks, board),
+    ),
     feed: board,
     board: 'read',
     readAt: now,
@@ -432,15 +488,26 @@ const expanded = (state: PanelState): PanelState => {
 /** The first ask the view answers on the band's row, if any. */
 const firstAskOn = (state: PanelState) => rowIn(state, state.band)?.answerable?.[0]
 
-/** ⏎ on the band's row: its asks opened under it at the first, where the view answers one, the row folded, the two kept whole in sight; else the row expanded or folded. */
-const lookedCloser = (state: PanelState): PanelState => {
+/** The ticks of the multi-choice shown, as the view words them; none on any other ask, or with the asks closed. */
+const tickingIn = (state: PanelState): Ticking | undefined => viewIn(state).asking?.ticking
+
+/** The asks open on the row `row` at `ask`: the focus on a multi-choice's first option, as none given says; with `isLast`, on its last stop. */
+const askingAt = (state: PanelState, row: string, ask: PanelAsk, isLast: boolean): AskShown => {
+  const shown = { row, ask: ask.id }
+  const ticking = isLast ? tickingIn({ ...state, asking: shown }) : undefined
+
+  return ticking === undefined ? shown : { ...shown, focus: stopsOf(ask, ticking.ticked.length) - 1 }
+}
+
+/** ⏎ on the band's row: its asks opened under it at the first, where the view answers one, the row folded, the two kept whole in sight; else the row expanded or folded. With `isLast`, a multi-choice's focus starts on its last stop. */
+const lookedCloser = (state: PanelState, isLast = false): PanelState => {
   const first = firstAskOn(state)
 
   if (state.band === undefined || first === undefined) {
     return expanded(state)
   }
 
-  return settled(kept(withField(withField(state, 'expanded', undefined), 'asking', { row: state.band, ask: first.id })))
+  return settled(kept(withField(withField(state, 'expanded', undefined), 'asking', askingAt(state, state.band, first, isLast))))
 }
 
 /**
@@ -586,14 +653,20 @@ const ON_KEY: { [K in ModeKey['kind']]: (state: PanelState, key: Extract<Key, { 
   digit: only,
   ignore: only,
   explain: only,
+  space: only,
 }
 
 /** The asks open, as the state holds them: the row's key and the ask shown, by its id. */
 type AskShown = NonNullable<PanelState['asking']>
 
-/** The answer sending, as `sitrep answer` writes it: its words, or its ignore, with what its ask wanted as shown. */
-const answerWrite = ({ session, ask, wants, answer }: HeldAnswer): Write =>
-  answer === undefined ? { command: 'ignore', session, ask, wants } : { command: 'answer', session, ask, wants, answer: answer.sends }
+/** The answer sending, as `sitrep answer` writes it: its words, its options ticked, or its ignore, with what its ask wanted as shown. */
+const answerWrite = ({ session, ask, wants, answer }: HeldAnswer): Write => {
+  if (answer === undefined) {
+    return { command: 'ignore', session, ask, wants }
+  }
+
+  return 'ticks' in answer ? { command: 'tick', session, ask, wants, ticked: answer.ticks } : { command: 'answer', session, ask, wants, answer: answer.sends }
+}
 
 /**
  * The answer sending gone at `now`: its write, its ask left out of its
@@ -629,9 +702,9 @@ const ticked = (state: PanelState, now: number): Stepped => {
   return state.sending !== undefined && now - state.sending.at >= SEND_MS ? goes(moved, now) : only(moved)
 }
 
-/** The ask an answer or an ignore names, by `askKey`; none for any other write. */
+/** The ask an answer, its ticks or an ignore names, by `askKey`; none for any other write. */
 const answeredBy = (write: Write | undefined) =>
-  write?.command === 'answer' || write?.command === 'ignore' ? askKey(write.session, write.ask) : undefined
+  write?.command === 'answer' || write?.command === 'tick' || write?.command === 'ignore' ? askKey(write.session, write.ask) : undefined
 
 /** A write done: where it failed, why, said, and an answer's ask back in its row's asks, where it was left out as the answer went. */
 const writeDone = (state: PanelState, { written: why, write }: { written: string | undefined; write?: Write }): PanelState => {
@@ -644,12 +717,30 @@ const writeDone = (state: PanelState, { written: why, write }: { written: string
 /** Whether the ask shown is the one sending, whose foot is the sending line. */
 const isSendingShown = ({ sending }: PanelState, shown: AskShown) => sending?.row === shown.row && sending.ask === shown.ask
 
-/** The ask shown's answer at `index`, its words as shown and as it sends them; none past its answers. */
-const answerAt = (ask: PanelAsk, index: number): HeldAnswer['answer'] => {
+/** What an ask sends, worked out from it as shown; none where there is nothing to send. */
+type Sends = (ask: PanelAsk) => HeldWords | undefined
+
+/** The ask's answer at `index`, its words as shown and as it sends them; none past its answers. */
+const wordsAt = (ask: PanelAsk, index: number) => {
   const [words, sends] = [ask.answers[index], ask.sends[index]]
 
   return words === undefined || sends === undefined ? undefined : { words, sends }
 }
+
+/** The answer at `index`; none past the answers. */
+const answerAt =
+  (index: number): Sends =>
+  ask =>
+    wordsAt(ask, index)
+
+/** The options at the places `ticked`, joined by `, ` as shown, and each as it ticks; none with none ticked. */
+const ticksAt =
+  (ticked: readonly number[]): Sends =>
+  ask => {
+    const options = ticked.flatMap(index => wordsAt(ask, index) ?? [])
+
+    return options.length === 0 ? undefined : { words: options.map(each => each.words).join(', '), ticks: options.map(each => each.sends) }
+  }
 
 /** The ask shown, and its row's session, while both are on the board. */
 const askOn = (state: PanelState, shown: AskShown): { session: string; ask: PanelAsk } | undefined => {
@@ -659,8 +750,8 @@ const askOn = (state: PanelState, shown: AskShown): { session: string; ask: Pane
   return row === undefined || ask === undefined ? undefined : { session: row.session, ask }
 }
 
-/** The ask shown's answer at `index`, or, with none, its ignore, as held from `at`; none past its answers. */
-const sendingFrom = (state: PanelState, shown: AskShown, index: number | undefined, at: number): HeldAnswer | undefined => {
+/** What the ask shown sends, as `sends` works it out, or, with none given, its ignore, as held from `at`; none where `sends` finds nothing. */
+const sendingFrom = (state: PanelState, shown: AskShown, at: number, sends?: Sends): HeldAnswer | undefined => {
   const on = askOn(state, shown)
 
   if (on === undefined) {
@@ -670,21 +761,62 @@ const sendingFrom = (state: PanelState, shown: AskShown, index: number | undefin
   const { session, ask } = on
   const held = { row: shown.row, session, ask: ask.id, wants: ask.wants, at }
 
-  if (index === undefined) {
+  if (sends === undefined) {
     return held
   }
 
-  const answer = answerAt(ask, index)
+  const answer = sends(ask)
 
   return answer === undefined ? undefined : { ...held, answer }
 }
 
-/** The ask shown's answer at `index` held from `at`, or, with none, its ignore: only while no other is sending. */
-const holding = (state: PanelState, shown: AskShown, index: number | undefined, at: number): PanelState => {
-  const sending = state.sending === undefined ? sendingFrom(state, shown, index, at) : undefined
+/** What the ask shown sends held from `at`, or, with none given, its ignore: only while no other is sending. */
+const holding = (state: PanelState, shown: AskShown, at: number, sends?: Sends): PanelState => {
+  const sending = state.sending === undefined ? sendingFrom(state, shown, at, sends) : undefined
 
   return sending === undefined ? state : { ...state, sending }
 }
+
+/** The option at `index` of the multi-choice shown ticked, or unticked, the focus taken there; nothing while an answer is held. */
+const tickToggled = (state: PanelState, shown: AskShown, index: number): PanelState => {
+  const on = askOn(state, shown)
+  const option = on?.ask.sends[index]
+
+  if (state.sending !== undefined || on === undefined || option === undefined) {
+    return state
+  }
+
+  const key = askKey(on.session, on.ask.id)
+  const was = [...(state.ticks?.get(key) ?? [])]
+  const now = was.includes(option) ? was.filter(each => each !== option) : [...was, option]
+  const others = [...(state.ticks ?? [])].filter(([each]) => each !== key)
+  const ticks = now.length === 0 ? others : [...others, [key, new Set(now)] as const]
+
+  return withField({ ...state, asking: { ...shown, focus: index } }, 'ticks', ticks.length === 0 ? undefined : new Map(ticks))
+}
+
+/** Send pressed on the multi-choice shown: its options ticked held from `at`, as an answer is; nothing with none ticked. */
+const sendingTicks = (state: PanelState, shown: AskShown, at: number): PanelState => holding(state, shown, at, ticksAt(tickingIn(state)?.ticked ?? []))
+
+/** Space or ⏎ on the multi-choice shown: the option with the focus ticked or unticked, or Send pressed, where `drawn` draws it. */
+const focusPressed = (state: PanelState, shown: AskShown, { focus }: Ticking, drawn: PanelState, at: number): PanelState => {
+  const lines = drawnAsks(drawn, shown.row)?.lines ?? []
+
+  if (isAnswerDrawn(lines, focus)) {
+    return tickToggled(state, shown, focus)
+  }
+
+  return focus === shownAsk(state)?.answers.length && isSendDrawn(lines) ? sendingTicks(state, shown, at) : state
+}
+
+/** Space or ⏎ on the asks: on a multi-choice, the stop with the focus pressed; on any other ask, as `otherwise` says. */
+const pressingFocus =
+  <K extends 'enter' | 'space'>(otherwise: (state: PanelState) => PanelState): OnAsks<K> =>
+  (state, shown, _, drawn, at) => {
+    const ticking = tickingIn(drawn)
+
+    return only(ticking === undefined ? otherwise(state) : focusPressed(state, shown, ticking, drawn, at))
+  }
 
 /** `z` on the asks: the ask shown's snooze menu in the foot's place, its times worked out on the clock the frame showed the foot by, the two kept whole in sight; nothing where Snooze offers no time, nor on the ask sending. */
 const snoozingAsk = (state: PanelState, shown: AskShown): Stepped => {
@@ -708,7 +840,7 @@ const shownAt = (state: PanelState, shown: AskShown, index: number): PanelState 
   const asks = askIdsOn(state, shown.row)
   const ask = asks[Math.min(Math.max(index, 0), asks.length - 1)]
 
-  return ask === undefined ? state : settled(kept({ ...state, asking: { ...shown, ask } }))
+  return ask === undefined ? state : settled(kept({ ...state, asking: onAsk(shown, ask) }))
 }
 
 /** The ask before or after the one shown, `by` -1 or 1. */
@@ -746,11 +878,15 @@ const explaining = (state: PanelState, shown: AskShown, drawn: PanelState): Step
     : { state, open: on.session, write: { command: 'explain', session: on.session, ask: on.ask.id, wants: on.ask.wants } }
 }
 
-/** A digit on the asks: the answer of its number held, where `drawn` draws it. */
+/** The answer at `index`, as a digit or a tap takes it: a multi-choice's ticked or unticked, as `drawn` shows the ask; any other's held from `at`. */
+const answeredAt = (state: PanelState, shown: AskShown, index: number, drawn: PanelState, at: number): PanelState =>
+  tickingIn(drawn) === undefined ? holding(state, shown, at, answerAt(index)) : tickToggled(state, shown, index)
+
+/** A digit on the asks: the answer of its number taken, where `drawn` draws it. */
 const numbered = (state: PanelState, shown: AskShown, n: number, drawn: PanelState, at: number): PanelState => {
   const asks = drawnAsks(drawn, shown.row)
 
-  return asks !== undefined && isAnswerDrawn(asks.lines, n - 1) ? holding(state, shown, n - 1, at) : state
+  return asks !== undefined && isAnswerDrawn(asks.lines, n - 1) ? answeredAt(state, shown, n - 1, drawn, at) : state
 }
 
 /** The key each of the foot's hints, and the sending line's `undo`, stands for: a tap on one acts as its key. */
@@ -766,14 +902,18 @@ const onAsks = (state: PanelState, shown: AskShown, key: ModeKey, drawn: PanelSt
   return act === undefined ? only(state) : act(state, shown, key, drawn, at)
 }
 
-/** A tap landed on the ask: a page dot shows its ask; an answer is held; a hint acts as its key. */
+/** A tap landed on the ask: a page dot shows its ask; an answer is taken as its digit; Send is pressed; a hint acts as its key. */
 const landed = (state: PanelState, shown: AskShown, tap: AsksTap, drawn: PanelState, at: number): Stepped => {
   if ('dot' in tap) {
     return only(shownAt(state, shown, tap.dot))
   }
 
   if ('answer' in tap) {
-    return only(holding(state, shown, tap.answer, at))
+    return only(answeredAt(state, shown, tap.answer, drawn, at))
+  }
+
+  if ('send' in tap) {
+    return only(sendingTicks(state, shown, at))
   }
 
   const kind = HINTED[tap.key]
@@ -801,7 +941,7 @@ const closing =
   (state, _, key, drawn) =>
     onKey(closedAsks(state), key, drawn)
 
-/** ↑ ↓ with the asks open: the band moved `by` a row, the asks opened on its new row at the first, as ⏎ opens them, else closed; where the band stays, at the first or last row, the asks as they were, brought back into sight with it. */
+/** ↑ ↓ with the asks open: the band moved `by` a row, the asks opened on its new row at the first, as ⏎ opens them, a multi-choice's focus on its last stop coming by ↑, else closed; where the band stays, at the first or last row, the asks as they were, brought back into sight with it. */
 const steppedBy = (state: PanelState, by: number): PanelState => {
   const moved = movedBy(state, by)
 
@@ -809,23 +949,34 @@ const steppedBy = (state: PanelState, by: number): PanelState => {
     return settled(kept(state))
   }
 
-  return firstAskOn(moved) === undefined ? moved : lookedCloser(moved)
+  return firstAskOn(moved) === undefined ? moved : lookedCloser(moved, by < 0)
+}
+
+/** ↑ ↓ with the asks open: on a multi-choice, the focus moved `by` a stop, within its options and its Send; past either end, and on any other ask, the band moved as `steppedBy` moves it. */
+const walked = (state: PanelState, shown: AskShown, by: number): PanelState => {
+  const [ticking, ask] = [tickingIn(state), shownAsk(state)]
+  const to = (ticking?.focus ?? 0) + by
+
+  return ticking === undefined || ask === undefined || to < 0 || to >= stopsOf(ask, ticking.ticked.length)
+    ? steppedBy(state, by)
+    : settled(kept({ ...state, asking: { ...shown, focus: to } }))
 }
 
 /** What each key does with a row's asks open, its answer already dropped; any other does nothing, those that act in every mode aside. */
 const ASKS_KEY: { [K in ModeKey['kind']]?: OnAsks<K> } = {
-  up: state => only(steppedBy(state, -1)),
-  down: state => only(steppedBy(state, 1)),
+  up: (state, shown) => only(walked(state, shown, -1)),
+  down: (state, shown) => only(walked(state, shown, 1)),
   pageUp: closing(ON_KEY.pageUp),
   pageDown: closing(ON_KEY.pageDown),
   home: closing(ON_KEY.home),
   end: closing(ON_KEY.end),
-  enter: state => only(closedAsks(state)),
+  enter: pressingFocus(closedAsks),
+  space: pressingFocus(state => state),
   esc: state => only(closedAsks(state)),
   left: (state, shown) => only(pagedBy(state, shown, -1)),
   right: (state, shown) => only(pagedBy(state, shown, 1)),
   digit: (state, shown, { n }, drawn, at) => only(numbered(state, shown, n, drawn, at)),
-  ignore: (state, shown, _, drawn, at) => only(isAskInView(drawn, shown) ? holding(state, shown, undefined, at) : state),
+  ignore: (state, shown, _, drawn, at) => only(isAskInView(drawn, shown) ? holding(state, shown, at) : state),
   snooze: (state, shown, _, drawn) => (isAskInView(drawn, shown) ? snoozingAsk(state, shown) : only(state)),
   explain: (state, shown, _, drawn) => explaining(state, shown, drawn),
   tap: tappedAsks,
@@ -935,15 +1086,18 @@ const hasTapStood = (drawn: PanelState, { x, y }: Tap, at: number) => {
 }
 
 /** The keys on the asks that wait out the board changing the ask shown. */
-const BEATEN_KEYS: ReadonlySet<Key['kind']> = new Set(['digit', 'ignore', 'explain'])
+const BEATEN_KEYS: ReadonlySet<Key['kind']> = new Set(['digit', 'space', 'ignore', 'explain'])
 
-/** Whether the beat holds a key pressed at `at`: a tap on a part not yet stood under it; a digit, `x` or `e` on the asks within BEAT_MS of the board changing the ask shown. */
+/** Whether a key on the asks waits out the board changing the ask shown: a digit, space, `x` or `e`; ⏎ too on a multi-choice, where it ticks or sends. */
+const waitsOnAsk = (drawn: PanelState, key: Key) => BEATEN_KEYS.has(key.kind) || (key.kind === 'enter' && tickingIn(drawn) !== undefined)
+
+/** Whether the beat holds a key pressed at `at`: a tap on a part not yet stood under it; a key that waits on the ask within BEAT_MS of the board changing the ask shown. */
 const isBeaten = (drawn: PanelState, key: Key, at: number) => {
   if (key.kind === 'tap') {
     return !hasTapStood(drawn, key, at)
   }
 
-  return drawn.asking !== undefined && drawn.menu === undefined && BEATEN_KEYS.has(key.kind) && !hasAskStood(drawn, at)
+  return drawn.asking !== undefined && drawn.menu === undefined && waitsOnAsk(drawn, key) && !hasAskStood(drawn, at)
 }
 
 /** A key pressed at `at`, its answer dropped first; nothing more where the beat holds it. */
@@ -953,8 +1107,15 @@ const pressed = (drawn: PanelState, key: Key, at: number): Stepped => {
   return isBeaten(drawn, key, at) ? only(state) : keyed(state, key, drawn, at)
 }
 
+/** The ticks dropped once the asks are closed: they last only while the asks stay open. */
+const ticksOpen = (stepped: Stepped): Stepped =>
+  stepped.state.asking !== undefined || stepped.state.ticks === undefined ? stepped : { ...stepped, state: withField(stepped.state, 'ticks', undefined) }
+
 /** The panel's state after the event, and the session it asks to open or the line it asks to write, if any. */
-export const step = (state: PanelState, event: PanelEvent): Stepped => {
+export const step = (state: PanelState, event: PanelEvent): Stepped => ticksOpen(stepOf(state, event))
+
+/** The panel's state after the event, its ticks as the event left them. */
+const stepOf = (state: PanelState, event: PanelEvent): Stepped => {
   if ('board' in event) {
     return only(boarded(state, event))
   }
