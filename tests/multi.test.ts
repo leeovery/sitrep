@@ -20,6 +20,7 @@ import {
   type Checked,
   type EditBody,
   type ReplyFields,
+  waitsOnLee,
 } from '../core'
 import { CLOSES, META, MIN, PROJECT, T0, W1 } from './data'
 import {
@@ -236,6 +237,57 @@ test('an edit dropping a ticked option, or making the ask want anything else, vo
   expect(voided({ options: [QUEUES, TIMES, NONE] })).toBe('changed')
   expect(voided({ wants: 'single', recommended: [] })).toBe('changed')
   expect(askAfter('k1', ticked).answerOnItsWay?.id).toBe('r1')
+})
+
+/** Lee's choice of this option of k3, the single choice. */
+const choose = (option?: string): ReplyFields => ({ item: 'k3', verdict: 'choose', option })
+
+test("a choice fits a single-choice ask while its option is one of the ask's options, in their very words", () => {
+  const ask = SESSION.items.get('k3') as Ask
+
+  expect(fits(ask, choose('Keep it'))).toBe(true)
+  expect(fits(ask, { ...choose('Drop it'), note: 'It crowds the inbox' })).toBe(true)
+  expect(fits(ask, choose())).toBe(false)
+  expect(fits(ask, choose('Rework it'))).toBe(false)
+  expect(fits(ask, choose('keep it'))).toBe(false)
+  expect(fits(ask, choose('Keep it (recommended)'))).toBe(false)
+})
+
+test('an edit dropping the option chosen voids a choice on its way, and the ask waits on Lee again; one keeping it leaves it on its way', () => {
+  const chosen: Line = [T0 + MIN, reply('r1', 'k3', 'choose', { option: 'Drop it' })]
+  const after = (changes: Changes) => askAfter('k3', chosen, [T0 + 2 * MIN, edit('k3', changes)])
+  const kept = (changes: Changes) => after(changes).answerOnItsWay?.id
+
+  expect(kept({ options: ['Drop it', 'Keep it'] })).toBe('r1')
+  expect(kept({ options: ['Keep it', 'Drop it', 'Move it'] })).toBe('r1')
+  expect(kept({ title: 'Keep the sidebar?' })).toBe('r1')
+
+  const dropped = after({ options: ['Keep it', 'Move it'] })
+
+  expect(dropped.replies[0]).toMatchObject({
+    delivery: 'void',
+    voided: 'changed',
+    voidedAt: T0 + 2 * MIN,
+  })
+  expect(dropped.answerOnItsWay).toBeUndefined()
+  expect(waitsOnLee(dropped)).toBe(true)
+})
+
+test('a choice delivered stands whatever a later edit does to the options: the ask stays closed, the choice its answer', () => {
+  const ask = askAfter(
+    'k3',
+    [T0 + MIN, reply('r1', 'k3', 'choose', { option: 'Drop it' })],
+    [T0 + 2 * MIN, delivered('r1')],
+    [T0 + 3 * MIN, edit('k3', { options: ['Keep it', 'Move it'] })],
+  )
+
+  expect(ask).toMatchObject({
+    state: 'closed',
+    closedBy: 'answer',
+    answer: { id: 'r1', option: 'Drop it' },
+  })
+  expect(ask.replies[0]).toMatchObject({ delivery: 'delivered' })
+  expect(ask.replies[0]?.voided).toBeUndefined()
 })
 
 test("Lee's message gives a tick as how many of how many, then each option ticked as a list item, then that it closes the ask", () => {

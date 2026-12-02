@@ -901,11 +901,15 @@ a note had. So:
   ask Lee closed was refused as any closed item is, and a parked item he
   picked up took the resolve, Claude's reason written over his pick-up.
   An ask whose answer is on its way, not yet delivered, resolves as ever.
-- **Accepted, not built**: an edit re-sending an option of an ask posted
-  before markers were read, its marker now stripped, changes the option's
-  stored words; a pick of it on its way is not voided, since a pick is
-  never checked against the options' words, and reaches Claude in the
-  words Lee picked (`→ Ship it (recommended)`) (13 November 2026).
+- **A re-sent option voids its pick**: an edit re-sending an option of an
+  ask posted before markers were read, its marker now stripped, changes
+  the option's stored words, and a pick of it on its way goes void
+  `changed`: a single choice fits only while its option is one of the
+  ask's options, in their very words (see "A multi-choice ask"), and the
+  ask waits on Lee again (2 December 2026).
+  Before, a pick was never checked against the options' words, and
+  reached Claude in the words Lee picked (`→ Ship it (recommended)`),
+  accepted and left unbuilt (13 November 2026).
 - **Accepted, not built**: where Claude edits an ask in the very turn Lee's
   answer to it is on its way, the edit voids that answer as changed (see
   "Which replies go in", under Delivery), and the ask stays open, though
@@ -2342,7 +2346,15 @@ ticked in; a comment may ride as its note, as on a yes or a single choice.
 It closes the ask once delivered, as a single choice does. The reply fits its
 ask while it wants multi and every option ticked is among its options; an
 edit that drops one, or makes the ask want anything else, voids one on
-its way, as any reply the edit leaves unfitting goes void.
+its way, as any reply the edit leaves unfitting goes void. A single
+choice's reply, `choose`, fits by the same rule: while its ask wants
+single and the option chosen is one of its options, in their very words.
+An edit dropping that option, or changing its words, voids a choice on
+its way `changed`, and the ask waits on Lee again; one reordering the
+options, adding one or rewording the title leaves it on its way. Before,
+a choice fitted with any option named, and reached Claude naming one the
+ask no longer offered (2 December 2026). A choice or a tick delivered
+stands, whatever a later edit does.
 
 **What Claude reads.** Its reply's line gives how many of how many, then the
 options ticked as a list under it, so an option's commas never run into

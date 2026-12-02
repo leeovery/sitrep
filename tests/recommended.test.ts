@@ -16,6 +16,7 @@ import {
   type Changes,
   type Checked,
   type EditBody,
+  waitsOnLee,
 } from '../core'
 import { META, MIN, T0, W1 } from './data'
 import { choiceAsk, file, fold, reply, wordsAsk, yesAsk, type Line } from './lines'
@@ -351,7 +352,7 @@ test('on an ask posted before markers were read, edit names an option without it
   ).toEqual(['Ship it (recommended)'])
 })
 
-test('re-sending such an option stores it stripped and keeps it recommended; a pick of it on its way survives, in the words Lee picked', () => {
+test('re-sending such an option stores it stripped and keeps it recommended; a pick of it on its way, in the words it no longer has, goes void and the ask waits on Lee again', () => {
   const old = fold({ logs: { [W1]: file([T0, MARKED_BEFORE]) } })
   const stripped = checkEdit(old, { item: 'k1', options: ['Ship it (recommended)', 'Redraw'] })
 
@@ -376,13 +377,15 @@ test('re-sending such an option stores it stripped and keeps it recommended; a p
       ),
     },
   })
-  const pick = (picked.items.get('k1') as Ask).replies[0]
+  const ask = picked.items.get('k1') as Ask
 
-  expect(pick).toMatchObject({ option: 'Ship it (recommended)', voided: undefined })
-  expect(pick?.delivery).not.toBe('void')
-  expect(boardMessage(picked, pick === undefined ? [] : [pick])?.text).toContain(
-    '→ Ship it (recommended)',
-  )
+  expect(ask.replies[0]).toMatchObject({
+    option: 'Ship it (recommended)',
+    delivery: 'void',
+    voided: 'changed',
+  })
+  expect(boardMessage(picked, ask.replies)).toBeUndefined()
+  expect(waitsOnLee(ask)).toBe(true)
 })
 
 test("the CLI's answer takes an option's exact words first, then its words without a marker, either way round", () => {
