@@ -146,15 +146,15 @@ const focusIn = (state: PanelState) => viewIn(state).asking?.ticking?.focus
 /** Where the band is, and the asks open, if any. */
 const shown = (state: PanelState) => [state.band, state.asking?.ask]
 
-/** The Send line: `lead`, then `send` ending at column W−2. */
-const sendLine = (lead: string, send: string, focus = ' ') => `  ${focus}${lead}`.padEnd(SIZE.width - 1 - send.length) + send
+/** The Send line: its words in the numbers' column, the focus before them. */
+const sendLine = (words: string, focus = ' ') => `  ${focus}${words}`
 
 /** Queues and Scores, as `sitrep answer --tick` takes them, with what their ask wanted as shown. */
 const TICKS: Write = { command: 'tick', session: ASKING, ask: 'k1', wants: 'multi', ticked: ['Queues', 'Scores'] }
 
 // ---------------------------------------------------------------- drawing
 
-test("a multi-choice's options lead with a box, their words from column 7, Claude's picks each with ` · Recommended`; the Send line under them, `Choose any` and `Send`; the focus on the first option as the asks open", () => {
+test("a multi-choice's options lead with a box, their words from column 7, Claude's picks each with ` · Recommended`; the Send line under them, `Choose any` in the numbers' column; the focus on the first option as the asks open", () => {
   const opened = open()
 
   expect(linesBetween(opened, 'Which reports?', 'x Ignore')).toEqual([
@@ -164,26 +164,26 @@ test("a multi-choice's options lead with a box, their words from column 7, Claud
     '   2 ☐ Times · Recommended',
     '   3 ☐ Scores',
     '   4 ☐ None of these',
-    sendLine('Choose any', 'Send'),
+    sendLine('Choose any'),
     '   x Ignore  e Explain  o Open',
   ])
   expect(frameOf(opened).at(-1)).toBe(' 1–4 tick  ←→ ask  esc close')
 })
 
-test("ticked, an option's box is `☑`, and the Send line counts the ticks, `2 chosen`, ending in `Send 2`: Send faint until one is ticked, then in the ink, and the boxes empty in grey", () => {
+test("ticked, an option's box is `☑`, and the Send line reads `Send 2`, the count of ticks, in the numbers' column: `Choose any` faint, `Send 2` in the ink, and the boxes empty in grey", () => {
   const runsOf = (state: PanelState, glyph: string) =>
     draw(viewIn(state), SIZE, { level: 'none' })
       .flat()
       .filter(run => run.text.includes(glyph))
 
-  expect(linesBetween(ticked(), '1 ☑', 'Send')).toEqual([
+  expect(linesBetween(ticked(), '1 ☑', 'Send 2')).toEqual([
     '   1 ☑ Queues · Recommended',
     '   2 ☐ Times · Recommended',
     '  ›3 ☑ Scores',
     '   4 ☐ None of these',
-    sendLine('2 chosen', 'Send 2'),
+    sendLine('Send 2'),
   ])
-  expect(runsOf(open(), 'Send').map(run => run.pen.faint)).toEqual([true])
+  expect(runsOf(open(), 'Choose any').map(run => run.pen.faint)).toEqual([true])
   expect(runsOf(ticked(), 'Send 2').map(run => run.pen.faint)).toEqual([undefined])
   expect(runsOf(ticked(), '☐').every(run => run.pen.faint === true)).toBe(true)
   expect(runsOf(ticked(), '☑').some(run => run.pen.faint === true)).toBe(false)
@@ -258,7 +258,7 @@ test('↓ walks the options, then Send once one is ticked, then on to the next r
   expect(focusIn(walked(ticked(), 2)), 'Send').toBe(4)
   expect(shown(walked(ticked(), 2))).toEqual([ASKING, 'k1'])
   expect(shown(walked(ticked(), 3))).toEqual([YES, 'k1'])
-  expect(frameOf(walked(ticked(), 2))[lineWith(ticked(), '2 chosen')]).toBe(sendLine('2 chosen', 'Send 2', '›'))
+  expect(frameOf(walked(ticked(), 2))[lineWith(ticked(), 'Send 2')]).toBe(sendLine('Send 2', '›'))
 })
 
 test('↑ walks back the same way; at the first option, on to the row above, as the arrows go; at the first row, nothing', () => {
@@ -336,17 +336,17 @@ test("⏎ or space on Send holds the options ticked, in the answers' order: thei
     '   2 ☐ Times · Recommended',
     `${'   3 ☑ Scores'.padEnd(37)}✓`,
     '   4 ☐ None of these',
-    sendLine('2 chosen', 'Send 2', '›'),
+    sendLine('Send 2', '›'),
     '   Sending Queues, Scores  ◔  u undo',
   ])
   expect(frameOf(held).at(-1)).toBe(' u undo  esc close')
 })
 
-test('a tap on Send sends as ⏎ on it does, once it has stood a beat; with nothing ticked, Send does nothing', () => {
+test('a tap on `Send 2` sends as ⏎ on it does, once it has stood a beat; a tap on `Choose any` does nothing', () => {
   const send = tapOn(ticked(), 'Send 2')
 
   expect(pressedAt(ticked(), BEAT_MS, send).sending?.answer).toEqual({ words: 'Queues, Scores', ticks: ['Queues', 'Scores'] })
-  expect(pressedAt(open(), BEAT_MS, tapOn(open(), 'Send')).sending).toBeUndefined()
+  expect(pressedAt(open(), BEAT_MS, tapOn(open(), 'Choose any')).sending).toBeUndefined()
 })
 
 test("the sending line's words are cut to leave the ring and `u undo` whole", () => {
@@ -465,7 +465,7 @@ test('short of rows, the walk passes only the options drawn: from the last drawn
   expect(focusIn(onFourth)).toBe(3)
   expect(shown(pressed(onFourth, DOWN))).toEqual([YES, 'k1'])
   expect(focusIn(onSend)).toBe(6)
-  expect(frameOf(onSend).find(line => line.includes('chosen'))).toBe(sendLine('1 chosen', 'Send 1', '›'))
+  expect(frameOf(onSend).find(line => line.includes('Send 1'))).toBe(sendLine('Send 1', '›'))
   expect(focusIn(pressed(onSend, UP))).toBe(3)
   expect(shown(pressed(onSend, DOWN))).toEqual([YES, 'k1'])
 })
@@ -539,5 +539,5 @@ test('the focus on Send stays on Send as an edit adds an option', () => {
   const edited = offering(onSend, [...OPTIONS, 'Charts'])
 
   expect(focusIn(edited)).toBe(5)
-  expect(focusLine(edited)).toBe(sendLine('2 chosen', 'Send 2', '›'))
+  expect(focusLine(edited)).toBe(sendLine('Send 2', '›'))
 })

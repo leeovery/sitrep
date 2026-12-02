@@ -24,9 +24,9 @@
  * - A multi-choice's option leads with its box, `☐` in grey, `☑` in the
  *   ink once ticked; the focus, `›`, bold in the ink, stands before the
  *   number of the option that has it, or before the Send line's words. The
- *   Send line says `Choose any` or how many are chosen in grey, and Send
- *   faint until one is ticked, then in the ink. Its digits tick: the key
- *   line reads `1–4 tick`.
+ *   Send line stands in the numbers' column: `Choose any` faint until one
+ *   is ticked, then `Send 2` in the ink. Its digits tick: the key line
+ *   reads `1–4 tick`.
  * - An empty board, and one not yet read, stand centred in the body's place.
  * - The snooze menu stands under the chosen row, a choice a line, each of
  *   the first nine after its number, the band on the choice picked rather
@@ -339,13 +339,10 @@ const answerLine = (frame: Frame, y: number, line: Extract<AsksLine, { part: 'an
   }
 }
 
-/** A multi-choice's Send line: `Choose any`, or how many are chosen, in grey; then Send, faint until one is ticked, then in the ink; the focus before it where Send has it. */
+/** A multi-choice's Send line in the numbers' column: `Choose any` faint, or `Send 2` in the ink; the focus before it where Send has it. */
 const sendLine = (frame: Frame, y: number, line: SendLine) => {
-  const { grid, pens } = frame
-
   focused(frame, y, line.isFocus)
-  put(grid, NAME, y, line.lead, pens.of(STYLE.meta))
-  put(grid, line.x, y, line.send, pens.of(line.isReady ? STYLE.sendReady : STYLE.send))
+  put(frame.grid, NAME, y, line.text, frame.pens.of(line.isReady ? STYLE.sendReady : STYLE.send))
 }
 
 /** The sending line: `Sending` in grey and the answer's words in the ink, or `Ignoring`, then the ring in orange and `u undo`. */

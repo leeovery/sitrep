@@ -325,7 +325,7 @@ A row on one line cuts its words short, and says either the session's name or wh
 - **What it writes:** exactly what `sitrep answer` writes, run in the view's process as the command runs (`cli/acts.ts`), as the snooze menu writes `sitrep snooze`'s line: `sitrep answer <ask> <answer> --wants <what it wanted> --session <id>`, or `--ignore` in the answer's place. `--wants` gives what the ask wanted as it was shown, so an ask Claude reshaped since is refused, as the notch's are. The reply goes into the session's inbox, and its window delivers it as "From the board:", as every answer from the board goes.
 - **A refusal,** as an ask answered in its window meanwhile, gives the command's words in the answer line, as a pick's refusals do, and the ask stays.
 
-**A multi-choice ask** (Lee, 1 December 2026; DESIGN.md, "A multi-choice ask"). Each answer leads with a box, `☐`, `☑` once ticked, and a line under them counts the ticks and ends in Send. Nothing sends until Send is pressed.
+**A multi-choice ask** (Lee, 1 December 2026; DESIGN.md, "A multi-choice ask"). Each answer leads with a box, `☐`, `☑` once ticked, and a line under them sends them, `Send 2`, the count of ticks. Nothing sends until Send is pressed.
 
 ```text
  ● Help desk redesign 2              ▿
@@ -339,14 +339,14 @@ A row on one line cuts its words short, and says either the session's name or wh
        · Recommended
   ›3 ☑ Customer satisfaction scores
    4 ☐ None of these
-   2 chosen                     Send 2
+   Send 2
    x Ignore  e Explain  o Open
 ```
 
 - **The box** stands in column 5, the words from column 7, wrapping there to two lines at most, as an answer's do from column 5. Claude's picks keep the lilac and ` · Recommended`, each, ticked or not; none starts ticked.
-- **The Send line,** under the answers: `Choose any` in grey with nothing ticked, `2 chosen` once some are; at its right, ending at column W−2, `Send` in faint while nothing is ticked, `Send 2` in the terminal's ink once one is. The foot stays under it.
-- **The focus,** a `›` in the column before the option's number, bold in the terminal's ink, or before `Send`. `↑` `↓` walk the options, then Send once something is ticked, then on to the next row, as the arrows go with the asks open; coming by `↓`, or opening the asks onto the ask, it starts on the first option, coming by `↑` on the last stop.
-- **Its keys:** space or `⏎` ticks or unticks the option with the focus, and presses Send where it has it; a digit ticks or unticks its option and takes the focus there; a tap on an option ticks it, on Send sends. `⏎` never closes a multi-choice ask's asks: `esc` does. There is no `⌘⏎`: the view reads keys as plain bytes, which carry no ⌘, so Send is the walk's last stop.
+- **The Send line,** under the answers, one thing in the numbers' column, so the focus stands before it as before an option's number: `Choose any`, faint, with nothing ticked, no stop and taking no tap; `Send 2`, the count of ticks, in the terminal's ink once one is. The foot stays under it. Until the live run of 2 December 2026 it read `Choose any` or `2 chosen` at the left and `Send` at the right, ending at column W−2; on a wide terminal the focus then stood far from the Send it pressed, and Lee couldn't tell the last stop was Send, so Send moved to the left and took the count (Lee, 2 December 2026).
+- **The focus,** a `›` in the column before the option's number, bold in the terminal's ink, or before `Send 2`. `↑` `↓` walk the options, then Send once something is ticked, then on to the next row, as the arrows go with the asks open; coming by `↓`, or opening the asks onto the ask, it starts on the first option, coming by `↑` on the last stop.
+- **Its keys:** space or `⏎` ticks or unticks the option with the focus, and presses Send where it has it; a digit ticks or unticks its option and takes the focus there; a tap on an option ticks it, on `Send 2` sends. `⏎` never closes a multi-choice ask's asks: `esc` does. There is no `⌘⏎`: the view reads keys as plain bytes, which carry no ⌘, so Send is the walk's last stop.
 - **Ticks last** until the reply is sent, the asks close, or the ask leaves or stops wanting a multi-choice; paging or walking away and back keeps them. An ask whose reply is held or being written keeps its ticks through the asks closing, until the reply is written, so a refusal, or `u` after `esc` in the hold, finds them as they were. Short of rows, the walk passes only the stops drawn, and arriving by `↑` lands on the last stop drawn. The focus holds its option by its words from the moment it lands, falling to the nearest stop when its option goes.
 - **Sending:** Send holds the reply for two seconds, as an answer is held: its ticked rows ink on white, `✓` at column W−2, the Send line as it was, the foot reading `Sending Open tickets by queue, Cust…  ◑  u undo`, the options ticked joined by `, ` and cut to fit. It writes `sitrep answer <ask> --tick <option> --tick <option> --wants multi --session <id>`. `u` takes it back, the ticks as they were.
 - **Short of rows,** the Send line stays with the answers, since it is how they are sent: the foot gives way before it, and the answers give way from the last above it.

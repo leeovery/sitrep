@@ -9,7 +9,7 @@
    2 ☐ Agent response times · Recommended
    3 ☑ Customer satisfaction scores                                ✓
    4 ☐ None of these
-  ›2 chosen                                                   Send 2
+  ›Send 2
    Sending Open tickets by queue, Customer satisfaction…  ◑  u undo
  ● Shift schedules                                      Contoso  26m
  ○ Email templates                                     Fabrikam   2h

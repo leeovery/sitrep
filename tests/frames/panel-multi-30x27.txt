@@ -12,7 +12,7 @@
    3 ☐ Customer satisfaction
        scores
    4 ☐ None of these
-   Choose any            Send
+   Choose any
    x Ignore  o Open
  ● Shift sched…  Contoso  26m
  ○ Email templ…  Fabrik…   2h

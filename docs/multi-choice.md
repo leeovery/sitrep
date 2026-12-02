@@ -24,7 +24,7 @@ From the board:
 - **A tick sends nothing.** Pressing an option, or its number key, ticks it or unticks it. Sending is a step of its own, after the ticks.
 - **Claude marks the options it recommends, and ticks none.** Those options come first, marked recommended, as on a single-choice ask. You tick each one you want, so you can take two of three.
 - **In the pane, your ticks make one reply.** The first tick puts a reply in Ready to send, and each tick after it changes that reply. The boxes stay, so you can tick more. Under the ask, `↺ undo` empties every box, and `✎ comment` adds your words.
-- **In the asks panel and the terminal view, a Send line counts the ticks.** It reads `Choose any` until you tick an option, then a count, such as `2 chosen`. Send then reads `Send 2`. After Send, you get two seconds to undo, as with any answer.
+- **In the asks panel and the terminal view, a Send line counts the ticks.** It reads `Choose any` until you tick an option. The asks panel then shows a count, such as `2 chosen`, and Send at the right reads `Send 2`. The terminal view shows only `Send 2`, at the left. After Send, you get two seconds to undo.
 - **The arrow keys walk the options, then Send.** `↓` moves through the options, then to Send once something is ticked, then on to the next row. Space or `⏎` ticks the option you are on, or presses Send. While the asks panel holds the keys, `⌘⏎` sends from any option, once something is ticked.
 - **Your ticks wait while you look away.** If you page to another ask and back, your ticks are still there. If you close the asks panel, or the asks in the terminal view, they clear. In the pane, they stay in Ready to send.
 

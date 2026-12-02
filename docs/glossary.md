@@ -98,7 +98,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **row's arrow**: The button on a row in Needs you that opens the asks panel. It sits at the end of the row nearer the middle of the screen. At the left edge it takes the place of the time, and at the right edge the place of the dot. It shows only if the session has an ask, of any shape. It shows while the pointer is on the row, and stays lit while the asks panel for that row is open.
 
-**Send line**: The line under the options of a multi-choice ask, in the asks panel and the terminal view. It reads `Choose any`, or a count such as `2 chosen`, and ends in Send. Send sends the ticks, with two seconds to undo.
+**Send line**: The line under the options of a multi-choice ask, in the asks panel and the terminal view. It reads `Choose any` until you tick an option, then Send with the count, such as `Send 2`. Send sends the ticks, with two seconds to undo.
 
 **the shortcut**: The key that opens the panel holding the keys, from any app: ⌃⌥S by default. You change or clear it in Settings › Edge. With Show set to Nothing, it opens the menu of the menu bar item.
 

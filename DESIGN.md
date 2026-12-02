@@ -2397,9 +2397,17 @@ nothing. Sending is a step of its own, after the ticks.
   stays as it is, Open in Claude ↗ among it.
 - **The terminal view.** Each answer reads `1 ☐ Open tickets by queue`,
   `☑` once ticked, the words from the column after the box, wrapping
-  there. A line under them reads `Choose any` or `2 chosen` in grey and
-  ends in `Send` at column W−2, faint while nothing is ticked, `Send 2` in
-  the terminal's ink once one is. The foot stays.
+  there. A line under them holds one thing, in the numbers' column, so
+  the focus `›` stands before it as before an option's number: `Choose
+  any`, faint, while nothing is ticked, no stop and taking no tap; `Send
+  2`, the count of ticks, in the terminal's ink once one is. The foot
+  stays. Until the live run of 2 December 2026 the line read `Choose any`
+  or `2 chosen` at its left and ended in `Send` at column W−2; on a wide
+  terminal the focus then stood at the left on `2 chosen`, far from the
+  Send it pressed, and Lee couldn't tell the last stop was Send: "It
+  wasn't clear that 'send' was that bottom option … 'Send' is the
+  action." So Send moved to the left and took the count (Lee, 2 December
+  2026). The asks panel keeps its Send pill at the right.
 
 **The keys of a multi-choice ask** (Lee, 1 December 2026: "space or Enter
 on the options selects and deselects, and then Command + Enter would
