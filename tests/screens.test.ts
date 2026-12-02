@@ -37,7 +37,7 @@ const showing = (cells: readonly Cell[][], char: string) =>
 /** A desk with a choice and a review asked, something parked and a status, the board where `pane` says. */
 const desk = (pane: Desk['pane']): Desk => ({
   lines: [
-    [T0, askOf('k1', { ...FRAMES, recommended: 'Redraw' })],
+    [T0, askOf('k1', { ...FRAMES, recommended: ['Redraw'] })],
     [T0, askOf('k2', REVIEW)],
     [T0, park('p1', 'Tidy the fixtures')],
     [T0 + 1, status(['Drawing the badge'])],

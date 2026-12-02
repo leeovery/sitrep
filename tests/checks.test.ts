@@ -110,7 +110,7 @@ test('an item with no words where its title goes is refused', () => {
 test('an ask says what it wants back, one of three shapes; anything else, a kind among them, is refused', () => {
   for (const wants of [undefined, 'approve', 'review', 'decide']) {
     expect(refusal(checkAsk({ wants, title: 'Approve it' })), String(wants)).toBe(
-      "An ask's wants is one of yes, choice, words: a yes, one of its options, or words.",
+      "An ask's wants is one of yes, single, multi, words: a yes, one of its options, any of them, or words.",
     )
   }
 })
@@ -134,7 +134,7 @@ test("a yes ask needs its button's words, a word or two, and no other ask takes 
     refusal(checkAsk({ wants: 'yes', yes: 'Merge it and ship it!', title: 'Give the go' })),
     'twenty-one characters',
   ).toBe("A yes button's words are a word or two, 20 characters at most, such as Go or Ship it.")
-  expect(refusal(checkAsk({ wants: 'choice', yes: 'Go', title: 'Keep it?' }))).toBe(
+  expect(refusal(checkAsk({ wants: 'single', yes: 'Go', title: 'Keep it?' }))).toBe(
     'Only a yes ask takes yes.',
   )
   expect(refusal(checkAsk({ wants: 'words', yes: 'Go', title: 'Run it' }))).toBe(
@@ -142,23 +142,28 @@ test("a yes ask needs its button's words, a word or two, and no other ask takes 
   )
 })
 
-test('a choice ask needs at least two options, each one line, none repeated', () => {
-  expect(refusal(checkAsk({ wants: 'choice', title: 'Keep it?' }))).toContain('at least 2 options')
+test('a single or multi-choice ask needs at least two options, each one line, none repeated, each refused by its own name', () => {
+  expect(refusal(checkAsk({ wants: 'single', title: 'Keep it?' }))).toBe(
+    'A single-choice ask needs at least 2 options.',
+  )
+  expect(refusal(checkAsk({ wants: 'multi', title: 'Keep it?', options: ['Keep it'] }))).toBe(
+    'A multi-choice ask needs at least 2 options.',
+  )
   expect(
-    refusal(checkAsk({ wants: 'choice', title: 'Keep it?', options: ['Keep it', ' Keep it '] })),
+    refusal(checkAsk({ wants: 'single', title: 'Keep it?', options: ['Keep it', ' Keep it '] })),
   ).toContain('at least 2 options')
   expect(
-    value(checkAsk({ wants: 'choice', title: 'Keep it?', options: [' Keep\nit ', 'Drop it', ''] }))
+    value(checkAsk({ wants: 'single', title: 'Keep it?', options: [' Keep\nit ', 'Drop it', ''] }))
       ?.options,
   ).toEqual(['Keep it', 'Drop it'])
 })
 
-test('only a choice ask takes options', () => {
+test('only a single or multi-choice ask takes options', () => {
   expect(
     refusal(checkAsk({ wants: 'yes', yes: 'Go', title: 'Review it', options: ['Yes', 'No'] })),
-  ).toBe('Only a choice ask takes options.')
+  ).toBe('Only a single-choice or multi-choice ask takes options.')
   expect(refusal(checkAsk({ wants: 'words', title: 'Run it', options: ['Yes', 'No'] }))).toBe(
-    'Only a choice ask takes options.',
+    'Only a single-choice or multi-choice ask takes options.',
   )
   expect(
     value(checkAsk({ wants: 'yes', yes: 'Go', title: 'Review it', options: [] }))?.options,
@@ -174,7 +179,7 @@ test('a words ask may say what its words are, on one line; no other ask takes ne
 
   for (const ask of [
     { wants: 'yes', yes: 'Done', title: 'Run it' },
-    { wants: 'choice', title: 'Keep it?', options: ['Keep it', 'Drop it'] },
+    { wants: 'single', title: 'Keep it?', options: ['Keep it', 'Drop it'] },
   ]) {
     expect(refusal(checkAsk({ ...ask, needs: 'the output' })), ask.wants).toBe(
       'Only a words ask takes needs: what its words are.',
@@ -380,18 +385,18 @@ test("an edit takes an item's one line as text or as title alike, whatever the i
 })
 
 test('an edit leaves an ask holding what its shape takes', () => {
-  expect(refusal(checkEdit(SESSION, { item: 'k1', wants: 'choice' }))).toContain(
+  expect(refusal(checkEdit(SESSION, { item: 'k1', wants: 'single' }))).toContain(
     'at least 2 options',
   )
   expect(
-    value(checkEdit(SESSION, { item: 'k1', wants: 'choice', options: ['Ship it', 'Hold it'] }))
+    value(checkEdit(SESSION, { item: 'k1', wants: 'single', options: ['Ship it', 'Hold it'] }))
       ?.changes,
-  ).toEqual({ wants: 'choice', options: ['Ship it', 'Hold it'] })
+  ).toEqual({ wants: 'single', options: ['Ship it', 'Hold it'] })
   expect(refusal(checkEdit(SESSION, { item: 'k2', options: ['Keep it'] }))).toContain(
     'at least 2 options',
   )
   expect(refusal(checkEdit(SESSION, { item: 'k1', options: ['Ship it', 'Hold it'] }))).toBe(
-    'Only a choice ask takes options.',
+    'Only a single-choice or multi-choice ask takes options.',
   )
   expect(refusal(checkEdit(SESSION, { item: 'k2', wants: 'yes' }))).toContain('A yes ask needs yes')
   expect(value(checkEdit(SESSION, { item: 'k2', wants: 'yes', yes: 'Keep it' }))?.changes).toEqual({
@@ -460,18 +465,18 @@ test('an edit answers for the rules of the shape it changes, not for one its ask
     ref: 'docs/palette.md',
   })
   expect(value(edited({ needs: '' }))?.changes, 'its needs, cleared').toEqual({
-    wants: 'choice',
+    wants: 'single',
     needs: '',
   })
   expect(value(edited({ wants: 'words' }))?.changes).toEqual({ wants: 'words' })
   expect(value(edited({ options: ['Dark', 'Light'] }))?.changes).toEqual({
-    wants: 'choice',
+    wants: 'single',
     options: ['Dark', 'Light'],
   })
 
-  expect(refusal(edited({ options: ['Dark'] }))).toBe('A choice ask needs at least 2 options.')
-  expect(refusal(edited({ wants: 'choice' })), 'what it wants, the whole shape').toBe(
-    'A choice ask needs at least 2 options.',
+  expect(refusal(edited({ options: ['Dark'] }))).toBe('A single-choice ask needs at least 2 options.')
+  expect(refusal(edited({ wants: 'single' })), 'what it wants, the whole shape').toBe(
+    'A single-choice ask needs at least 2 options.',
   )
   expect(refusal(edited({ title: 'Pick one', yes: 'Go' }))).toBe('Only a yes ask takes yes.')
   expect(refusal(edited({ needs: 'which palette' }))).toBe(
@@ -480,7 +485,7 @@ test('an edit answers for the rules of the shape it changes, not for one its ask
   expect(
     refusal(edited({ recommended: 'Dark' })),
     'an option recommended, of options too few',
-  ).toBe('A choice ask needs at least 2 options.')
+  ).toBe('A single-choice ask needs at least 2 options.')
 })
 
 /** A refusal of Claude's own voice, for an ask or a parked item, naming the lines to reword. */
@@ -494,7 +499,7 @@ test("an ask or a parked item speaking in Claude's own voice is refused, quoting
   ]
 
   expect(
-    refusal(spokenTo(checkAsk({ wants: 'choice', title: 'Choose who merges', options }))),
+    refusal(spokenTo(checkAsk({ wants: 'single', title: 'Choose who merges', options }))),
   ).toBe(
     'An ask speaks to the user: in its words “you” is the user, and Claude is “Claude”, never “I”, “me”, “my” or “mine” (“Claude merges them”, “You merge them, then tell Claude to swap”). Reword options “I merge the eight myself, then tell you to swap” (“I”). Words in backticks or double quotes are left out: quote a name, a path or a flag.',
   )
@@ -508,7 +513,7 @@ test("a refusal of Claude's own voice names every line that speaks in it, in pla
     refusal(
       spokenTo(
         checkAsk({
-          wants: 'choice',
+          wants: 'single',
           title: 'Tell me which goes first',
           where: 'In my branch',
           options: ['Claude merges them', 'Hand me the merges'],
@@ -532,7 +537,7 @@ test("a refusal of Claude's own voice names every line that speaks in it, in pla
 
 test("an ask or a parked item speaking to the user passes as checked; ref and recommended are never read for Claude's voice, and a refusal stays one", () => {
   const ask = {
-    wants: 'choice',
+    wants: 'single',
     title: 'Choose who merges',
     options: ['Claude merges them', 'You merge them, then tell Claude to swap'],
     ref: 'DESIGN.md: what I found',
@@ -589,7 +594,7 @@ test("an edit leaving an older line in Claude's own voice untouched passes: only
 
   expect(value(editSpokenTo(session, input, checkEdit(session, input)))?.changes).toEqual({
     title: 'Choose who merges the eight',
-    recommended: 'I merge them',
+    recommended: ['I merge them'],
   })
 })
 
@@ -644,10 +649,10 @@ test('an answer not in the words the ask takes is refused, saying what it takes'
     'k1 wants a yes: answer it with “Approve”.',
   )
   expect(refusal(checkAnswer(SESSION, { ask: 'k2', answer: 'keep it' }))).toBe(
-    'k2 wants a choice: answer it with “Keep it” or “Drop it”.',
+    'k2 wants one of its options: answer it with “Keep it” or “Drop it”.',
   )
   expect(refusal(checkAnswer(SESSION, { ask: 'k2', answer: ' ' }))).toBe(
-    'k2 wants a choice: answer it with “Keep it” or “Drop it”.',
+    'k2 wants one of its options: answer it with “Keep it” or “Drop it”.',
   )
 })
 
@@ -663,14 +668,14 @@ test('an answer given the shape the caller showed is refused where the ask now w
   expect(refusal(checkAnswer(SESSION, { ask: 'k4', answer: 'Approve', wants: 'yes' }))).toBe(
     'k4 now wants words, not a yes: look at it again.',
   )
-  expect(refusal(checkAnswer(SESSION, { ask: 'k1', answer: 'Keep it', wants: 'choice' }))).toBe(
-    'k1 now wants a yes, not a choice: look at it again.',
+  expect(refusal(checkAnswer(SESSION, { ask: 'k1', answer: 'Keep it', wants: 'single' }))).toBe(
+    'k1 now wants a yes, not one of its options: look at it again.',
   )
   expect(refusal(checkAnswer(SESSION, { ask: 'k2', ignore: true, wants: 'words' }))).toBe(
-    'k2 now wants a choice, not words: look at it again.',
+    'k2 now wants one of its options, not words: look at it again.',
   )
   expect(refusal(checkAnswer(SESSION, { ask: 'k1', answer: 'Approve', wants: 'a drawing' }))).toBe(
-    '--wants is one of yes, choice, words.',
+    '--wants is one of yes, single, multi, words.',
   )
 })
 

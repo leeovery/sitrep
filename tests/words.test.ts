@@ -221,7 +221,7 @@ test('the board text tells Claude what each open ask wants back, a yes by its wo
       `- k1 wants words, waiting on the user: Run the export; needs: ${OUTPUT}`,
       '- k2 wants words, waiting on the user: Say how round 2 reads',
       '- k3 wants a yes (Go), waiting on the user: Give the ok for phase 3',
-      '- k4 wants a choice, waiting on the user: Ship round 2, or redraw?; options: Ship it | Redraw',
+      '- k4 wants one of its options, waiting on the user: Ship round 2, or redraw?; options: Ship it | Redraw',
       `- k5 wants words, waiting on the user: Run the apply; needs: ${OUTPUT}`,
     ].join('\n'),
   )

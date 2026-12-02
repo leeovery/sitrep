@@ -141,7 +141,7 @@ const ask: SessionCommand = {
         field: 'wants',
         form: 'one',
         value: WANTS.join('|'),
-        about: `what you want back from ${USER.name}: a yes, one of the options, or words`,
+        about: `what you want back from ${USER.name}: a yes, one of the options, any of them, or words`,
         isNeeded: true,
       },
       yes: {
@@ -154,14 +154,14 @@ const ask: SessionCommand = {
         field: 'options',
         form: 'many',
         value: '<choice>',
-        about: "a choice ask's option; one each, two at least",
+        about: "a single or multi-choice ask's option; one each, two at least",
       },
       recommended: {
         field: 'recommended',
-        form: 'one',
+        form: 'many',
         value: '<choice>',
         about:
-          'the option you lean toward, in its words: give it whenever you lean toward one, rather than writing recommended into the option',
+          'an option you lean toward, in its words: once on a single-choice ask, once for each on a multi-choice; give it whenever you lean, rather than writing recommended into the option',
       },
       needs: {
         field: 'needs',
@@ -245,17 +245,23 @@ const explained = (
 
 export const answer: SessionCommand = {
   name: 'answer',
-  about: `Answer a yes, a choice or a words ask, or ignore any ask, as ${USER.name} does on the board: into the session's inbox, which its window gives Claude as ${USER.possessive} own message, now or once a window takes the session up. Words keep to one line. With --explain, Claude explains the ask in the chat, or resolves it if it no longer stands: no answer, so the ask still waits on ${USER.name}; with an explain on its way to it already, it writes nothing. A comment and a permission prompt need Claude Code's prompt. Prints nothing.`,
+  about: `Answer a yes, a single or multi-choice, or a words ask, or ignore any ask, as ${USER.name} does on the board: into the session's inbox, which its window gives Claude as ${USER.possessive} own message, now or once a window takes the session up. Words keep to one line. With --explain, Claude explains the ask in the chat, or resolves it if it no longer stands: no answer, so the ask still waits on ${USER.name}; with an explain on its way to it already, it writes nothing. A comment and a permission prompt need Claude Code's prompt. Prints nothing.`,
   grammar: {
     args: [
       { field: 'ask', about: "the ask's id, as the board lists it" },
       {
         field: 'answer',
-        about: "a yes ask's yes, one of a choice ask's options, or a words ask's words",
-        or: ['ignore', 'explain'],
+        about: "a yes ask's yes, one of a single-choice ask's options, or a words ask's words",
+        or: ['tick', 'ignore', 'explain'],
       },
     ],
     flags: {
+      tick: {
+        field: 'tick',
+        form: 'many',
+        value: '<option>',
+        about: `in place of an answer, on a multi-choice ask: an option ${USER.name} ticked, in its words; one each`,
+      },
       ignore: {
         field: 'ignore',
         form: 'switch',

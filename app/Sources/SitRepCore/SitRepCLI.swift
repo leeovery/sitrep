@@ -7,8 +7,8 @@ public enum WriteAnswer: Sendable, Equatable {
     case refused(String)
 }
 
-/// Lee's answer to an ask: a yes, one of a choice's options or a words ask's words, as the CLI takes them; or his
-/// ignore, which any ask takes.
+/// Lee's answer to an ask: a yes, one of a single choice's options or a words ask's words, as the CLI takes them; or
+/// his ignore, which any ask takes.
 public enum Answer: Sendable, Hashable {
     case words(String)
     case ignore

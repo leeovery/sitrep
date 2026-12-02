@@ -113,11 +113,11 @@ const refOf = ({ at, ask }: AskedAt): SitrepItemRef<ProjectKey> => ({ ...at, ite
 /** The comment button's words: an answer's, on an ask read from its kind as a decide, where a comment closes it. */
 const commentLabel = (ask: Ask) => (isAnswer(ask, 'comment') ? '✎ answer' : '✎ comment')
 
-/** What ends the label of the option Claude recommends, in a darker lilac than its own. */
+/** What ends the label of an option Claude recommends, in a darker lilac than its own. */
 const RECOMMENDED = '· recommended'
 
 /** The option pressed first: the one Claude recommends, else the first. */
-const primaryOf = (ask: Ask) => ask.recommended ?? ask.options?.[0]
+const primaryOf = (ask: Ask) => ask.recommended?.[0] ?? ask.options?.[0]
 
 /** An option's button, its label ending with the word saying so where Claude recommends it: inside the button, so a long label wraps with it. */
 const drawOption = (
@@ -131,7 +131,7 @@ const drawOption = (
   const { Text, Button } = d.els
   const variant = option === primaryOf(ask) ? 'primary' : undefined
 
-  return option === ask.recommended ? (
+  return ask.recommended?.includes(option) === true ? (
     <Button key={key} variant={variant} label={option} hotkey={hotkey} onPress={onPress}>
       {option} <Text color={C.recommended}>{RECOMMENDED}</Text>
     </Button>
@@ -142,7 +142,8 @@ const drawOption = (
 
 /**
  * The buttons a verdict puts on an ask, each keyed by the ask's address: one
- * for each option of a choice. Its answers are numbered on from `first`, how
+ * for each option of a single choice, and none yet to tick a multi-choice's,
+ * which Lee answers in Claude. Its answers are numbered on from `first`, how
  * many are drawn before them; its ignore takes ✕'s key; its explain, drawn
  * last, only while it waits on Lee with no explain of his on its way, takes
  * none.
@@ -176,6 +177,8 @@ const buttonsFor = (
           reply({ verdict, option }),
         ),
       )
+    case 'tick':
+      return []
     case 'answer':
       return drawWrite(d, `answer:${key}`, '✎ Answer', answeringOf(d, at, ask, 'answer'), {
         variant: 'primary',

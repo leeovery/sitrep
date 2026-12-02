@@ -149,7 +149,11 @@ const replyJson = (ask: Ask) => {
       }
 }
 
-/** An ask of a session, as `board --json` and `watch` list it: a choice's options with Claude's pick first, as every surface offers them. */
+/** The options Claude recommends, as the JSON gives them: a multi-choice's as a list, empty where none; any other's one, null where none. */
+const recommendedJson = ({ wants, recommended = [] }: Ask) =>
+  wants === 'multi' ? recommended : (recommended[0] ?? null)
+
+/** An ask of a session, as `board --json` and `watch` list it: a single or multi-choice's options with Claude's picks first, as every surface offers them. */
 const askJson = (session: SessionSummary, ask: Ask) => ({
   id: ask.id,
   wants: ask.wants,
@@ -157,7 +161,7 @@ const askJson = (session: SessionSummary, ask: Ask) => ({
   title: ask.title,
   where: ask.where ?? null,
   options: pickFirst(ask.options ?? [], ask.recommended),
-  recommended: ask.recommended ?? null,
+  recommended: recommendedJson(ask),
   needs: ask.needs ?? null,
   ref: ask.ref ?? null,
   state: ask.state,

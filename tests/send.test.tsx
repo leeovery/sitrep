@@ -290,7 +290,7 @@ test('a yes Claude made a choice once its send was submitted, before Claude Code
   const ended = turnSettled(w)
 
   await turn.arrived
-  await w.call('edit', { item: id, wants: 'choice', options: ['Now', 'Later'] })
+  await w.call('edit', { item: id, wants: 'single', options: ['Now', 'Later'] })
   turn.end()
   await ended
   await w.clock.settle()

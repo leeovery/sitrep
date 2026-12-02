@@ -5,20 +5,28 @@
 
 /**
  * What an ask wants back from Lee: a yes (a go, an approval, "it works"),
- * one of its options, or words (an answer, a command's output). It chooses
- * the ask's buttons and is never shown as a word.
+ * one of its options, any of them, or words (an answer, a command's
+ * output). It chooses the ask's buttons and is never shown as a word.
  */
-export type Wants = 'yes' | 'choice' | 'words'
+export type Wants = 'yes' | 'single' | 'multi' | 'words'
 
 /** What an ask said it was before asks said what they want back: lines written so still read, each as the shape it maps to. */
 export type AskKind = 'review' | 'decide' | 'try' | 'do'
 
 /**
- * Lee's answer: a yes, an option, words answering an ask that wants them,
- * a comment, an ignore, or a pick-up of a parked item; or his explain of an
- * ask, which answers nothing.
+ * Lee's answer: a yes, an option, the options he ticked, words answering an
+ * ask that wants them, a comment, an ignore, or a pick-up of a parked item;
+ * or his explain of an ask, which answers nothing.
  */
-export type Verdict = 'yes' | 'choose' | 'answer' | 'comment' | 'ignore' | 'pickup' | 'explain'
+export type Verdict =
+  | 'yes'
+  | 'choose'
+  | 'tick'
+  | 'answer'
+  | 'comment'
+  | 'ignore'
+  | 'pickup'
+  | 'explain'
 
 /**
  * Where a reply stands: Claude has it; it goes in when its session's window
@@ -60,10 +68,10 @@ export type AskBody = {
   yes?: string
   title: string
   where?: string
-  /** A choice ask's options. */
+  /** A single or multi-choice ask's options. */
   options?: string[]
-  /** The option of a choice ask Claude recommends, in its words. */
-  recommended?: string
+  /** The options Claude recommends, in their words: one at most on a single choice, whose line holds it as text (entries.ts). */
+  recommended?: string[]
   /** What the words of a words ask are, in Claude's words: "the command's output". */
   needs?: string
   ref?: string
@@ -94,8 +102,8 @@ export type Changes = {
   title?: string
   where?: string
   options?: string[]
-  /** `''` clears it. */
-  recommended?: string
+  /** An empty list clears it. */
+  recommended?: string[]
   /** `''` clears it. */
   needs?: string
   ref?: string
@@ -126,6 +134,8 @@ export type ReplyBody = {
   item: string
   verdict: Verdict
   option?: string
+  /** A tick's options, in its ask's order of them. */
+  ticked?: string[]
   note?: string
   /** A pick-up's: the session it went to, by its id. None on a pick-up written before pick-ups said (17 November 2026). */
   to?: string
@@ -232,6 +242,8 @@ export type Reply = {
   item: string
   verdict: Verdict
   option?: string
+  /** A tick's options, in its ask's order of them. */
+  ticked?: string[]
   note?: string
   /** A pick-up's: the session it went to, by its id; none where its line said none. */
   to?: string
@@ -280,8 +292,8 @@ export type Ask = Posted & {
   title: string
   where?: string
   options?: string[]
-  /** One of its options, while it is a choice that has it. */
-  recommended?: string
+  /** Those of its options Claude recommends, while it is a single or multi-choice that has any: one at most on a single choice. */
+  recommended?: string[]
   needs?: string
   state: AskState
   /** The delivered reply that last moved it, since it was opened or reopened: on one waiting, the comment it stood replied with before Claude's edit handed it back. */

@@ -103,8 +103,8 @@ struct NotchAsksWindowTests {
             WatchLine.Project(name: "Northwind", sessions: [
                 WatchLine.Session(id: "sr-nw0001", name: name, state: .needsYou, asks: [
                     WatchLine.Ask(
-                        id: "k1", wants: .choice, yes: nil, title: "Thread replies, or keep them flat?",
-                        options: ["Threaded", "Flat"], recommended: "Threaded", at: at - 240_000
+                        id: "k1", wants: .single, yes: nil, title: "Thread replies, or keep them flat?",
+                        options: ["Threaded", "Flat"], recommended: ["Threaded"], at: at - 240_000
                     ),
                 ]),
             ]),

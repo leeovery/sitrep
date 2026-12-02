@@ -1,12 +1,12 @@
 /**
  * What Claude posts, checked and put right before it is written: each text
  * trimmed to one line, nothing empty where something is needed, and an ask
- * holding what its shape takes: a yes its button's words, a choice its
- * options and the one recommended, words what they are. A refusal says
- * what to fix, in words Claude can act on. Lee's answer to an ask from
- * outside Claude Code, or his explain of one, as the CLI gives it, is
- * checked here too, and Lee's snooze and waking of a session or of one ask,
- * and his drop of a parked item.
+ * holding what its shape takes: a yes its button's words, a single or
+ * multi-choice its options and those recommended, words what they are. A
+ * refusal says what to fix, in words Claude can act on. Lee's answer to an
+ * ask from outside Claude Code, or his explain of one, as the CLI gives it,
+ * is checked here too, and Lee's snooze and waking of a session or of one
+ * ask, and his drop of a parked item.
  */
 import { isTime } from './entries'
 import { isSessionId, newItemId, type Random } from './ids'
@@ -23,7 +23,7 @@ import {
   yesOf,
 } from './replies'
 import { turnEndOf } from './rows'
-import { kindShape, WANTS } from './shapes'
+import { kindShape, offersOptions, wantsIn, WANTS, type Offering } from './shapes'
 import type { StatusFields } from './status'
 import { capitalised, inWords, oneLine } from './text'
 import {
@@ -57,7 +57,7 @@ export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 
 type Fields = { [key: string]: unknown }
 
-/** The fewest options a choice offers. */
+/** The fewest options a single or multi-choice offers. */
 const LEAST_OPTIONS = 2
 
 /** The most characters a yes button's words take: a word or two, the verb Lee gives. */
@@ -88,53 +88,69 @@ const lines = (value: unknown) => {
   return [...new Set(list.map(oneLine).filter(Boolean))]
 }
 
-const isWants = (value: unknown): value is Wants => WANTS.includes(value as Wants)
-
-/** A choice's options as given, as lines, each stripped of the markers typed in it, those that carried one, and those two became; undefined when not text. */
+/** A single or multi-choice's options as given, as lines, each stripped of the markers typed in it, those that carried one, and those two became; undefined when not text. */
 const optionsRead = (value: unknown) => {
   const given = lines(value)
 
   return given === undefined ? undefined : readOptions(given)
 }
 
-/** Each quoted, in plain words, the one recommended marked so: `“a” (recommended) or “b”`. */
-const quotedOr = (answers: readonly string[], recommended?: string) =>
+/** Each quoted, in plain words, those recommended marked so: `“a” (recommended) or “b”`. */
+const quotedOr = (answers: readonly string[], recommended: readonly string[] = []) =>
   inWords(
-    answers.map(each => (each === recommended ? `“${each}” (recommended)` : `“${each}”`)),
+    answers.map(each => (recommended.includes(each) ? `“${each}” (recommended)` : `“${each}”`)),
     'or',
   )
+
+/** Each quoted, in plain words: `“a” and “b”`. */
+export const quotedAnd = (texts: readonly string[]) => inWords(texts.map(each => `“${each}”`))
 
 const TWO_MARKED =
   'Recommend one option: more than one is marked recommended. Give the one you lean toward as recommended, and leave the word out of the options.'
 
 /**
- * The option recommended, from the options a marker marked and the field
- * given: the field, else the one marked. Refused where they say different
- * things: two options marked, or one marked and the field naming another,
- * or clearing it.
+ * The options recommended, from those a marker marked and the field given.
+ * A multi-choice ask takes every one of both. Any other takes the field,
+ * else the one marked, and is refused where they say different things: two
+ * options marked, or one marked and the field naming another, or clearing
+ * it. Undefined where neither says any.
  */
 const recommendationOf = (
+  isMulti: boolean,
   marked: readonly string[],
-  given: string | undefined,
-): Checked<string | undefined> => {
+  given: readonly string[] | undefined,
+): Checked<readonly string[] | undefined> => {
   const [one, ...more] = marked
+
+  if (one === undefined) {
+    return ok(given)
+  }
+
+  if (isMulti) {
+    return ok([...new Set([...(given ?? []), ...marked])])
+  }
 
   if (more.length > 0) {
     return refuse(TWO_MARKED)
   }
 
-  return one !== undefined && given !== undefined && given !== one
-    ? refuse(
+  return given === undefined || (given.length === 1 && given[0] === one)
+    ? ok([one])
+    : refuse(
         `Recommend one option: “${one}” is marked recommended in the options, and recommended says otherwise.`,
       )
-    : ok(given ?? one)
 }
 
-/** A recommended option as given, one line, the markers typed in it stripped; empty where it comes to nothing; undefined when not text. */
+/**
+ * The options recommended as given, one text a list of one, each one line
+ * with the markers typed in it stripped, the empty and repeated dropped:
+ * none for an empty text, which clears them. Undefined when neither text
+ * nor a list of it.
+ */
 const recommendedIn = (value: unknown) => {
-  const given = clearable(value)
+  const given = lines(value)
 
-  return given === undefined ? undefined : unmarked(given).text
+  return given === undefined ? undefined : [...new Set(given.map(each => unmarked(each).text))]
 }
 
 /** A project's name: one line, with a letter or a digit to match it by; undefined when not. */
@@ -162,11 +178,20 @@ type Shape = {
   wants: Wants
   yes?: string
   options: readonly string[]
-  recommended?: string
+  recommended: readonly string[]
   needs?: string
   /** The options two given ones became, once stripped of their markers. */
   collapsed?: readonly string[]
 }
+
+/** An ask of each shape that offers options, as a refusal names it. */
+const OFFERING: Record<Offering, string> = {
+  single: 'A single-choice ask',
+  multi: 'A multi-choice ask',
+}
+
+/** Why an ask of a shape that offers options has too few. */
+const tooFew = (wants: Offering) => `${OFFERING[wants]} needs at least ${LEAST_OPTIONS} options`
 
 /** The fields of an ask's shape its rules read: what it wants back, and what goes with that. */
 type ShapeField = 'wants' | 'yes' | 'options' | 'recommended' | 'needs'
@@ -197,13 +222,23 @@ const SHAPE_RULES: readonly [
   ],
   [
     ['wants', 'options', 'recommended'],
-    ({ wants, options }) => wants === 'choice' && options.length < LEAST_OPTIONS,
-    `A choice ask needs at least ${LEAST_OPTIONS} options.`,
+    ({ wants, options }) => wants === 'single' && options.length < LEAST_OPTIONS,
+    `${tooFew('single')}.`,
+  ],
+  [
+    ['wants', 'options', 'recommended'],
+    ({ wants, options }) => wants === 'multi' && options.length < LEAST_OPTIONS,
+    `${tooFew('multi')}.`,
   ],
   [
     ['wants', 'options'],
-    ({ wants, options }) => wants !== 'choice' && options.length > 0,
-    'Only a choice ask takes options.',
+    ({ wants, options }) => !offersOptions(wants) && options.length > 0,
+    'Only a single-choice or multi-choice ask takes options.',
+  ],
+  [
+    ['wants', 'recommended'],
+    ({ wants, recommended }) => wants === 'single' && recommended.length > 1,
+    'A single-choice ask recommends one option: give multi to recommend several.',
   ],
   [
     ['wants', 'needs'],
@@ -212,25 +247,31 @@ const SHAPE_RULES: readonly [
   ],
 ]
 
-/** Why a choice is left too few options by two of them becoming one once stripped of their markers, naming it; undefined where it is not. */
+/** Why a single or multi-choice is left too few options by two of them becoming one once stripped of their markers, naming it; undefined where it is not. */
 const collapsedMisfit = ({ wants, options, collapsed = [] }: Shape) =>
-  wants === 'choice' && options.length < LEAST_OPTIONS && collapsed.length > 0
-    ? `A choice ask needs at least ${LEAST_OPTIONS} options: ${quotedOr(collapsed)} is given twice, once marked recommended.`
+  offersOptions(wants) && options.length < LEAST_OPTIONS && collapsed.length > 0
+    ? `${tooFew(wants)}: ${quotedOr(collapsed)} is given twice, once marked recommended.`
     : undefined
 
-/** Why the option a shape recommends will not do: on an ask that is no choice, or naming none of its options; undefined when it will. */
+/** Why recommended names none of the options, by the shape: a single choice's one, or each of a multi-choice's. */
+const NAMES_NONE: Record<Offering, string> = {
+  single: 'recommended names one of the options, in its words',
+  multi: 'Each recommended names one of the options, in its words',
+}
+
+/** Why the options a shape recommends will not do: on an ask that offers none, or naming none of its options; undefined when they will. */
 const recommendedMisfit = ({ wants, options, recommended }: Shape) => {
-  if (recommended === undefined) {
+  if (recommended.length === 0) {
     return undefined
   }
 
-  if (wants !== 'choice') {
-    return 'Only a choice ask takes recommended: one of its options.'
+  if (!offersOptions(wants)) {
+    return 'Only a single-choice or multi-choice ask takes recommended: the options you lean toward.'
   }
 
-  return offeredAs(options, recommended) !== undefined
+  return recommended.every(each => offeredAs(options, each) !== undefined)
     ? undefined
-    : `recommended names one of the options, in its words: ${quotedOr(options)}.`
+    : `${NAMES_NONE[wants]}: ${quotedOr(options)}.`
 }
 
 /**
@@ -357,13 +398,48 @@ export const checkStatus = (input: unknown, current: StatusFields): Checked<Stat
     : ok({ type: 'status', name, summary, now, next })
 }
 
+/** Why recommended will not read, as given: neither text nor a list of it. */
+const RECOMMENDED_UNREAD =
+  'recommended is the option you lean toward, in its words, or on a multi-choice ask a list of them.'
+
+/** An ask's shape as given, the options recommended read from the field and the markers typed in the options; or a refusal where they will not read, or say different things. */
+const shapeGiven = (fields: Fields, wants: Wants): Checked<Shape> => {
+  const given = recommendedIn(fields.recommended)
+
+  if (fields.recommended !== undefined && given === undefined) {
+    return refuse(RECOMMENDED_UNREAD)
+  }
+
+  const read = optionsRead(fields.options) ?? { options: [], marked: [], collapsed: [] }
+  const recommended = recommendationOf(
+    wants === 'multi',
+    read.marked,
+    given?.length === 0 ? undefined : given,
+  )
+
+  return recommended.ok
+    ? ok({
+        wants,
+        yes: line(fields.yes),
+        options: read.options,
+        recommended: recommended.value ?? [],
+        needs: line(fields.needs),
+        collapsed: read.collapsed,
+      })
+    : recommended
+}
+
+/** What is left of a list, none where it is empty. */
+const filled = <T>(list: readonly T[]) => (list.length === 0 ? undefined : [...list])
+
 export const checkAsk = (input: unknown): Checked<Omit<AskBody, 'id'>> => {
   const fields = fieldsOf(input)
+  const wants = wantsIn(fields.wants)
   const title = line(fields.title)
 
-  if (!isWants(fields.wants)) {
+  if (wants === undefined) {
     return refuse(
-      `An ask's wants is one of ${WANTS.join(', ')}: a yes, one of its options, or words.`,
+      `An ask's wants is one of ${WANTS.join(', ')}: a yes, one of its options, any of them, or words.`,
     )
   }
 
@@ -371,26 +447,13 @@ export const checkAsk = (input: unknown): Checked<Omit<AskBody, 'id'>> => {
     return refuse('An ask needs a title: one line, starting with the verb.')
   }
 
-  if (fields.recommended !== undefined && typeof fields.recommended !== 'string') {
-    return refuse('recommended is text: one of the options, in its words.')
+  const shape = shapeGiven(fields, wants)
+
+  if (!shape.ok) {
+    return shape
   }
 
-  const read = optionsRead(fields.options) ?? { options: [], marked: [], collapsed: [] }
-  const recommended = recommendationOf(read.marked, recommendedIn(fields.recommended) || undefined)
-
-  if (!recommended.ok) {
-    return recommended
-  }
-
-  const shape = {
-    wants: fields.wants,
-    yes: line(fields.yes),
-    options: read.options,
-    recommended: recommended.value,
-    needs: line(fields.needs),
-    collapsed: read.collapsed,
-  }
-  const misfit = misfitOf(shape)
+  const misfit = misfitOf(shape.value)
 
   if (misfit !== undefined) {
     return refuse(misfit)
@@ -398,13 +461,13 @@ export const checkAsk = (input: unknown): Checked<Omit<AskBody, 'id'>> => {
 
   return ok({
     type: 'ask',
-    wants: shape.wants,
-    yes: shape.yes,
+    wants,
+    yes: shape.value.yes,
     title,
     where: line(fields.where),
-    options: shape.options.length === 0 ? undefined : shape.options,
-    recommended: shape.recommended,
-    needs: shape.needs,
+    options: filled(shape.value.options),
+    recommended: filled(shape.value.recommended),
+    needs: shape.value.needs,
     ref: line(fields.ref),
   })
 }
@@ -524,7 +587,7 @@ const clearable = (value: unknown) => (typeof value === 'string' ? oneLine(value
 
 /** How each field an edit changes is read: undefined when what was given will not do. */
 const READERS: { [K in keyof Changes]-?: (value: unknown) => Changes[K] | undefined } = {
-  wants: value => (isWants(value) ? value : undefined),
+  wants: wantsIn,
   yes: line,
   title: line,
   where: line,
@@ -596,7 +659,24 @@ const kept = <T>(given: T | undefined, had: T | undefined, isKept: boolean) =>
 const editedChoice = (ask: Ask, changes: Changes) => {
   const wants = changes.wants ?? ask.wants
 
-  return { wants, options: kept(changes.options, ask.options, wants === 'choice') ?? [] }
+  return { wants, options: kept(changes.options, ask.options, offersOptions(wants)) ?? [] }
+}
+
+/** The options an ask recommends that an edit naming none leaves it: those among the options it then offers. */
+const recommendedKept = (ask: Ask, changes: Changes) => {
+  const { wants, options } = editedChoice(ask, changes)
+  const recommended = offersOptions(wants) ? (ask.recommended ?? []) : []
+
+  return recommended.filter(each => offeredAs(options, each) !== undefined)
+}
+
+/** Why an edit making a multi-choice ask single, naming none recommended, will not do: it leaves several; undefined where it does not. */
+const severalKept = (ask: Ask, changes: Changes) => {
+  const recommended = changes.recommended === undefined ? recommendedKept(ask, changes) : []
+
+  return editedChoice(ask, changes).wants === 'single' && recommended.length > 1
+    ? `A single-choice ask recommends one option, and this one recommends ${quotedAnd(recommended)}: give recommended as the one to keep, or "" for none.`
+    : undefined
 }
 
 /**
@@ -615,72 +695,81 @@ const editedMisfit = (item: Item, changes: Changes, collapsed: readonly string[]
   }
 
   const { wants, options } = editedChoice(item, changes)
+  const shape = {
+    wants,
+    yes: kept(changes.yes, item.yes, wants === 'yes'),
+    options,
+    recommended: changes.recommended ?? [],
+    needs: kept(changes.needs, item.needs, wants === 'words'),
+    collapsed,
+  }
 
-  return misfitOf(
-    {
-      wants,
-      yes: kept(changes.yes, item.yes, wants === 'yes'),
-      options,
-      recommended: changes.recommended || undefined,
-      needs: kept(changes.needs, item.needs, wants === 'words'),
-      collapsed,
-    },
-    isChangedIn(changes),
-  )
+  return severalKept(item, changes) ?? misfitOf(shape, isChangedIn(changes))
 }
 
 /**
- * An edit's changes with the option it recommends in the words the ask
- * offers it in: an option posted before markers were read may still carry
+ * An edit's changes with the options it recommends in the words the ask
+ * offers them in: an option posted before markers were read may still carry
  * one, and is named without it.
  */
 const offeredIn = (item: Item, changes: Changes): Changes => {
-  if (item.type !== 'ask' || !changes.recommended) {
+  if (item.type !== 'ask' || changes.recommended === undefined) {
     return changes
   }
 
-  const offered = offeredAs(editedChoice(item, changes).options, changes.recommended)
+  const { options } = editedChoice(item, changes)
 
-  return offered === undefined ? changes : { ...changes, recommended: offered }
+  return {
+    ...changes,
+    recommended: changes.recommended.map(each => offeredAs(options, each) ?? each),
+  }
 }
 
 /**
- * An edit's changes with the option its options mark recommended read as
- * its field: refused where two are marked, or one is and the edit's
- * recommended says otherwise.
+ * An edit's changes with the options its options mark recommended read as
+ * its field, as `recommendationOf` reads them for what the ask then wants:
+ * on any but a multi-choice, refused where two are marked, or one is and
+ * the edit's recommended says otherwise.
  */
-const markedIn = (changes: Changes, fields: Fields): Checked<Changes> => {
+const markedIn = (item: Item, changes: Changes, fields: Fields): Checked<Changes> => {
   const marked = optionsRead(fields.options)?.marked ?? []
-  const recommended = recommendationOf(marked, changes.recommended)
+  const isMulti = item.type === 'ask' && editedChoice(item, changes).wants === 'multi'
+  const recommended = recommendationOf(isMulti, marked, changes.recommended)
 
   if (!recommended.ok) {
     return recommended
   }
 
   return ok(
-    recommended.value === undefined ? changes : { ...changes, recommended: recommended.value },
+    recommended.value === undefined
+      ? changes
+      : { ...changes, recommended: [...recommended.value] },
   )
 }
 
+/** The options an ask recommended that an edit leaves it without, and those it keeps. */
+export type Unrecommended = { gone: readonly string[]; kept: readonly string[] }
+
 /**
- * The option an ask recommended that an edit leaves it without, though the
- * edit never named it: its option gone from the options, or the ask no
- * choice now. Undefined where the ask keeps it, the edit names it or
- * another, or it had none.
+ * The options an ask recommended that an edit leaves it without, though the
+ * edit never named any: their options gone from the options, or the ask
+ * offering none now; and those it keeps. Undefined where it keeps them all,
+ * the edit names its own, or it had none.
  */
-export const droppedRecommendation = (session: Session, { item, changes }: EditBody) => {
+export const droppedRecommendation = (
+  session: Session,
+  { item, changes }: EditBody,
+): Unrecommended | undefined => {
   const ask = session.items.get(item)
 
   if (ask?.type !== 'ask' || ask.recommended === undefined || changes.recommended !== undefined) {
     return undefined
   }
 
-  const wants = changes.wants ?? ask.wants
-  const options = changes.options ?? ask.options ?? []
+  const kept = recommendedKept(ask, changes)
+  const gone = ask.recommended.filter(each => !kept.includes(each))
 
-  return wants === 'choice' && offeredAs(options, ask.recommended) !== undefined
-    ? undefined
-    : ask.recommended
+  return gone.length === 0 ? undefined : { gone, kept }
 }
 
 /** What an ask wants back as an edit leaves it, which decides the replies it takes: as the edit says, else by its kind as written or as the edit gives it. */
@@ -730,7 +819,7 @@ export const checkEdit = (session: Session, input: unknown): Checked<EditBody> =
   }
 
   const read = changesFor(item.value, fields)
-  const marked = read.ok ? markedIn(read.value, fields) : read
+  const marked = read.ok ? markedIn(item.value, read.value, fields) : read
 
   if (!marked.ok) {
     return marked
@@ -868,17 +957,9 @@ export const checkDrop = (session: Session, id: string): Checked<DropBody> => {
     : refuse('your pick-up of it is on its way to Claude.')
 }
 
-/** The words a yes or a choice ask is answered in outside Claude Code: its yes, or one of its options. A words ask takes its own path, `wordsGiven`. */
-const answersOf = (ask: Ask): readonly string[] => {
-  switch (ask.wants) {
-    case 'yes':
-      return [yesOf(ask)]
-    case 'choice':
-      return ask.options ?? []
-    case 'words':
-      return []
-  }
-}
+/** The words a yes or a single-choice ask is answered in outside Claude Code: its yes, or one of its options. A words ask takes its own path, `wordsGiven`, and a multi-choice ask its ticks, `ticked`. */
+const answersOf = (ask: Ask): readonly string[] =>
+  ask.wants === 'yes' ? [yesOf(ask)] : (ask.options ?? [])
 
 /** A rule an ask Lee acts on from outside Claude Code keeps, broken where it says, with why. */
 type AskRule<Why = string> = readonly [breaks: (ask: Ask) => boolean, error: (ask: Ask) => Why]
@@ -929,11 +1010,18 @@ export const isDeliveredByOld = (session: Session, version: string | undefined) 
 type Answer = Checked<Omit<ReplyBody, 'id'>>
 
 /** What an ask wants back, as a refusal says it. */
-const WANTED: Record<Wants, string> = { yes: 'a yes', choice: 'a choice', words: 'words' }
+const WANTED: Record<Wants, string> = {
+  yes: 'a yes',
+  single: 'one of its options',
+  multi: 'any of its options',
+  words: 'words',
+}
 
-/** Why the shape the caller showed, `--wants`, is no shape; undefined with none shown, or one that is. */
+/** Why the shape the caller showed, `--wants`, is no shape; undefined with none shown, or one that is, `choice` as single. */
 const unshaped = (shown: unknown) =>
-  shown === undefined || isWants(shown) ? undefined : `--wants is one of ${WANTS.join(', ')}.`
+  shown === undefined || wantsIn(shown) !== undefined
+    ? undefined
+    : `--wants is one of ${WANTS.join(', ')}.`
 
 /**
  * Why the shape the caller showed, `--wants`, no longer fits the ask:
@@ -942,16 +1030,18 @@ const unshaped = (shown: unknown) =>
  * Undefined with none shown, or with the one it wants.
  */
 const reshaped = (ask: Ask, shown: unknown) => {
-  if (shown === undefined || !isWants(shown)) {
+  const wants = wantsIn(shown)
+
+  if (wants === undefined) {
     return unshaped(shown)
   }
 
-  return shown === ask.wants
+  return wants === ask.wants
     ? undefined
-    : `${ask.id} now wants ${WANTED[ask.wants]}, not ${WANTED[shown]}: look at it again.`
+    : `${ask.id} now wants ${WANTED[ask.wants]}, not ${WANTED[wants]}: look at it again.`
 }
 
-/** A yes or a choice in the words given, the ask's own; or why they will not answer it. */
+/** A yes or a single choice in the words given, the ask's own; or why they will not answer it. */
 const offered = (ask: Ask, given: string | undefined): Answer => {
   const answers = answersOf(ask)
   const wanted = WANTED[ask.wants]
@@ -981,15 +1071,67 @@ const wordsGiven = (ask: Ask, given: string | undefined): Answer =>
     ? refuse(`${ask.id} wants words: give them after its id.`)
     : ok({ type: 'reply', item: ask.id, verdict: 'answer', note: given })
 
-/** An answer in the words given: a words ask's own, or a yes or a choice in the ask's words. */
-const worded = (ask: Ask, given: string | undefined): Answer =>
-  ask.wants === 'words' ? wordsGiven(ask, given) : offered(ask, given)
+/** The options ticked as given, `--tick` once for each, each one line; undefined with none given, or with what is not text. */
+const ticksIn = (value: unknown) => {
+  const list = typeof value === 'string' ? [value] : value
 
-/** Lee's ignore, as the board's `✕ ignore` gives it: seen, and not to be acted on, whatever the ask wants back. */
-const ignored = (ask: Ask, given: string | undefined): Answer =>
-  given === undefined
-    ? ok({ type: 'reply', item: ask.id, verdict: 'ignore' })
-    : refuse('Give an answer or --ignore, not both.')
+  return Array.isArray(list) && list.every(each => typeof each === 'string')
+    ? list.map(oneLine)
+    : undefined
+}
+
+/**
+ * A multi-choice ask's answer: the options ticked, each `--tick` one in its
+ * words, matched as an answer is, the reply holding them in the ask's order
+ * of them. Refused where words are given or no tick, and where a tick names
+ * none of the options, or one is ticked twice.
+ */
+const ticked = (ask: Ask, given: string | undefined, ticks: readonly string[] = []): Answer => {
+  if (given !== undefined || ticks.length === 0) {
+    return refuse(`${ask.id} wants any of its options: give each as --tick.`)
+  }
+
+  const options = ask.options ?? []
+  const named = ticks.map(each => offeredAs(options, each))
+  const none = ticks.find((_, at) => named[at] === undefined)
+  const twice = named.find((each, at) => named.indexOf(each) !== at)
+
+  if (none !== undefined) {
+    return refuse(
+      `${ask.id} wants any of its options: “${none}” is not one; tick any of ${quotedOr(options, ask.recommended)}.`,
+    )
+  }
+
+  return twice === undefined
+    ? ok({
+        type: 'reply',
+        item: ask.id,
+        verdict: 'tick',
+        ticked: options.filter(option => named.includes(option)),
+      })
+    : refuse(`${ask.id} wants any of its options, each ticked once: “${twice}” is ticked twice.`)
+}
+
+/**
+ * An answer as the ask takes one: a multi-choice ask's ticks; any other's
+ * words, a words ask's own, or a yes or a single choice in the ask's words.
+ * A tick given any other is refused as no answer is, saying what it takes.
+ */
+const answered = (ask: Ask, given: string | undefined, ticks: readonly string[] | undefined): Answer => {
+  if (ask.wants === 'multi') {
+    return ticked(ask, given, ticks)
+  }
+
+  const words = ticks === undefined ? given : undefined
+
+  return ask.wants === 'words' ? wordsGiven(ask, words) : offered(ask, words)
+}
+
+/** Lee's ignore, as the board's `✕ ignore` gives it: seen, and not to be acted on, whatever the ask wants back; refused beside an answer. */
+const ignored = (ask: Ask, isAnswered: boolean): Answer =>
+  isAnswered
+    ? refuse('Give an answer or --ignore, not both.')
+    : ok({ type: 'reply', item: ask.id, verdict: 'ignore' })
 
 /** The ask an id names on the board, or a refusal: no id, no item, or one that is no ask. */
 const askIn = (session: Session, id: unknown): Checked<Ask> => {
@@ -1021,10 +1163,11 @@ const askAnswered = (
 
 /**
  * Lee's answer to an ask of the session, as the CLI gives it from outside
- * Claude Code: a yes in its button's words, or one of a choice's options,
- * as the board shows them; a words ask's words, on one line; or, given `--ignore`,
- * Lee's ignore, which any ask takes. A comment and a permission prompt need
- * Claude Code's prompt.
+ * Claude Code: a yes in its button's words, or one of a single choice's
+ * options, as the board shows them; the options of a multi-choice he
+ * ticked, each given as `--tick`; a words ask's words, on one line; or,
+ * given `--ignore`, Lee's ignore, which any ask takes. A comment and a
+ * permission prompt need Claude Code's prompt.
  * Refused in a finished session, whose asks wait on Lee no more; while the
  * window delivering the session runs a sitrep behind `version`, the CLI's;
  * and for an ask closed or ignored, or with another answer of Lee's on its
@@ -1048,8 +1191,11 @@ export const checkAnswer = (session: Session, input: unknown, version?: string):
   }
 
   const given = line(fields.answer)
+  const ticks = ticksIn(fields.tick)
 
-  return fields.ignore === true ? ignored(ask, given) : worded(ask, given)
+  return fields.ignore === true
+    ? ignored(ask, given !== undefined || ticks !== undefined)
+    : answered(ask, given, ticks)
 }
 const isRefusal = <T>(checked: Checked<T>): checked is { ok: false; error: string } => !checked.ok
 
@@ -1234,7 +1380,9 @@ const besideAnswer = (fields: Fields) => {
     return 'Give --ignore or --explain, not both.'
   }
 
-  return line(fields.answer) === undefined ? undefined : 'Give an answer or --explain, not both.'
+  return line(fields.answer) === undefined && fields.tick === undefined
+    ? undefined
+    : 'Give an answer or --explain, not both.'
 }
 
 /**

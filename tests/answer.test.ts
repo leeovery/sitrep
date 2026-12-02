@@ -370,10 +370,10 @@ test('an answer is refused for an ask not open, an answer its ask does not take,
     "sitrep: k5 gives no options to choose from: answer it in Claude Code's prompt.\n",
   )
   expect(await refused('k2', 'Forever')).toBe(
-    'sitrep: k2 wants a choice: answer it with “Keep it” or “Drop it”.\n',
+    'sitrep: k2 wants one of its options: answer it with “Keep it” or “Drop it”.\n',
   )
   expect(await refused('k2')).toBe(
-    'sitrep: k2 wants a choice: answer it with “Keep it” or “Drop it”.\n',
+    'sitrep: k2 wants one of its options: answer it with “Keep it” or “Drop it”.\n',
   )
   expect(await refused('p1', 'Pick it up')).toBe('sitrep: p1 is a parked item, not an ask.\n')
   expect(await refused('k9', 'Go')).toBe('sitrep: There is no item k9 on this board.\n')
@@ -394,7 +394,7 @@ test('given what the ask wanted as Lee saw it, an answer goes; an ask Claude res
   })
   expect(t.files.has(paths.letters(WRITER))).toBe(false)
 
-  expect((await t.run('answer', 'k2', '--wants', 'choice', ...SESSION, '--', 'Keep it')).exit).toBe(
+  expect((await t.run('answer', 'k2', '--wants', 'single', ...SESSION, '--', 'Keep it')).exit).toBe(
     EXIT.done,
   )
   expect(letters(t, paths).map(line => line.type === 'reply' && line.item)).toEqual(['k2'])
@@ -537,7 +537,7 @@ test('every ask takes --explain, whatever it wants back, the shape Lee saw read 
     'k3',
   ])
   expect((await t.run('answer', 'k1', '--explain', '--wants', 'maybe', ...SESSION)).err).toBe(
-    'sitrep: --wants is one of yes, choice, words.\n',
+    'sitrep: --wants is one of yes, single, multi, words.\n',
   )
 })
 

@@ -14,6 +14,7 @@ import {
   stamp,
   VERSION,
   type Body,
+  type Changes,
   type Entry,
 } from '../core'
 import { META, T0, W1 } from './data'
@@ -30,10 +31,11 @@ const EVERY_KIND: Body[] = [
   {
     type: 'ask',
     id: 'k3f9',
-    wants: 'choice',
+    wants: 'single',
     title: 'Keep the ledger 400 days, or forever?',
     where: 'docs/design.md',
     options: ['400 days', 'Forever'],
+    recommended: ['Forever'],
     ref: 'docs/design.md#ledger',
   },
   {
@@ -70,7 +72,28 @@ const EVERY_KIND: Body[] = [
   {
     type: 'edit',
     item: 'g0g0',
-    changes: { wants: 'choice', options: ['Now', 'After the review'] },
+    changes: { wants: 'single', options: ['Now', 'After the review'] },
+  },
+  {
+    type: 'ask',
+    id: 'mu1t',
+    wants: 'multi',
+    title: 'Choose which reports the nightly export writes',
+    options: ['Open tickets by queue', 'Agent response times', 'None of these'],
+    recommended: ['Open tickets by queue', 'Agent response times'],
+  },
+  {
+    type: 'edit',
+    item: 'mu1t',
+    changes: { recommended: ['Agent response times'] },
+  },
+  {
+    type: 'reply',
+    id: 'r9t1',
+    item: 'mu1t',
+    verdict: 'tick',
+    ticked: ['Open tickets by queue', 'None of these'],
+    note: 'Weekly is enough',
   },
   { type: 'reply', id: 'r8y3', item: 'w0rd', verdict: 'answer', note: 'exported 42 rows' },
   {
@@ -91,6 +114,55 @@ test('every kind of line reads back as it was written', () => {
   const entries = EVERY_KIND.map((body, i) => entry(T0 + i, i + 1, body))
 
   expect(parseEntries(entries.map(serialise).join(''))).toEqual(entries)
+})
+
+test("a single-choice ask's line says what it wants as choice, and the option recommended as text, as lines did before multi-choice asks; it reads back in today's words", () => {
+  const single = entry(T0, 1, {
+    type: 'ask',
+    id: 'k1',
+    wants: 'single',
+    title: 'Ship it?',
+    options: ['Ship it', 'Redraw'],
+    recommended: ['Redraw'],
+  })
+  const line = `{"v":1,"at":${T0},"seq":1,"type":"ask","id":"k1","wants":"choice","title":"Ship it?","options":["Ship it","Redraw"],"recommended":"Redraw"}\n`
+
+  expect(serialise(single)).toBe(line)
+  expect(parseEntries(line)).toEqual([single])
+})
+
+test("a multi-choice ask's line says multi, and those recommended as a list, one alone among them", () => {
+  const multi = (recommended: string[]) =>
+    entry(T0, 1, { type: 'ask', id: 'k1', wants: 'multi', title: 'Which?', options: ['A', 'B'], recommended })
+
+  expect(serialise(multi(['A', 'B']))).toBe(
+    `{"v":1,"at":${T0},"seq":1,"type":"ask","id":"k1","wants":"multi","title":"Which?","options":["A","B"],"recommended":["A","B"]}\n`,
+  )
+  expect(serialise(multi(['B']))).toContain('"recommended":["B"]')
+  expect(parseEntries(serialise(multi(['B'])))).toEqual([multi(['B'])])
+})
+
+test("an edit's line says single as choice, and recommended as text: one option, or empty to clear it; several, or one with an ask made multi, as a list", () => {
+  const changes = (written: Changes) =>
+    JSON.parse(serialise(entry(T0, 1, { type: 'edit', item: 'k1', changes: written }))).changes
+
+  expect(changes({ wants: 'single', recommended: ['A'] })).toEqual({ wants: 'choice', recommended: 'A' })
+  expect(changes({ recommended: [] })).toEqual({ recommended: '' })
+  expect(changes({ recommended: ['A', 'B'] })).toEqual({ recommended: ['A', 'B'] })
+  expect(changes({ wants: 'multi', recommended: ['A'] })).toEqual({ wants: 'multi', recommended: ['A'] })
+  expect(changes({ wants: 'yes', yes: 'Go' })).toEqual({ wants: 'yes', yes: 'Go' })
+})
+
+test("lines written before multi-choice asks read in today's words: choice as single, recommended as a list of one, an edit's empty recommended as none", () => {
+  const lines = [
+    `{"v":1,"at":${T0},"seq":1,"type":"ask","id":"k1","wants":"choice","title":"x","options":["A","B"],"recommended":"B"}`,
+    `{"v":1,"at":${T0},"seq":2,"type":"edit","item":"k1","changes":{"wants":"choice","recommended":""}}`,
+  ]
+
+  expect(parseEntries(`${lines.join('\n')}\n`)).toEqual([
+    entry(T0, 1, { type: 'ask', id: 'k1', wants: 'single', title: 'x', options: ['A', 'B'], recommended: ['B'] }),
+    entry(T0, 2, { type: 'edit', item: 'k1', changes: { wants: 'single', recommended: [] } }),
+  ])
 })
 
 test('a line is one JSON object, its stamp first', () => {

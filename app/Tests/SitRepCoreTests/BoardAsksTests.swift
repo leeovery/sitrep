@@ -8,13 +8,13 @@ import Testing
 /// shape of ask, a reply on its way among them, and what a line from an older CLI lacks.
 @Suite(.backstop)
 struct BoardAsksTests {
-    /// The real CLI's line (`Lines.watch`): Trey Research's yes, choice and words ask, in the line's order.
+    /// The real CLI's line (`Lines.watch`): Trey Research's yes, single choice and words ask, in the line's order.
     @Test func aSessionsAsksComeInTheLinesOrderEachWhatItWantsBack() throws {
         let board = try Board.read(Lines.watch[0])
         let asks = board.asks(of: "sr-m4h6qe")
 
         #expect(asks.map(\.id) == ["k2", "k3", "k1"])
-        #expect(asks.map(\.wants) == [.choice, .words, .yes])
+        #expect(asks.map(\.wants) == [.single, .words, .yes])
         #expect(asks.map(\.title) == [
             "Choose which page the guide opens first", "Paste the load test's output",
             "Look at round 3 of the designs and approve or comment",
@@ -59,12 +59,41 @@ struct BoardAsksTests {
     @Test func aChoiceSaysTheOptionClaudeRecommends() throws {
         let board = try Self.listing([
             WatchLine.Ask(
-                id: "k2", wants: .choice, yes: nil, title: "Choose how the release notes are grouped",
-                options: ["By package", "By change"], recommended: "By change"
+                id: "k2", wants: .single, yes: nil, title: "Choose how the release notes are grouped",
+                options: ["By package", "By change"], recommended: ["By change"]
             ),
         ])
 
-        #expect(board.ask("k2", of: "sr-nw0001")?.recommended == "By change")
+        #expect(board.ask("k2", of: "sr-nw0001")?.recommended == ["By change"])
+    }
+
+    /// A single choice's line gives the option Claude recommends as text, or null where none is.
+    @Test func aSingleChoiceRecommendingNoneHasNone() throws {
+        let line = Self.line([WatchLine.Ask(id: "k2", wants: .single, yes: nil, options: ["By package", "By change"])])
+
+        #expect(line.contains(#""recommended":null"#))
+        #expect(try Board.read(line).ask("k2", of: "sr-nw0001")?.recommended == [])
+    }
+
+    /// A multi-choice's line lists those Claude recommends, none an empty list.
+    @Test func aMultiChoiceGivesItsOptionsAndTheListClaudeRecommends() throws {
+        let options = ["Inbox", "Settings", "Reports"]
+        let line = Self.line([
+            WatchLine.Ask(
+                id: "k1", wants: .multi, yes: nil, title: "Choose the pages to rewrite", options: options,
+                recommended: ["Inbox", "Reports"]
+            ),
+            WatchLine.Ask(id: "k2", wants: .multi, yes: nil, title: "Choose the reports to keep", options: options),
+        ])
+
+        #expect(line.contains(#""recommended":["Inbox","Reports"]"#) && line.contains(#""recommended":[]"#))
+
+        let asks = try Board.read(line).asks(of: "sr-nw0001")
+
+        #expect(asks.map(\.wants) == [.multi, .multi])
+        #expect(asks.map(\.options) == [options, options])
+        #expect(asks.map(\.recommended) == [["Inbox", "Reports"], []])
+        #expect(asks.map(\.yes) == [nil, nil])
     }
 
     /// The real CLI's second line: the yes answered and the words ask ignored, both on their way, no longer waiting on
@@ -98,7 +127,7 @@ struct BoardAsksTests {
         let ask = try #require(try Board.read(Lines.twoAsks).ask("k1ap", of: "sr-n0tch1"))
 
         #expect(ask.reply == nil)
-        #expect(ask.recommended == nil)
+        #expect(ask.recommended.isEmpty)
         #expect(ask.waitsOnLee)
     }
 

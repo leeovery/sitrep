@@ -6,9 +6,14 @@
  * line, a bad line or a line of a kind or version it does not know is
  * skipped, and the rest stands. A line of a past version is read in today's
  * shape (see versions.ts).
+ *
+ * A single-choice ask's line, and an edit's, keep the words lines had before
+ * multi-choice asks, so a window on an older sitrep reads every single
+ * choice: `choice` for what it wants, and the option recommended as text.
+ * Only these lines know them; memory holds today's (see shapes.ts).
  */
 import { isSafeName } from './paths'
-import { ASK_KINDS, WANTS } from './shapes'
+import { ASK_KINDS, wantsIn, wantsWritten } from './shapes'
 import type { AskKind, Body, Entry, Finisher, SentReply, Verdict, Wants } from './types'
 import { upgraded, versionOf, type Raw, type Upgrade } from './versions'
 
@@ -27,6 +32,7 @@ export type Appended = {
 const VERDICTS: readonly Verdict[] = [
   'yes',
   'choose',
+  'tick',
   'answer',
   'comment',
   'ignore',
@@ -76,7 +82,8 @@ export const isCount = (value: unknown): value is number =>
 
 const isText: Check = value => typeof value === 'string'
 const isTexts: Check = value => Array.isArray(value) && value.every(isText)
-const isWants: Check = value => WANTS.includes(value as Wants)
+const isTextOrTexts: Check = value => isText(value) || isTexts(value)
+const isWants: Check = value => wantsIn(value) !== undefined
 const isAskKind: Check = value => ASK_KINDS.includes(value as AskKind)
 const isVerdict: Check = value => VERDICTS.includes(value as Verdict)
 const isFinisher: Check = value => FINISHERS.includes(value as Finisher)
@@ -100,7 +107,7 @@ const CHANGES: Record<string, Check> = {
   title: maybe(isText),
   where: maybe(isText),
   options: maybe(isTexts),
-  recommended: maybe(isText),
+  recommended: maybe(isTextOrTexts),
   needs: maybe(isText),
   ref: maybe(isText),
   text: maybe(isText),
@@ -123,7 +130,7 @@ const SHAPES: { [T in Body['type']]: Record<string, Check> } = {
     title: isText,
     where: maybe(isText),
     options: maybe(isTexts),
-    recommended: maybe(isText),
+    recommended: maybe(isTextOrTexts),
     needs: maybe(isText),
     ref: maybe(isText),
   },
@@ -137,6 +144,7 @@ const SHAPES: { [T in Body['type']]: Record<string, Check> } = {
     item: isText,
     verdict: isVerdict,
     option: maybe(isText),
+    ticked: maybe(isTexts),
     note: maybe(isText),
     to: maybe(isText),
   },
@@ -174,6 +182,65 @@ const fieldsIn = (shape: Record<string, Check>, raw: Raw): Raw | undefined => {
   )
 }
 
+/** What an ask's line, or an edit's changes, says of the ask's shape in words of its own. */
+type Shaped = { wants?: Wants; recommended?: string[] }
+
+/** recommended as a line holds it, as a list: text, as a single choice's line holds its one, a list of one, and an empty text, which clears it, none. */
+const listedFrom = (held: string | string[]) =>
+  typeof held !== 'string' ? held : held === '' ? [] : [held]
+
+/** An ask's fields, or an edit's changes, as their line holds them, in today's words: `choice` as single, and recommended as a list. */
+const shapeRead = (fields: Raw): Raw => ({
+  ...fields,
+  ...(fields.wants === undefined ? {} : { wants: wantsIn(fields.wants) }),
+  ...(fields.recommended === undefined
+    ? {}
+    : { recommended: listedFrom(fields.recommended as string | string[]) }),
+})
+
+/**
+ * recommended as a line holds it: a multi-choice ask's as a list; else its
+ * one option as text, as lines held it before multi-choice asks, so an
+ * older reader reads a single choice's, and an edit to one, an empty text
+ * clearing it. An edit that does not say what its ask wants writes several
+ * as a list, which only a multi-choice takes.
+ */
+const recommendedWritten = (recommended: readonly string[], wants: Wants | undefined) =>
+  wants === 'multi' || recommended.length > 1 ? recommended : (recommended[0] ?? '')
+
+/** An ask's fields, or an edit's changes, as their line holds them: a single choice by its old name, and recommended as `recommendedWritten` writes it. */
+const shapeWritten = <T extends Shaped>(fields: T) => ({
+  ...fields,
+  ...(fields.wants === undefined ? {} : { wants: wantsWritten(fields.wants) }),
+  ...(fields.recommended === undefined
+    ? {}
+    : { recommended: recommendedWritten(fields.recommended, fields.wants) }),
+})
+
+/** A line's fields in today's words, read as `shapeRead` reads an ask's shape. */
+const readIn = (type: Body['type'], fields: Raw): Raw => {
+  switch (type) {
+    case 'ask':
+      return shapeRead(fields)
+    case 'edit':
+      return { ...fields, changes: shapeRead(fields.changes as Raw) }
+    default:
+      return fields
+  }
+}
+
+/** An entry as its line holds it, an ask's shape written as `shapeWritten` writes it. */
+const writtenOut = (entry: Entry) => {
+  switch (entry.type) {
+    case 'ask':
+      return shapeWritten(entry)
+    case 'edit':
+      return { ...entry, changes: shapeWritten(entry.changes) }
+    default:
+      return entry
+  }
+}
+
 /** A line's entry in today's shape, or undefined for a line that is torn, bad, or of a kind or version this reader does not know. */
 const decode = (line: string): Entry | undefined => {
   const raw = parseVersioned(line, UPGRADES)
@@ -188,7 +255,7 @@ const decode = (line: string): Entry | undefined => {
     return undefined
   }
 
-  return { v: raw.v, at: raw.at, seq: raw.seq, type: raw.type, ...fields } as Entry
+  return { v: raw.v, at: raw.at, seq: raw.seq, type: raw.type, ...readIn(raw.type, fields) } as Entry
 }
 
 /** A reply as a message in flight carries it, read as a reply line's fields are; undefined where one does not read. */
@@ -200,7 +267,7 @@ export const parseEntries = (text: string): Entry[] =>
   text.split('\n').map(decode).filter(entry => entry !== undefined)
 
 /** An entry as one line of its file, newline included. */
-export const serialise = (entry: Entry) => `${JSON.stringify(entry)}\n`
+export const serialise = (entry: Entry) => `${JSON.stringify(writtenOut(entry))}\n`
 
 /**
  * What goes before lines appended to a file's text: a newline ending a last

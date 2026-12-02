@@ -12,7 +12,7 @@ import Testing
 struct AnswersTests {
     private static let heldAt = Date(timeIntervalSince1970: 1_792_486_181)
     private static let approve = Answering(.words("Approve"), to: "k1", of: "sr-4t2kq8", wanting: .yes)
-    private static let ignore = Answering(.ignore, to: "k2", of: "sr-4t2kq8", wanting: .choice)
+    private static let ignore = Answering(.ignore, to: "k2", of: "sr-4t2kq8", wanting: .single)
     private static let explain = AskOf(session: "sr-4t2kq8", ask: "k1")
 
     @Test func aHeldAnswerGoesTwoSecondsOn() async {

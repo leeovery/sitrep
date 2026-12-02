@@ -18,8 +18,8 @@
  *   session's name, or the login shell's.
  * - A Needs you row carries the asks the view answers (core's
  *   `answerableAsks`), each with the answers its digits send: a yes its
- *   yes; a choice its options, Claude's pick first; a words ask none. Each
- *   is aged as its line on the row is.
+ *   yes; a single choice its options, Claude's pick first; a words ask or
+ *   a multi-choice none. Each is aged as its line on the row is.
  * - The band's row's asks, open under it, say which is shown, and whether
  *   Snooze offers a time for it, as the row's snooze menu decides.
  * - An answer sending says its ask and its answer, and its ring, which
@@ -59,7 +59,7 @@ export type PanelAsk = {
   id: string
   title: string
   wants: Wants
-  /** A yes its yes; a choice its options, Claude's pick first; none for a words ask, or a choice with no options. */
+  /** A yes its yes; a single choice its options, Claude's pick first; none for a words ask, a multi-choice, or a single choice with no options. */
   answers: string[]
   /** Each answer as its digit sends it, in the same order: the board's own words, uncleaned, as `sitrep answer` takes them. */
   sends: string[]
@@ -244,23 +244,24 @@ const asksOf = (row: Row | SnoozedRow) => {
   return row.section === 'yourTurn' || asks.length > 0 ? { asks } : {}
 }
 
-/** What an ask's digits send: a yes its yes; a choice its options, Claude's pick first; none for words. */
+/** What an ask's digits send: a yes its yes; a single choice its options, Claude's pick first; none for words or a multi-choice. */
 const sendsOf = (ask: Ask): string[] => {
   switch (ask.wants) {
     case 'yes':
       return [yesOf(ask)]
-    case 'choice':
-      return [...pickFirst(ask.options ?? [], ask.recommended)]
+    case 'single':
+      return pickFirst(ask.options ?? [], ask.recommended)
+    case 'multi':
     case 'words':
       return []
   }
 }
 
-/** An ask's answers as it sends them and as they read, and Claude's pick, a choice's, first among them. */
+/** An ask's answers as it sends them and as they read, and Claude's pick, a single choice's, first among them. */
 const answersOf = (ask: Ask): Pick<PanelAsk, 'answers' | 'sends' | 'pick'> => {
-  const { options = [], recommended } = ask
+  const { options = [], recommended = [] } = ask
   const sends = sendsOf(ask)
-  const pick = ask.wants === 'choice' && recommended !== undefined && options.includes(recommended) ? recommended : undefined
+  const pick = ask.wants === 'single' ? recommended.find(each => options.includes(each)) : undefined
 
   return { answers: sends.map(cleaned), sends, ...(pick === undefined ? {} : { pick: cleaned(pick) }) }
 }

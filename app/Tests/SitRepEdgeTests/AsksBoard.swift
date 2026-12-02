@@ -16,13 +16,13 @@ enum AsksBoard {
 
     /// The choice, its line 4 minutes old though it was posted long before, reopened since.
     static let choice = WatchLine.Ask(
-        id: "k1", wants: .choice, yes: nil, title: "Thread replies, or keep them flat?", options: ["Threaded", "Flat"],
-        recommended: "Threaded", at: at - 600 * minute
+        id: "k1", wants: .single, yes: nil, title: "Thread replies, or keep them flat?", options: ["Threaded", "Flat"],
+        recommended: ["Threaded"], at: at - 600 * minute
     )
     /// The same choice of three, on the board with Help desk redesign alone.
     static let choiceOfThree = WatchLine.Ask(
-        id: "k1", wants: .choice, yes: nil, title: "Thread replies, or keep them flat?",
-        options: ["Threaded", "Flat", "Nested"], recommended: "Threaded", at: at - 600 * minute
+        id: "k1", wants: .single, yes: nil, title: "Thread replies, or keep them flat?",
+        options: ["Threaded", "Flat", "Nested"], recommended: ["Threaded"], at: at - 600 * minute
     )
     static let yes = WatchLine.Ask(id: "k2", wants: .yes, yes: "Approve", title: "Review Tickets & Replies, round 1")
     static let mapping = WatchLine.Ask(id: "k1", wants: .yes, yes: "Map", title: "Map the columns by their names?")

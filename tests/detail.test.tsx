@@ -18,7 +18,7 @@ const FOLD =
 const TITLED = /^● Move the pilot's results into the spreadsheet +now$/
 
 const DECIDE = {
-  wants: 'choice',
+  wants: 'single',
   title: 'Keep the ledger 400 days, or forever?',
   where: 'In Paper: page round 1',
   options: ['400 days', 'Forever'],

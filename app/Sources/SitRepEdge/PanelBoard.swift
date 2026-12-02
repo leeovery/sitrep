@@ -25,9 +25,9 @@ public struct PanelBoard: Equatable, Sendable {
     public let pulses: Set<Need>
     /// While the board is stale, when it was last known current, "as of 12:04".
     public let asOf: String?
-    /// The asks the asks panel answers, a yes, a choice or a words ask, by their Needs you rows' sessions: each row's
-    /// asks waiting on Lee, in its lines' order, the newest first, each timed as its line is. A row of Claude Code's
-    /// own prompts alone has none, and so no arrow.
+    /// The asks the asks panel answers, a yes, a single or multi-choice or a words ask, by their Needs you rows'
+    /// sessions: each row's asks waiting on Lee, in its lines' order, the newest first, each timed as its line is. A
+    /// row of Claude Code's own prompts alone has none, and so no arrow.
     public let asks: [String: [PanelAsk]]
 
     /// Until `watch` prints its first line.
@@ -199,18 +199,20 @@ private extension Session.Line {
 }
 
 private extension PanelAsk {
-    /// An ask as the asks panel answers it: a yes by its one button, a choice by its options, a words ask in Claude;
-    /// timed as its line on the row is.
+    /// An ask as the asks panel answers it: a yes by its one button, a single choice by its options, a multi-choice
+    /// or a words ask in Claude; timed as its line on the row is.
     init(_ ask: Board.Ask, of line: Board.Row.Line) {
         let (wants, answers): (Wants, [String]) = switch ask.wants {
         case .yes: (.yes, ask.yes.map { [$0] } ?? [])
-        case .choice: (.choice, ask.options)
+        case .single: (.single, ask.options)
+        case .multi: (.multi, [])
         case .words: (.words, [])
         }
 
         self.init(
             id: ask.id, title: ask.title, wants: wants, answers: answers,
-            recommended: ask.wants == .choice ? ask.recommended : nil, since: line.since.timeIntervalSince1970 * 1000
+            recommended: ask.wants == .single ? ask.recommended.first : nil,
+            since: line.since.timeIntervalSince1970 * 1000
         )
     }
 }
@@ -220,7 +222,8 @@ extension PanelAsk.Wants {
     public var shape: Board.Ask.Wants {
         switch self {
         case .yes: .yes
-        case .choice: .choice
+        case .single: .single
+        case .multi: .multi
         case .words: .words
         }
     }

@@ -29,7 +29,7 @@ import {
   W1,
   type RowMade,
 } from './data'
-import { beat, choiceAsk, file, reply, snooze, wordsAsk, yesAsk, type Line } from './lines'
+import { beat, choiceAsk, file, multiAsk, reply, snooze, wordsAsk, yesAsk, type Line } from './lines'
 import { inZone, LONDON, wallClock } from './zoned'
 
 const NOW = T0 + DAY
@@ -349,8 +349,9 @@ const prompting = (since: number) => ({
   [W1]: beat(W1, { attachedAt: T0, seenAt: ASKED_NOW, version: '0.2.0', state: { is: 'permission', since, tool: { name: 'Bash', subject: 'ls' } } }),
 })
 
-test("a row's asks the view answers are its board asks waiting on you, a yes, a choice or a words ask, in the row's order, newest first, each aged as its line", () => {
+test("a row's asks the view answers are its board asks waiting on you, a yes, a single or multi-choice or a words ask, in the row's order, newest first, each aged as its line; a multi-choice has no answers, as words", () => {
   const session = helpDesk([
+    [T0 - MIN, multiAsk('k0', 'Choose the pages to rewrite', ['Inbox', 'Settings'], ['Inbox'])],
     [T0, wordsAsk('k1', 'Which office moves first?')],
     [ASKED_NOW - 12 * MIN, yesAsk('k2', 'Approve the rota', 'Approve')],
     [ASKED_NOW - 4 * MIN, choiceAsk('k3', 'Thread replies, or keep them flat?', ['Flat', 'Threaded', 'Flat, with a quote'], 'Threaded')],
@@ -360,7 +361,7 @@ test("a row's asks the view answers are its board asks waiting on you, a yes, a 
     {
       id: 'k3',
       title: 'Thread replies, or keep them flat?',
-      wants: 'choice',
+      wants: 'single',
       answers: ['Threaded', 'Flat', 'Flat, with a quote'],
       sends: ['Threaded', 'Flat', 'Flat, with a quote'],
       pick: 'Threaded',
@@ -368,6 +369,7 @@ test("a row's asks the view answers are its board asks waiting on you, a yes, a 
     },
     { id: 'k2', title: 'Approve the rota', wants: 'yes', answers: ['Approve'], sends: ['Approve'], age: '12m' },
     { id: 'k1', title: 'Which office moves first?', wants: 'words', answers: [], sends: [], age: '1h' },
+    { id: 'k0', title: 'Choose the pages to rewrite', wants: 'multi', answers: [], sends: [], age: '1h' },
   ])
 })
 
@@ -428,12 +430,12 @@ test("an ask's title and answers are cleaned of control characters, as the board
 
 test('an answer sending says its row, its ask and its answer, and its ring, a quarter more of it filled each half second of its two; an ignore says no answer', () => {
   const feed = boardWith(helpDesk([[T0, choiceAsk('k1', 'Which layout?', ['Flat', 'Threaded'])]]))
-  const sending: HeldAnswer = { row: META.id, session: META.id, ask: 'k1', wants: 'choice', answer: { words: 'Threaded', sends: 'Threaded' }, at: ASKED_NOW }
+  const sending: HeldAnswer = { row: META.id, session: META.id, ask: 'k1', wants: 'single', answer: { words: 'Threaded', sends: 'Threaded' }, at: ASKED_NOW }
   const at = (ms: number, held = sending) => viewOf(feed, { ...STATE, sending: held }, ASKED_NOW + ms, NONE).sending
 
   expect(at(0)).toEqual({ row: META.id, ask: 'k1', answer: { words: 'Threaded', sends: 'Threaded' }, ring: '◔' })
   expect([-1, 499, 500, 1_000, 1_499, 1_500, 1_999, 2_500].map(ms => at(ms)?.ring)).toEqual(['◔', '◔', '◑', '◕', '◕', '●', '●', '●'])
-  expect(at(0, { row: META.id, session: META.id, ask: 'k1', wants: 'choice', at: ASKED_NOW })).toEqual({ row: META.id, ask: 'k1', ring: '◔' })
+  expect(at(0, { row: META.id, session: META.id, ask: 'k1', wants: 'single', at: ASKED_NOW })).toEqual({ row: META.id, ask: 'k1', ring: '◔' })
   expect(viewOf(feed, STATE, ASKED_NOW, NONE).sending).toBeUndefined()
 })
 

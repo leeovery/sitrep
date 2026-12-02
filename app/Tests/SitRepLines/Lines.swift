@@ -24,6 +24,9 @@ import Foundation
 /// and tmux pane. No row moved: each line keeps its printed order.
 ///
 /// On 26 November 2026 every row lost its `letters`, the strip's, as the CLI did.
+///
+/// On 1 December 2026 each ask's `wants` of `choice` became `single`, as the CLI's did once an ask could want any of
+/// its options, every other field as printed.
 public enum Lines {
     /// A line of `sitrep watch`, as the CLI printed it but pretty: Lee's board of 19 October 2026 cut to three
     /// sessions, an ask, a permission prompt and a turn, the prompt new on it, and moved to version 3 as the lines

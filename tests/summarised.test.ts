@@ -218,9 +218,9 @@ test('a refused call carries nothing, and what it left untold rides the next cal
   await w.turnStarts('Carry on.')
   await m.streams(thinking(SUMMARY, NARRATION))
 
-  const refused = await w.call('ask', { wants: 'choice', title: 'Keep it?', options: ['Keep'] })
+  const refused = await w.call('ask', { wants: 'single', title: 'Keep it?', options: ['Keep'] })
   const next = await w.call('ask', {
-    wants: 'choice',
+    wants: 'single',
     title: 'Keep it?',
     options: ['Keep', 'Drop'],
   })

@@ -23,16 +23,16 @@ import { terminal } from './terminal'
 
 const OPTIONS = ['Ship it', 'Redraw', 'Hold off']
 
-const FRAMES = { wants: 'choice', title: 'Ship round 2, or redraw?', options: OPTIONS }
+const FRAMES = { wants: 'single', title: 'Ship round 2, or redraw?', options: OPTIONS }
 
-/** A choice ask Claude posted recommending one of its options. */
+/** A single-choice ask Claude posted recommending one of its options. */
 const recommending = (id: string, recommended: string): Body => ({
   type: 'ask',
   id,
-  wants: 'choice',
+  wants: 'single',
   title: FRAMES.title,
   options: OPTIONS,
-  recommended,
+  recommended: [recommended],
 })
 
 const edit = (item: string, changes: Changes): Body => ({ type: 'edit', item, changes })
@@ -136,33 +136,39 @@ test('options are read with their markers stripped, an option given twice so kep
 test('two options that become one once stripped, leaving too few, are refused naming the repeat, on post and on edit', () => {
   const collapsing = { ...FRAMES, options: ['Ship it', 'Ship it (recommended)'] }
   const refused =
-    'A choice ask needs at least 2 options: “Ship it” is given twice, once marked recommended.'
+    'A single-choice ask needs at least 2 options: “Ship it” is given twice, once marked recommended.'
 
   expect(refusal(checkAsk(collapsing))).toBe(refused)
   expect(refusal(checkEdit(SESSION, { item: 'k2', options: collapsing.options }))).toBe(refused)
   expect(value(checkAsk({ ...FRAMES, options: [...collapsing.options, 'Redraw'] }))).toMatchObject({
     options: ['Ship it', 'Redraw'],
-    recommended: 'Ship it',
+    recommended: ['Ship it'],
   })
 })
 
-test('a recommended that is not text is refused on post, as on edit', () => {
+test('a recommended that is neither text nor a list of it is refused on post, as on edit', () => {
   expect(refusal(checkAsk({ ...FRAMES, recommended: 1 }))).toBe(
-    'recommended is text: one of the options, in its words.',
+    'recommended is the option you lean toward, in its words, or on a multi-choice ask a list of them.',
+  )
+  expect(refusal(checkAsk({ ...FRAMES, recommended: ['Redraw', 2] }))).toBe(
+    'recommended is the option you lean toward, in its words, or on a multi-choice ask a list of them.',
   )
   expect(refusal(checkEdit(SESSION, { item: 'k1', recommended: 1 }))).toBe(
     'An edit cannot leave recommended empty or of the wrong kind.',
   )
 })
 
-test("a choice ask takes recommended, one of its options in its words, and Claude's order of options is kept", () => {
+test("a single-choice ask takes recommended, one of its options in its words, as text or a list of one, and Claude's order of options is kept", () => {
   expect(value(checkAsk({ ...FRAMES, recommended: ' Hold\noff ' }))).toEqual({
     type: 'ask',
-    wants: 'choice',
+    wants: 'single',
     title: FRAMES.title,
     options: OPTIONS,
-    recommended: 'Hold off',
+    recommended: ['Hold off'],
   })
+  expect(value(checkAsk({ ...FRAMES, recommended: ['Hold off'] }))?.recommended).toEqual([
+    'Hold off',
+  ])
   expect(value(checkAsk(FRAMES))?.recommended).toBeUndefined()
   expect(value(checkAsk({ ...FRAMES, recommended: ' ' }))?.recommended).toBeUndefined()
 })
@@ -170,17 +176,17 @@ test("a choice ask takes recommended, one of its options in its words, and Claud
 test('a marker Claude types in an option is read as recommended and stripped from the option; the order is kept', () => {
   expect(
     value(checkAsk({ ...FRAMES, options: ['Ship it', 'Redraw (Recommended)', 'Hold off'] })),
-  ).toMatchObject({ options: OPTIONS, recommended: 'Redraw' })
+  ).toMatchObject({ options: OPTIONS, recommended: ['Redraw'] })
   expect(
     value(
       checkAsk({ ...FRAMES, options: ['Ship it [recommended]', 'Redraw'], recommended: 'Ship it' }),
     ),
-  ).toMatchObject({ options: ['Ship it', 'Redraw'], recommended: 'Ship it' })
+  ).toMatchObject({ options: ['Ship it', 'Redraw'], recommended: ['Ship it'] })
   expect(
     value(
       checkAsk({ ...FRAMES, options: ['Ship it', 'Redraw'], recommended: 'Redraw (recommended)' }),
     )?.recommended,
-  ).toBe('Redraw')
+  ).toEqual(['Redraw'])
   expect(
     value(checkAsk({ ...FRAMES, options: ['Use the recommended defaults', 'Pick my own'] })),
   ).toMatchObject({
@@ -192,9 +198,9 @@ test('a marker Claude types in an option is read as recommended and stripped fro
 test('recommended on a yes or a words ask, or naming none of the options, is refused in plain words', () => {
   expect(
     refusal(checkAsk({ wants: 'yes', yes: 'Go', title: 'Give the go', recommended: 'Go' })),
-  ).toBe('Only a choice ask takes recommended: one of its options.')
+  ).toBe('Only a single-choice or multi-choice ask takes recommended: the options you lean toward.')
   expect(refusal(checkAsk({ wants: 'words', title: 'Run it', recommended: 'Ship it' }))).toBe(
-    'Only a choice ask takes recommended: one of its options.',
+    'Only a single-choice or multi-choice ask takes recommended: the options you lean toward.',
   )
   expect(refusal(checkAsk({ ...FRAMES, recommended: 'Ship' }))).toBe(
     'recommended names one of the options, in its words: “Ship it”, “Redraw” or “Hold off”.',
@@ -218,32 +224,32 @@ test('two options marked, or one marked and recommended naming another, is refus
 
 test('an edit sets recommended, or clears it with an empty one; one naming no option, or on an ask that is no choice, is refused', () => {
   expect(value(checkEdit(SESSION, { item: 'k2', recommended: 'Drop it' }))?.changes).toEqual({
-    recommended: 'Drop it',
+    recommended: ['Drop it'],
   })
   expect(value(checkEdit(SESSION, { item: 'k1', recommended: ' ' }))?.changes).toEqual({
-    recommended: '',
+    recommended: [],
   })
   expect(refusal(checkEdit(SESSION, { item: 'k2', recommended: 'Ship it' }))).toBe(
     'recommended names one of the options, in its words: “Keep it” or “Drop it”.',
   )
   expect(refusal(checkEdit(SESSION, { item: 'k3', recommended: 'Go' }))).toBe(
-    'Only a choice ask takes recommended: one of its options.',
+    'Only a single-choice or multi-choice ask takes recommended: the options you lean toward.',
   )
   expect(
     value(
-      checkEdit(SESSION, { item: 'k3', wants: 'choice', options: ['A', 'B'], recommended: 'B' }),
+      checkEdit(SESSION, { item: 'k3', wants: 'single', options: ['A', 'B'], recommended: 'B' }),
     )?.changes,
-  ).toEqual({ wants: 'choice', options: ['A', 'B'], recommended: 'B' })
+  ).toEqual({ wants: 'single', options: ['A', 'B'], recommended: ['B'] })
   expect(
     refusal(checkEdit(SESSION, { item: 'k1', wants: 'yes', yes: 'Go', recommended: 'Ship it' })),
-  ).toBe('Only a choice ask takes recommended: one of its options.')
+  ).toBe('Only a single-choice or multi-choice ask takes recommended: the options you lean toward.')
 })
 
 test("an edit's options are stripped of their markers, the one marked read as recommended, under the same refusals", () => {
   expect(
     value(checkEdit(SESSION, { item: 'k2', options: ['Keep it', 'Drop it (recommended)'] }))
       ?.changes,
-  ).toEqual({ options: ['Keep it', 'Drop it'], recommended: 'Drop it' })
+  ).toEqual({ options: ['Keep it', 'Drop it'], recommended: ['Drop it'] })
   expect(
     value(
       checkEdit(SESSION, {
@@ -252,7 +258,7 @@ test("an edit's options are stripped of their markers, the one marked read as re
         recommended: 'Drop it',
       }),
     )?.changes,
-  ).toEqual({ options: ['Keep it', 'Drop it'], recommended: 'Drop it' })
+  ).toEqual({ options: ['Keep it', 'Drop it'], recommended: ['Drop it'] })
   expect(
     refusal(
       checkEdit(SESSION, {
@@ -286,11 +292,11 @@ test("an edit's options are stripped of their markers, the one marked read as re
 test('an ask keeps recommended as it folds; an edit changes it, and an empty one clears it', () => {
   const posted: Line = [T0, recommending('k1', 'Ship it')]
 
-  expect(askAfter(posted)).toMatchObject({ options: OPTIONS, recommended: 'Ship it' })
-  expect(askAfter(posted, [T0 + MIN, edit('k1', { recommended: 'Redraw' })])?.recommended).toBe(
-    'Redraw',
+  expect(askAfter(posted)).toMatchObject({ options: OPTIONS, recommended: ['Ship it'] })
+  expect(askAfter(posted, [T0 + MIN, edit('k1', { recommended: ['Redraw'] })])?.recommended).toEqual(
+    ['Redraw'],
   )
-  expect(askAfter(posted, [T0 + MIN, edit('k1', { recommended: '' })])?.recommended).toBeUndefined()
+  expect(askAfter(posted, [T0 + MIN, edit('k1', { recommended: [] })])?.recommended).toBeUndefined()
 })
 
 test('an edit changing the options keeps recommended while its option is among them, and drops it with its option', () => {
@@ -298,7 +304,7 @@ test('an edit changing the options keeps recommended while its option is among t
 
   expect(
     askAfter(posted, [T0 + MIN, edit('k1', { options: ['Redraw', 'Ship it'] })]),
-  ).toMatchObject({ options: ['Redraw', 'Ship it'], recommended: 'Ship it' })
+  ).toMatchObject({ options: ['Redraw', 'Ship it'], recommended: ['Ship it'] })
   expect(
     askAfter(posted, [T0 + MIN, edit('k1', { options: ['Redraw', 'Hold off'] })])?.recommended,
   ).toBeUndefined()
@@ -320,10 +326,10 @@ test('a line naming an option it does not offer recommends none; an old line wit
 
   const old = askAfter([T0, choiceAsk('k1', FRAMES.title, OPTIONS)])
 
-  expect(old).toMatchObject({ wants: 'choice', options: OPTIONS })
+  expect(old).toMatchObject({ wants: 'single', options: OPTIONS })
   expect(old !== undefined && 'recommended' in old && old.recommended !== undefined).toBe(false)
   expect(parseEntries(file([T0, recommending('k1', 'Ship it')]))[0]).toMatchObject({
-    recommended: 'Ship it',
+    recommended: ['Ship it'],
   })
 })
 
@@ -335,14 +341,14 @@ test('on an ask posted before markers were read, edit names an option without it
 
   for (const recommended of ['Ship it', 'Ship it (recommended)']) {
     expect(value(checkEdit(old, { item: 'k1', recommended }))?.changes, recommended).toEqual({
-      recommended: 'Ship it (recommended)',
+      recommended: ['Ship it (recommended)'],
     })
   }
 
   expect(
-    askAfter([T0, MARKED_BEFORE], [T0 + MIN, edit('k1', { recommended: 'Ship it (recommended)' })])
+    askAfter([T0, MARKED_BEFORE], [T0 + MIN, edit('k1', { recommended: ['Ship it (recommended)'] })])
       ?.recommended,
-  ).toBe('Ship it (recommended)')
+  ).toEqual(['Ship it (recommended)'])
 })
 
 test('re-sending such an option stores it stripped and keeps it recommended; a pick of it on its way survives, in the words Lee picked', () => {
@@ -351,15 +357,15 @@ test('re-sending such an option stores it stripped and keeps it recommended; a p
 
   expect(value(stripped)?.changes).toEqual({
     options: ['Ship it', 'Redraw'],
-    recommended: 'Ship it',
+    recommended: ['Ship it'],
   })
 
-  const recommendedBefore = edit('k1', { recommended: 'Ship it (recommended)' })
+  const recommendedBefore = edit('k1', { recommended: ['Ship it (recommended)'] })
   const resent = edit('k1', { options: ['Ship it', 'Redraw'] })
 
   expect(
     askAfter([T0, MARKED_BEFORE], [T0 + MIN, recommendedBefore], [T0 + 2 * MIN, resent]),
-  ).toMatchObject({ options: ['Ship it', 'Redraw'], recommended: 'Ship it' })
+  ).toMatchObject({ options: ['Ship it', 'Redraw'], recommended: ['Ship it'] })
 
   const picked = fold({
     logs: {
@@ -402,11 +408,11 @@ test('an edit leaving an ask without its recommended option, unnamed, is told; o
   const dropped = (item: string, changes: Changes) =>
     droppedRecommendation(SESSION, { type: 'edit', item, changes } satisfies EditBody)
 
-  expect(dropped('k1', { options: ['Redraw', 'Hold off'] })).toBe('Ship it')
-  expect(dropped('k1', { wants: 'yes', yes: 'Go' })).toBe('Ship it')
+  expect(dropped('k1', { options: ['Redraw', 'Hold off'] })).toEqual({ gone: ['Ship it'], kept: [] })
+  expect(dropped('k1', { wants: 'yes', yes: 'Go' })).toEqual({ gone: ['Ship it'], kept: [] })
   expect(dropped('k1', { options: ['Hold off', 'Ship it'] })).toBeUndefined()
   expect(dropped('k1', { title: 'Ship it?' })).toBeUndefined()
-  expect(dropped('k1', { options: ['Redraw', 'Hold off'], recommended: '' })).toBeUndefined()
+  expect(dropped('k1', { options: ['Redraw', 'Hold off'], recommended: [] })).toBeUndefined()
   expect(dropped('k2', { options: ['Keep', 'Drop'] })).toBeUndefined()
 })
 
@@ -414,10 +420,10 @@ test('the board text names the option recommended once, beside the options; an a
   const text = boardText(SESSION)
 
   expect(text).toContain(
-    '- k1 wants a choice, waiting on the user: Ship round 2, or redraw?; options: Ship it | Redraw | Hold off; recommended: Ship it',
+    '- k1 wants one of its options, waiting on the user: Ship round 2, or redraw?; options: Ship it | Redraw | Hold off; recommended: Ship it',
   )
   expect(text).toContain(
-    '- k2 wants a choice, waiting on the user: Keep it, or drop it?; options: Keep it | Drop it\n',
+    '- k2 wants one of its options, waiting on the user: Keep it, or drop it?; options: Keep it | Drop it\n',
   )
   expect(text.match(/recommended/gi)).toHaveLength(1)
 })
@@ -432,7 +438,7 @@ test("Lee's message when he picks an option is unchanged by its being recommende
 
 test('an answer from outside Claude Code not among the options names them, the one recommended marked', () => {
   expect(refusal(checkAnswer(SESSION, { ask: 'k1', answer: 'Ship' }))).toBe(
-    'k1 wants a choice: answer it with “Ship it” (recommended), “Redraw” or “Hold off”.',
+    'k1 wants one of its options: answer it with “Ship it” (recommended), “Redraw” or “Hold off”.',
   )
   expect(value(checkAnswer(SESSION, { ask: 'k1', answer: 'Ship it' }))).toEqual({
     type: 'reply',
@@ -446,7 +452,7 @@ test('the CLI posts recommended with --recommended, reads a typed marker as it, 
   const t = terminal()
   const paths = t.seed(META)
   const session = ['--session', META.id]
-  const choice = ['ask', FRAMES.title, '--wants', 'choice']
+  const choice = ['ask', FRAMES.title, '--wants', 'single']
 
   await t.run(
     ...choice,
@@ -478,8 +484,8 @@ test('the CLI posts recommended with --recommended, reads a typed marker as it, 
       line.type === 'ask' && line.recommended,
     ]),
   ).toEqual([
-    [['Ship it', 'Redraw'], 'Redraw'],
-    [['Ship it', 'Redraw'], 'Ship it'],
+    [['Ship it', 'Redraw'], ['Redraw']],
+    [['Ship it', 'Redraw'], ['Ship it']],
   ])
   expect(refused).toEqual({
     exit: EXIT.refused,
@@ -488,12 +494,13 @@ test('the CLI posts recommended with --recommended, reads a typed marker as it, 
   })
 })
 
-test("the options SitRep offers to press put Claude's pick first, the rest in Claude's order; with no pick, or one not among them, Claude's order alone", () => {
-  expect(pickFirst(OPTIONS, 'Hold off')).toEqual(['Hold off', 'Ship it', 'Redraw'])
-  expect(pickFirst(OPTIONS, 'Ship it')).toEqual(OPTIONS)
+test("the options SitRep offers to press put Claude's picks first, then the rest, each in Claude's order; with no pick, or one not among them, Claude's order alone", () => {
+  expect(pickFirst(OPTIONS, ['Hold off'])).toEqual(['Hold off', 'Ship it', 'Redraw'])
+  expect(pickFirst(OPTIONS, ['Ship it'])).toEqual(OPTIONS)
+  expect(pickFirst(OPTIONS, ['Hold off', 'Redraw'])).toEqual(['Redraw', 'Hold off', 'Ship it'])
   expect(pickFirst(OPTIONS, undefined)).toEqual(OPTIONS)
-  expect(pickFirst(OPTIONS, 'Wait')).toEqual(OPTIONS)
-  expect(pickFirst([], 'Wait')).toEqual([])
+  expect(pickFirst(OPTIONS, ['Wait'])).toEqual(OPTIONS)
+  expect(pickFirst([], ['Wait'])).toEqual([])
 })
 
 test("board prints the option recommended once, in Claude's order, and board --json gives it, first among the options, null where an ask recommends none", async () => {

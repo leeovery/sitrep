@@ -36,12 +36,12 @@ test('the ask tool takes recommended, and reads a marker Claude types as it, str
   })
 
   expect(parseEntries(w.text(paths.log(W1))).filter(line => line.type === 'ask')).toMatchObject([
-    { id: named, options: THREE_WAY.options, recommended: 'Redraw' },
-    { id: marked, options: THREE_WAY.options, recommended: 'Hold off' },
+    { id: named, options: THREE_WAY.options, recommended: ['Redraw'] },
+    { id: marked, options: THREE_WAY.options, recommended: ['Hold off'] },
   ])
   expect(asksOf(w).map(ask => [ask.id, ask.recommended])).toEqual([
-    [named, 'Redraw'],
-    [marked, 'Hold off'],
+    [named, ['Redraw']],
+    [marked, ['Hold off']],
   ])
   expect((await w.call('ask', { ...THREE_WAY, recommended: 'Ship' })).deny).toBe(
     'recommended names one of the options, in its words: “Ship it”, “Redraw” or “Hold off”.',
@@ -49,7 +49,7 @@ test('the ask tool takes recommended, and reads a marker Claude types as it, str
   expect(
     (await w.call('ask', { wants: 'yes', yes: 'Go', title: 'Give the go', recommended: 'Go' }))
       .deny,
-  ).toBe('Only a choice ask takes recommended: one of its options.')
+  ).toBe('Only a single-choice or multi-choice ask takes recommended: the options you lean toward.')
 })
 
 test('edit sets recommended or clears it; one changing the options keeps it while its option stays, and says so where it goes', async ($, on) => {
@@ -63,19 +63,19 @@ test('edit sets recommended or clears it; one changing the options keeps it whil
   expect((await w.call('edit', { item: id, options: ['Redraw', 'Ship it'] })).result).toBe(
     `Edited ${id}.`,
   )
-  expect(recommended()).toBe('Ship it')
+  expect(recommended()).toEqual(['Ship it'])
   expect((await w.call('edit', { item: id, options: ['Redraw', 'Hold off'] })).result).toBe(
     `Edited ${id}. Its recommended option “Ship it” is gone, so it recommends none now.`,
   )
   expect(recommended()).toBeUndefined()
   expect((await w.call('edit', { item: id, recommended: 'Hold off' })).result).toBe(`Edited ${id}.`)
-  expect(recommended()).toBe('Hold off')
+  expect(recommended()).toEqual(['Hold off'])
   expect((await w.call('edit', { item: id, recommended: '' })).result).toBe(`Edited ${id}.`)
   expect(recommended()).toBeUndefined()
   expect(
     (await w.call('edit', { item: id, options: ['Redraw [recommended]', 'Hold off'] })).result,
   ).toBe(`Edited ${id}.`)
-  expect(asksOf(w)[0]).toMatchObject({ options: ['Redraw', 'Hold off'], recommended: 'Redraw' })
+  expect(asksOf(w)[0]).toMatchObject({ options: ['Redraw', 'Hold off'], recommended: ['Redraw'] })
 })
 
 test("edit's answer says the recommendation went exactly where the folded ask lost it unnamed: a reshape, an option removed; never where it moved or was cleared by name", async ($, on) => {
@@ -124,7 +124,7 @@ test('edit clearing recommended while its options mark one is refused', async ($
   ).toBe(
     'Recommend one option: “Redraw” is marked recommended in the options, and recommended says otherwise.',
   )
-  expect(asksOf(w)[0]).toMatchObject({ options: THREE_WAY.options, recommended: 'Ship it' })
+  expect(asksOf(w)[0]).toMatchObject({ options: THREE_WAY.options, recommended: ['Ship it'] })
 })
 
 test('the board tool reads back which option is recommended, once', async ($, on) => {
@@ -136,7 +136,7 @@ test('the board tool reads back which option is recommended, once', async ($, on
   const board = String((await w.call('board')).result)
 
   expect(board).toContain(
-    `- ${id} wants a choice, waiting on the user: Ship round 2, or redraw?; options: Ship it | Redraw | Hold off; recommended: Redraw`,
+    `- ${id} wants one of its options, waiting on the user: Ship round 2, or redraw?; options: Ship it | Redraw | Hold off; recommended: Redraw`,
   )
   expect(board.match(/recommended/gi)).toHaveLength(1)
 })
@@ -147,9 +147,9 @@ test('the ask and edit tools take recommended, and ask Claude to give it wheneve
     (spec?.inputSchema?.properties as Record<string, { description: string }> | undefined)
       ?.recommended?.description
 
-  expect(property(ask)).toContain('Give it whenever you lean toward one')
+  expect(property(ask)).toContain('Give it whenever you lean')
   expect(property(edit)).toContain('"" clears it.')
-  expect(ask?.description).toContain('giving recommended whenever you lean toward one')
+  expect(ask?.description).toContain('give recommended whenever you lean toward any')
   expect(ask?.description).toContain('never the word in an option')
 })
 

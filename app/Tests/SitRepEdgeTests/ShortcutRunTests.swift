@@ -172,7 +172,7 @@ struct ShortcutRunTests {
     @Test(arguments: [NotchStyle.meniscus, .card], [false, true])
     func theOutwardArrowAsThePanelPoursOpensTheAsksPanel(style: NotchStyle, right: Bool) throws {
         let setting = Self.setting(style, right: right), run = Self.closed(setting)
-        let threaded = Answering(.words("Threaded"), to: "k1", of: AsksBoard.helpDesk, wanting: .choice)
+        let threaded = Answering(.words("Threaded"), to: "k1", of: AsksBoard.helpDesk, wanting: .single)
 
         run.summon(Self.at(run, Self.away, setting))
         #expect(Self.press(right ? .right : .left, run, Self.away, setting) == nil && run.asksShown == nil)
@@ -397,7 +397,7 @@ struct ShortcutRunTests {
     @Test(arguments: [PanelKey.enter, .open])
     func returnOrOTheTapEndedTheHoldWithClosesItThoughTheSendingLineShowsBy(_ key: PanelKey) throws {
         let setting = Self.setting(), run = try Self.summoned()
-        let threaded = Answering(.words("Threaded"), to: "k1", of: AsksBoard.helpDesk, wanting: .choice)
+        let threaded = Answering(.words("Threaded"), to: "k1", of: AsksBoard.helpDesk, wanting: .single)
         let now = Date(timeIntervalSince1970: Double(AsksBoard.at) / 1000)
 
         #expect(Self.press(.right, run) == .asks)
@@ -415,7 +415,7 @@ struct ShortcutRunTests {
     @Test(arguments: [PanelKey.enter, .open])
     func returnOrOWhileSendingKeepsThePanelAndTheHold(_ key: PanelKey) throws {
         let setting = Self.setting(), run = try Self.summoned()
-        let threaded = Answering(.words("Threaded"), to: "k1", of: AsksBoard.helpDesk, wanting: .choice)
+        let threaded = Answering(.words("Threaded"), to: "k1", of: AsksBoard.helpDesk, wanting: .single)
         let now = Date(timeIntervalSince1970: Double(AsksBoard.at) / 1000)
 
         #expect(Self.press(.right, run) == .asks)
@@ -453,7 +453,7 @@ struct ShortcutRunTests {
     /// a moment late neither closes the panel nor reaches the window in front.
     @Test func commandZStaysThePanelsThroughTheBeatAfterTheSendingLineGoes() throws {
         let setting = Self.setting(), run = try Self.summoned()
-        let threaded = Answering(.words("Threaded"), to: "k1", of: AsksBoard.helpDesk, wanting: .choice)
+        let threaded = Answering(.words("Threaded"), to: "k1", of: AsksBoard.helpDesk, wanting: .single)
         let now = Date(timeIntervalSince1970: Double(AsksBoard.at) / 1000)
 
         #expect(Self.press(.right, run) == .asks)

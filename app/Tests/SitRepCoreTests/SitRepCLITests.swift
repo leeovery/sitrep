@@ -151,11 +151,11 @@ struct SitRepCLITests {
     /// With what the ask wanted as Lee saw it, which the CLI refuses should the ask want something else by then.
     @Test func answerRunsAnswerOfTheAskOfTheSessionWithItsWords() async {
         let (cli, programs) = Self.cli(Self.exited(0))
-        let answering = Answering(.words("By change"), to: "k2", of: "sr-4t2kq8", wanting: .choice)
+        let answering = Answering(.words("By change"), to: "k2", of: "sr-4t2kq8", wanting: .single)
 
         #expect(await cli.answer(answering) == .written)
         #expect(programs.all.map(\.arguments) == [
-            ["answer", "--session", "sr-4t2kq8", "--wants", "choice", "--", "k2", "By change"],
+            ["answer", "--session", "sr-4t2kq8", "--wants", "single", "--", "k2", "By change"],
         ])
         #expect(programs.all.map(\.limit) == [10])
     }

@@ -263,7 +263,7 @@ test('a reply to another session whose item changed since is left in Ready to se
   ledger.write({
     type: 'edit',
     item: 'k3',
-    changes: { wants: 'choice', options: ['Now', 'Later'] },
+    changes: { wants: 'single', options: ['Now', 'Later'] },
   })
   await ui.press({ key: 'send' })
 
@@ -300,7 +300,7 @@ test('a sent reply whose item changed before it went in shows there as not deliv
   ledger.write({
     type: 'edit',
     item: 'k3',
-    changes: { wants: 'choice', options: ['Now', 'Later'] },
+    changes: { wants: 'single', options: ['Now', 'Later'] },
   })
   ledger.beat()
   await w.clock.advance(AROUND_MS)
@@ -327,7 +327,7 @@ test('a snooze.json whose time is no text still lets each look settle what was s
 
   await answer(ui, LEDGER.id, 'k3')
   await ui.press({ key: 'send' })
-  ledger.write({ type: 'edit', item: 'k3', changes: { wants: 'choice', options: ['Now', 'Later'] } })
+  ledger.write({ type: 'edit', item: 'k3', changes: { wants: 'single', options: ['Now', 'Later'] } })
   ledger.beat()
   await w.clock.advance(AROUND_MS)
   expect(w.state.sent).toHaveLength(1)
@@ -441,7 +441,7 @@ test('a sent reply Claude was given though its ask changed under it first shows 
   ledger.write({
     type: 'edit',
     item: 'k3',
-    changes: { wants: 'choice', options: ['Now', 'Later'] },
+    changes: { wants: 'single', options: ['Now', 'Later'] },
   })
   ledger.write(delivered(letter?.id ?? ''))
   await w.clock.advance(AROUND_MS)
@@ -527,7 +527,7 @@ test('a send that carries nothing, some of its replies changed under them and ot
   ledger.write({
     type: 'edit',
     item: 'k3',
-    changes: { wants: 'choice', options: ['Now', 'Later'] },
+    changes: { wants: 'single', options: ['Now', 'Later'] },
   })
   themes.write(resolve('k4'))
   await ui.press({ key: 'send' })

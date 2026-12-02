@@ -367,7 +367,7 @@ test('an edit leaving the reply in flight unfit leaves it out, the ask waiting o
   const toChoice: Body = {
     type: 'edit',
     item: 'k1',
-    changes: { wants: 'choice', options: ['A', 'B'] },
+    changes: { wants: 'single', options: ['A', 'B'] },
   }
   const toYes: Body = { type: 'edit', item: 'k1', changes: { wants: 'yes', yes: 'Approve' } }
   const unfit = sessionOf([REVIEW, ...whileWaiting(toChoice)], windowOn(W1, sending(YES)))
@@ -397,7 +397,7 @@ test("a reply in flight is settled only by its item as it stands: closed by Clau
 
     return item === undefined ? 'no item' : settledBy(item, reply)
   }
-  const edit = (wants: 'choice' | 'yes'): Body => ({
+  const edit = (wants: 'single' | 'yes'): Body => ({
     type: 'edit',
     item: 'k1',
     changes: wants === 'yes' ? { wants } : { wants, options: ['A', 'B'] },
@@ -412,9 +412,9 @@ test("a reply in flight is settled only by its item as it stands: closed by Clau
   expect(settled(YES, closed), 'closed by Claude').toBe('resolved')
   expect(settled(comment, closed), 'a comment too').toBe('resolved')
   expect(settled(YES, [...closed, ...whileWaiting(reopen('k1'))]), 'reopened').toBeUndefined()
-  expect(settled(YES, [REVIEW, ...whileWaiting(edit('choice'))]), 'edited past it').toBe('changed')
+  expect(settled(YES, [REVIEW, ...whileWaiting(edit('single'))]), 'edited past it').toBe('changed')
   expect(
-    settled(YES, [REVIEW, ...whileWaiting(edit('choice'), edit('yes'))]),
+    settled(YES, [REVIEW, ...whileWaiting(edit('single'), edit('yes'))]),
     'edited back',
   ).toBeUndefined()
   expect(settled(YES, answered, said, fromTheCli(CLAIMED + 1)), 'answered first').toBe('answered')

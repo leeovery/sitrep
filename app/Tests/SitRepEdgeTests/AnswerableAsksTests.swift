@@ -7,8 +7,8 @@ import Testing
 
 /// The asks the asks panel answers, as the board gives them to the panel (DESIGN, "Answering from the panel"): each
 /// Needs you row's asks, taken from its lines in their order, each timed as its line is; a yes by its one button, a
-/// choice by its options and Claude's pick, a words ask, or a choice with no options, with none, answered in Claude;
-/// and none for a row of Claude Code's own prompts, nor for a turn's or a working row.
+/// single choice by its options and Claude's pick, a words ask, a multi-choice, or a single choice with no options,
+/// with none, answered in Claude; and none for a row of Claude Code's own prompts, nor for a turn's or a working row.
 @Suite(.backstop)
 struct AnswerableAsksTests {
     private static let board = AsksBoard.board()
@@ -35,18 +35,45 @@ struct AnswerableAsksTests {
         #expect(asks[0].answers.isEmpty)
     }
 
+    /// A multi-choice offers none of its options, nor Claude's picks among them: it is answered in Claude, as a words
+    /// ask is, and says it wants any of its options for its ignore to pass on.
+    @Test func aMultiChoiceOffersNoAnswersNorAPick() throws {
+        let session = AsksBoard.helpDesk, title = "Choose the pages to rewrite"
+        let ask = WatchLine.Ask(
+            id: "k1", wants: .multi, yes: nil, title: title, options: ["Inbox", "Settings"], recommended: ["Inbox"]
+        )
+        let row = WatchLine.Row(
+            session: session, name: "Help desk redesign", projectName: "Northwind",
+            lines: [.init("ask:\(session):k1", .ask, ask: "k1", first: .init(lead: title), since: AsksBoard.ago(4))]
+        )
+        let project = WatchLine.Project(name: "Northwind", sessions: [
+            WatchLine.Session(id: session, name: "Help desk redesign", state: .needsYou, asks: [ask]),
+        ])
+        var last = LastBoard()
+
+        _ = last.hear(
+            .line(WatchLine(at: AsksBoard.at, rows: [row], projects: [project]).text),
+            at: Date(timeIntervalSince1970: Double(AsksBoard.at) / 1000)
+        )
+
+        let asks = try #require(PanelBoard(last).asks[session])
+
+        #expect(asks.map(\.wants.shape) == [.multi])
+        #expect(asks[0].answers.isEmpty && asks[0].recommended == nil)
+    }
+
     /// What each wants, as the board says it, for its answer to pass on, so one reshaped since is refused.
     @Test func eachSaysWhatItWantsAsTheBoardSaysIt() throws {
         let helpDesk = try #require(Self.board.asks[AsksBoard.helpDesk])
         let shifts = try #require(Self.board.asks[AsksBoard.shifts])
 
-        #expect(helpDesk.map(\.wants.shape) == [.choice, .yes])
+        #expect(helpDesk.map(\.wants.shape) == [.single, .yes])
         #expect(shifts.map(\.wants.shape) == [.words])
     }
 
     @Test func aPickNotOfferedIsNone() {
         #expect(
-            PanelAsk(id: "k1", title: "Pick", wants: .choice, answers: ["A"], recommended: "B", since: 0).recommended
+            PanelAsk(id: "k1", title: "Pick", wants: .single, answers: ["A"], recommended: "B", since: 0).recommended
                 == nil
         )
     }

@@ -142,7 +142,7 @@ const UNDONE: Record<string, ((w: World, id: string) => Promise<unknown>)[]> = {
     (w, id) => w.call('reopen', { item: id, reason: 'One more look' }),
   ],
   'an edit then an edit back': [
-    (w, id) => w.call('edit', { item: id, wants: 'choice', options: ['Now', 'Later'] }),
+    (w, id) => w.call('edit', { item: id, wants: 'single', options: ['Now', 'Later'] }),
     (w, id) => w.call('edit', { item: id, wants: 'yes', yes: 'Approve' }),
   ],
 }
@@ -220,7 +220,7 @@ for (const source of SOURCES) {
     const w = world($, on)
     const { paths, id, ui } = await holding[source](w)
 
-    await w.call('edit', { item: id, wants: 'choice', options: ['Now', 'Later'] })
+    await w.call('edit', { item: id, wants: 'single', options: ['Now', 'Later'] })
     await w.clock.advance(LOOK)
 
     expect(w.flights(), 'held still, the turn running').toMatchObject([{ source, isHeld: true }])
@@ -437,7 +437,7 @@ test("inbox: of Lee's comment and his yes to one ask, held together, the yes an 
 
   expect(w.flights(), 'the yes closes the ask').toMatchObject([{ text: both, isHeld: true }])
 
-  await w.call('edit', { item: id, wants: 'choice', options: ['Now', 'Later'] })
+  await w.call('edit', { item: id, wants: 'single', options: ['Now', 'Later'] })
   await w.clock.advance(LOOK)
 
   expect(w.flights(), 'held whole, the turn running').toMatchObject([{ text: both }])

@@ -103,7 +103,7 @@ const EFFECTS: Array<[string, Verdict, { option?: string; note?: string }, AskSt
   ['k5', 'ignore', {}, 'ignored'],
 ]
 
-const SHAPES: Record<string, string> = { k2: 'choice', k5: 'words', k6: 'yes' }
+const SHAPES: Record<string, string> = { k2: 'single', k5: 'words', k6: 'yes' }
 
 for (const [id, verdict, extra, after] of EFFECTS) {
   const how = `${verdict}${extra.note === undefined ? '' : ' with words'}`
@@ -204,7 +204,7 @@ test('an ask written by its kind reads as the shape its kind maps to, any needin
     session.asks.map(({ id, wants, yes, options, needs }) => [id, wants, yes, options, needs]),
   ).toEqual([
     ['o1', 'yes', 'Approve', undefined, undefined],
-    ['o2', 'choice', undefined, ['400 days', 'Forever'], undefined],
+    ['o2', 'single', undefined, ['400 days', 'Forever'], undefined],
     ['o3', 'yes', 'It works', undefined, undefined],
     ['o4', 'yes', 'Done', undefined, undefined],
     ['o5', 'words', 'Done', undefined, "the command's output"],
@@ -251,8 +251,8 @@ test("an old edit changing an ask's kind, or what it needs back, reshapes it by 
     session.asks.map(({ id, wants, yes, options, needs }) => [id, wants, yes, options, needs]),
   ).toEqual([
     ['o1', 'words', 'Done', undefined, 'the exit code'],
-    ['o2', 'choice', undefined, ['400 days', 'Forever'], undefined],
-    ['o3', 'choice', undefined, ['A', 'B'], undefined],
+    ['o2', 'single', undefined, ['400 days', 'Forever'], undefined],
+    ['o3', 'single', undefined, ['A', 'B'], undefined],
     ['o4', 'yes', 'Done', undefined, undefined],
     ['o5', 'yes', 'Done', undefined, undefined],
   ])
@@ -264,7 +264,7 @@ test('an edit saying what an old ask wants reads it by that shape from then on, 
       [W1]: file(
         ...OLD,
         [T0 + MIN, { type: 'edit', item: 'o5', changes: { wants: 'words', needs: '' } }],
-        [T0 + MIN, { type: 'edit', item: 'o2', changes: { wants: 'choice', title: 'Keep it?' } }],
+        [T0 + MIN, { type: 'edit', item: 'o2', changes: { wants: 'single', title: 'Keep it?' } }],
         ...sent(T0 + 2 * MIN, 'r1', 'o2', 'comment', { note: 'Two years' }),
       ),
     },
@@ -273,7 +273,7 @@ test('an edit saying what an old ask wants reads it by that shape from then on, 
   expect(session.items.get('o5')).toMatchObject({ wants: 'words', kind: undefined, yes: undefined })
   expect(session.items.get('o5')).not.toHaveProperty('needs', expect.anything())
   expect(session.items.get('o2')).toMatchObject({
-    wants: 'choice',
+    wants: 'single',
     kind: undefined,
     state: 'replied',
   })
@@ -593,7 +593,7 @@ const REWORDINGS: Array<[string, Body]> = [
   ["its yes's words", { type: 'edit', item: 'k3', changes: { yes: 'Signed in' } }],
   [
     'what it wants, a choice',
-    { type: 'edit', item: 'k3', changes: { wants: 'choice', options: ['Works', 'Fails'] } },
+    { type: 'edit', item: 'k3', changes: { wants: 'single', options: ['Works', 'Fails'] } },
   ],
   [
     'what it wants, words, and what it needs',
@@ -768,14 +768,14 @@ test("an edit to the option a choice recommends rewords it: commented on, it is 
       [W1]: file(
         ...POSTED,
         ...sent(T0 + MIN, 'r1', 'k2', 'comment', { note: 'Which is cheaper?' }),
-        [T0 + 2 * MIN, { type: 'edit', item: 'k2', changes: { recommended: '400 days' } }],
+        [T0 + 2 * MIN, { type: 'edit', item: 'k2', changes: { recommended: ['400 days'] } }],
       ),
     },
   })
 
   expect(session.asks.find(ask => ask.id === 'k2')).toMatchObject({
     state: 'waiting',
-    recommended: '400 days',
+    recommended: ['400 days'],
   })
 })
 
@@ -1376,7 +1376,7 @@ test('a reply the fold has not read yet is not delivered', () => {
 const DECIDED: Body = {
   type: 'edit',
   item: 'k1',
-  changes: { wants: 'choice', options: ['Now', 'Later'] },
+  changes: { wants: 'single', options: ['Now', 'Later'] },
 }
 
 /** An edit to k1, the review, that every reply to it still fits. */
@@ -1734,7 +1734,7 @@ test("an edit making an old decide's comment on its way only a comment: it bars 
 
   const reshapings = [
     { wants: 'yes', yes: 'Keep it' },
-    { wants: 'choice', options: ['400 days', 'Forever'] },
+    { wants: 'single', options: ['400 days', 'Forever'] },
   ]
 
   for (const changes of reshapings) {

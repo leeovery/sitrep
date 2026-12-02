@@ -245,21 +245,21 @@ test('status sets what changed, keeps the rest, and the board keeps the change i
   expect((await w.call('status', {})).deny).toContain('at least one of')
 })
 
-test('ask posts an ask with a fresh id, its answer saying to put it to Lee after the last tool call; a choice ask with too few options is refused', async ($, on) => {
+test('ask posts an ask with a fresh id, its answer saying to put it to Lee after the last tool call; a single-choice ask with too few options is refused', async ($, on) => {
   const w = world($, on)
   const { paths } = await w.begin()
   const options = ['Keep it', 'Drop it']
-  const answer = await w.call('ask', { wants: 'choice', title: 'Keep the band?', options })
+  const answer = await w.call('ask', { wants: 'single', title: 'Keep the band?', options })
   const id = postedId(answer)
 
   expect(answer.result).toBe(
     `Posted ask ${id}. Put it to the user in full after your last tool call.`,
   )
-  expect(w.state.board?.asks).toMatchObject([{ id, wants: 'choice', options, state: 'waiting' }])
+  expect(w.state.board?.asks).toMatchObject([{ id, wants: 'single', options, state: 'waiting' }])
   expect(w.state.board?.waiting).toBe(1)
   expect(linesOf(w, paths.log(W1)).at(-1)).toMatchObject({ type: 'ask', id, seq: 1 })
-  expect((await w.call('ask', { wants: 'choice', title: 'Keep it?' })).deny).toBe(
-    'A choice ask needs at least 2 options.',
+  expect((await w.call('ask', { wants: 'single', title: 'Keep it?' })).deny).toBe(
+    'A single-choice ask needs at least 2 options.',
   )
 })
 
@@ -275,7 +275,7 @@ test("ask posts a yes in its button's words; one wanting a yes with none, or wan
     "A yes ask needs yes: its button's words",
   )
   expect((await w.call('ask', { kind: 'review', title: 'Review it' })).deny).toBe(
-    "An ask's wants is one of yes, choice, words: a yes, one of its options, or words.",
+    "An ask's wants is one of yes, single, multi, words: a yes, one of its options, any of them, or words.",
   )
 })
 
@@ -308,11 +308,11 @@ test('edit changes what an ask wants back under the same checks: to a yes with i
   const id = await asked(w, { wants: 'words', title: 'Pick the next stage' })
 
   expect((await w.call('edit', { item: id, wants: 'yes' })).deny).toContain('A yes ask needs yes')
-  expect((await w.call('edit', { item: id, wants: 'choice' })).deny).toBe(
-    'A choice ask needs at least 2 options.',
+  expect((await w.call('edit', { item: id, wants: 'single' })).deny).toBe(
+    'A single-choice ask needs at least 2 options.',
   )
-  await w.call('edit', { item: id, wants: 'choice', options: ['Stage 3', 'Stage 4'] })
-  expect(w.state.board?.asks[0]).toMatchObject({ wants: 'choice', options: ['Stage 3', 'Stage 4'] })
+  await w.call('edit', { item: id, wants: 'single', options: ['Stage 3', 'Stage 4'] })
+  expect(w.state.board?.asks[0]).toMatchObject({ wants: 'single', options: ['Stage 3', 'Stage 4'] })
   await w.call('edit', { item: id, wants: 'yes', yes: 'Go' })
   expect(w.state.board?.asks[0]).toMatchObject({ wants: 'yes', yes: 'Go' })
   expect(w.state.board?.asks[0]?.options).toBeUndefined()
@@ -378,7 +378,7 @@ test('edit gives a decide written before asks had options a new title, its optio
   )
   expect(w.state.board?.asks.find(ask => ask.id === 'o2')).toMatchObject({
     title: 'Which palette for the band?',
-    wants: 'choice',
+    wants: 'single',
   })
   expect(linesOf(w, paths.log(W1)).at(-1)).toMatchObject({
     type: 'edit',
@@ -386,7 +386,63 @@ test('edit gives a decide written before asks had options a new title, its optio
     changes: { title: 'Which palette for the band?' },
   })
   expect((await w.call('edit', { item: 'o2', options: ['Dark'] })).deny).toBe(
-    'A choice ask needs at least 2 options.',
+    'A single-choice ask needs at least 2 options.',
+  )
+})
+
+test('the ask and edit tools offer wants as yes, single, multi or words, and take recommended as text or a list; the ask says multi offers "None of these" where none is a real answer', () => {
+  const [ask, edit] = ['ask', 'edit'].map(name => SPECS.find(spec => spec.name === name))
+
+  for (const spec of [ask, edit]) {
+    expect(spec?.inputSchema?.properties, spec?.name).toMatchObject({
+      wants: { enum: ['yes', 'single', 'multi', 'words'] },
+      recommended: { anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] },
+    })
+  }
+
+  expect(ask?.description).toContain(
+    'multi for any of them, at least one, offering "None of these" among them where choosing none is a real answer;',
+  )
+  expect(edit?.description).toContain(
+    'one changed to want a single or multi choice needs options. Its recommended options stay while they are among the options, a single choice keeping one.',
+  )
+})
+
+test('ask and edit take wants choice as single, as Claude knew it before multi-choice asks; a multi-choice ask posts its options and those recommended', async ($, on) => {
+  const w = world($, on)
+  const { paths } = await w.begin()
+  const options = ['Inbox', 'Settings', 'Reports']
+  const single = await asked(w, { wants: 'choice', title: 'Keep the band?', options: ['Keep it', 'Drop it'] })
+  const multi = await asked(w, { wants: 'multi', title: 'Choose the pages to rewrite', options, recommended: ['Inbox', 'Reports'] })
+
+  expect(w.state.board?.asks.map(({ id, wants, recommended }) => [id, wants, recommended])).toEqual([
+    [single, 'single', undefined],
+    [multi, 'multi', ['Inbox', 'Reports']],
+  ])
+  expect((await w.call('edit', { item: multi, wants: 'choice', recommended: 'Reports' })).result).toBe(`Edited ${multi}.`)
+  expect(linesOf(w, paths.log(W1)).at(-1)).toMatchObject({ type: 'edit', changes: { wants: 'single', recommended: ['Reports'] } })
+  expect(w.text(paths.log(W1)).trimEnd().split('\n').at(-1), 'on disk in the words of lines before').toContain(
+    '"changes":{"wants":"choice","recommended":"Reports"}',
+  )
+})
+
+test("edit's answer names each recommended option gone, and those still recommended", async ($, on) => {
+  const w = world($, on)
+
+  await w.begin()
+
+  const id = await asked(w, {
+    wants: 'multi',
+    title: 'Choose the pages to rewrite',
+    options: ['Inbox', 'Settings', 'Reports', 'Billing'],
+    recommended: ['Inbox', 'Settings', 'Reports'],
+  })
+
+  expect((await w.call('edit', { item: id, options: ['Reports', 'Billing'] })).result).toBe(
+    `Edited ${id}. Its recommended options “Inbox” and “Settings” are gone, so it recommends “Reports” now.`,
+  )
+  expect((await w.call('edit', { item: id, options: ['Inbox', 'Billing'] })).result).toBe(
+    `Edited ${id}. Its recommended option “Reports” is gone, so it recommends none now.`,
   )
 })
 
@@ -428,7 +484,7 @@ test('the options, park and edit each say their words speak to the user, Claude 
 
   expect(ask?.inputSchema?.properties).toHaveProperty(
     'options.description',
-    'For wants choice: the choices, one line each; two at least, each speaking to the user, Claude named "Claude", never "I", "me", "my" or "mine". Never write "recommended" into one: give it as recommended.',
+    'For wants single or multi: the options, one line each; two at least, each speaking to the user, Claude named "Claude", never "I", "me", "my" or "mine". For multi, where choosing none is a real answer, offer "None of these" as one. Never write "recommended" into one: give it as recommended.',
   )
   expect(park?.description).toContain(
     'Its words speak to the user, as an ask\'s do: Claude is "Claude", never "I", "me", "my" or "mine".',
@@ -683,7 +739,7 @@ const IN_CLAUDES_VOICE = (noun: string) =>
 test("ask, park and edit refuse words in Claude's own voice, after their own checks, writing nothing; spoken to the user, each posts", async ($, on) => {
   const w = world($, on)
   const { paths } = await w.begin()
-  const choice = { wants: 'choice', title: 'Choose who merges' }
+  const choice = { wants: 'single', title: 'Choose who merges' }
   const mine = ['Hand me the merges', 'You merge them, then tell Claude to swap']
 
   expect((await w.call('ask', { ...choice, options: mine })).deny).toBe(
@@ -692,7 +748,7 @@ test("ask, park and edit refuse words in Claude's own voice, after their own che
   expect(
     (await w.call('ask', { ...choice, options: ['I merge them'] })).deny,
     'its own checks first',
-  ).toBe('A choice ask needs at least 2 options.')
+  ).toBe('A single-choice ask needs at least 2 options.')
   expect((await w.call('park', { title: 'Look at my glance again' })).deny).toContain(
     IN_CLAUDES_VOICE('A parked item'),
   )

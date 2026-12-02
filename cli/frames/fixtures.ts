@@ -169,20 +169,20 @@ const seat = (is: RowKind, name: string, project: string, first: RowLine, minute
 /** A board ask a row of asks holds: its title, how many minutes ago it was asked, and what it wants. */
 type Asking = { title: string; minutes: number } & (
   | { wants: 'yes'; yes: string }
-  | { wants: 'choice'; options: readonly string[]; recommended?: string }
+  | { wants: 'single'; options: readonly string[]; recommended?: string }
   | { wants: 'words' }
 )
 
 /** When an asking was asked. */
 const askedAt = ({ minutes }: Asking) => NOW - minutes * MINUTE_MS
 
-/** What an asking wants back, as the board's ask holds it: a yes's words, or a choice's options and Claude's pick. */
+/** What an asking wants back, as the board's ask holds it: a yes's words, or a single choice's options and Claude's pick. */
 const wantedOf = (asking: Asking): Pick<Ask, 'yes' | 'options' | 'recommended'> => {
   switch (asking.wants) {
     case 'yes':
       return { yes: asking.yes }
-    case 'choice':
-      return { options: [...asking.options], ...(asking.recommended === undefined ? {} : { recommended: asking.recommended }) }
+    case 'single':
+      return { options: [...asking.options], ...(asking.recommended === undefined ? {} : { recommended: [asking.recommended] }) }
     case 'words':
       return {}
   }
@@ -331,7 +331,7 @@ const IN_GHOSTTY: Where = { device: '/dev/ttys004', terminal: 'ghostty' }
 const THREAD: Asking = {
   title: 'Thread replies, or keep them flat?',
   minutes: 4,
-  wants: 'choice',
+  wants: 'single',
   options: ['Flat', 'Threaded', 'Flat, with a quote of the one it answers'],
   recommended: 'Threaded',
 }
@@ -343,7 +343,7 @@ const ROTA: Asking = { title: 'Approve the rota for the first week of December',
 const PLAIN_TEXT: Asking = {
   title: 'Keep the plain-text versions?',
   minutes: 2 * HOUR_MINUTES,
-  wants: 'choice',
+  wants: 'single',
   options: ['Keep them', 'Drop them'],
 }
 
