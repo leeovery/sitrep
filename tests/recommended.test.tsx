@@ -1,9 +1,12 @@
 import { expect, test, tier } from './kit'
-import { parseEntries } from '../core'
+import { brief, parseEntries } from '../core'
+import { boardOf, keptOthers, keptProjects } from '../hooks/board'
 import { C } from '../hooks/look'
 import { SPECS } from '../hooks/tools'
+import type { SitrepBoard, SitrepItem, SitrepProject } from '../types'
 import { rowsOf } from './drawn'
-import { FRAMES, W1 } from './data'
+import { FRAMES, PROJECT, T0, W1 } from './data'
+import { choiceAsk, file, fold } from './lines'
 import { asked, SURFACES, world, type World } from './world'
 
 tier('user')
@@ -246,6 +249,73 @@ test('a long recommended option comes first and wraps inside its own button, the
     expect.stringMatching(/^\[ Ship it \] \[ Hold off \]/),
   ])
   expect(rows.filter(row => row.includes('recommended'))).toEqual(['recommended ]'])
+})
+
+/** An item as a load from before multi-choice asks kept it in `$.state`: a single choice wanting `choice`, the option it recommends as text. */
+const asOlder = (item: SitrepItem) =>
+  item.type === 'ask' ? { ...item, wants: 'choice', recommended: item.recommended?.[0] } : item
+
+/** A board as a load from before multi-choice asks kept it in `$.state`. */
+const olderBoard = (board: SitrepBoard) =>
+  ({ ...board, asks: board.asks.map(asOlder), items: board.items.map(asOlder) }) as SitrepBoard
+
+test("a board an older load kept in `$.state`, its single choice wanting choice and recommending its option as text, draws as this build's on every surface, as a /reload-plugins leaves it there", async ($, on) => {
+  let isOlder = false
+
+  on('state.get', { plugin: 'sitrep', key: ['board'] }, async ($, e, next) => {
+    const got = (await next(e)) as { value?: { value: SitrepBoard | null } }
+    const kept = got.value?.value
+
+    return !isOlder || kept === null || kept === undefined
+      ? (got as never)
+      : ({ value: { ...got.value, value: olderBoard(kept) } } as never)
+  })
+
+  const w = world($, on)
+
+  await w.begin()
+
+  const id = await asked(w, { ...THREE_WAY, recommended: 'Redraw' })
+
+  isOlder = true
+
+  for (const surface of SURFACES) {
+    const ui = await w.pane(surface)
+    const options = await Promise.all(
+      [0, 1, 2].map(i => ui.find({ key: `choose:${w.item(id)}:${i}` })),
+    )
+
+    expect(options.map(each => [each?.props.label, each?.props.variant]), surface).toEqual([
+      ['Redraw', 'primary'],
+      ['Ship it', undefined],
+      ['Hold off', undefined],
+    ])
+    await ui.unmount()
+  }
+})
+
+test("the boards of other sessions and the projects' briefs an older load kept read in this build's shapes as well; a list holding no such ask is read as kept", () => {
+  const session = fold({
+    logs: { [W1]: file([T0, choiceAsk('k1', 'Ship round 2, or redraw?', ['Ship it', 'Redraw'], 'Redraw')]) },
+  })
+  const board = boardOf(session)
+  const other = { project: PROJECT.key, board }
+  const others = [other]
+  const projects: SitrepProject[] = [{ key: PROJECT.key, sessions: [brief(session)] }]
+  const shapes = (asks: readonly SitrepItem[] = []) =>
+    asks.map(ask => (ask.type === 'ask' ? [ask.wants, ask.recommended] : ask.type))
+  const olderProjects = projects.map(project => ({
+    ...project,
+    sessions: project.sessions.map(each => ({ ...each, asks: each.asks.map(asOlder) })),
+  })) as SitrepProject[]
+
+  const otherKept = keptOthers([{ ...other, board: olderBoard(board) }])[0]?.board
+
+  expect(shapes(otherKept?.asks)).toEqual([['single', ['Redraw']]])
+  expect(shapes(otherKept?.items)).toEqual([['single', ['Redraw']]])
+  expect(shapes(keptProjects(olderProjects)[0]?.sessions[0]?.asks)).toEqual([['single', ['Redraw']]])
+  expect(keptOthers(others)).toBe(others)
+  expect(keptProjects(projects)).toBe(projects)
 })
 
 test('a choice with nothing recommended draws no such word, its first option the primary one', async ($, on) => {

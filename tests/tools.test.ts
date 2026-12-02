@@ -446,6 +446,30 @@ test("edit's answer names each recommended option gone, and those still recommen
   )
 })
 
+test("edit's answer names the options of a multi-choice ask, still offered, that its own recommended leaves out, given by name or by markers in its options", async ($, on) => {
+  const w = world($, on)
+
+  await w.begin()
+
+  const id = await asked(w, {
+    wants: 'multi',
+    title: 'Choose the pages to rewrite',
+    options: ['Inbox', 'Settings', 'Reports'],
+    recommended: ['Inbox', 'Reports'],
+  })
+  const edited = async (changes: { [key: string]: unknown }) =>
+    (await w.call('edit', { item: id, ...changes })).result
+
+  expect(await edited({ options: ['Inbox (recommended)', 'Settings', 'Reports'] })).toBe(
+    `Edited ${id}. “Reports” is no longer recommended.`,
+  )
+  expect(w.state.board?.asks[0]?.recommended).toEqual(['Inbox'])
+  expect(await edited({ recommended: ['Inbox', 'Settings', 'Reports'] })).toBe(`Edited ${id}.`)
+  expect(await edited({ recommended: ['Settings'] })).toBe(
+    `Edited ${id}. “Inbox” and “Reports” are no longer recommended.`,
+  )
+})
+
 test("the ask and edit tools take wants, yes, options and needs; the ask says how to choose a shape, word its yes, say it in the chat, and what the user's explain asks", () => {
   const [ask, edit] = ['ask', 'edit'].map(name => SPECS.find(spec => spec.name === name))
 

@@ -868,7 +868,7 @@ test('help: every command in brief, how a session is named, and the exit codes',
 
   expect([exit, err]).toEqual([EXIT.done, ''])
   expect(out).toContain(
-    '  sitrep ask <title> --wants yes|single|multi|words [--yes <label>] [--option <choice>]... [--recommended <choice>]... [--needs <words>] [--where <words>] [--ref <ref>]\n',
+    '  sitrep ask <title> --wants yes|single|multi|words [--yes <label>] [--option <option>]... [--recommended <option>]... [--needs <words>] [--where <words>] [--ref <ref>]\n',
   )
   expect(out).toContain(
     '  sitrep answer <ask> (<answer> | --tick <option>... | --ignore | --explain) [--wants yes|single|multi|words]\n  sitrep snooze (<ask>... | --ask <id>) [--until <ms>]\n  sitrep wake\n  sitrep finish\n  sitrep move <project>\n',
@@ -970,7 +970,7 @@ test("the help's one line for the board in this terminal comes before the comman
     [
       'sitrep: post to the sitrep board from scripts and other tools.',
       '',
-      '  sitrep ask <title> --wants yes|single|multi|words [--yes <label>] [--option <choice>]... [--recommended <choice>]... [--needs <words>] [--where <words>] [--ref <ref>]',
+      '  sitrep ask <title> --wants yes|single|multi|words [--yes <label>] [--option <option>]... [--recommended <option>]... [--needs <words>] [--where <words>] [--ref <ref>]',
       '  sitrep park <title> [--where <words>] [--ref <ref>]',
       '  sitrep status [--name <words>] [--summary <line>] [--now <line>]... [--next <line>]',
       '  sitrep answer <ask> (<answer> | --tick <option>... | --ignore | --explain) [--wants yes|single|multi|words]',

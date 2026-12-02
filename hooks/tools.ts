@@ -27,6 +27,7 @@ import {
   checkStatus,
   closedByLee,
   droppedRecommendation,
+  noLongerRecommended,
   editSpokenTo,
   folderKey,
   handsBack,
@@ -430,12 +431,18 @@ const unrecommendedText = ({ gone, kept }: Unrecommended) => {
   return `Its recommended ${options} ${quotedAnd(gone)} ${are} gone, so it recommends ${now} now.`
 }
 
-/** What an edit says it did: where it left an ask without options it recommended, what it recommends now; and where it handed an ask back, that it waits on Lee again. */
+/** The options of a multi-choice ask an edit's own recommended left out, though still offered. */
+const noLongerText = (left: readonly string[]) =>
+  `${quotedAnd(left)} ${left.length === 1 ? 'is' : 'are'} no longer recommended.`
+
+/** What an edit says it did: where it left an ask without options it recommended, what it recommends now, or which it left out of a multi-choice ask's; and where it handed an ask back, that it waits on Lee again. */
 const editedText = (body: EditBody, before: Session | undefined) => {
   const dropped = before === undefined ? undefined : droppedRecommendation(before, body)
+  const left = before === undefined ? [] : noLongerRecommended(before, body)
   const said = [
     `Edited ${body.item}.`,
     dropped === undefined ? undefined : unrecommendedText(dropped),
+    left.length === 0 ? undefined : noLongerText(left),
     before !== undefined && handsBack(before, body)
       ? `It waits on ${USER.name} again: put it to ${USER.name} in full after your last tool call.`
       : undefined,

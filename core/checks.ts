@@ -110,8 +110,9 @@ const TWO_MARKED =
 
 /**
  * The options recommended, from those a marker marked and the field given.
- * A multi-choice ask takes every one of both. Any other takes the field,
- * else the one marked, and is refused where they say different things: two
+ * A multi-choice ask takes every one of both, as does a single choice given
+ * several, for its shape to refuse first. Any other takes the field, else
+ * the one marked, and is refused where they say different things: two
  * options marked, or one marked and the field naming another, or clearing
  * it. Undefined where neither says any.
  */
@@ -126,7 +127,7 @@ const recommendationOf = (
     return ok(given)
   }
 
-  if (isMulti) {
+  if (isMulti || (given?.length ?? 0) > 1) {
     return ok([...new Set([...(given ?? []), ...marked])])
   }
 
@@ -772,6 +773,27 @@ export const droppedRecommendation = (
   return gone.length === 0 ? undefined : { gone, kept }
 }
 
+/**
+ * The options a multi-choice ask recommended, still among its options, that
+ * an edit giving its own recommended leaves out: by name, or by the markers
+ * in its options, which replace the list. None where it keeps them all, or
+ * the ask is no multi-choice once edited.
+ */
+export const noLongerRecommended = (session: Session, { item, changes }: EditBody) => {
+  const ask = session.items.get(item)
+  const named = changes.recommended
+
+  if (ask?.type !== 'ask' || named === undefined) {
+    return []
+  }
+
+  const { wants, options } = editedChoice(ask, changes)
+
+  return wants === 'multi'
+    ? recommendedKept(ask, changes).filter(each => !named.includes(offeredAs(options, each) ?? each))
+    : []
+}
+
 /** What an ask wants back as an edit leaves it, which decides the replies it takes: as the edit says, else by its kind as written or as the edit gives it. */
 const shapedBy = (ask: Ask, { wants, kind, needs }: EditBody['changes']): Ask => {
   if (wants !== undefined) {
@@ -1093,12 +1115,11 @@ const ticked = (ask: Ask, given: string | undefined, ticks: readonly string[] = 
 
   const options = ask.options ?? []
   const named = ticks.map(each => offeredAs(options, each))
-  const none = ticks.find((_, at) => named[at] === undefined)
   const twice = named.find((each, at) => named.indexOf(each) !== at)
 
-  if (none !== undefined) {
+  if (named.includes(undefined)) {
     return refuse(
-      `${ask.id} wants any of its options: “${none}” is not one; tick any of ${quotedOr(options, ask.recommended)}.`,
+      `${ask.id} wants any of its options: answer it with any of ${quotedOr(options, ask.recommended)}, each as --tick.`,
     )
   }
 

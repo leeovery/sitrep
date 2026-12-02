@@ -9,6 +9,7 @@ import {
   checkEdit,
   checkExplain,
   droppedRecommendation,
+  noLongerRecommended,
   fits,
   parseEntries,
   type Ask,
@@ -103,14 +104,19 @@ test('a marker in several options of a multi-choice ask names each of them, besi
   )
 })
 
-test('a single-choice ask recommends one option: a list of more is refused, saying to give multi', () => {
+test('a single-choice ask recommends one option: a list of more is refused, saying to give multi, before any marker in its options is weighed', () => {
   const single = { wants: 'single', title: 'Keep it?', options: ['Keep it', 'Drop it'] }
+  const marked = ['Keep it (recommended)', 'Drop it']
+  const several = 'A single-choice ask recommends one option: give multi to recommend several.'
 
-  expect(refusal(checkAsk({ ...single, recommended: ['Keep it', 'Drop it'] }))).toBe(
-    'A single-choice ask recommends one option: give multi to recommend several.',
-  )
-  expect(refusal(checkEdit(SESSION, { item: 'k3', recommended: ['Keep it', 'Drop it'] }))).toBe(
-    'A single-choice ask recommends one option: give multi to recommend several.',
+  expect(refusal(checkAsk({ ...single, recommended: ['Keep it', 'Drop it'] }))).toBe(several)
+  expect(refusal(checkEdit(SESSION, { item: 'k3', recommended: ['Keep it', 'Drop it'] }))).toBe(several)
+  expect(refusal(checkAsk({ ...single, options: marked, recommended: ['Drop it', 'Keep it'] }))).toBe(several)
+  expect(
+    refusal(checkEdit(SESSION, { item: 'k3', options: marked, recommended: ['Drop it', 'Keep it'] })),
+  ).toBe(several)
+  expect(refusal(checkAsk({ ...single, options: marked, recommended: 'Drop it' }))).toBe(
+    'Recommend one option: “Keep it” is marked recommended in the options, and recommended says otherwise.',
   )
 })
 
@@ -162,6 +168,25 @@ test('options an edit removes leave the list recommended, and the edit is told w
   expect(dropped('k1', { wants: 'yes', yes: 'Go' })).toEqual({ gone: [QUEUES, TIMES], kept: [] })
   expect(dropped('k1', { options: [TIMES, QUEUES] })).toBeUndefined()
   expect(dropped('k1', { options: [SCORES, NONE], recommended: [SCORES] })).toBeUndefined()
+})
+
+test("an edit giving a multi-choice ask's recommended, by name or by markers in its options, which replace the list, is told those still offered it leaves out", () => {
+  const left = (input: { [key: string]: unknown }) => {
+    const checked = checkEdit(SESSION, input)
+
+    return checked.ok ? noLongerRecommended(SESSION, checked.value) : checked.error
+  }
+
+  expect(left({ item: 'k1', options: [`${QUEUES} (recommended)`, TIMES, SCORES, NONE] })).toEqual([TIMES])
+  expect(left({ item: 'k1', recommended: [SCORES] })).toEqual([QUEUES, TIMES])
+  expect(left({ item: 'k1', recommended: '' })).toEqual([QUEUES, TIMES])
+  expect(left({ item: 'k1', options: [QUEUES, SCORES, NONE], recommended: SCORES }), 'one gone with its option').toEqual([
+    QUEUES,
+  ])
+  expect(left({ item: 'k1', recommended: [TIMES, SCORES, QUEUES] })).toEqual([])
+  expect(left({ item: 'k1', options: [TIMES, QUEUES, SCORES] })).toEqual([])
+  expect(left({ item: 'k3', recommended: 'Drop it' }), 'a single choice moves its one').toEqual([])
+  expect(left({ item: 'k1', wants: 'single', recommended: SCORES }), 'nor a multi-choice made single').toEqual([])
 })
 
 test('a tick fits a multi-choice ask while every option ticked is among its options, one at least, none twice; no other ask takes one', () => {
@@ -286,7 +311,7 @@ test("the CLI's answer refuses a multi-choice ask's words, no tick, a tick namin
     'k1 wants any of its options: give each as --tick.',
   )
   expect(refused({ ask: 'k1', tick: [QUEUES, 'Tickets'] })).toBe(
-    'k1 wants any of its options: “Tickets” is not one; tick any of “Open tickets by queue” (recommended), “Agent response times” (recommended), “Customer satisfaction scores” or “None of these”.',
+    'k1 wants any of its options: answer it with any of “Open tickets by queue” (recommended), “Agent response times” (recommended), “Customer satisfaction scores” or “None of these”, each as --tick.',
   )
   expect(refused({ ask: 'k1', tick: [QUEUES, `${QUEUES} (recommended)`] })).toBe(
     'k1 wants any of its options, each ticked once: “Open tickets by queue” is ticked twice.',

@@ -153,13 +153,13 @@ const ask: SessionCommand = {
       option: {
         field: 'options',
         form: 'many',
-        value: '<choice>',
+        value: '<option>',
         about: "a single or multi-choice ask's option; one each, two at least",
       },
       recommended: {
         field: 'recommended',
         form: 'many',
-        value: '<choice>',
+        value: '<option>',
         about:
           'an option you lean toward, in its words: once on a single-choice ask, once for each on a multi-choice; give it whenever you lean, rather than writing recommended into the option',
       },
