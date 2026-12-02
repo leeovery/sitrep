@@ -7449,6 +7449,7 @@ see "Answering from the panel").
 | `s` | folds or unfolds Snoozed |
 | `esc` | closes the innermost: a menu, then the asks panel, then the panel; in the terminal view, the menu, else the band |
 | `⌘Z` | takes back the answer the asks panel is sending, as its Undo; in the terminal view, `u`, since the view reads keys as plain bytes, which carry no ⌘ |
+| `⌘⏎` | sends a multi-choice ask's ticks from the asks panel, as its Send, once something is ticked (see "A multi-choice ask"); the terminal view has none, and reaches its Send by the arrows or a tap |
 
 On the notch `⏎` goes and the arrows look closer (Lee, 27 November 2026,
 after his live run of the keys): "I think enter should probably take me to
@@ -7465,8 +7466,9 @@ along (Lee, 27 November 2026: "sideways arrows don't make sense with the
 terminal view"). `o` opens everywhere. `x` is the ✕ the pane draws on its
 ignore and its drop. A key is the panel's
 only pressed alone: Shift, ⌘, ⌃ or ⌥ held with it makes it another key,
-`⌘Z` aside while the asks panel takes it: while its sending line shows,
-and through the beat after the line goes (below).
+but for two held with ⌘ while the asks panel takes them: `⌘Z` while its
+sending line shows, and through the beat after the line goes (below);
+and `⌘⏎` while it shows a multi-choice ask (see "A multi-choice ask").
 
 **An event tap reads them.** SitRep reads the panel's keys through a
 Quartz event tap, with macOS's Accessibility leave. A key the panel takes

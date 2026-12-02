@@ -68,15 +68,32 @@ struct AsksChoosingTests {
 
     /// The asks panel closing lets every tick go, and the focus, but those of an ask whose answer is held or on its
     /// way, which Undo or a refusal finds as they were.
-    @Test func closedTheTicksGoButASendingAsks() {
+    @Test func closedTheTicksGoButASendingAnswers() {
         var choosing = Self.ticking(0, 3)
         let other = PanelAsk(id: "k5", title: "Pick", wants: .multi, answers: Self.reports.answers, since: 0)
 
         choosing.tick(1, of: other, of: Self.session)
-        choosing.forget(keeping: [Self.k1])
+        choosing.send(Self.k1)
+        choosing.forget()
         #expect(choosing.rows(of: Self.reports, of: Self.session) == [0, 3])
         #expect(choosing.rows(of: other, of: Self.session).isEmpty)
         #expect(choosing.focus(on: Self.reports, of: Self.session) == .answer(0))
+    }
+
+    /// A sending answer's ticks stay as they were sent, whatever the board, until it ends; taken back or refused,
+    /// they follow the board again.
+    @Test func aSendingAnswersTicksOutlastTheBoard() {
+        var choosing = Self.ticking(1, 3)
+        let away = AsksBoard.board(without: ["k1", "k2"], first: AsksBoard.reports)
+
+        choosing.send(Self.k1)
+        choosing.keep(to: away)
+        #expect(choosing.rows(of: Self.reports, of: Self.session) == [1, 3])
+        choosing.unsend(Self.k1)
+        choosing.keep(to: AsksBoard.board(first: AsksBoard.reports))
+        #expect(choosing.rows(of: Self.reports, of: Self.session) == [1, 3])
+        choosing.keep(to: away)
+        #expect(choosing.rows(of: Self.reports, of: Self.session).isEmpty)
     }
 
     /// The focus is held by its option's words: an edit moving the options leaves it on the same option; one taking

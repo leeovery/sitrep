@@ -165,14 +165,31 @@ struct MultiChoiceRunTests {
         #expect(Self.press(.space, spaced, resting) == .answer(answer))
     }
 
-    /// With nothing ticked Send takes no click, and `⌘⏎` does nothing.
+    /// With nothing ticked Send takes no click, and `⌘⏎`, still the panel's, does nothing: the asks panel stays as it
+    /// was, holding the keys.
     @Test func withNothingTickedSendDoesNothing() throws {
         let (run, pointer) = try Self.asksOpen(), asks = try #require(run.asksShown)
         let pill = try #require(asks.layout.sendPill(ticked: 0, keys: true))
         let middle = CGPoint(x: asks.frame.minX + pill.midX, y: asks.frame.minY + pill.midY)
 
+        #expect(run.keySnapshot == .panel(hold: 1, explains: true, ticks: true))
         #expect(Self.press(.send, run, pointer) == nil)
+        #expect(run.holdsKeys && run.asksShown?.ask.id == "k1" && run.asksShown?.sending == nil)
+        #expect(run.asksShown?.ticked == [] && run.asksShown?.focus == .answer(0))
         #expect(run.press(Self.at(run, middle, Self.setting())) == nil)
+    }
+
+    /// A single choice's `⏎` while its answer sends, which the tap took ending no hold as `⌘Z` was the panel's, reaches
+    /// the run as Space, and does nothing still.
+    @Test func returnWhileASingleChoiceSendsStillDoesNothing() throws {
+        let (run, pointer) = try Self.asksOpen(board: AsksBoard.board()), setting = Self.setting()
+        let threaded = Answering(.words("Threaded"), to: "k1", of: AsksBoard.helpDesk, wanting: .single)
+
+        #expect(Self.press(.digit(1), run, pointer) == .answer(threaded))
+        run.heard(Self.held(threaded), Self.at(run, pointer, setting))
+        try #require(run.keySnapshot == .panel(hold: 1, undoes: true, explains: true))
+        #expect(Self.press(.enter, run, pointer) == nil)
+        #expect(run.holdsKeys && run.asksShown?.sending?.rows == [0] && run.asksShown?.focus == nil)
     }
 
     /// Held, its ticked rows send and the rest take no click, nor a digit, nor `⌘⏎`; the sending line names them. Undo
@@ -220,7 +237,56 @@ struct MultiChoiceRunTests {
         #expect(run.asksShown?.ask.id == "k1" && run.asksShown?.ticked == [1])
     }
 
+    /// A sent answer's ticks are its own until it ends: held, the asks panel closed and the row needing Lee no more,
+    /// a refusal finds them as they were once the row needs him again; written, they are gone.
+    @Test(arguments: [false, true])
+    func aSentAnswersTicksLastUntilItEnds(written: Bool) throws {
+        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let answer = Self.ticked([Self.options[1]])
+        let away = AsksBoard.board(without: ["k1", "k2"], first: AsksBoard.reports)
+
+        Self.press(.digit(2), run, pointer)
+        run.heard(Self.held(answer), Self.at(run, pointer, setting))
+        Self.press(.escape, run, pointer)
+        run.heard(.went(answer), Self.at(run, pointer, setting))
+        _ = run.show(away, Self.at(run, pointer, setting))
+        try #require(run.board.asks[AsksBoard.helpDesk] == nil)
+        run.heard(.ended(answer, written ? .written : .refused("k1 is closed.")), Self.at(run, pointer, setting))
+        _ = run.show(Self.board, Self.at(run, pointer, setting))
+        try #require(run.key(.right, Self.at(run, pointer, setting)) == .asks)
+        #expect(run.asksShown?.ask.id == "k1" && run.asksShown?.ticked == (written ? [] : [1]))
+    }
+
     // MARK: The walk
+
+    /// Paging away from a multi-choice and back starts its focus on its first option again, wherever it was.
+    @Test func pagingOntoAMultiChoiceStartsOnItsFirstOption() throws {
+        let (run, pointer) = try Self.asksOpen()
+
+        Self.press(.digit(4), run, pointer)
+        Self.press(.down, run, pointer)
+        try #require(run.asksShown?.focus == .send)
+        Self.press(.right, run, pointer)
+        try #require(run.asksShown?.ask.id == "k2")
+        Self.press(.left, run, pointer)
+        #expect(run.asksShown?.ask.id == "k1" && run.asksShown?.focus == .answer(0) && run.asksShown?.ticked == [3])
+    }
+
+    /// Send with the focus on it, an edit taking away its one option ticked: the focus falls back to the last option,
+    /// and `↓` goes on to the next row.
+    @Test func sendGoneTheFocusFallsBackToTheLastOption() throws {
+        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        var edited = AsksBoard.reports
+
+        Self.press(.digit(3), run, pointer)
+        Self.press(.down, run, pointer)
+        Self.press(.down, run, pointer)
+        try #require(run.asksShown?.focus == .send)
+        edited.options.remove(at: 2)
+        _ = run.show(AsksBoard.board(first: edited), Self.at(run, pointer, setting))
+        #expect(run.asksShown?.ticked == [] && run.asksShown?.focus == .answer(2))
+        #expect(Self.press(.down, run, pointer) == .asks && run.asksShown?.row == Self.shifts)
+    }
 
     /// `↓` walks the options, then Send once something is ticked, then on to the next row's first ask.
     @Test(arguments: [false, true])
@@ -367,6 +433,24 @@ struct MultiChoiceRunTests {
 
         #expect(multi.keySnapshot == .panel(hold: 1, explains: true, ticks: true))
         #expect(single.keySnapshot == .panel(hold: 1, explains: true))
+    }
+
+    /// The tap is told no more once the asks panel pages to another ask, or `esc` closes it.
+    @Test(arguments: [PanelKey.right, .escape])
+    func theTapIsToldNoMoreAwayFromAMultiChoice(_ key: PanelKey) throws {
+        let (run, pointer) = try Self.asksOpen()
+
+        try #require(run.keySnapshot == .panel(hold: 1, explains: true, ticks: true))
+        Self.press(key, run, pointer)
+        #expect(run.keySnapshot == .panel(hold: 1, explains: key == .right))
+    }
+
+    /// Closed, it shows no multi-choice, before anything places it again.
+    @Test func closedItShowsNoMultiChoice() throws {
+        let (run, _) = try Self.asksOpen()
+
+        run.asking.close()
+        #expect(run.asking.shown != nil && !run.asking.showsMulti)
     }
 
     /// A single choice has no focus: `↓` moves the lit row as before, and Space does nothing.

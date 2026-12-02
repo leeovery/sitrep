@@ -335,6 +335,21 @@ struct AsksLayoutTests {
         #expect(layout.box(of: .send, progress: 0, of: 1, pointsLeft: false, ticked: 2) == keyed)
     }
 
+    /// The rough measure sets 41 characters a line across a row's words, Claude's pick's tag counting 16, as it did
+    /// before multi-choice asks; fewer across a row its box narrows.
+    @Test func theEstimatedMeasureSets41ALineAcrossARowFewerPastABox() {
+        let measure = AsksMeasure.estimated, plain = AsksLayout.answerWidth
+        let boxed = AsksLayout.inner - AsksLayout.tickedPadLeft - AsksLayout.answerPadRight
+        let words = { (count: Int) in String(repeating: "a", count: count) }
+
+        #expect(measure.answerLines(words(41), false, plain) == 1)
+        #expect(measure.answerLines(words(42), false, plain) == 2)
+        #expect(measure.answerLines(words(25), true, plain) == 1)
+        #expect(measure.answerLines(words(26), true, plain) == 2)
+        #expect(measure.answerLines(words(37), false, boxed) == 1)
+        #expect(measure.answerLines(words(38), false, boxed) == 2)
+    }
+
     @Test func theSendLineSaysWhatIsChosen() {
         #expect(AsksLayout.chosenWords(0) == "Choose any" && AsksLayout.chosenWords(2) == "2 chosen")
         #expect(AsksLayout.sendLabel(0) == "Send" && AsksLayout.sendLabel(2) == "Send 2")

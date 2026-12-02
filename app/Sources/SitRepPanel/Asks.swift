@@ -87,11 +87,12 @@ public struct AsksMeasure: Sendable {
     }
 
     /// A rough measure, for a run that no drawing measures for: a title's line for each 40 characters, an answer's for
-    /// each 7.2 points of its width, its pick's tag counting 16, and 7 a character in the foot.
+    /// each 41 across a row's words, fewer as its box narrows them, its pick's tag counting 16, and 7 a character in
+    /// the foot.
     public static let estimated = AsksMeasure(
         titleLines: { min(AsksLayout.titleMost, max(1, ($0.count + 39) / 40)) },
         answerLines: { answer, isPick, width in
-            let perLine = max(1, Int(width / 7.2))
+            let perLine = max(1, Int(41 * width / AsksLayout.answerWidth))
 
             return min(AsksLayout.answerMost, max(1, (answer.count + (isPick ? 16 : 0) + perLine - 1) / perLine))
         },

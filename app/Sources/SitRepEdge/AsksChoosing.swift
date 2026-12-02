@@ -4,9 +4,10 @@ import SitRepPanel
 /// The asks panel's multi-choice asks (DESIGN, "A multi-choice ask"): the options Lee ticked on each, and where the
 /// keys' focus is. Ticks last for each ask until its answer is written, the asks panel closes, or the ask leaves or
 /// stops wanting multi, an edit keeping those on options still offered, so paging to another ask or walking to another
-/// row and back finds them; the ticks of an ask whose answer is held or on its way outlast the asks panel closing, so
-/// Undo or a refusal finds them as they were. The focus is on one stop of the ask shown: one of its options, held by
-/// its words so an edit moving the options never moves it to another, or its Send once something is ticked.
+/// row and back finds them. The ticks of an ask whose answer is held or on its way are its answer's: only its end lets
+/// them go, the asks panel closing and the board aside, so Undo or a refusal finds them as they were. The focus is on
+/// one stop of the ask shown: one of its options, held by its words so an edit moving the options never moves it to
+/// another, or its Send once something is ticked.
 struct AsksChoosing {
     /// A stop the focus can be on: an option, by its words, or Send.
     private enum Stop: Equatable {
@@ -15,6 +16,8 @@ struct AsksChoosing {
     }
 
     private var ticked: [AskOf: Set<String>] = [:]
+    /// The asks whose answers are held or on their way, whose ticks neither the board nor a close lets go.
+    private var sending: Set<AskOf> = []
     /// The stop the focus was last put on, and its ask; an ask it was put on none of starts on its first option.
     private var focused: (ask: AskOf, stop: Stop)?
 
@@ -42,27 +45,38 @@ struct AsksChoosing {
         focused = (key, .option(option))
     }
 
+    /// An ask's answer held: its ticks are its answer's until it ends.
+    mutating func send(_ ask: AskOf) {
+        sending.insert(ask)
+    }
+
+    /// An ask's answer taken back or refused: its ticks are Lee's again, as they were, following the board.
+    mutating func unsend(_ ask: AskOf) {
+        sending.remove(ask)
+    }
+
     /// An ask's ticks let go, as its answer is written.
     mutating func forget(_ ask: AskOf) {
+        sending.remove(ask)
         ticked[ask] = nil
     }
 
-    /// Every tick but those of the asks `sending`, whose answers are held or on their way, and the focus, let go, as
-    /// the asks panel closes.
-    mutating func forget(keeping sending: Set<AskOf>) {
+    /// Every tick but a sending answer's, and the focus, let go, as the asks panel closes.
+    mutating func forget() {
         ticked = ticked.filter { sending.contains($0.key) }
         focused = nil
     }
 
     /// Kept to a new board: the ticks of an ask it no longer lists, or that wants other than multi, let go; an edit's
-    /// options kept where still offered.
+    /// options kept where still offered. A sending answer's stay as they were sent.
     mutating func keep(to board: PanelBoard) {
         ticked = ticked.reduce(into: [:]) { kept, entry in
             let ask = board.asks[entry.key.session]?.first { $0.id == entry.key.ask }
             let offered = ask.map { $0.isMulti ? entry.value.intersection($0.answers) : [] } ?? []
+            let stays = sending.contains(entry.key) ? entry.value : offered
 
-            if !offered.isEmpty {
-                kept[entry.key] = offered
+            if !stays.isEmpty {
+                kept[entry.key] = stays
             }
         }
     }

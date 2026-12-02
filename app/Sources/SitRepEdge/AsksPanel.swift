@@ -212,7 +212,7 @@ struct AsksPanel {
         swipe = AsksSwipe()
         isDragHeld = false
         sentAt = -.infinity
-        choosing.forget(keeping: gone.union(held.map { [AskOf($0.answering)] } ?? []))
+        choosing.forget()
     }
 
     /// The list scrolled this far: closed once that moves it more than `scrollMost` from where it was as it opened, as
@@ -258,17 +258,25 @@ struct AsksPanel {
         self.open = Open(row: open.row, ask: ids[page], page: page, asks: ids)
     }
 
-    /// At the ask on this page of its row's session's, where it has one, sliding there (DESIGN, "Paging"); paged
-    /// `byKeys`, never starting `⌘Z`'s beat as it pages away from the sending line (`takesUndo`), and where what they
-    /// paged had `settled`, a key after it waits on no beat (`isSettled(forKeysAt:)`).
+    /// At the ask on this page of its row's session's, where it has one, sliding there (DESIGN, "Paging"), the focus on
+    /// a multi-choice coming onto its first option; paged `byKeys`, never starting `⌘Z`'s beat as it pages away from
+    /// the sending line (`takesUndo`), and where what they paged had `settled`, a key after it waits on no beat
+    /// (`isSettled(forKeysAt:)`).
     mutating func page(
         to page: Int, _ rows: some AsksRows, _ board: PanelBoard, reducesMotion: Bool, byKeys: Bool = false,
         settled: Bool = false
     ) {
-        guard let open, let asks = asks(of: open.row, in: rows, board), asks.indices.contains(page) else {
+        guard let open, let session = rows.session(ofRow: open.row) else {
             return
         }
 
+        let asks = asks(of: session, on: board)
+
+        guard asks.indices.contains(page) else {
+            return
+        }
+
+        choosing.arrive(on: asks[page], of: session.id, last: false)
         slide.slide(from: open.page, to: page, reducesMotion: reducesMotion)
         self.open = Open(row: open.row, ask: asks[page].id, page: page, asks: asks.map(\.id))
         keysPaged = byKeys
@@ -332,18 +340,22 @@ struct AsksPanel {
     }
 
     /// An answer's news: held, it shows sending until it is taken back or goes; gone, its ask leaves the asks panel,
-    /// unless the CLI refuses it, when it is back, its ticks kept; written, its ticks go.
+    /// unless the CLI refuses it, when it is back; its ticks the answer's from its hold until it ends, Lee's again as
+    /// it is taken back or refused, gone as it is written.
     mutating func heard(_ news: AnswerNews) {
         switch news {
         case let .held(answer):
             held = answer
+            choosing.send(AskOf(answer.answering))
         case let .undone(answering):
             release(answering)
+            choosing.unsend(AskOf(answering))
         case let .went(answering):
             release(answering)
             gone.insert(AskOf(answering))
         case let .ended(answering, .refused):
             gone.remove(AskOf(answering))
+            choosing.unsend(AskOf(answering))
         case let .ended(answering, .written):
             choosing.forget(AskOf(answering))
         }
@@ -356,7 +368,7 @@ struct AsksPanel {
     }
 
     /// Whether the ask it shows is a multi-choice, whose options space and `⏎` tick and `⌘⏎` sends.
-    var showsMulti: Bool { shown?.ask.isMulti == true }
+    var showsMulti: Bool { open != nil && shown?.ask.isMulti == true }
 
     /// The option of the ask shown, or its Send, the keys act on: a multi-choice's, while no answer is held.
     var focus: AsksPart? {
