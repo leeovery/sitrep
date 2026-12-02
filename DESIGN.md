@@ -2296,12 +2296,18 @@ Its `recommended` is a list: every option Claude leans toward, each one of
 the options in its words, none twice. A single text is taken as a list of
 one, and a marker in several options names each of them, so none of the
 "Recommend one option" refusals applies to it. A single-choice ask still
-takes one, as text; a list there is refused (`A single-choice ask
-recommends one option: give multi to recommend several.`). An edit making
+takes one, as text or a list of one, since the CLI's `--recommended`
+repeats; a list of more is refused before any marker is read (`A
+single-choice ask recommends one option: give multi to recommend
+several.`). An edit making
 an ask multi keeps its recommended option as a list of one; one making it
 single keeps a list of one as that option, and refuses a list of more,
 saying so. Options an edit removes leave the list, as a single choice's
 recommended goes with its option, and the edit's answer names those gone.
+An edit's `recommended`, or its options' markers, set the list whole; where
+that leaves out options still offered that it recommended, the answer
+names them (`“b” is no longer recommended.`), so an edit marking one option
+never drops the rest unsaid.
 
 **Lee's answer is one or more options.** None ticked is no answer: Send
 stays off until one is. Ignore is not "none of these": it discards the ask,
