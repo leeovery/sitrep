@@ -2289,6 +2289,16 @@ shapes Claude and Lee read are `yes`, `single`, `multi` and `words`:
   naming it with it; an edit making a single-choice ask multi is skipped
   there too, the ask still single to that reader. A window shows them from
   its next `/reload-plugins`.
+- **Across a reload.** The boards a load keeps in `$.state` hold the shapes
+  in memory. A load of this build reads an older load's, `choice` and a
+  `recommended` text among them, in today's shapes, so nothing throws
+  forward. Back on an older build, the older pane throws on an opened ask
+  of this build's board until its first look or show writes its own, 5
+  seconds at most: accepted (found in review, 2 December 2026), as keeping
+  the boards in an older shape would cost every read. The pane never sends
+  a tick into another session whose window runs an older sitrep, which
+  would skip it: `Not ticked: a window holding this session runs an older
+  sitrep: run /reload-plugins in it first.`, as an explain is refused.
 
 **What Claude gives.** A multi-choice ask takes `options` as a single
 choice does, two at least, each read for a `recommended` marker as ever.
