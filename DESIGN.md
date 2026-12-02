@@ -2496,7 +2496,9 @@ posted three multi-choice asks, one for each surface:
 Each reply reached Claude as `→ 2 of 4:` or `→ 3 of 4:`, its options listed
 under it in the ask's order, and closed the ask. Lee: "That all worked
 great", which settles the asks panel keeping its height while sending and
-Send's ring when lit. Not run live: unticking, the pane's `↺ undo` and `✎
+Send's ring when lit. The one thing Lee found clunky was the terminal
+view's Send at column W−2, far from the `›` on its line: it moved to the
+left the same day (above, under "On every surface"). Not run live: unticking, the pane's `↺ undo` and `✎
 comment` on a tick reply, a refusal bringing the ticks back, an edit
 keeping them, ticks lasting through paging, a window on an older sitrep,
 and `sitrep answer --tick`.
