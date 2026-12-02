@@ -20,9 +20,10 @@
  * - A multi-choice's option: its box in column 5, `☐`, or `☑` once ticked,
  *   its words from column 7, wrapped there as an answer's are; the focus,
  *   `›`, in the column before its number, on the stop that has it. Under
- *   the options, the Send line: `Choose any`, or `2 chosen` once some are,
- *   and `Send`, or `Send 2`, ending at column W−2, the focus before
- *   `Choose any` where Send has it.
+ *   the options, the Send line, in the numbers' column: `Choose any` with
+ *   nothing ticked, else `Send 2`, the count of ticks, the focus before it
+ *   where Send has it (Lee, after the live run of 2 December 2026: Send at
+ *   the right, the focus at the left, read as no stop).
  * - The foot: `x Ignore  z Snooze  e Explain  o Open`, `z Snooze` only
  *   while Snooze offers a time. Short of columns whole hints go, `z Snooze`
  *   first, then `e Explain`, then `x Ignore`; `o Open` always stays.
@@ -41,7 +42,8 @@
  *   answers, whole ones from the last, a multi-choice's Send line kept
  *   under those left, since it is how they are sent.
  * - A tap lands on an answer anywhere on its lines, on a page dot, on
- *   `Send`, on a foot's hint or on `u undo`; on nothing else of the ask.
+ *   `Send 2`, on a foot's hint or on `u undo`; on nothing else of the ask,
+ *   `Choose any` among it.
  */
 import { cut, widthOf, wordsOf, wrap, wrapIn, wrapTagged, type Tagged } from './cells'
 import { nameLines, type Tag } from './expand'
@@ -63,8 +65,8 @@ export type SendingLine = { part: 'sending'; lead: string; words: string; ring: 
 /** A multi-choice's option, on each of its lines: whether it is ticked, and whether it has the focus. */
 export type Option = { isTicked: boolean; isFocus: boolean }
 
-/** A multi-choice's Send line: its stop's place in the walk, after the answers; `Choose any` or how many are chosen; `Send` or `Send 2` from column `x`, ready once one is ticked; and whether it has the focus. */
-export type SendLine = { part: 'send'; index: number; lead: string; send: string; x: number; isReady: boolean; isFocus: boolean }
+/** A multi-choice's Send line: its stop's place in the walk, after the answers; its words, `Choose any`, or `Send 2` once one is ticked, when it is ready; and whether it has the focus. */
+export type SendLine = { part: 'send'; index: number; text: string; isReady: boolean; isFocus: boolean }
 
 /** A line of the opened row, as draw.ts draws it; the first line, `head` or `folded`, carries `▿`. An answer's line says which answer it is, by its place, whether it is its first, whether it is the one sending, and, a multi-choice's, its box and focus. */
 export type AsksLine =
@@ -268,20 +270,11 @@ const heldOf = ({ sends }: PanelAsk, answer: HeldWords | undefined): number[] =>
 const optionOf = (ticking: Ticking | undefined, index: number): Option | undefined =>
   ticking === undefined ? undefined : { isTicked: ticking.ticked.includes(index), isFocus: ticking.focus === index }
 
-/** A multi-choice's Send line at the layout's width: `Choose any` and `Send` with nothing ticked, else `2 chosen` and `Send 2`; the focus on it as the stop after its `answers`. */
-const sendLineOf = ({ ticked, focus }: Ticking, answers: number, width: number): SendLine => {
+/** A multi-choice's Send line: `Choose any` with nothing ticked, else `Send 2`, the count of ticks; the focus on it as the stop after its `answers`. */
+const sendLineOf = ({ ticked, focus }: Ticking, answers: number): SendLine => {
   const count = ticked.length
-  const send = count === 0 ? SEND : `${SEND} ${count}`
 
-  return {
-    part: 'send',
-    index: answers,
-    lead: count === 0 ? CHOOSE_ANY : `${count} chosen`,
-    send,
-    x: width - 1 - widthOf(send),
-    isReady: count > 0,
-    isFocus: focus === answers,
-  }
+  return { part: 'send', index: answers, text: count === 0 ? CHOOSE_ANY : `${SEND} ${count}`, isReady: count > 0, isFocus: focus === answers }
 }
 
 /** Where the sending line's parts start: the answer's words, the ring, and `u undo`. */
@@ -328,7 +321,7 @@ const partsOf = (asking: Asking, width: number, lane: Lane) => {
     titleFirst: { part: 'title', text: wrapIn(ask.title, cells, 1)[0] ?? '' } satisfies AsksLine,
     asked: { part: 'asked', text: asked, dots: isRoomForDots ? dots : [] } satisfies AsksLine,
     answers: ask.answers.map((text, index) => answerLines(text, index < picks, index, words, held.includes(index), optionOf(ticking, index))),
-    send: ticking === undefined ? [] : [sendLineOf(ticking, ask.answers.length, width)],
+    send: ticking === undefined ? [] : [sendLineOf(ticking, ask.answers.length)],
     foot: footLineOf(asking, width),
   }
 }
@@ -384,8 +377,8 @@ export const isHeadLine = (line: AsksLine) => line.part === 'head' || line.part 
 /**
  * Where a tap on a line of the ask lands: on an answer anywhere on its
  * lines; on a page dot's ask on the dot's cells and the space before it; on
- * Send on its words; on a hint, as its key, on its key and its word, `u
- * undo` on the sending line among them; nowhere else.
+ * Send on its words once one is ticked; on a hint, as its key, on its key
+ * and its word, `u undo` on the sending line among them; nowhere else.
  */
 export const tapsOn = (line: AsksLine): TapSpan[] => {
   switch (line.part) {
@@ -394,7 +387,7 @@ export const tapsOn = (line: AsksLine): TapSpan[] => {
     case 'asked':
       return line.dots.map((dot, at) => ({ from: dot.x - (at === 0 ? 0 : 1), to: dot.x + widthOf(dot.text), tap: { dot: at } }))
     case 'send':
-      return [{ from: line.x, to: line.x + widthOf(line.send), tap: { send: true } }]
+      return line.isReady ? [{ from: NAME, to: NAME + widthOf(line.text), tap: { send: true } }] : []
     case 'foot':
       return hintSpans(line.hints, NAME)
     case 'sending':
