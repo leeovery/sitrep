@@ -2354,7 +2354,17 @@ its way `changed`, and the ask waits on Lee again; one reordering the
 options, adding one or rewording the title leaves it on its way. Before,
 a choice fitted with any option named, and reached Claude naming one the
 ask no longer offered (2 December 2026). A choice or a tick delivered
-stands, whatever a later edit does.
+stands, whatever a later edit does. Where such an edit hands back an ask
+Lee commented on, the edit's answer tells Claude it waits on Lee again,
+reading the options as the edit leaves them.
+
+**Accepted, not built:** until every window reloads after the release
+carrying this rule, a window on the older mod still counts a choice whose
+option an edit dropped as fitting, and delivers it, while newer readers
+show it void and the ask waiting on Lee again. So Claude can have the
+answer while the board asks again, and a second answer doubles it; or
+the reverse. It takes an edit under an answer on its way during that
+skew, and ends at the reload, so it is left as it is (2 December 2026).
 
 **What Claude reads.** Its reply's line gives how many of how many, then the
 options ticked as a list under it, so an option's commas never run into
@@ -3470,7 +3480,10 @@ app (see "The menu bar").
   - **Edits.** A reply that fits its item no more is void, `changed`: one
     not yet delivered, void or not, when an edit reshapes its item (an ask
     wanting a yes made to want a choice under Lee's yes), and one reaching
-    an item an edit already reshaped. The item can be answered again. An
+    an item an edit already reshaped. An edit dropping or rewording the
+    option a choice or a tick on its way names leaves it unfitting too,
+    void `changed` (see "A multi-choice ask"; 2 December 2026). The item
+    can be answered again. An
     edit to an open item also reads the replies still on their way again, in
     order, against the item as it now stands, so Lee's answer on its way is
     always an answer: an ask written by its kind, a decide, whose comment on

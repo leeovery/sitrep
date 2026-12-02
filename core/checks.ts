@@ -794,8 +794,8 @@ export const noLongerRecommended = (session: Session, { item, changes }: EditBod
     : []
 }
 
-/** What an ask wants back as an edit leaves it, which decides the replies it takes: as the edit says, else by its kind as written or as the edit gives it. */
-const shapedBy = (ask: Ask, { wants, kind, needs }: EditBody['changes']): Ask => {
+/** What an ask wants back as an edit leaves it: as the edit says, else by its kind as written or as the edit gives it. */
+const wantedBy = (ask: Ask, { wants, kind, needs }: EditBody['changes']): Ask => {
   if (wants !== undefined) {
     return { ...ask, wants, kind: undefined }
   }
@@ -805,6 +805,16 @@ const shapedBy = (ask: Ask, { wants, kind, needs }: EditBody['changes']): Ask =>
   return asKind === undefined
     ? ask
     : { ...ask, kind: asKind, ...kindShape(asKind, needs === undefined ? ask.needs : needs) }
+}
+
+/** An ask as an edit leaves it, as far as decides the replies it takes: what it wants back, and the options it offers then, in the words the edit stores them in, as the fold applies them. */
+const shapedBy = (ask: Ask, changes: EditBody['changes']): Ask => {
+  const wanted = wantedBy(ask, changes)
+
+  return {
+    ...wanted,
+    options: offersOptions(wanted.wants) ? (changes.options ?? ask.options) : undefined,
+  }
 }
 
 /** Whether an edit leaves its ask waiting on Lee, handed back, in a session not finished: as the fold will read it once the edit is written. */
