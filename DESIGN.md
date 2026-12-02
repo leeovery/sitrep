@@ -2474,6 +2474,25 @@ now `choice`), and a multi-choice ask's `recommended` as a list. `v` stays
 change, so an app built before it refuses a line holding them until it is
 built again (see "One engine, two front ends").
 
+**Proven live** on 2 December 2026, in Lee's window, on the v0.14.0
+release, after a `/reload-plugins` gave Claude's ask tool `multi`. Claude
+posted three multi-choice asks, one for each surface:
+
+- **The asks panel:** ticks by a click and by a digit, ⌘⏎ held the reply,
+  ⌘Z took it back with the ticks as they were, and ⌘⏎ again sent it.
+- **The pane:** three options ticked made one reply in Ready to send, sent
+  by send to Claude.
+- **The terminal view:** a tick by space and one by a digit, `↓` walked to
+  Send, and `⏎` sent the reply.
+
+Each reply reached Claude as `→ 2 of 4:` or `→ 3 of 4:`, its options listed
+under it in the ask's order, and closed the ask. Lee: "That all worked
+great", which settles the asks panel keeping its height while sending and
+Send's ring when lit. Not run live: unticking, the pane's `↺ undo` and `✎
+comment` on a tick reply, a refusal bringing the ticks back, an edit
+keeping them, ticks lasting through paging, a window on an older sitrep,
+and `sitrep answer --tick`.
+
 ### Ready to send
 
 Everything Lee does on the pane queues here first; nothing goes one press at
