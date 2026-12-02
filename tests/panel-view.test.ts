@@ -1,5 +1,5 @@
 import { expect, test } from './kit'
-import { askKey, countdown, NEW_MS, rowKey, viewOf, type HeldAnswer, type PanelRow, type ViewState } from '../cli/panel/view'
+import { askKey, countdown, NEW_MS, rowKey, viewOf, type Focus, type HeldAnswer, type PanelRow, type ViewState } from '../cli/panel/view'
 import {
   feedOf as boardOf,
   foldSession,
@@ -349,7 +349,7 @@ const prompting = (since: number) => ({
   [W1]: beat(W1, { attachedAt: T0, seenAt: ASKED_NOW, version: '0.2.0', state: { is: 'permission', since, tool: { name: 'Bash', subject: 'ls' } } }),
 })
 
-test("a row's asks the view answers are its board asks waiting on you, a yes, a single or multi-choice or a words ask, in the row's order, newest first, each aged as its line; a multi-choice has no answers, as words", () => {
+test("a row's asks the view answers are its board asks waiting on you, a yes, a single or multi-choice or a words ask, in the row's order, newest first, each aged as its line; a multi-choice's answers are its options, as a single choice's", () => {
   const session = helpDesk([
     [T0 - MIN, multiAsk('k0', 'Choose the pages to rewrite', ['Inbox', 'Settings'], ['Inbox'])],
     [T0, wordsAsk('k1', 'Which office moves first?')],
@@ -364,13 +364,49 @@ test("a row's asks the view answers are its board asks waiting on you, a yes, a 
       wants: 'single',
       answers: ['Threaded', 'Flat', 'Flat, with a quote'],
       sends: ['Threaded', 'Flat', 'Flat, with a quote'],
-      pick: 'Threaded',
+      picks: ['Threaded'],
       age: '4m',
     },
     { id: 'k2', title: 'Approve the rota', wants: 'yes', answers: ['Approve'], sends: ['Approve'], age: '12m' },
     { id: 'k1', title: 'Which office moves first?', wants: 'words', answers: [], sends: [], age: '1h' },
-    { id: 'k0', title: 'Choose the pages to rewrite', wants: 'multi', answers: [], sends: [], age: '1h' },
+    { id: 'k0', title: 'Choose the pages to rewrite', wants: 'multi', answers: ['Inbox', 'Settings'], sends: ['Inbox', 'Settings'], picks: ['Inbox'], age: '1h' },
   ])
+})
+
+test("a multi-choice's picks are every option Claude recommends, first among its answers in the order of its options, then the rest; a single choice's is its one", () => {
+  const session = helpDesk([
+    [T0, multiAsk('k1', 'Choose the reports', ['Queues', 'Times', 'Scores', 'None of these'], ['Scores', 'Queues'])],
+    [T0 + MIN, choiceAsk('k2', 'Which layout?', ['Flat', 'Threaded'], 'Threaded')],
+  ])
+
+  expect(answerableOf(session)?.map(({ id, answers, picks }) => ({ id, answers, picks }))).toEqual([
+    { id: 'k2', answers: ['Threaded', 'Flat'], picks: ['Threaded'] },
+    { id: 'k1', answers: ['Queues', 'Scores', 'Times', 'None of these'], picks: ['Queues', 'Scores'] },
+  ])
+})
+
+test("a multi-choice shown says its answers ticked, by their places, and the stop with the focus: the first with none given; Send where one is ticked, else the last option; an option where its words are offered, else the nearest stop to where it stood; another ask says none", () => {
+  const feed = boardWith(helpDesk([[T0, multiAsk('k1', 'Choose the reports', ['Queues', 'Times', 'Scores'])], [T0 + MIN, yesAsk('k2', 'Ship it')]]))
+  const ticking = (ask: string, focus: Focus | undefined, ...ticked: string[]) =>
+    viewOf(
+      feed,
+      {
+        ...STATE,
+        band: META.id,
+        asking: { row: META.id, ask, ...(focus === undefined ? {} : { focus }) },
+        ticks: new Map([[askKey(META.id, 'k1'), new Set(ticked)]]),
+      },
+      ASKED_NOW,
+      NONE,
+    ).asking?.ticking
+
+  expect(ticking('k1', undefined)).toEqual({ ticked: [], focus: 0 })
+  expect(ticking('k1', 'send', 'Scores', 'Queues')).toEqual({ ticked: [0, 2], focus: 3 })
+  expect(ticking('k1', 'send'), 'Send no stop with nothing ticked').toEqual({ ticked: [], focus: 2 })
+  expect(ticking('k1', { option: 'Times', at: 0 })).toEqual({ ticked: [], focus: 1 })
+  expect(ticking('k1', { option: 'Gone', at: 1 })).toEqual({ ticked: [], focus: 1 })
+  expect(ticking('k1', { option: 'Gone', at: 9 }, 'Times')).toEqual({ ticked: [1], focus: 3 })
+  expect(ticking('k2', { option: 'Queues', at: 0 }, 'Queues')).toBeUndefined()
 })
 
 test('an ask snoozed, and one whose answer is on its way, are not among them; with none left the row has none', () => {
@@ -415,17 +451,17 @@ test("a yes with no words of its own answers `yes`; a choice with no options has
     [T0 + 2 * MIN, choiceAsk('k3', 'Which colour?', ['Red', 'Blue'], 'Green')],
   ])
 
-  expect(answerableOf(session)?.map(({ id, answers, pick }) => ({ id, answers, pick }))).toEqual([
-    { id: 'k3', answers: ['Red', 'Blue'], pick: undefined },
-    { id: 'k2', answers: [], pick: undefined },
-    { id: 'k1', answers: ['yes'], pick: undefined },
+  expect(answerableOf(session)?.map(({ id, answers, picks }) => ({ id, answers, picks }))).toEqual([
+    { id: 'k3', answers: ['Red', 'Blue'], picks: undefined },
+    { id: 'k2', answers: [], picks: undefined },
+    { id: 'k1', answers: ['yes'], picks: undefined },
   ])
 })
 
 test("an ask's title and answers are cleaned of control characters, as the board's words are; what its digits send keeps the board's own words, as `sitrep answer` takes them", () => {
   const session = helpDesk([[T0, choiceAsk('k1', 'Ship\x1b[31m it?', ['Now\x07', 'Later'], 'Now\x07')]])
 
-  expect(answerableOf(session)?.[0]).toMatchObject({ title: 'Ship[31m it?', answers: ['Now', 'Later'], sends: ['Now\x07', 'Later'], pick: 'Now' })
+  expect(answerableOf(session)?.[0]).toMatchObject({ title: 'Ship[31m it?', answers: ['Now', 'Later'], sends: ['Now\x07', 'Later'], picks: ['Now'] })
 })
 
 test('an answer sending says its row, its ask and its answer, and its ring, a quarter more of it filled each half second of its two; an ignore says no answer', () => {

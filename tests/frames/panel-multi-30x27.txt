@@ -1,0 +1,27 @@
+ NEEDS YOU ●5 ●2 ────────── ▿
+ ● Data import   Litware   1m
+ ● Help desk redesign 2     ▿
+   Northwind
+   Choose which reports the
+   nightly export writes
+   Asked 4m ago          ━━ ━
+  ›1 ☐ Open tickets by queue
+       · Recommended
+   2 ☐ Agent response times
+       · Recommended
+   3 ☐ Customer satisfaction
+       scores
+   4 ☐ None of these
+   Choose any            Send
+   x Ignore  o Open
+ ● Shift sched…  Contoso  26m
+ ○ Email templ…  Fabrik…   2h
+ ● Drafted the…  Tailsp…  31m
+ ○ Mapped the…   Litware   1h
+
+ WORKING 3 ──────────────── ▿
+ ✻ Running npm…  Woodgr…   6m
+ ✻ Exporting t…  Northw…   2m
+ ◌ Waiting on…   Fabrik…  15m
+
+ 1–4 tick  ←→ ask  esc close

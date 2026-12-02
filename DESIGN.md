@@ -2435,7 +2435,14 @@ each ask until it is sent, the asks close (the asks panel, or the
 terminal view's asks under their row), or the ask leaves or stops wanting
 multi; an edit to its options keeps the ticks on options still there.
 Paging to another ask or walking to another row keeps them, so coming
-back finds them.
+back finds them. An ask whose reply is held, or whose write is on its
+way, keeps its ticks through the asks closing, the ask its row's only one
+or `esc` pressed in the hold, until the write is done or the board lists
+the ask no more: a refusal, or Undo after the asks closed, finds them as
+they were (found in review, 2 December 2026). The focus holds its option
+by its words, and Send as its own stop, so an edit that reorders the
+options never moves it; where its option goes, it falls to the nearest
+stop.
 
 **Sending, with two seconds to undo,** as a single choice's answer:
 Send holds the reply, its ticked rows turning white, their words in ink,

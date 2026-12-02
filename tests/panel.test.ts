@@ -12,7 +12,7 @@ import { RING_MS, SEND_MS } from '../cli/panel/view'
 import { written } from '../cli/panel/writes'
 import { append, clockOf, HERE_STALE_MS, hereFile, projectsDir, wakeWords, type Body, type SessionMeta, type Where } from '../core'
 import { HOME, META, PLUGIN_VERSION, PROJECT, REPO, ROOT, T0, W1 } from './data'
-import { beat, choiceAsk, file, reply, snoozeSession, yesAsk, type Line } from './lines'
+import { beat, choiceAsk, file, multiAsk, reply, snoozeSession, yesAsk, type Line } from './lines'
 import { defaultsOf } from './plist'
 import { WHERE } from './world'
 import { ENV, HANDED, NO_PROCESS, NOW, STOPPED, terminal, tty } from './terminal'
@@ -1445,6 +1445,26 @@ test("a digit's answer goes once its two seconds pass, writing into the session'
     expect(lettersText(run)).toBe(await asTheCommandAnswers([...lines], NOW + SEND_MS, [...words]))
     await run.type('q')
   }
+})
+
+test("a multi-choice's ticks go once Send is pressed and its two seconds pass, as sitrep answer --tick writes them, --wants multi with them", async () => {
+  const lines: Line[] = [[T0, multiAsk('k1', 'Choose the reports', ['Queues', 'Times', 'Scores'], ['Times'])]]
+  const run = opened({ lines, version: PLUGIN_VERSION })
+
+  await run.passing(0)
+  await run.type('j\r13\x1b[B ')
+
+  expect(rowWith(run, 'Sending')?.trimEnd()).toBe('   Sending Times, Scores  ◔  u undo')
+  await run.passing(SEND_MS - 1)
+
+  expect(lettersText(run), 'held').toBe('')
+  await run.passing(1)
+
+  expect(lettersText(run)).toBe(
+    await asTheCommandAnswers(lines, NOW + SEND_MS, ['answer', 'k1', '--tick', 'Times', '--tick', 'Scores', '--wants', 'multi', '--session', META.id]),
+  )
+  expect(JSON.parse(lettersText(run))).toMatchObject({ type: 'reply', item: 'k1', verdict: 'tick', ticked: ['Times', 'Scores'] })
+  await run.type('q')
 })
 
 test("x's ignore goes the same way, as sitrep answer --ignore writes it", async () => {

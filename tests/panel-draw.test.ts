@@ -1343,7 +1343,7 @@ const THREAD: PanelAsk = {
   wants: 'single',
   answers: ['Threaded', 'Flat', 'Flat, with a quote of the one it answers'],
   sends: ['Threaded', 'Flat', 'Flat, with a quote of the one it answers'],
-  pick: 'Threaded',
+  picks: ['Threaded'],
   age: '4m',
 }
 
@@ -1437,7 +1437,7 @@ test('the title and the name wrap whole under the names\' column, the name leavi
 
 test("Claude's pick's tag stands after its words, or on a line of its own within the two where they leave no room; past two lines the words are cut before it, so it always shows", () => {
   const picked = (pick: string) => {
-    const ask: PanelAsk = { ...THREAD, answers: [pick, 'Flat'], pick }
+    const ask: PanelAsk = { ...THREAD, answers: [pick, 'Flat'], picks: [pick] }
 
     return frame(asking({ ...ASKING, answerable: [ask] }), 39, 14).slice(7, 10)
   }
@@ -1560,7 +1560,7 @@ test('the page dots go where they would leave `Asked …` less than its whole wo
 })
 
 test("Claude's pick is the first answer alone: another option whose words clean to the same is drawn as any other", () => {
-  const twins = { ...ASKING, answerable: [{ ...THREAD, answers: ['Now', 'Now', 'Later'], pick: 'Now' }] }
+  const twins = { ...ASKING, answerable: [{ ...THREAD, answers: ['Now', 'Now', 'Later'], picks: ['Now'] }] }
   const [first = '', second = ''] = drawn(asking(twins), 39, 15, NORDFOX, 7, 9)
 
   expect(first).toContain(`${ESC}[0;38;2;177;185;249;48;2;52;61;75mNow`)
@@ -1575,7 +1575,7 @@ test("an expanded band row that has come to hold asks draws `▹` in its time's 
 })
 
 test('only the first nine answers are numbered, as the digits send them; the key line says `1–9 answer`', () => {
-  const many = { ...ASKING, answerable: [{ ...THREAD, answers: Array.from({ length: 10 }, (_, at) => `Option ${at + 1}`), pick: 'Option 1' }] }
+  const many = { ...ASKING, answerable: [{ ...THREAD, answers: Array.from({ length: 10 }, (_, at) => `Option ${at + 1}`), picks: ['Option 1'] }] }
   const lines = frame(asking(many, { rows: [many] }), 39, 20)
 
   expect(lines.slice(14, 16)).toEqual(['   9 Option 9', '     Option 10'])
