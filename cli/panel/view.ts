@@ -17,13 +17,16 @@
  * - A pick's answer is cleaned as the board's words are: it can carry a
  *   session's name, or the login shell's.
  * - A Needs you row carries the asks the view answers (core's
- *   `answerableAsks`), each with the answers its digits send: a yes its
- *   yes; a single choice its options, Claude's pick first; a words ask or
- *   a multi-choice none. Each is aged as its line on the row is.
+ *   `answerableAsks`), each with the answers its digits send or tick: a yes
+ *   its yes; a single or multi-choice its options, Claude's picks first; a
+ *   words ask none. Each is aged as its line on the row is.
  * - The band's row's asks, open under it, say which is shown, and whether
- *   Snooze offers a time for it, as the row's snooze menu decides.
- * - An answer sending says its ask and its answer, and its ring, which
- *   fills a quarter each half second of its two: `◔` `◑` `◕` `●`.
+ *   Snooze offers a time for it, as the row's snooze menu decides. A
+ *   multi-choice shown says which of its options are ticked, and which
+ *   stop of its walk has the focus: an option, or Send once one is ticked.
+ * - An answer sending says its ask and its answer, or the options ticked,
+ *   and its ring, which fills a quarter each half second of its two: `◔`
+ *   `◑` `◕` `●`.
  * - An ask whose answer has gone leaves its row's asks at once, until the
  *   board no longer lists it or the command refuses the answer.
  */
@@ -54,19 +57,25 @@ import type { Menu } from './menu'
 /** A status line: its words joined, and a question's extra count, which the renderer draws apart. */
 export type StatusWords = { text: string; more?: number }
 
-/** A board ask the view answers, in its words: what it wants, the answers its digits send, in their order, Claude's pick among them, and how long its line has stood, as the row's time reads. */
+/** A board ask the view answers, in its words: what it wants, the answers its digits send or tick, in their order, Claude's picks among them, and how long its line has stood, as the row's time reads. */
 export type PanelAsk = {
   id: string
   title: string
   wants: Wants
-  /** A yes its yes; a single choice its options, Claude's pick first; none for a words ask, a multi-choice, or a single choice with no options. */
+  /** A yes its yes; a single or multi-choice its options, Claude's picks first; none for a words ask, or a choice with no options. */
   answers: string[]
-  /** Each answer as its digit sends it, in the same order: the board's own words, uncleaned, as `sitrep answer` takes them. */
+  /** Each answer as its digit sends or ticks it, in the same order: the board's own words, uncleaned, as `sitrep answer` takes them. */
   sends: string[]
-  /** Claude's pick, a choice's, first among its answers. */
-  pick?: string
+  /** Claude's picks, first among its answers, in their order: a single choice's one, a multi-choice's every one. */
+  picks?: string[]
   age: string
 }
+
+/** A multi-choice shown: its answers ticked, by their places, and the stop of its walk with the focus, its answers' count for Send. */
+export type Ticking = { ticked: number[]; focus: number }
+
+/** The stop of a multi-choice's walk with the focus, as the state holds it: Send, or an option by the words it ticks, and the place it stood at, which the focus falls back to where an edit takes the option away. */
+export type Focus = 'send' | { option: string; at: number }
 
 export type PanelRow = {
   session: string
@@ -99,16 +108,19 @@ export type PanelView = {
   expanded?: string
   /** The snooze menu, open under the chosen row: its choices, the one picked, and the first drawn as the layout last kept it. */
   menu?: Pick<Menu, 'row' | 'options' | 'at' | 'top'>
-  /** The chosen row's asks, open under it: the row's key, the ask shown by its place among them, and whether Snooze offers a time. */
-  asking?: { row: string; at: number; offersSnooze: boolean }
+  /** The chosen row's asks, open under it: the row's key, the ask shown by its place among them, whether Snooze offers a time, and, on a multi-choice, its ticks. */
+  asking?: { row: string; at: number; offersSnooze: boolean; ticking?: Ticking }
   /** The answer sending: its row's key, its ask, the answer's words as shown and as they send, none for an ignore, and its ring as it stands. */
-  sending?: { row: string; ask: string; answer?: { words: string; sends: string }; ring: string }
+  sending?: { row: string; ask: string; answer?: HeldWords; ring: string }
   top: number
   answer?: string
   board: 'looking' | 'read' | 'stale'
   asOf?: string
   reason?: string
 }
+
+/** An answer held, its words as shown, and as `sitrep answer` takes it: one answer, or the options of a multi-choice ticked, in its answers' order. */
+export type HeldWords = { words: string } & ({ sends: string } | { ticks: readonly string[] })
 
 /**
  * An answer held for its two seconds before it goes, on the asks of the row
@@ -121,7 +133,7 @@ export type HeldAnswer = {
   session: string
   ask: string
   wants: Wants
-  answer?: { words: string; sends: string }
+  answer?: HeldWords
   at: number
 }
 
@@ -133,8 +145,10 @@ export type ViewState = {
   expanded?: string
   /** The snooze menu, open under the chosen row: never another row's. */
   menu?: Menu
-  /** The chosen row's asks, open under it, by its key, at the ask shown, by its id: never another row's. */
-  asking?: { row: string; ask: string }
+  /** The chosen row's asks, open under it, by its key, at the ask shown, by its id: never another row's. On a multi-choice, the stop of its walk with the focus, the first option where none is given. */
+  asking?: { row: string; ask: string; focus?: Focus }
+  /** The options ticked on each multi-choice, by `askKey`, in the board's own words, while the asks stay open. */
+  ticks?: ReadonlyMap<string, ReadonlySet<string>>
   /** The answer held, sending. */
   sending?: HeldAnswer
   /** The asks whose answers have gone, by `askKey`, left out of their rows' asks. */
@@ -244,26 +258,32 @@ const asksOf = (row: Row | SnoozedRow) => {
   return row.section === 'yourTurn' || asks.length > 0 ? { asks } : {}
 }
 
-/** What an ask's digits send: a yes its yes; a single choice its options, Claude's pick first; none for words or a multi-choice. */
+/** What an ask's digits send or tick: a yes its yes; a single or multi-choice its options, Claude's picks first; none for words. */
 const sendsOf = (ask: Ask): string[] => {
   switch (ask.wants) {
     case 'yes':
       return [yesOf(ask)]
     case 'single':
-      return pickFirst(ask.options ?? [], ask.recommended)
     case 'multi':
+      return pickFirst(ask.options ?? [], ask.recommended)
     case 'words':
       return []
   }
 }
 
-/** An ask's answers as it sends them and as they read, and Claude's pick, a single choice's, first among them. */
-const answersOf = (ask: Ask): Pick<PanelAsk, 'answers' | 'sends' | 'pick'> => {
-  const { options = [], recommended = [] } = ask
-  const sends = sendsOf(ask)
-  const pick = ask.wants === 'single' ? recommended.find(each => options.includes(each)) : undefined
+/** Claude's picks among an ask's options, in the order `pickFirst` puts them first: a single choice's one, a multi-choice's every one. */
+const picksOf = ({ wants, options = [], recommended = [] }: Ask): string[] => {
+  const picks = options.filter(option => recommended.includes(option))
 
-  return { answers: sends.map(cleaned), sends, ...(pick === undefined ? {} : { pick: cleaned(pick) }) }
+  return wants === 'single' ? picks.slice(0, 1) : picks
+}
+
+/** An ask's answers as it sends them and as they read, and Claude's picks first among them. */
+const answersOf = (ask: Ask): Pick<PanelAsk, 'answers' | 'sends' | 'picks'> => {
+  const sends = sendsOf(ask)
+  const picks = picksOf(ask)
+
+  return { answers: sends.map(cleaned), sends, ...(picks.length === 0 ? {} : { picks: picks.map(cleaned) }) }
 }
 
 const askOf = ({ ask, since }: RowAsk, now: number): PanelAsk => ({
@@ -324,14 +344,61 @@ const sectionsOf = (
   }))
 }
 
+/** The stops of a multi-choice's walk, its answers ticked counted: each of its answers, then Send once one is ticked. */
+const stopsOf = (ask: PanelAsk, ticked: number) => ask.answers.length + (ticked > 0 ? 1 : 0)
+
+/** The focus on the stop at `stop`: Send past the answers, else the option there, by its words. */
+export const focusOn = (ask: PanelAsk, stop: number): Focus => {
+  const option = ask.sends[stop]
+
+  return option === undefined ? 'send' : { option, at: stop }
+}
+
+/** The stop the focus stands on, among a multi-choice's `stops`: the first option with none given; Send where it is a stop, else the last option; an option where its words are offered, else the nearest stop to where it stood. */
+const stopAt = (ask: PanelAsk, stops: number, focus: Focus | undefined) => {
+  const within = (stop: number) => Math.max(Math.min(stop, stops - 1), 0)
+
+  if (focus === undefined) {
+    return 0
+  }
+
+  if (focus === 'send') {
+    return within(stops - 1)
+  }
+
+  const found = ask.sends.indexOf(focus.option)
+
+  return within(found === -1 ? focus.at : found)
+}
+
+/** A multi-choice's ticks as shown on the row of `session`: its answers ticked, and the stop `focus` holds; none for any other ask. */
+const tickingOf = (ask: PanelAsk, session: string, ticks: ViewState['ticks'], focus: Focus | undefined): { ticking?: Ticking } => {
+  if (ask.wants !== 'multi') {
+    return {}
+  }
+
+  const on = ticks?.get(askKey(session, ask.id)) ?? new Set()
+  const ticked = ask.sends.flatMap((sends, index) => (on.has(sends) ? [index] : []))
+
+  return { ticking: { ticked, focus: stopAt(ask, stopsOf(ask, ticked.length), focus) } }
+}
+
 /** The asks open under the chosen row, the one shown by its place; none where the state's ask is not among the row's. */
-const askingOf = (sections: PanelView['sections'], { asking, snoozeSettings = SNOOZE_DEFAULTS }: ViewState, now: number) => {
+const askingOf = (sections: PanelView['sections'], { asking, ticks, snoozeSettings = SNOOZE_DEFAULTS }: ViewState, now: number) => {
   const row = sections.flatMap(section => section.rows).find(each => rowKey(each) === asking?.row)
   const at = row?.answerable?.findIndex(ask => ask.id === asking?.ask) ?? -1
+  const ask = row?.answerable?.[at]
 
-  return asking === undefined || at === -1
+  return asking === undefined || row === undefined || ask === undefined
     ? {}
-    : { asking: { row: asking.row, at, offersSnooze: snoozeChoicesAt(now, snoozeSettings).length > 0 } }
+    : {
+        asking: {
+          row: asking.row,
+          at,
+          offersSnooze: snoozeChoicesAt(now, snoozeSettings).length > 0,
+          ...tickingOf(ask, row.session, ticks, asking.focus),
+        },
+      }
 }
 
 /** The answer sending, its ring as it stands at `now`: a quarter more filled each `RING_MS`, full for the last. */

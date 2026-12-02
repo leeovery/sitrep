@@ -16,7 +16,13 @@
  *   two lines at most, the second cut with `…`. Claude's pick's
  *   ` · Recommended` follows its words, or stands on a line of its own
  *   within the two where they leave no room, the words cut before it past
- *   two lines, so it always shows.
+ *   two lines, so it always shows; each of a multi-choice's picks' does.
+ * - A multi-choice's option: its box in column 5, `☐`, or `☑` once ticked,
+ *   its words from column 7, wrapped there as an answer's are; the focus,
+ *   `›`, in the column before its number, on the stop that has it. Under
+ *   the options, the Send line: `Choose any`, or `2 chosen` once some are,
+ *   and `Send`, or `Send 2`, ending at column W−2, the focus before
+ *   `Choose any` where Send has it.
  * - The foot: `x Ignore  z Snooze  e Explain  o Open`, `z Snooze` only
  *   while Snooze offers a time. Short of columns whole hints go, `z Snooze`
  *   first, then `e Explain`, then `x Ignore`; `o Open` always stays.
@@ -26,19 +32,21 @@
  *   first, which is cut where its words would reach the check, so its
  *   lines stay as they were; in the foot's place the sending line,
  *   `Sending` and the answer's words cut to fit, or `Ignoring`, then the
- *   ring and `u undo`.
+ *   ring and `u undo`. A multi-choice's options sending are each held so,
+ *   its Send line staying as it was.
  * - With the ask's snooze menu open, the menu takes the foot's place.
  * - Short of rows: the head gives way first, to the row's one line, which
  *   says whose they are; then the title, to its first line cut with `…`;
  *   then the `Asked` line, the dots with it; then the foot; then the
- *   answers, whole ones from the last.
- * - A tap lands on an answer anywhere on its lines, on a page dot, on a
- *   foot's hint or on `u undo`; on nothing else of the ask.
+ *   answers, whole ones from the last, a multi-choice's Send line kept
+ *   under those left, since it is how they are sent.
+ * - A tap lands on an answer anywhere on its lines, on a page dot, on
+ *   `Send`, on a foot's hint or on `u undo`; on nothing else of the ask.
  */
 import { cut, widthOf, wordsOf, wrap, wrapIn, wrapTagged, type Tagged } from './cells'
 import { nameLines, type Tag } from './expand'
 import { NAME, type Lane } from './line'
-import { rowKey, type PanelAsk, type PanelRow, type PanelView } from './view'
+import { rowKey, type HeldWords, type PanelAsk, type PanelRow, type PanelView, type Ticking } from './view'
 
 /** A key and the word for what it does, as the key line and the foot show them. */
 export type Hint = [key: string, word: string]
@@ -52,31 +60,60 @@ export type Dot = { x: number; text: string; isShown: boolean }
 /** The sending line: `Sending` and the answer's words, cut to fit, or `Ignoring` with none, and the ring as it stands. */
 export type SendingLine = { part: 'sending'; lead: string; words: string; ring: string }
 
-/** A line of the opened row, as draw.ts draws it; the first line, `head` or `folded`, carries `▿`. An answer's line says which answer it is, by its place, whether it is its first, and whether it is the one sending. */
+/** A multi-choice's option, on each of its lines: whether it is ticked, and whether it has the focus. */
+export type Option = { isTicked: boolean; isFocus: boolean }
+
+/** A multi-choice's Send line: its stop's place in the walk, after the answers; `Choose any` or how many are chosen; `Send` or `Send 2` from column `x`, ready once one is ticked; and whether it has the focus. */
+export type SendLine = { part: 'send'; index: number; lead: string; send: string; x: number; isReady: boolean; isFocus: boolean }
+
+/** A line of the opened row, as draw.ts draws it; the first line, `head` or `folded`, carries `▿`. An answer's line says which answer it is, by its place, whether it is its first, whether it is the one sending, and, a multi-choice's, its box and focus. */
 export type AsksLine =
   | { part: 'head'; words: Tagged<Tag>[] }
   | { part: 'folded' }
   | { part: 'project'; words: Tagged<Tag>[] }
   | { part: 'title'; text: string }
   | { part: 'asked'; text: string; dots: Dot[] }
-  | { part: 'answer'; index: number; isFirst: boolean; isHeld: boolean; runs: Tagged<AnswerTag>[] }
+  | { part: 'answer'; index: number; isFirst: boolean; isHeld: boolean; runs: Tagged<AnswerTag>[]; option?: Option }
+  | SendLine
   | { part: 'foot'; hints: Hint[] }
   | SendingLine
 
 /** The answer sending on the ask shown, as the asks draw it: the answer, none for an ignore, and its ring. */
 type ShownSending = Omit<NonNullable<PanelView['sending']>, 'row' | 'ask'>
 
-/** The asks open under a row: the row, its asks, the one shown and its place among them, whether Snooze offers a time, whether the ask's snooze menu is open, and the answer sending, where it is the ask shown's. */
-export type Asking = { row: PanelRow; asks: readonly PanelAsk[]; ask: PanelAsk; at: number; offersSnooze: boolean; hasMenu: boolean; sending?: ShownSending }
+/** The asks open under a row: the row, its asks, the one shown and its place among them, whether Snooze offers a time, whether the ask's snooze menu is open, the answer sending, where it is the ask shown's, and a multi-choice's ticks. */
+export type Asking = {
+  row: PanelRow
+  asks: readonly PanelAsk[]
+  ask: PanelAsk
+  at: number
+  offersSnooze: boolean
+  hasMenu: boolean
+  sending?: ShownSending
+  ticking?: Ticking
+}
 
-/** What a tap on a line of the ask lands on: an answer, by its place; a page dot's ask, by its place; or a hint, by its key. */
-export type AsksTap = { answer: number } | { dot: number } | { key: string }
+/** What a tap on a line of the ask lands on: an answer, by its place; a page dot's ask, by its place; a multi-choice's Send; or a hint, by its key. */
+export type AsksTap = { answer: number } | { dot: number } | { send: true } | { key: string }
 
 /** A stretch of a line of the ask a tap lands on, from its first column up to `to`, and what it lands on there. */
 export type TapSpan = { from: number; to: number; tap: AsksTap }
 
-/** Where an answer's words start: past its number and a space. */
+/** Where an answer's words start: past its number and a space; a multi-choice's box stands there. */
 export const ANSWER = NAME + 2
+
+/** Where a multi-choice's option's words start: past its box and a space. */
+export const OPTION = ANSWER + 2
+
+/** A multi-choice's option's box: empty, or ticked. */
+export const BOX = { empty: '☐', ticked: '☑' }
+
+/** The focus on a multi-choice, in the column before the stop that has it. */
+export const FOCUS = '›'
+
+const CHOOSE_ANY = 'Choose any'
+
+const SEND = 'Send'
 
 const TAG = ' · Recommended'
 
@@ -149,6 +186,7 @@ export const askingIn = (view: PanelView, row: PanelRow): Asking | undefined => 
         offersSnooze: view.asking.offersSnooze,
         hasMenu: view.menu?.row === rowKey(row),
         ...sendingOn(view, row, ask),
+        ...(view.asking.ticking === undefined ? {} : { ticking: view.asking.ticking }),
       }
 }
 
@@ -206,15 +244,45 @@ const cutRuns = (runs: readonly Tagged<AnswerTag>[], cells: number): Tagged<Answ
     { kept: [], room: cells },
   ).kept
 
-/** The lines of the answer at `index`; held, its first cut where it would reach the check, so it keeps the lines it had. */
-const answerLines = (words: string, isPick: boolean, index: number, cells: number, isHeld: boolean): AsksLine[] =>
+/** The lines of the answer at `index`, a multi-choice's option saying so on each; held, its first cut where it would reach the check, so it keeps the lines it had. */
+const answerLines = (words: string, isPick: boolean, index: number, cells: number, isHeld: boolean, option?: Option): AsksLine[] =>
   answerRuns(words, isPick, cells).map((runs, line) => ({
     part: 'answer',
     index,
     isFirst: line === 0,
     isHeld,
     runs: isHeld && line === 0 ? cutRuns(runs, cells - CHECK_ROOM) : runs,
+    ...(option === undefined ? {} : { option }),
   }))
+
+/** The answers held, found among the ask's by the words they send: a multi-choice's every option ticked, any other's one; none for an ignore. */
+const heldOf = ({ sends }: PanelAsk, answer: HeldWords | undefined): number[] => {
+  if (answer === undefined) {
+    return []
+  }
+
+  return 'ticks' in answer ? sends.flatMap((each, index) => (answer.ticks.includes(each) ? [index] : [])) : [sends.indexOf(answer.sends)]
+}
+
+/** The answer at `index` as a multi-choice's option: ticked or not, and with the focus or not; none on any other ask. */
+const optionOf = (ticking: Ticking | undefined, index: number): Option | undefined =>
+  ticking === undefined ? undefined : { isTicked: ticking.ticked.includes(index), isFocus: ticking.focus === index }
+
+/** A multi-choice's Send line at the layout's width: `Choose any` and `Send` with nothing ticked, else `2 chosen` and `Send 2`; the focus on it as the stop after its `answers`. */
+const sendLineOf = ({ ticked, focus }: Ticking, answers: number, width: number): SendLine => {
+  const count = ticked.length
+  const send = count === 0 ? SEND : `${SEND} ${count}`
+
+  return {
+    part: 'send',
+    index: answers,
+    lead: count === 0 ? CHOOSE_ANY : `${count} chosen`,
+    send,
+    x: width - 1 - widthOf(send),
+    isReady: count > 0,
+    isFocus: focus === answers,
+  }
+}
 
 /** Where the sending line's parts start: the answer's words, the ring, and `u undo`. */
 export const sendingColumns = ({ lead, words, ring }: SendingLine) => {
@@ -242,12 +310,14 @@ const footLineOf = ({ hasMenu, sending, offersSnooze }: Asking, width: number): 
 
 /** Every line the opened row can show, in its parts, at the layout's width, in its section's lane. */
 const partsOf = (asking: Asking, width: number, lane: Lane) => {
-  const { row, ask, sending } = asking
+  const { row, ask, sending, ticking } = asking
   const cells = width - 1 - NAME
   const asked = askedOf(ask.age)
   const dots = dotsOf(asking, width - 1)
   const isRoomForDots = (dots[0]?.x ?? width) - 1 - NAME >= widthOf(asked)
-  const heldAt = sending?.answer === undefined ? -1 : ask.sends.indexOf(sending.answer.sends)
+  const held = heldOf(ask, sending?.answer)
+  const picks = ask.picks?.length ?? 0
+  const words = width - 1 - (ticking === undefined ? ANSWER : OPTION)
 
   return {
     head: [
@@ -257,9 +327,8 @@ const partsOf = (asking: Asking, width: number, lane: Lane) => {
     title: wrap(ask.title, cells).map((text): AsksLine => ({ part: 'title', text })),
     titleFirst: { part: 'title', text: wrapIn(ask.title, cells, 1)[0] ?? '' } satisfies AsksLine,
     asked: { part: 'asked', text: asked, dots: isRoomForDots ? dots : [] } satisfies AsksLine,
-    answers: ask.answers.map((words, index) =>
-      answerLines(words, index === 0 && ask.pick !== undefined, index, width - 1 - ANSWER, index === heldAt),
-    ),
+    answers: ask.answers.map((text, index) => answerLines(text, index < picks, index, words, held.includes(index), optionOf(ticking, index))),
+    send: ticking === undefined ? [] : [sendLineOf(ticking, ask.answers.length, width)],
     foot: footLineOf(asking, width),
   }
 }
@@ -286,6 +355,7 @@ const linesAt = (parts: Parts, stage: Stage, answers = parts.answers.length): As
   ...(stage.isTitleWhole ? parts.title : [parts.titleFirst]),
   ...(stage.hasAsked ? [parts.asked] : []),
   ...parts.answers.slice(0, answers).flat(),
+  ...parts.send,
   ...(stage.hasFoot && parts.foot !== undefined ? [parts.foot] : []),
 ]
 
@@ -314,8 +384,8 @@ export const isHeadLine = (line: AsksLine) => line.part === 'head' || line.part 
 /**
  * Where a tap on a line of the ask lands: on an answer anywhere on its
  * lines; on a page dot's ask on the dot's cells and the space before it; on
- * a hint, as its key, on its key and its word, `u undo` on the sending line
- * among them; nowhere else.
+ * Send on its words; on a hint, as its key, on its key and its word, `u
+ * undo` on the sending line among them; nowhere else.
  */
 export const tapsOn = (line: AsksLine): TapSpan[] => {
   switch (line.part) {
@@ -323,6 +393,8 @@ export const tapsOn = (line: AsksLine): TapSpan[] => {
       return [{ from: 0, to: Number.POSITIVE_INFINITY, tap: { answer: line.index } }]
     case 'asked':
       return line.dots.map((dot, at) => ({ from: dot.x - (at === 0 ? 0 : 1), to: dot.x + widthOf(dot.text), tap: { dot: at } }))
+    case 'send':
+      return [{ from: line.x, to: line.x + widthOf(line.send), tap: { send: true } }]
     case 'foot':
       return hintSpans(line.hints, NAME)
     case 'sending':
@@ -338,3 +410,13 @@ export const tapOn = (line: AsksLine, x: number): AsksTap | undefined => tapsOn(
 /** Whether the lines draw the answer at `index`: its first line among them, its number with it. */
 export const isAnswerDrawn = (lines: readonly AsksLine[], index: number) =>
   lines.some(line => line.part === 'answer' && line.index === index && line.isFirst)
+
+/** The stops of a multi-choice's walk the lines draw, in order: each option whose first line is among them, then Send, where it is ready. */
+export const stopsDrawn = (lines: readonly AsksLine[]): number[] =>
+  lines.flatMap(line => {
+    if (line.part === 'answer') {
+      return line.option !== undefined && line.isFirst ? [line.index] : []
+    }
+
+    return line.part === 'send' && line.isReady ? [line.index] : []
+  })

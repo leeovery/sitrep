@@ -15,7 +15,8 @@
  * - A session given a place has a live window there.
  * - Each row of asks holds them on the board, in its project, so the view
  *   answers them: round 5's asks (design/paper/round5) where it drew them,
- *   else words asks of its lines' titles.
+ *   the multi-choice of design/terminal-ui.md's frame, else words asks of
+ *   its lines' titles.
  * - The clock is London's: `check.ts` runs in its zone, so a Snoozed wake
  *   reads the same on any machine.
  */
@@ -170,19 +171,22 @@ const seat = (is: RowKind, name: string, project: string, first: RowLine, minute
 type Asking = { title: string; minutes: number } & (
   | { wants: 'yes'; yes: string }
   | { wants: 'single'; options: readonly string[]; recommended?: string }
+  | { wants: 'multi'; options: readonly string[]; recommended: readonly string[] }
   | { wants: 'words' }
 )
 
 /** When an asking was asked. */
 const askedAt = ({ minutes }: Asking) => NOW - minutes * MINUTE_MS
 
-/** What an asking wants back, as the board's ask holds it: a yes's words, or a single choice's options and Claude's pick. */
+/** What an asking wants back, as the board's ask holds it: a yes's words, or a single or multi-choice's options and Claude's picks. */
 const wantedOf = (asking: Asking): Pick<Ask, 'yes' | 'options' | 'recommended'> => {
   switch (asking.wants) {
     case 'yes':
       return { yes: asking.yes }
     case 'single':
       return { options: [...asking.options], ...(asking.recommended === undefined ? {} : { recommended: [asking.recommended] }) }
+    case 'multi':
+      return { options: [...asking.options], recommended: [...asking.recommended] }
     case 'words':
       return {}
   }
@@ -338,6 +342,15 @@ const THREAD: Asking = {
 
 const OFFICE: Asking = { title: 'Which office moves to the new desk first?', minutes: 12, wants: 'words' }
 
+/** design/terminal-ui.md's multi-choice: four reports, Claude leaning toward two. */
+const REPORTS: Asking = {
+  title: 'Choose which reports the nightly export writes',
+  minutes: 4,
+  wants: 'multi',
+  options: ['Open tickets by queue', 'Agent response times', 'Customer satisfaction scores', 'None of these'],
+  recommended: ['Open tickets by queue', 'Agent response times'],
+}
+
 const ROTA: Asking = { title: 'Approve the rota for the first week of December', minutes: 26, wants: 'yes', yes: 'Approve' }
 
 const PLAIN_TEXT: Asking = {
@@ -408,6 +421,11 @@ const BUSY: readonly Seat[] = [
 
 const AT_REST = worldOf(REST)
 
+/** The world at rest, Help desk redesign asking which reports to write, a multi-choice, before its words ask. */
+const CHOOSING = worldOf(
+  REST.map(each => ('row' in each && each.row.name === 'Help desk redesign' ? asking('Help desk redesign', 'Northwind', [REPORTS, OFFICE]) : each)),
+)
+
 const ARRIVED = worldOf([NEW_ASK, ...REST])
 
 const CROWDED = worldOf(BUSY)
@@ -437,7 +455,7 @@ const rowsOf = (world: World) =>
 /** Every name, project and status line the worlds' rows show: those a frame may cut. */
 export const NAMES: readonly string[] = [
   ...new Set(
-    [AT_REST, ARRIVED, CROWDED, FOR_DOCS, EXPANDING].flatMap(world =>
+    [AT_REST, ARRIVED, CROWDED, FOR_DOCS, EXPANDING, CHOOSING].flatMap(world =>
       rowsOf(world).flatMap(row => [row.name, row.project, row.status.text]),
     ),
   ),
@@ -473,6 +491,15 @@ const RIGHT: Key = { kind: 'right' }
 
 /** The second answer's digit: Flat, of Help desk redesign's choice. */
 const TWO: Key = { kind: 'digit', n: 2 }
+
+/** The keys that tick Open tickets by queue and Customer satisfaction scores, the focus left on the second, as design/terminal-ui.md draws them. */
+const TICKS: readonly Key[] = [
+  { kind: 'digit', n: 1 },
+  { kind: 'digit', n: 3 },
+]
+
+/** The keys that walk the focus from the third option, past the fourth, to Send. */
+const TO_SEND: readonly Key[] = [DOWN, DOWN]
 
 /** How far round 5 drew an answer held: 0.3 of its two seconds, its ring at `◑`. */
 const HELD_FOR = 600
@@ -540,6 +567,19 @@ const SCREENS: Record<string, Screen> = {
   prompt: { world: AT_REST, keys: downTo(AT_REST, 'Data import'), sizes: [[39, 27]] },
   busyasks: { world: CROWDED, keys: [...downTo(CROWDED, 'Help desk redesign'), ENTER], sizes: [[39, 27], [73, 15]] },
   nocolorasks: { world: AT_REST, paint: NO_COLOR, keys: [...downTo(AT_REST, 'Help desk redesign'), ENTER], sizes: [[39, 27]] },
+  multi: {
+    world: CHOOSING,
+    keys: [...downTo(CHOOSING, 'Help desk redesign'), ENTER],
+    sizes: [[39, 27], [69, 46], [73, 36], [114, 45], [173, 53], [30, 27]],
+  },
+  ticked: { world: CHOOSING, keys: [...downTo(CHOOSING, 'Help desk redesign'), ENTER, ...TICKS], sizes: [[39, 27], [69, 46]] },
+  sendingmulti: {
+    world: CHOOSING,
+    keys: [...downTo(CHOOSING, 'Help desk redesign'), ENTER, ...TICKS, ...TO_SEND, ENTER],
+    later: HELD_FOR,
+    sizes: [[39, 27], [69, 46]],
+  },
+  nocolormulti: { world: CHOOSING, paint: NO_COLOR, keys: [...downTo(CHOOSING, 'Help desk redesign'), ENTER, ...TICKS], sizes: [[39, 27]] },
 }
 
 export const FIXTURES: readonly Fixture[] = Object.entries(SCREENS).flatMap(([screen, { world, paint = COLOUR, news = [], keys = [], later = 0, sizes }]) =>
