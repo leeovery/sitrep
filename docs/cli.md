@@ -32,7 +32,7 @@ Now:
 - Laying out the ticket page
 Next: The replies page
 Open asks:
-- xsaq wants a choice, waiting on the user: Thread replies, or keep them flat?; options: Threaded | Flat; recommended: Threaded
+- xsaq wants one of its options, waiting on the user: Thread replies, or keep them flat?; options: Threaded | Flat; recommended: Threaded
 - 7way wants a yes (Approve), waiting on the user: Review the ticket page
 Parked:
 - dbp3: Dark mode for the help desk
@@ -56,7 +56,7 @@ A project with nothing current but parked items shows `no current sessions (1 pa
 | `status` | Sets where a session stands, giving only what changed |
 | `ask <title>` | Posts an ask, and prints its id |
 | `park <title>` | Parks an item on the session's project, and prints its id |
-| `answer <ask> <answer>` | Answers a yes, a choice or a words ask, the way you would on the board |
+| `answer <ask> <answer>` | Answers an ask, the way you would on the board |
 | `snooze <ask>...` | Snoozes a session, or one ask with `--ask` |
 | `wake` | Wakes a snoozed session now |
 | `finish` | Finishes a session no window is running |
@@ -89,19 +89,37 @@ An ask takes `--wants`, and then the flags for its shape:
 | `--wants` | Flag | What it gives |
 |---|---|---|
 | `yes` | `--yes <label>` | The button's verb, 20 characters at most. Required |
-| `choice` | `--option <choice>` | One option each time; two at least |
-| `choice` | `--recommended <choice>` | The option you lean toward |
+| `single` | `--option <option>` | One option each time; two at least |
+| `single` | `--recommended <option>` | The option you lean toward |
+| `multi` | `--option <option>` | One option each time; two at least |
+| `multi` | `--recommended <option>` | An option you lean toward; one each time |
 | `words` | `--needs <words>` | What the words should be. Optional |
 
-For example, a choice, which prints the new ask id:
+For example, a single-choice ask, which prints the new ask id:
 
 ```console
 $ sitrep ask "Thread replies, or keep them flat?" \
-    --wants choice \
+    --wants single \
     --option Threaded --option Flat \
     --recommended Threaded \
     --session sr-nw0001
 xsaq
+```
+
+A multi-choice ask takes `--wants multi`. Give `--recommended` once for each option you lean toward:
+
+```console
+$ sitrep ask \
+    "Which reports should the export write?" \
+    --wants multi \
+    --option "Open tickets by queue" \
+    --option "Agent response times" \
+    --option "Customer satisfaction scores" \
+    --option "None of these" \
+    --recommended "Open tickets by queue" \
+    --recommended "Agent response times" \
+    --session sr-nw0001
+k4tz
 ```
 
 Every word that isn't a flag goes into the title. Quote the title if it holds a character the shell reads, such as `?`. Both `ask` and `park` also take two flags:
@@ -112,7 +130,18 @@ Every word that isn't a flag goes into the title. Quote the title if it holds a 
 ## Other flags
 
 - **`status`** takes `--name`, `--summary`, `--now` and `--next`. Give `--now` once for each line under way: together they replace the whole list. `--now ""` empties it, and `--next ""` clears it.
-- **`answer`** takes the ask id, then the answer. For a yes, that is the word on its button, such as `Approve`. For a choice, it is one of the options. For a words ask, it is your words, on one line. `--wants yes`, `choice` or `words` says what the ask wanted when you saw it: if the ask now wants something else, the answer is refused.
+- **`answer`** takes the ask id, then the answer. For a yes, that is the word on its button, such as `Approve`. For a single-choice ask, it is one of the options. For a words ask, it is your words, on one line. `--wants`, such as `--wants single`, says what the ask wanted when you saw it: if the ask now wants something else, the answer is refused.
+
+  A multi-choice ask takes `--tick <option>` in place of an answer, once for each option you tick:
+
+  ```bash
+  sitrep answer k4tz \
+    --tick "Open tickets by queue" \
+    --tick "Customer satisfaction scores" \
+    --session sr-nw0001
+  ```
+
+  Claude reads how many you ticked, then the list, such as `2 of 4:`. Words, or a `--tick` on any other ask, are refused.
 
   `--ignore`, in place of an answer, ignores any ask. A comment needs the Claude Code prompt. The answer goes into the session's inbox. The session's Claude Code window sends it to Claude as your own message, now or once a window takes the session up.
 
@@ -142,7 +171,7 @@ sitrep snooze xsaq \
 
 The text form of `board` lists every item parked in the project, not only this session's.
 
-In `board --json` and `watch`, a choice lists the option Claude recommends first, then the rest in Claude's order. The text form keeps Claude's order.
+In `board --json` and `watch`, `wants` names the shape as `--wants` does, such as `multi`. A single or multi-choice ask lists the options Claude recommends first, then the rest in Claude's order. The text form keeps Claude's order. `recommended` is one option or `null`, and a list on a multi-choice ask.
 
 ## Exit codes
 

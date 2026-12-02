@@ -1,6 +1,6 @@
 # Answering from the edge of your screen
 
-You can answer a yes or a choice from the notch, without leaving the app you are in. Point at a session that waits on you, click the arrow, and click the answer. This helps most when an ask needs one click, and its window is on another Space.
+From the notch, you can answer a yes or choose among options without leaving the app you are in. Point at a session that waits on you, click the arrow, and click the answer. This helps most when that session's window is on another Space.
 
 ## Try it
 
@@ -12,7 +12,7 @@ You can answer a yes or a choice from the notch, without leaving the app you are
 
 - **A click on the row itself still jumps.** Only a click on the arrow opens the asks panel, and the arrow turns to point back. The arrow key pointing away from the notch opens it too. A click on the arrow again closes the asks panel, and a click anywhere else on the panel only closes it. A click on another row's arrow moves the asks panel there.
 - **The asks panel shows one ask at a time.** The session name and project come first, then the ask title and its age, such as "Asked 4m ago". With several asks, dots at the top show which one you're on, the first nearest the notch. Click a dot to see another ask, or, with natural scrolling, swipe two fingers toward the notch for the next. After an answer, the next ask shows.
-- **Each answer is a row of its words.** A yes has one row, in the verb Claude gave. A choice has a row for each option. The option Claude recommends comes first, filled in lilac and marked "Recommended". A words ask has no rows: **Open in Claude ↗** takes you to the window.
+- **Each answer is a row of its words.** A yes has one row, in the verb Claude gave. A single-choice ask has a row for each option. The options Claude recommends come first, filled in lilac and marked "Recommended". A multi-choice ask puts a box on each row: see [Ticking several options](multi-choice.md). A words ask has no rows: **Open in Claude ↗** takes you to the window.
 - **You get two seconds to undo.** The row you click fills, with a check at its end, and the foot counts down beside **Undo**. **Ignore** waits the same two seconds, and the foot reads "Ignoring". Leaving the notch doesn't stop the answer. **Explain**, at the foot, has Claude explain the ask in the chat.
 - **Keys answer too.** While the panel holds the keys, each answer row shows its number in a keycap: press `1` for the first. See [Same keys, wherever the board shows](keys.md).
 - **The answer reaches Claude as your own message.** The answer goes into that session's inbox, and a window running that session sends it on, starting "From the board:". The ask leaves Needs you once the answer is on its way.
@@ -33,7 +33,7 @@ You can answer a yes or a choice from the notch, without leaving the app you are
 | What | In the asks panel |
 |---|---|
 | A yes | One row, its yes |
-| A choice | A row for each option |
+| A single or multi-choice ask | A row for each option |
 | A words ask | Open in Claude ↗ |
 | Ignore | Ignore, at the foot |
 | Explain | At the foot; then jumps |

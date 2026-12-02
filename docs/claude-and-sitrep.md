@@ -15,7 +15,7 @@ You keep talking to Claude in the chat, and Claude keeps the board as it works. 
 - **Each conversation starts with a guide.** The first message tells Claude how to keep the board. It also lists the current sessions, each with its session id.
 - **Claude joins a session you carry on with.** Say "let's carry on with the help desk redesign" in a new window, and Claude joins that session by its id. It joins again after `/clear` too. A resumed conversation takes up its session by itself.
 - **Claude asks only when it needs you.** It posts an ask when it can't go on without you, or when your judgement changes what comes next. It also asks when it leaves you something to do, such as a merge. It says the ask in full in the chat as well.
-- **The shape follows what you give back.** A go or an approval is a yes. Claude words its button as the go you'd give, such as `✓ Go` or `✓ Ship it`. One of several options is a choice, with the option Claude leans toward marked `· recommended`. Something you write back is a words ask.
+- **The shape follows what you give back.** A go or an approval is a yes. Claude words its button as the go you'd give, such as `✓ Go` or `✓ Ship it`. One of several options is a single-choice ask. Any number of them is a multi-choice ask, with "None of these" among them if choosing none is a real answer. Claude marks each option it leans toward `· recommended`, but ticks none for you. Something you write back is a words ask.
 - **Board changes reach Claude.** When the board changes, such as when you drop an item, Claude gets the session's board as it now stands at its next turn. A join hands Claude the session's status, open asks and the project's parked items, to correct anything stale.
 
 ## Good to know
@@ -33,7 +33,7 @@ Claude calls these tools. You never call them yourself.
 |---|---|
 | `start` / `join` | Starts a session in a project, or joins one by its id |
 | `status` | Sets the name, summary, what is under way, and what is next |
-| `ask` | Posts an ask that wants a yes, a choice or words |
+| `ask` | Posts an ask: a yes, a single or multi-choice, or words |
 | `park` | Parks something for later, on the project |
 | `resolve` / `reopen` / `edit` | Closes, reopens or corrects an item, with a reason if given |
 | `finish` | Finishes the session once nothing is left on it |
