@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.1] - 2026-12-02
+
+🔧 Changed
+- Multi-choice Send line now sits in the numbers' column, showing `Choose any` until something is ticked and then `Send 2` — the focus marker now lines up with it, so it reads as a stop.
+- Tapping the Send line only works once an option is ticked — `Choose any` is no longer tappable.
+
 ## [0.14.0] - 2026-12-02
 
 Multi-choice asks let you tick any number of options and send them as one reply.
