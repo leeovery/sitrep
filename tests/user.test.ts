@@ -199,7 +199,7 @@ test("the CLI's help names no person and guesses at no pronoun", () => {
 })
 
 test("every refusal core's checks give names no person and guesses at no pronoun; the person's own presses meet you", () => {
-  const ask = { wants: 'choice', title: 'Keep it?' }
+  const ask = { wants: 'single', title: 'Keep it?' }
   const edited = { item: 'k1', text: 'Review what I drew' }
   const refusals = [
     checkAsk({ ...ask, options: ['Keep it (recommended)', 'Drop it - recommended'] }),

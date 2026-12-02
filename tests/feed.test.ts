@@ -648,7 +648,7 @@ test("watch lists a session's asks as board --json does, a replied one among the
 test('an answer gone void, its ask edited under it, leaves the ask waiting on Lee again', () => {
   const edited: Line = [
     T0 + 2 * MIN,
-    { type: 'edit', item: 'k1', changes: { wants: 'choice', options: ['Now', 'Later'] } },
+    { type: 'edit', item: 'k1', changes: { wants: 'single', options: ['Now', 'Later'] } },
   ]
   const session = sessionOf({ ...ANSWERED, lines: [...ANSWERED.lines, edited] })
 

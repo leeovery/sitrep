@@ -2289,6 +2289,16 @@ shapes Claude and Lee read are `yes`, `single`, `multi` and `words`:
   naming it with it; an edit making a single-choice ask multi is skipped
   there too, the ask still single to that reader. A window shows them from
   its next `/reload-plugins`.
+- **Across a reload.** The boards a load keeps in `$.state` hold the shapes
+  in memory. A load of this build reads an older load's, `choice` and a
+  `recommended` text among them, in today's shapes, so nothing throws
+  forward. Back on an older build, the older pane throws on an opened ask
+  of this build's board until its first look or show writes its own, 5
+  seconds at most: accepted (found in review, 2 December 2026), as keeping
+  the boards in an older shape would cost every read. The pane never sends
+  a tick into another session whose window runs an older sitrep, which
+  would skip it: `Not ticked: a window holding this session runs an older
+  sitrep: run /reload-plugins in it first.`, as an explain is refused.
 
 **What Claude gives.** A multi-choice ask takes `options` as a single
 choice does, two at least, each read for a `recommended` marker as ever.
@@ -2296,12 +2306,18 @@ Its `recommended` is a list: every option Claude leans toward, each one of
 the options in its words, none twice. A single text is taken as a list of
 one, and a marker in several options names each of them, so none of the
 "Recommend one option" refusals applies to it. A single-choice ask still
-takes one, as text; a list there is refused (`A single-choice ask
-recommends one option: give multi to recommend several.`). An edit making
+takes one, as text or a list of one, since the CLI's `--recommended`
+repeats; a list of more is refused before any marker is read (`A
+single-choice ask recommends one option: give multi to recommend
+several.`). An edit making
 an ask multi keeps its recommended option as a list of one; one making it
 single keeps a list of one as that option, and refuses a list of more,
 saying so. Options an edit removes leave the list, as a single choice's
 recommended goes with its option, and the edit's answer names those gone.
+An edit's `recommended`, or its options' markers, set the list whole; where
+that leaves out options still offered that it recommended, the answer
+names them (`“b” is no longer recommended.`), so an edit marking one option
+never drops the rest unsaid.
 
 **Lee's answer is one or more options.** None ticked is no answer: Send
 stays off until one is. Ignore is not "none of these": it discards the ask,

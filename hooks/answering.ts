@@ -222,16 +222,19 @@ export const answeringIn = (scene: Scene, surface: RenderSurface): Answering | u
     : undefined
 }
 
-/** A yes or a choice queued on the ask, which a comment goes with, as its note. */
+/** The verdicts a comment goes with, as their note, queued on its ask: a yes, a choice or a tick. */
+const CARRIERS: readonly Verdict[] = ['yes', 'choose', 'tick']
+
+/** A yes, a choice or a tick queued on the ask, which a comment goes with, as its note. */
 const carrierOf = ({ session, item, as }: SitrepAnswering, queue: readonly SitrepQueued[]) => {
   const queued = queuedOn(queue, session, item)
 
-  return as === 'comment' && (queued?.verdict === 'yes' || queued?.verdict === 'choose')
+  return as === 'comment' && queued !== undefined && CARRIERS.includes(queued.verdict)
     ? queued
     : undefined
 }
 
-/** What a reply of the mode's queues as: an answer; a comment, as the note of a yes or a choice queued on the ask, else on its own; a pick-up, its note the words. */
+/** What a reply of the mode's queues as: an answer; a comment, as the note of a yes, a choice or a tick queued on the ask, else on its own; a pick-up, its note the words. */
 const replyOf = (
   answering: SitrepAnswering,
   queue: readonly SitrepQueued[],
@@ -249,7 +252,8 @@ const replyOf = (
  * What the mode has Lee write, as the board words it, by what the reply
  * does: an answer where it closes the ask, as a comment on an ask read from
  * its kind as a decide does; else what it was entered for: a comment where
- * the ask stays open, or the words go with a yes or a choice; a pick-up.
+ * the ask stays open, or the words go with a yes, a choice or a tick; a
+ * pick-up.
  */
 export const writtenAs = (
   { answering, item }: Answering,

@@ -199,14 +199,14 @@ struct AsksPanelDrawnTests {
         since: 0
     )
     private static let choice = PanelAsk(
-        id: "k1", title: "Thread replies, or keep them flat?", wants: .choice, answers: ["Threaded", "Flat"],
+        id: "k1", title: "Thread replies, or keep them flat?", wants: .single, answers: ["Threaded", "Flat"],
         recommended: "Threaded",
         since: 0
     )
     private static let words = PanelAsk(id: "k1", title: "Say what an empty rota should read", wants: .words, since: 0)
     /// Claude's pick, long enough to wrap to a second line, its tag after its words there.
     private static let longPick = PanelAsk(
-        id: "k1", title: "Thread replies, or keep them flat?", wants: .choice,
+        id: "k1", title: "Thread replies, or keep them flat?", wants: .single,
         answers: ["Thread replies under the message they answer, folded after three", "Flat"],
         recommended: "Thread replies under the message they answer, folded after three", since: 0
     )
@@ -458,7 +458,7 @@ struct AsksPanelDrawnTests {
     /// Only the first nine answers are numbered, `1` to `9`: a tenth shows no keycap.
     @Test func rowsPastNineShowNoKeycap() {
         let ask = PanelAsk(
-            id: "k1", title: "Pick a shift", wants: .choice, answers: (1 ... 10).map { "Shift \($0)" }, since: 0
+            id: "k1", title: "Pick a shift", wants: .single, answers: (1 ... 10).map { "Shift \($0)" }, since: 0
         )
         let asks = Self.shown(ask, keycaps: true)
 

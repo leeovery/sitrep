@@ -30,18 +30,19 @@ import { MEDIA_HINT, namesSavedMedia, shownWords } from './media'
 import { USER } from './user'
 
 /** What a reply says, whatever it is written as. */
-export type ReplyFields = Pick<ReplyBody, 'item' | 'verdict' | 'option' | 'note'>
+export type ReplyFields = Pick<ReplyBody, 'item' | 'verdict' | 'option' | 'ticked' | 'note'>
 
 /** The verdicts each item takes, as its buttons offer them: by what an ask wants back, its explain whatever that is. */
 export const VERDICTS: Record<Wants | 'park', readonly Verdict[]> = {
   yes: ['yes', 'comment', 'ignore', 'explain'],
-  choice: ['choose', 'comment', 'ignore', 'explain'],
+  single: ['choose', 'comment', 'ignore', 'explain'],
+  multi: ['tick', 'comment', 'ignore', 'explain'],
   words: ['answer', 'ignore', 'explain'],
   park: ['pickup'],
 }
 
-/** The verdicts an ask of a kind took, which replies written to it then keep: a decide's a choice's, the rest a yes's. */
-const kindVerdicts = (kind: AskKind) => VERDICTS[kind === 'decide' ? 'choice' : 'yes']
+/** The verdicts an ask of a kind took, which replies written to it then keep: a decide's a single choice's, the rest a yes's. */
+const kindVerdicts = (kind: AskKind) => VERDICTS[kind === 'decide' ? 'single' : 'yes']
 
 /** The verdicts an item takes: an ask its shape's, and, read from its kind, the kind's too. */
 const takenBy = (item: Ask | Parked) => {
@@ -61,7 +62,7 @@ export const takes = (item: Ask | Parked, verdict: Verdict) => takenBy(item).inc
 const WORDED: readonly Verdict[] = ['answer', 'comment']
 
 /** The verdicts that answer an ask whatever it was read from. */
-const ANSWERS: readonly Verdict[] = ['yes', 'choose', 'answer', 'ignore']
+const ANSWERS: readonly Verdict[] = ['yes', 'choose', 'tick', 'answer', 'ignore']
 
 /** A pick-up, in the board's words. */
 const PICK_UP = 'pick it up'
@@ -75,16 +76,24 @@ export const FROM_THE_BOARD = 'From the board:'
  */
 export const isExplain = (reply: Pick<ReplyFields, 'verdict'>) => reply.verdict === 'explain'
 
+/** Whether the options a tick names are its ask's to tick: one at least, each among its options, none twice. */
+const isTickOf = (item: Item, ticked: readonly string[] = []) =>
+  ticked.length > 0 &&
+  new Set(ticked).size === ticked.length &&
+  ticked.every(option => item.type === 'ask' && item.options?.includes(option) === true)
+
 /**
- * Whether a reply fits its item: a verdict the item offers, with the option
- * or the words that verdict needs. A yes or a choice fits with a comment as
- * its note, or without one; an explain only with neither.
+ * Whether a reply fits its item: a verdict the item offers, with the option,
+ * the options ticked or the words that verdict needs. A yes, a choice or a
+ * tick fits with a comment as its note, or without one; an explain only
+ * with none of them.
  */
 export const fits = (item: Item, reply: ReplyFields) =>
   takes(item, reply.verdict) &&
   (reply.verdict !== 'choose' || Boolean(reply.option)) &&
+  (reply.verdict !== 'tick' || isTickOf(item, reply.ticked)) &&
   (!WORDED.includes(reply.verdict) || Boolean(reply.note)) &&
-  (!isExplain(reply) || (!reply.option && !reply.note))
+  (!isExplain(reply) || (!reply.option && !reply.ticked && !reply.note))
 
 export const isOpen = (ask: Ask) => ask.state === 'waiting' || ask.state === 'replied'
 
@@ -122,7 +131,7 @@ export const isHandedBack = (edited: Ask, changes: EditBody['changes']) =>
 
 /**
  * Whether a verdict is Lee's answer to an item, which closes it once
- * delivered: a yes, a choice, an answer or an ignore to an ask, and a
+ * delivered: a yes, a choice, a tick, an answer or an ignore to an ask, and a
  * comment to one read from its kind as a decide, whose comment was its
  * answer; a pick-up to a parked item. Any other comment leaves its ask open,
  * for Claude to act on.
@@ -359,17 +368,58 @@ const IN_MESSAGE = inMessage(quoted)
 /** A pick-up's note, said after its title as it is rather than quoted. */
 const PICK_UP_NOTE = inMessage(note => note)
 
-/** A note with a yes, a choice or a pick-up: a comment, or, on an ask read from its kind, what it needed back. */
+/** A note with a yes, a choice, a tick or a pick-up: a comment, or, on an ask read from its kind, what it needed back. */
 const withNote = (note: string | undefined, quote: Quote, needs?: string) =>
   note === undefined || note === '' ? '' : `, with ${needs ?? 'a comment'}:${quote(note)}`
 
-/** A reply to an ask in a few words, bare of any arrow, its note put as `quote` puts it. */
-const words = (ask: Ask, { verdict, option, note }: ReplyFields, quote: Quote): string => {
+/** How a reply's words are put where they go: its note after the words leading into it, and a tick's options, with its note. */
+type Wording = {
+  quote: Quote
+  ticks: (ask: Ask, ticked: readonly string[], note: string | undefined) => string
+}
+
+/** A reply on the board's one row: a tick's options joined, its note after them. */
+const ON_THE_BOARD: Wording = {
+  quote: onTheBoard,
+  ticks: (_, ticked, note) => `${ticked.join(', ')}${withNote(note, onTheBoard)}`,
+}
+
+/**
+ * A reply in Lee's message: a tick as how many of its ask's options, then
+ * each ticked as a list under it, so an option's commas never run into the
+ * next, its note under the list.
+ */
+const IN_A_MESSAGE: Wording = {
+  quote: IN_MESSAGE,
+  ticks: (ask, ticked, note) =>
+    [
+      `${ticked.length} of ${ask.options?.length ?? 0}:`,
+      ...ticked.map(option => `  - ${option}`),
+      ...(note ? [`  with a comment:${IN_MESSAGE(note)}`] : []),
+    ].join('\n'),
+}
+
+/** A tick's options in its ask's order of them as it stands, an edit having reordered them since; any it no longer offers after. */
+const inOrderOf = (ask: Ask, ticked: readonly string[]) => {
+  const options = ask.options ?? []
+
+  return [
+    ...options.filter(option => ticked.includes(option)),
+    ...ticked.filter(option => !options.includes(option)),
+  ]
+}
+
+/** A reply to an ask in a few words, bare of any arrow, put as `wording` puts it, a tick's options in the ask's order of them now. */
+const words = (ask: Ask, { verdict, option, ticked = [], note }: ReplyFields, wording: Wording): string => {
+  const { quote } = wording
+
   switch (verdict) {
     case 'yes':
       return `${yesOf(ask)}${withNote(note, quote, ask.needs)}`
     case 'choose':
       return `${option ?? ''}${withNote(note, quote, ask.needs)}`
+    case 'tick':
+      return wording.ticks(ask, inOrderOf(ask, ticked), note)
     case 'answer':
       return `${ask.needs ?? 'answer'}:${quote(note ?? '')}`
     case 'comment':
@@ -384,13 +434,13 @@ const words = (ask: Ask, { verdict, option, note }: ReplyFields, quote: Quote): 
 }
 
 /** The marks the board shows a verdict after: an arrow before what Lee gave, in the ask's own words; the explain button's own before his explain. */
-const MARKED: Partial<Record<Verdict, string>> = { yes: '→', choose: '→', explain: '?' }
+const MARKED: Partial<Record<Verdict, string>> = { yes: '→', choose: '→', tick: '→', explain: '?' }
 
 /**
  * A reply in a few words on one row, as the board shows it under its item:
- * a yes in its label's words and a choice after an arrow, an explain as its
- * button reads, an answer as its words, each note, a pick-up's too, by its
- * first line.
+ * a yes in its label's words, a choice and a tick's options after an arrow,
+ * an explain as its button reads, an answer as its words, each note, a
+ * pick-up's too, by its first line.
  */
 export const answerOf = (item: Ask | Parked, reply: ReplyFields) => {
   if (item.type === 'park') {
@@ -401,7 +451,7 @@ export const answerOf = (item: Ask | Parked, reply: ReplyFields) => {
     return quoted(firstLine(reply.note ?? ''))
   }
 
-  const answer = words(item, reply, onTheBoard)
+  const answer = words(item, reply, ON_THE_BOARD)
   const mark = MARKED[reply.verdict]
 
   return mark === undefined ? answer : `${mark} ${answer}`
@@ -423,7 +473,7 @@ const parkedBy = (name: string | undefined) => (name === undefined ? '' : `, ${n
 export const replyLine = (item: Ask | Parked, reply: ReplyFields, elsewhere?: string) =>
   item.type === 'park'
     ? `- Pick up from parked${parkedBy(elsewhere)}: ${item.title}${reply.note ? `.${PICK_UP_NOTE(reply.note)}` : ''}`
-    : `- ${item.title} → ${words(item, reply, IN_MESSAGE)}`
+    : `- ${item.title} → ${words(item, reply, IN_A_MESSAGE)}`
 
 /** What Claude is told a message leaves an ask as: closed, with nothing more to do; closed by an answer of Lee's sent apart from it; or open, Claude's to act on and resolve, or to reword back to Lee. */
 const LEFT_AS = {

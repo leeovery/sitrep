@@ -1431,7 +1431,7 @@ const rowWith = (run: Run, words: string) => screenOf(run.screen.writes).find(ro
 test("a digit's answer goes once its two seconds pass, writing into the session's inbox the very text sitrep answer writes, --wants with it: a yes, a choice", async () => {
   for (const [lines, keys, words] of [
     [ASKED, 'j\r1', ['answer', 'k1', 'Approve', '--wants', 'yes', '--session', META.id]],
-    [CHOICE, 'j\r2', ['answer', 'k1', 'Flat', '--wants', 'choice', '--session', META.id]],
+    [CHOICE, 'j\r2', ['answer', 'k1', 'Flat', '--wants', 'single', '--session', META.id]],
   ] as const) {
     const run = opened({ lines: [...lines], version: PLUGIN_VERSION })
 

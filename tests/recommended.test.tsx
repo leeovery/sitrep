@@ -1,9 +1,12 @@
 import { expect, test, tier } from './kit'
-import { parseEntries } from '../core'
+import { brief, parseEntries } from '../core'
+import { boardOf, keptOthers, keptProjects } from '../hooks/board'
 import { C } from '../hooks/look'
 import { SPECS } from '../hooks/tools'
+import type { SitrepBoard, SitrepItem, SitrepProject } from '../types'
 import { rowsOf } from './drawn'
-import { FRAMES, W1 } from './data'
+import { FRAMES, PROJECT, T0, W1 } from './data'
+import { choiceAsk, file, fold } from './lines'
 import { asked, SURFACES, world, type World } from './world'
 
 tier('user')
@@ -36,12 +39,12 @@ test('the ask tool takes recommended, and reads a marker Claude types as it, str
   })
 
   expect(parseEntries(w.text(paths.log(W1))).filter(line => line.type === 'ask')).toMatchObject([
-    { id: named, options: THREE_WAY.options, recommended: 'Redraw' },
-    { id: marked, options: THREE_WAY.options, recommended: 'Hold off' },
+    { id: named, options: THREE_WAY.options, recommended: ['Redraw'] },
+    { id: marked, options: THREE_WAY.options, recommended: ['Hold off'] },
   ])
   expect(asksOf(w).map(ask => [ask.id, ask.recommended])).toEqual([
-    [named, 'Redraw'],
-    [marked, 'Hold off'],
+    [named, ['Redraw']],
+    [marked, ['Hold off']],
   ])
   expect((await w.call('ask', { ...THREE_WAY, recommended: 'Ship' })).deny).toBe(
     'recommended names one of the options, in its words: “Ship it”, “Redraw” or “Hold off”.',
@@ -49,7 +52,7 @@ test('the ask tool takes recommended, and reads a marker Claude types as it, str
   expect(
     (await w.call('ask', { wants: 'yes', yes: 'Go', title: 'Give the go', recommended: 'Go' }))
       .deny,
-  ).toBe('Only a choice ask takes recommended: one of its options.')
+  ).toBe('Only a single-choice or multi-choice ask takes recommended: the options you lean toward.')
 })
 
 test('edit sets recommended or clears it; one changing the options keeps it while its option stays, and says so where it goes', async ($, on) => {
@@ -63,19 +66,19 @@ test('edit sets recommended or clears it; one changing the options keeps it whil
   expect((await w.call('edit', { item: id, options: ['Redraw', 'Ship it'] })).result).toBe(
     `Edited ${id}.`,
   )
-  expect(recommended()).toBe('Ship it')
+  expect(recommended()).toEqual(['Ship it'])
   expect((await w.call('edit', { item: id, options: ['Redraw', 'Hold off'] })).result).toBe(
     `Edited ${id}. Its recommended option “Ship it” is gone, so it recommends none now.`,
   )
   expect(recommended()).toBeUndefined()
   expect((await w.call('edit', { item: id, recommended: 'Hold off' })).result).toBe(`Edited ${id}.`)
-  expect(recommended()).toBe('Hold off')
+  expect(recommended()).toEqual(['Hold off'])
   expect((await w.call('edit', { item: id, recommended: '' })).result).toBe(`Edited ${id}.`)
   expect(recommended()).toBeUndefined()
   expect(
     (await w.call('edit', { item: id, options: ['Redraw [recommended]', 'Hold off'] })).result,
   ).toBe(`Edited ${id}.`)
-  expect(asksOf(w)[0]).toMatchObject({ options: ['Redraw', 'Hold off'], recommended: 'Redraw' })
+  expect(asksOf(w)[0]).toMatchObject({ options: ['Redraw', 'Hold off'], recommended: ['Redraw'] })
 })
 
 test("edit's answer says the recommendation went exactly where the folded ask lost it unnamed: a reshape, an option removed; never where it moved or was cleared by name", async ($, on) => {
@@ -124,7 +127,7 @@ test('edit clearing recommended while its options mark one is refused', async ($
   ).toBe(
     'Recommend one option: “Redraw” is marked recommended in the options, and recommended says otherwise.',
   )
-  expect(asksOf(w)[0]).toMatchObject({ options: THREE_WAY.options, recommended: 'Ship it' })
+  expect(asksOf(w)[0]).toMatchObject({ options: THREE_WAY.options, recommended: ['Ship it'] })
 })
 
 test('the board tool reads back which option is recommended, once', async ($, on) => {
@@ -136,7 +139,7 @@ test('the board tool reads back which option is recommended, once', async ($, on
   const board = String((await w.call('board')).result)
 
   expect(board).toContain(
-    `- ${id} wants a choice, waiting on the user: Ship round 2, or redraw?; options: Ship it | Redraw | Hold off; recommended: Redraw`,
+    `- ${id} wants one of its options, waiting on the user: Ship round 2, or redraw?; options: Ship it | Redraw | Hold off; recommended: Redraw`,
   )
   expect(board.match(/recommended/gi)).toHaveLength(1)
 })
@@ -147,9 +150,9 @@ test('the ask and edit tools take recommended, and ask Claude to give it wheneve
     (spec?.inputSchema?.properties as Record<string, { description: string }> | undefined)
       ?.recommended?.description
 
-  expect(property(ask)).toContain('Give it whenever you lean toward one')
+  expect(property(ask)).toContain('Give it whenever you lean')
   expect(property(edit)).toContain('"" clears it.')
-  expect(ask?.description).toContain('giving recommended whenever you lean toward one')
+  expect(ask?.description).toContain('give recommended whenever you lean toward any')
   expect(ask?.description).toContain('never the word in an option')
 })
 
@@ -246,6 +249,73 @@ test('a long recommended option comes first and wraps inside its own button, the
     expect.stringMatching(/^\[ Ship it \] \[ Hold off \]/),
   ])
   expect(rows.filter(row => row.includes('recommended'))).toEqual(['recommended ]'])
+})
+
+/** An item as a load from before multi-choice asks kept it in `$.state`: a single choice wanting `choice`, the option it recommends as text. */
+const asOlder = (item: SitrepItem) =>
+  item.type === 'ask' ? { ...item, wants: 'choice', recommended: item.recommended?.[0] } : item
+
+/** A board as a load from before multi-choice asks kept it in `$.state`. */
+const olderBoard = (board: SitrepBoard) =>
+  ({ ...board, asks: board.asks.map(asOlder), items: board.items.map(asOlder) }) as SitrepBoard
+
+test("a board an older load kept in `$.state`, its single choice wanting choice and recommending its option as text, draws as this build's on every surface, as a /reload-plugins leaves it there", async ($, on) => {
+  let isOlder = false
+
+  on('state.get', { plugin: 'sitrep', key: ['board'] }, async ($, e, next) => {
+    const got = (await next(e)) as { value?: { value: SitrepBoard | null } }
+    const kept = got.value?.value
+
+    return !isOlder || kept === null || kept === undefined
+      ? (got as never)
+      : ({ value: { ...got.value, value: olderBoard(kept) } } as never)
+  })
+
+  const w = world($, on)
+
+  await w.begin()
+
+  const id = await asked(w, { ...THREE_WAY, recommended: 'Redraw' })
+
+  isOlder = true
+
+  for (const surface of SURFACES) {
+    const ui = await w.pane(surface)
+    const options = await Promise.all(
+      [0, 1, 2].map(i => ui.find({ key: `choose:${w.item(id)}:${i}` })),
+    )
+
+    expect(options.map(each => [each?.props.label, each?.props.variant]), surface).toEqual([
+      ['Redraw', 'primary'],
+      ['Ship it', undefined],
+      ['Hold off', undefined],
+    ])
+    await ui.unmount()
+  }
+})
+
+test("the boards of other sessions and the projects' briefs an older load kept read in this build's shapes as well; a list holding no such ask is read as kept", () => {
+  const session = fold({
+    logs: { [W1]: file([T0, choiceAsk('k1', 'Ship round 2, or redraw?', ['Ship it', 'Redraw'], 'Redraw')]) },
+  })
+  const board = boardOf(session)
+  const other = { project: PROJECT.key, board }
+  const others = [other]
+  const projects: SitrepProject[] = [{ key: PROJECT.key, sessions: [brief(session)] }]
+  const shapes = (asks: readonly SitrepItem[] = []) =>
+    asks.map(ask => (ask.type === 'ask' ? [ask.wants, ask.recommended] : ask.type))
+  const olderProjects = projects.map(project => ({
+    ...project,
+    sessions: project.sessions.map(each => ({ ...each, asks: each.asks.map(asOlder) })),
+  })) as SitrepProject[]
+
+  const otherKept = keptOthers([{ ...other, board: olderBoard(board) }])[0]?.board
+
+  expect(shapes(otherKept?.asks)).toEqual([['single', ['Redraw']]])
+  expect(shapes(otherKept?.items)).toEqual([['single', ['Redraw']]])
+  expect(shapes(keptProjects(olderProjects)[0]?.sessions[0]?.asks)).toEqual([['single', ['Redraw']]])
+  expect(keptOthers(others)).toBe(others)
+  expect(keptProjects(projects)).toBe(projects)
 })
 
 test('a choice with nothing recommended draws no such word, its first option the primary one', async ($, on) => {

@@ -27,6 +27,7 @@ import {
   checkStatus,
   closedByLee,
   droppedRecommendation,
+  noLongerRecommended,
   editSpokenTo,
   folderKey,
   handsBack,
@@ -34,6 +35,7 @@ import {
   metaText,
   newSessionId,
   projectNamed,
+  quotedAnd,
   reopenedText,
   withId,
   withParkId,
@@ -47,6 +49,7 @@ import {
   type Project,
   type ProjectKey,
   type Session,
+  type Unrecommended,
   USER,
 } from '../core'
 import type { SitrepAttachment } from '../types'
@@ -98,6 +101,12 @@ const text = (description: string) => ({ type: 'string', description })
 
 const lines = (description: string) => ({ type: 'array', items: { type: 'string' }, description })
 
+/** Text, or a list of it. */
+const textOrLines = (description: string) => ({
+  anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }],
+  description,
+})
+
 const NAME = text('A few words.')
 const SUMMARY = text('One line: what the session is for.')
 const PROJECT = text(
@@ -118,17 +127,15 @@ const REF = text('Where your own record of it is: a file, a section, a link.')
 const WANTS_BACK = {
   type: 'string',
   enum: WANTS,
-  description: `What you want back from ${USER.name}: yes, for a go, an approval, it works or done (give yes); choice, for one of options (give options); words, for an answer, a command output or feedback (needs may say what).`,
+  description: `What you want back from ${USER.name}: yes, for a go, an approval, it works or done (give yes); single, for one of options; multi, for any of them, at least one (give options for either); words, for an answer, a command output or feedback (needs may say what).`,
 }
 const YES = text(
   `For wants yes: the button's words, the verb ${USER.name} is giving, a word or two: Go, Approve, It works, Done, Ship it.`,
 )
 const OPTIONS = lines(
-  `For wants choice: the choices, one line each; two at least, each speaking to ${USER.name}, Claude named "Claude", never "I", "me", "my" or "mine". Never write "recommended" into one: give it as recommended.`,
+  `For wants single or multi: the options, one line each; two at least, each speaking to ${USER.name}, Claude named "Claude", never "I", "me", "my" or "mine". For multi, where choosing none is a real answer, offer "None of these" as one. Never write "recommended" into one: give it as recommended.`,
 )
-const RECOMMENDED = text(
-  `For wants choice: the option you lean toward, in its words as in options. Give it whenever you lean toward one; ${USER.name} sees it marked beside that option.`,
-)
+const LEANING = `For wants single: the option you lean toward; for multi, each you lean toward, as a list; in their words as in options. Give it whenever you lean; ${USER.name} sees each marked beside its option.`
 const NEEDS = text(
   "For wants words: what the words are, in a few words, such as the command's output.",
 )
@@ -415,14 +422,27 @@ const onItem = <N extends string, B extends Body & { item: string }>(
   }
 }
 
-/** What an edit says it did: where it left an ask without the option it recommended, that it recommends none now; and where it handed an ask back, that it waits on Lee again. */
+/** What an edit left an ask recommending, where it left it without options it recommended: those gone, and those it recommends now, or none. */
+const unrecommendedText = ({ gone, kept }: Unrecommended) => {
+  const options = gone.length === 1 ? 'option' : 'options'
+  const are = gone.length === 1 ? 'is' : 'are'
+  const now = kept.length === 0 ? 'none' : quotedAnd(kept)
+
+  return `Its recommended ${options} ${quotedAnd(gone)} ${are} gone, so it recommends ${now} now.`
+}
+
+/** The options of a multi-choice ask an edit's own recommended left out, though still offered. */
+const noLongerText = (left: readonly string[]) =>
+  `${quotedAnd(left)} ${left.length === 1 ? 'is' : 'are'} no longer recommended.`
+
+/** What an edit says it did: where it left an ask without options it recommended, what it recommends now, or which it left out of a multi-choice ask's; and where it handed an ask back, that it waits on Lee again. */
 const editedText = (body: EditBody, before: Session | undefined) => {
   const dropped = before === undefined ? undefined : droppedRecommendation(before, body)
+  const left = before === undefined ? [] : noLongerRecommended(before, body)
   const said = [
     `Edited ${body.item}.`,
-    dropped === undefined
-      ? undefined
-      : `Its recommended option “${dropped}” is gone, so it recommends none now.`,
+    dropped === undefined ? undefined : unrecommendedText(dropped),
+    left.length === 0 ? undefined : noLongerText(left),
     before !== undefined && handsBack(before, body)
       ? `It waits on ${USER.name} again: put it to ${USER.name} in full after your last tool call.`
       : undefined,
@@ -683,14 +703,14 @@ const TOOLS = [
   posting(
     spec(
       'ask',
-      `Post an ask: something only ${USER.name} can do or decide. Ask when you cannot go on without ${USER.name}, when ${USER.possessive} judgement changes what happens next, or when you leave ${USER.name} something to do, such as a release, a merge or a command to run; say it in full in the chat as well, after your last tool call: the board never stands in for the chat. An ask speaks to ${USER.name} in every word: "you" in it is ${USER.name}, and Claude is "Claude", never "I", "me", "my" or "mine" ("Claude merges the eight", "You merge them, then tell Claude to swap"); words in backticks or double quotes are left out, for a name, a path or the words ${USER.name} will send. Want a yes for a go, an approval, or word that it works or is done, its button the verb given (Go, Approve, Done); a choice for one of options, giving recommended whenever you lean toward one, never the word in an option; words for something written back, such as a command's output (needs says what). A reply from ${USER.name} arrives as a message from the board, with a line under it saying what to do: a yes, a choice, an answer or an ignore closes the ask by itself, a comment going with a yes or a choice too; a comment alone leaves it open for you to act on, then resolve, unless an answer to it was sent apart from that message, which closes it; rewording such an ask with edit instead hands it back, waiting on ${USER.name} again. An explain asks you to explain the ask in the chat and put it to ${USER.name} again there, or, if it no longer stands, to resolve it and say so in a line: it leaves the ask on the board as it stands, so never post it again, but reword it with edit if its words were the trouble. If ${USER.name} answers in the chat instead, resolve the ask yourself, saying so in the reason.`,
+      `Post an ask: something only ${USER.name} can do or decide. Ask when you cannot go on without ${USER.name}, when ${USER.possessive} judgement changes what happens next, or when you leave ${USER.name} something to do, such as a release, a merge or a command to run; say it in full in the chat as well, after your last tool call: the board never stands in for the chat. An ask speaks to ${USER.name} in every word: "you" in it is ${USER.name}, and Claude is "Claude", never "I", "me", "my" or "mine" ("Claude merges the eight", "You merge them, then tell Claude to swap"); words in backticks or double quotes are left out, for a name, a path or the words ${USER.name} will send. Want a yes for a go, an approval, or word that it works or is done, its button the verb given (Go, Approve, Done); single for one of options; multi for any of them, at least one, offering "None of these" among them where choosing none is a real answer; for either, give recommended whenever you lean toward any, never the word in an option; words for something written back, such as a command's output (needs says what). A reply from ${USER.name} arrives as a message from the board, with a line under it saying what to do: a yes, an option or the options ticked, an answer or an ignore closes the ask by itself, a comment going with a yes, an option or a tick too; a comment alone leaves it open for you to act on, then resolve, unless an answer to it was sent apart from that message, which closes it; rewording such an ask with edit instead hands it back, waiting on ${USER.name} again. An explain asks you to explain the ask in the chat and put it to ${USER.name} again there, or, if it no longer stands, to resolve it and say so in a line: it leaves the ask on the board as it stands, so never post it again, but reword it with edit if its words were the trouble. If ${USER.name} answers in the chat instead, resolve the ask yourself, saying so in the reason.`,
       {
         wants: WANTS_BACK,
         yes: YES,
         title: text(LINE),
         where: WHERE,
         options: OPTIONS,
-        recommended: RECOMMENDED,
+        recommended: textOrLines(LEANING),
         needs: NEEDS,
         ref: REF,
       },
@@ -734,7 +754,7 @@ const TOOLS = [
   onItem(
     spec(
       'edit',
-      `Correct an item by its id, giving only the fields to change; a parked item another session of this project parked, with that session's id. An item's one line is its title or its text alike, an ask's or a parked item's. An ask changed to want a yes needs yes; to want a choice, options. An ask's recommended stays while its option is among the options. Editing an ask ${USER.name} commented on, yours to act on, hands it back: it waits on ${USER.name} again; resolve it instead once acted on. The words it gives speak to ${USER.name}, as an ask's do.`,
+      `Correct an item by its id, giving only the fields to change; a parked item another session of this project parked, with that session's id. An item's one line is its title or its text alike, an ask's or a parked item's. An ask changed to want a yes needs yes; one changed to want a single or multi choice needs options. Its recommended options stay while they are among the options, a single choice keeping one. Editing an ask ${USER.name} commented on, yours to act on, hands it back: it waits on ${USER.name} again; resolve it instead once acted on. The words it gives speak to ${USER.name}, as an ask's do.`,
       {
         item: ITEM,
         session: PARKED_BY,
@@ -743,7 +763,7 @@ const TOOLS = [
         title: text(LINE),
         where: WHERE,
         options: OPTIONS,
-        recommended: text(`${RECOMMENDED.description} "" clears it.`),
+        recommended: textOrLines(`${LEANING} "" clears it.`),
         needs: text(`${NEEDS.description} "" clears it.`),
         ref: REF,
         text: text(LINE),

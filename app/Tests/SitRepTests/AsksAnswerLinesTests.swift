@@ -70,7 +70,7 @@ struct AsksAnswerLinesTests {
     @Test func aTagAloneOnItsLineSitsOnTheWordsBaseline() throws {
         let words = Self.fillingALine()
         let ask = PanelAsk(
-            id: "k1", title: "Shadow?", wants: .choice, answers: [words, "Flat"], recommended: words, since: 0
+            id: "k1", title: "Shadow?", wants: .single, answers: [words, "Flat"], recommended: words, since: 0
         )
         let layout = AsksLayout(ask, measure: .drawn)
         let session = Session(

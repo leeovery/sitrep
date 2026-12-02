@@ -127,7 +127,7 @@ test("the CLI's ask and park, which scripts post, take words in the first person
     'ask',
     'Choose who merges',
     '--wants',
-    'choice',
+    'single',
     '--option',
     'I merge them',
     '--option',
@@ -141,14 +141,14 @@ test("the CLI's ask and park, which scripts post, take words in the first person
   expect(session.asks.map(each => each.options)).toEqual([['I merge them', 'Hand me the merges']])
 })
 
-test('a choice ask takes its options, one --option each', async () => {
+test('a single-choice ask takes its options, one --option each', async () => {
   const t = terminal()
   const paths = t.seed(META)
   const run = await t.run(
     'ask',
     'Keep the sidebar, or drop it?',
     '--wants',
-    'choice',
+    'single',
     '--option',
     'Keep it',
     '--option',
@@ -160,7 +160,7 @@ test('a choice ask takes its options, one --option each', async () => {
 
   expect(run.out).toBe(`${FIRST_ID}\n`)
   expect(folded(t, paths).asks.at(0)).toMatchObject({
-    wants: 'choice',
+    wants: 'single',
     options: ['Keep it', 'Drop it'],
     ref: 'DESIGN.md',
     state: 'waiting',
@@ -208,12 +208,12 @@ test("an input core's checks refuse ends as refused, with the check's words, and
     return run.err
   }
 
-  expect(await refused('ask', 'Keep it?', '--wants', 'choice', '--option', 'Keep it')).toBe(
-    'sitrep: A choice ask needs at least 2 options.\n',
+  expect(await refused('ask', 'Keep it?', '--wants', 'single', '--option', 'Keep it')).toBe(
+    'sitrep: A single-choice ask needs at least 2 options.\n',
   )
   expect(
     await refused('ask', 'Review it', '--wants', 'yes', '--yes', 'Go', '--option', 'Yes'),
-  ).toBe('sitrep: Only a choice ask takes options.\n')
+  ).toBe('sitrep: Only a single-choice or multi-choice ask takes options.\n')
   expect(await refused('ask', 'Review it', '--wants', 'yes')).toContain(
     "sitrep: A yes ask needs yes: its button's words",
   )
@@ -221,10 +221,10 @@ test("an input core's checks refuse ends as refused, with the check's words, and
     'sitrep: Only a words ask takes needs: what its words are.\n',
   )
   expect(await refused('ask', 'Approve it')).toBe(
-    "sitrep: An ask's wants is one of yes, choice, words: a yes, one of its options, or words.\n",
+    "sitrep: An ask's wants is one of yes, single, multi, words: a yes, one of its options, any of them, or words.\n",
   )
   expect(await refused('ask', 'review', 'Approve it')).toBe(
-    "sitrep: An ask's wants is one of yes, choice, words: a yes, one of its options, or words.\n",
+    "sitrep: An ask's wants is one of yes, single, multi, words: a yes, one of its options, any of them, or words.\n",
   )
   expect(await refused('ask', '--wants', 'words')).toBe(
     'sitrep: An ask needs a title: one line, starting with the verb.\n',
@@ -868,10 +868,10 @@ test('help: every command in brief, how a session is named, and the exit codes',
 
   expect([exit, err]).toEqual([EXIT.done, ''])
   expect(out).toContain(
-    '  sitrep ask <title> --wants yes|choice|words [--yes <label>] [--option <choice>]... [--recommended <choice>] [--needs <words>] [--where <words>] [--ref <ref>]\n',
+    '  sitrep ask <title> --wants yes|single|multi|words [--yes <label>] [--option <option>]... [--recommended <option>]... [--needs <words>] [--where <words>] [--ref <ref>]\n',
   )
   expect(out).toContain(
-    '  sitrep answer <ask> (<answer> | --ignore | --explain) [--wants yes|choice|words]\n  sitrep snooze (<ask>... | --ask <id>) [--until <ms>]\n  sitrep wake\n  sitrep finish\n  sitrep move <project>\n',
+    '  sitrep answer <ask> (<answer> | --tick <option>... | --ignore | --explain) [--wants yes|single|multi|words]\n  sitrep snooze (<ask>... | --ask <id>) [--until <ms>]\n  sitrep wake\n  sitrep finish\n  sitrep move <project>\n',
   )
   expect(out).toContain('  sitrep list [--project <name>] [--json]\n  sitrep watch\n')
   expect(out).toContain('--session sr-xxxxxx, else $SITREP_SESSION')
@@ -905,13 +905,13 @@ test("answer's help gives --explain beside --ignore, either in place of an answe
   const help = (await terminal().run('answer', '--help')).out
 
   expect(help).toContain(
-    'Usage: sitrep answer <ask> (<answer> | --ignore | --explain) [--wants yes|choice|words] [--session <id>]\n',
+    'Usage: sitrep answer <ask> (<answer> | --tick <option>... | --ignore | --explain) [--wants yes|single|multi|words] [--session <id>]\n',
   )
   expect(help).toContain(
     'With --explain, Claude explains the ask in the chat, or resolves it if it no longer stands: no answer, so the ask still waits on the user; with an explain on its way to it already, it writes nothing.',
   )
   expect(help).toContain(
-    '  --explain                 in place of an answer: Claude explains it in the chat, or resolves it if it no longer stands; it still waits on the user\n',
+    '  --explain                       in place of an answer: Claude explains it in the chat, or resolves it if it no longer stands; it still waits on the user\n',
   )
 })
 
@@ -923,7 +923,7 @@ test("every command's help names the person it is for the user, and guesses at n
   }
 
   expect(helps.join('\n')).toContain(
-    "Answer a yes, a choice or a words ask, or ignore any ask, as the user does on the board: into the session's inbox, which its window gives Claude as the user's own message,",
+    "Answer a yes, a single or multi-choice, or a words ask, or ignore any ask, as the user does on the board: into the session's inbox, which its window gives Claude as the user's own message,",
   )
   expect(helps.join('\n')).not.toMatch(PERSON)
 })
@@ -970,10 +970,10 @@ test("the help's one line for the board in this terminal comes before the comman
     [
       'sitrep: post to the sitrep board from scripts and other tools.',
       '',
-      '  sitrep ask <title> --wants yes|choice|words [--yes <label>] [--option <choice>]... [--recommended <choice>] [--needs <words>] [--where <words>] [--ref <ref>]',
+      '  sitrep ask <title> --wants yes|single|multi|words [--yes <label>] [--option <option>]... [--recommended <option>]... [--needs <words>] [--where <words>] [--ref <ref>]',
       '  sitrep park <title> [--where <words>] [--ref <ref>]',
       '  sitrep status [--name <words>] [--summary <line>] [--now <line>]... [--next <line>]',
-      '  sitrep answer <ask> (<answer> | --ignore | --explain) [--wants yes|choice|words]',
+      '  sitrep answer <ask> (<answer> | --tick <option>... | --ignore | --explain) [--wants yes|single|multi|words]',
       '  sitrep snooze (<ask>... | --ask <id>) [--until <ms>]',
       '  sitrep wake',
       '  sitrep finish',

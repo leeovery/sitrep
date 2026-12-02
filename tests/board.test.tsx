@@ -13,7 +13,7 @@ tier('user')
 const IN_PAPER = { ...REVIEW, where: 'In Paper: the help desk file, page "draft 1", panels 1–6' }
 
 const DECIDE = {
-  wants: 'choice',
+  wants: 'single',
   title: 'Keep the ledger 400 days, or forever?',
   options: ['400 days', 'Forever'],
 } satisfies Asked
@@ -145,6 +145,47 @@ test('a choice offers its options and a comment, never a yes', async ($, on) => 
   expect(await ui.find({ key: `comment:${w.item(id)}`, text: '✎ comment' })).toBeDefined()
   await ui.press({ key: `choose:${w.item(id)}:0` })
   expect(await ui.find({ type: 'Text', text: /→ 400 days/ })).toBeDefined()
+})
+
+test('a multi-choice ask offers a box to tick for each option on every surface, then a comment, an ignore, an explain and a snooze: no yes, and no option that answers at once', async ($, on) => {
+  const w = world($, on)
+
+  await w.begin()
+
+  const id = await asked(w, {
+    wants: 'multi',
+    title: 'Choose the pages to rewrite',
+    options: ['Inbox', 'Settings', 'Reports'],
+    recommended: ['Inbox', 'Reports'],
+  })
+  const key = w.item(id)
+  const pressable = async (surface: (typeof SURFACES)[number]) => {
+    const ui = await w.pane(surface)
+    const keys = (await ui.findAll({ type: 'Button' }))
+      .map(each => each.key ?? '')
+      .filter(each => each.includes(key))
+
+    await ui.unmount()
+    return keys
+  }
+
+  const ticks = [`tick:${key}:0`, `tick:${key}:1`, `tick:${key}:2`]
+
+  expect(await pressable('terminal')).toEqual([
+    `pick:${key}`,
+    ...ticks,
+    `comment:${key}`,
+    `ignore:${key}`,
+    `explain:${key}`,
+    `snooze:${key}`,
+  ])
+
+  for (const surface of SURFACES) {
+    const keys = await pressable(surface)
+
+    expect(keys.filter(each => each.startsWith('tick:')), surface).toEqual(ticks)
+    expect(keys.filter(each => /^(choose|yes):/.test(each)), surface).toEqual([])
+  }
 })
 
 test('a reply waits under its ask, not sent yet, until it is undone', async ($, on) => {

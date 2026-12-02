@@ -1340,7 +1340,7 @@ test('an expanded row the menu leaves one line draws its folded first line, neve
 const THREAD: PanelAsk = {
   id: 'k1',
   title: 'Thread replies, or keep them flat?',
-  wants: 'choice',
+  wants: 'single',
   answers: ['Threaded', 'Flat', 'Flat, with a quote of the one it answers'],
   sends: ['Threaded', 'Flat', 'Flat, with a quote of the one it answers'],
   pick: 'Threaded',
@@ -1613,7 +1613,7 @@ test("an away row's arrow dims with its row's words, folded and open", () => {
 })
 
 /** An ask whose block gives way step by step: a head of two lines, a title of two, three answers of one, and the foot: 9 lines whole. */
-const STEPPED_ASK: PanelAsk = { id: 'k1', title: 'Which office moves to the new desk first, and when?', wants: 'choice', answers: ['North', 'South', 'East'], sends: ['North', 'South', 'East'], age: '4m' }
+const STEPPED_ASK: PanelAsk = { id: 'k1', title: 'Which office moves to the new desk first, and when?', wants: 'single', answers: ['North', 'South', 'East'], sends: ['North', 'South', 'East'], age: '4m' }
 const STEPPED = { ...ASKING, answerable: [STEPPED_ASK, OFFICE] }
 
 /** The opened row's lines at a height, an answer of `said` lines taking rows above the key line. */

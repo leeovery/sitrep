@@ -38,13 +38,15 @@ const withExtras = (head: string, extras: Record<string, string | undefined>) =>
     ...Object.entries(extras).flatMap(([label, value]) => (value ? [`${label}: ${value}`] : [])),
   ].join('; ')
 
-/** What an ask wants back, as Claude reads it: a yes in its button's words, a choice, or words. */
+/** What an ask wants back, as Claude reads it: a yes in its button's words, one of its options, any of them, or words. */
 const wantsWords = (ask: Ask) => {
   switch (ask.wants) {
     case 'yes':
       return `a yes (${yesOf(ask)})`
-    case 'choice':
-      return 'a choice'
+    case 'single':
+      return 'one of its options'
+    case 'multi':
+      return 'any of its options'
     case 'words':
       return 'words'
   }
@@ -82,7 +84,7 @@ const standingOf = (ask: Ask, session: Session, isHeld: boolean) => {
 const askLine = (ask: Ask, session: Session, isHeld: boolean) => {
   const text = withExtras(ask.title, {
     options: ask.options?.join(' | '),
-    recommended: ask.recommended,
+    recommended: ask.recommended?.join(' | '),
     needs: ask.needs,
     where: ask.where,
     ref: ask.ref,

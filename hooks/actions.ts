@@ -46,7 +46,7 @@ import { isCarriedAsShown } from './lists'
 import { changeQueue } from './media'
 import { closeBoard } from './pane'
 import { projectPlace } from './places'
-import { clearing, queuedOn, queuing, unqueuing } from './queue'
+import { clearing, queuedOn, queuing, ticking, unqueuing } from './queue'
 import { send, sendExplain } from './send'
 import { versionNow } from './version'
 import { attached, post, serially } from './window'
@@ -58,6 +58,8 @@ export type Actions = {
   show: (list: string, showing: SitrepShowing | undefined, hidden: readonly string[]) => void
   /** Queues Lee's reply to an item, in place of any it had. */
   reply: (reply: SitrepQueued<ProjectKey>) => void
+  /** Ticks an option of a multi-choice ask offering `offered`, or unticks it, in the tick queued on it (`ticking`). */
+  tick: (at: SitrepItemRef<ProjectKey>, option: string, offered: readonly string[]) => void
   /** Takes the reply to one item out of the queue. */
   unqueue: (session: string, item: string) => void
   /** Empties the queue, but for what the sends in flight carry. */
@@ -166,28 +168,73 @@ const queue = async (host: Host, reply: SitrepQueued<ProjectKey>) => {
   }
 }
 
+/** The session a press names, read afresh. */
+const foldedNow = async (host: Host, at: SitrepSessionRef) => {
+  const [root, now] = await Promise.all([rootFor(host), host.clock.now()])
+
+  return foldAt(host, root, at, now)
+}
+
+/**
+ * Whether a press names another session than the window holds, its inbox,
+ * read afresh unless given as `session`, delivered by a window on an older
+ * sitrep, which skips or drops a reply it cannot read (`isDeliveredByOld`).
+ */
+const isDeliveredOld = async (host: Host, at: SitrepSessionRef, session?: Session) => {
+  if (at.session === attached()?.session) {
+    return false
+  }
+
+  const read = session ?? (await foldedNow(host, at))
+
+  return read !== undefined && isDeliveredByOld(read, await versionNow(host))
+}
+
+const UNTICKED = 'Not ticked'
+
+/**
+ * Ticks an option of a multi-choice ask, or unticks it, in the tick queued
+ * on it (`ticking`); one of another session's has that session read, for
+ * Ready to send to draw it. Refused, a toast saying why, where the window
+ * delivering that session's inbox runs an older sitrep, which skips a tick.
+ */
+const tick = async (
+  host: Host,
+  at: SitrepItemRef<ProjectKey>,
+  option: string,
+  offered: readonly string[],
+) => {
+  const keeping = await kept(host, at, UNTICKED)
+
+  if (keeping === undefined) {
+    return
+  }
+
+  if (await isDeliveredOld(host, keeping)) {
+    host.ui.toast(`${UNTICKED}: ${OLD_WINDOW.after}`)
+
+    return
+  }
+
+  await changeQueue(host, replies => ticking(replies, keeping, option, offered))
+  await readIfElsewhere(host, at)
+}
+
 /**
  * Why a press of explain on an ask goes no further, its session read
  * afresh: a reply of Lee's on its way there, his explain among them; or, for
  * another session's ask, the window delivering its inbox runs an older
- * sitrep, which would drop the explain (`isDeliveredByOld`).
+ * sitrep, which would drop the explain (`isDeliveredOld`).
  */
 const unexplainable = async (host: Host, at: SitrepQueued) => {
-  const [root, now, version] = await Promise.all([
-    rootFor(host),
-    host.clock.now(),
-    versionNow(host),
-  ])
-  const session = await foldAt(host, root, at, now)
+  const session = await foldedNow(host, at)
   const item = session?.items.get(at.item)
 
   if (item?.type === 'ask' && (replyOnItsWay(item) ?? explainOnItsWay(item)) !== undefined) {
     return 'onItsWay'
   }
 
-  const isElsewhere = session !== undefined && at.session !== attached()?.session
-
-  return isElsewhere && isDeliveredByOld(session, version) ? 'old' : undefined
+  return session !== undefined && (await isDeliveredOld(host, at, session)) ? 'old' : undefined
 }
 
 /**
@@ -411,6 +458,8 @@ export const actionsOf = (host: Host): Actions => {
     show: (list, showing, hidden) =>
       run('showing the past', () => show(host, list, showing, hidden)),
     reply: reply => run('queuing a reply', () => queue(host, reply)),
+    tick: (at, option, offered) =>
+      run('ticking an option', () => tick(host, at, option, offered)),
     unqueue: (session, item) =>
       run('taking a reply back', () =>
         changeQueue(host, replies => unqueuing(replies, session, item)),

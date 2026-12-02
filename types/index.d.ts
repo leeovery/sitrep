@@ -12,13 +12,14 @@
  * other.
  */
 
-export type SitrepWants = 'yes' | 'choice' | 'words'
+export type SitrepWants = 'yes' | 'single' | 'multi' | 'words'
 
 export type SitrepAskKind = 'review' | 'decide' | 'try' | 'do'
 
 export type SitrepVerdict =
   | 'yes'
   | 'choose'
+  | 'tick'
   | 'answer'
   | 'comment'
   | 'ignore'
@@ -41,6 +42,8 @@ export type SitrepReply = {
   item: string
   verdict: SitrepVerdict
   option?: string
+  /** A tick's options, in its ask's order of them. */
+  ticked?: string[]
   note?: string
   /** A pick-up's: the session it went to, by its id; none on one written before pick-ups said. */
   to?: string
@@ -78,6 +81,8 @@ export type SitrepAsk = SitrepPosted & {
   title: string
   where?: string
   options?: string[]
+  /** Those of its options Claude recommends: core's `recommended`. */
+  recommended?: string[]
   needs?: string
   state: 'waiting' | 'replied' | 'closed' | 'ignored'
   answer?: SitrepReply
@@ -261,6 +266,8 @@ export type SitrepItemRef<K extends SessionKey = FolderKey> = SitrepSessionRef<K
 export type SitrepQueued<K extends SessionKey = FolderKey> = SitrepItemRef<K> & {
   verdict: SitrepVerdict
   option?: string
+  /** A tick's options, in its ask's order of them. */
+  ticked?: string[]
   note?: string
 }
 
@@ -290,6 +297,7 @@ export type SitrepReplyBody = {
   item: string
   verdict: SitrepVerdict
   option?: string
+  ticked?: string[]
   note?: string
   to?: string
 }

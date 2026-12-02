@@ -164,7 +164,7 @@ export const REVIEW = {
 } satisfies Asked
 export const GO = { wants: 'yes', yes: 'Go', title: 'Give the ok for phase 3' } satisfies Asked
 export const FRAMES = {
-  wants: 'choice',
+  wants: 'single',
   title: 'Ship round 2, or redraw?',
   options: ['Ship it', 'Redraw'],
 } satisfies Asked
@@ -253,7 +253,7 @@ export const snoozedRow = (
   ...(wakesAt === undefined ? {} : { wakesAt }),
 })
 
-/** What a board ask wants back: a yes and its words, a choice of options and the one Claude recommends, or words. */
+/** What a board ask wants back: a yes and its words, a single or multi-choice of options and those Claude recommends, or words. */
 export type Wanting = Pick<Ask, 'wants' | 'yes' | 'options' | 'recommended'>
 
 /** A board ask waiting on Lee, posted at `at`. */

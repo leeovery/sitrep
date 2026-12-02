@@ -79,6 +79,7 @@ import { EVERY_PROJECT, samePlace } from './places'
 import { destinations, isShowing, type Folded } from './queue'
 import { createReader, filedIn, type FoldedRead, type Reader } from './reader'
 import { forgetSnooze, snoozeSettings } from './snoozing'
+import { settleTicks } from './ticks'
 
 /**
  * How often the sessions around the held one are read. They change only as
@@ -622,6 +623,7 @@ const look = async (host: Host, fresh: readonly string[]) => {
   await put(host.state.snooze, 'snooze', await snoozeSettings(host, root, now))
   await settleSent(host, read, now)
   await settleAnswering(host)
+  await settleTicks(host)
   prune(root, read)
 }
 

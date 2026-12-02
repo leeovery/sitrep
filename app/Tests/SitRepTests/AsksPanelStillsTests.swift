@@ -82,7 +82,7 @@ struct AsksPanelStillsTests {
     @Test
     func anAnswerSending() throws {
         let run = try Self.opened(), at = Date(timeIntervalSince1970: Self.now / 1000 - 0.8)
-        let threaded = Answering(.words("Threaded"), to: "k1", of: "sr-nw0001", wanting: .choice)
+        let threaded = Answering(.words("Threaded"), to: "k1", of: "sr-nw0001", wanting: .single)
 
         try Self.open(Self.helpDesk, run)
         run.heard(
@@ -169,7 +169,7 @@ struct AsksPanelStillsTests {
     @Test
     func anAnswerSendingWhileThePanelHoldsTheKeys() throws {
         let run = try Self.opened(Self.keys), at = Date(timeIntervalSince1970: Self.now / 1000 - 0.8)
-        let pairing = Answering(.words(Self.pairing), to: "k1", of: "sr-tw0006", wanting: .choice)
+        let pairing = Answering(.words(Self.pairing), to: "k1", of: "sr-tw0006", wanting: .single)
 
         try Self.open(Self.onboarding, run, Self.keys)
         run.heard(
@@ -366,8 +366,8 @@ struct AsksPanelStillsTests {
             WatchLine.Project(name: "Northwind", sessions: [
                 WatchLine.Session(id: "sr-nw0001", name: "Help desk redesign", state: .needsYou, asks: [
                     WatchLine.Ask(
-                        id: "k1", wants: .choice, yes: nil, title: "Thread replies, or keep them flat?",
-                        options: ["Threaded", "Flat"], recommended: "Threaded", at: ago(4)
+                        id: "k1", wants: .single, yes: nil, title: "Thread replies, or keep them flat?",
+                        options: ["Threaded", "Flat"], recommended: ["Threaded"], at: ago(4)
                     ),
                     WatchLine.Ask(id: "k2", wants: .yes, yes: "Approve", title: "Review Tickets & Replies, round 1"),
                     thirdAsk ? WatchLine.Ask(id: "k3", wants: .yes, yes: "Ship", title: "Ship the search box?") : nil,
@@ -381,11 +381,11 @@ struct AsksPanelStillsTests {
             WatchLine.Project(name: "Tailspin", sessions: [
                 WatchLine.Session(id: "sr-tw0006", name: "Onboarding flow", state: .needsYou, asks: [
                     WatchLine.Ask(
-                        id: "k1", wants: .choice, yes: nil, title: "How should a new agent's first week run?",
+                        id: "k1", wants: .single, yes: nil, title: "How should a new agent's first week run?",
                         options: [
                             Self.pairing, "Shadow the queue for a day, then take tickets", "Straight onto the queue",
                         ],
-                        recommended: Self.pairing, at: ago(9)
+                        recommended: [Self.pairing], at: ago(9)
                     ),
                 ]),
             ]),

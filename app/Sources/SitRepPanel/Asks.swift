@@ -2,13 +2,13 @@ import CoreGraphics
 import Foundation
 
 /// An ask as the asks panel answers it (DESIGN, "Answering from the panel"): its title, the answers it offers as the
-/// board lists them, a yes's one or a choice's options, Claude's pick first, and the one Claude recommends; none for a
-/// words ask, or a choice with no options, which Lee answers in Claude. Its time is its line's on the row: its
-/// posting, or its reopening.
+/// board lists them, a yes's one or a single choice's options, Claude's pick first, and the one Claude recommends; none
+/// for a words ask, a multi-choice, or a single choice with no options, which Lee answers in Claude. Its time is its
+/// line's on the row: its posting, or its reopening.
 public struct PanelAsk: Equatable, Sendable {
     /// What it wants back, as the board says it, which its answer passes on, so one reshaped since is refused.
     public enum Wants: Sendable {
-        case yes, choice, words
+        case yes, single, multi, words
     }
 
     public let id: String

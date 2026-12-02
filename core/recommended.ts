@@ -1,8 +1,9 @@
 /**
- * The option of a choice ask Claude recommends, as its `recommended` says,
- * or as Claude still types it into the option: "recommended" marking the
- * option, read as the field and stripped, so the option's own words never
- * carry it and every surface marks it once, beside the option.
+ * The options of a single or multi-choice ask Claude recommends, as its
+ * `recommended` says, or as Claude still types them into the options:
+ * "recommended" marking an option, read as the field and stripped, so the
+ * option's own words never carry it and every surface marks it once,
+ * beside the option.
  */
 import { oneLine } from './text'
 
@@ -48,9 +49,10 @@ export const unmarked = (option: string): { text: string; isMarked: boolean } =>
 }
 
 /**
- * A choice's options, each one line already and none repeated, their
- * markers stripped and the repeats that leaves dropped; those that carried
- * a marker; and the options two given ones became, once stripped.
+ * A single or multi-choice's options, each one line already and none
+ * repeated, their markers stripped and the repeats that leaves dropped;
+ * those that carried a marker; and the options two given ones became, once
+ * stripped.
  */
 export const readOptions = (given: readonly string[]) => {
   const read = given.map(unmarked)
@@ -75,12 +77,14 @@ export const offeredAs = (options: readonly string[], given: string) => {
 }
 
 /**
- * A choice's options in the order SitRep offers them to press: the one
- * Claude recommends first, the rest in Claude's order. Every list of
- * buttons follows it, the pane's and the asks panel's, each answering by
- * an option's words; Claude's board text keeps Claude's order.
+ * A single or multi-choice's options in the order SitRep offers them to
+ * press: those Claude recommends first, then the rest, each in Claude's
+ * order. Every list of buttons follows it, the pane's and the asks panel's,
+ * each answering by an option's words; Claude's board text keeps Claude's
+ * order.
  */
-export const pickFirst = (options: readonly string[], recommended: string | undefined) =>
-  recommended === undefined || !options.includes(recommended)
-    ? options
-    : [recommended, ...options.filter(option => option !== recommended)]
+export const pickFirst = (options: readonly string[], recommended: readonly string[] = []) => {
+  const isPicked = (option: string) => recommended.includes(option)
+
+  return [...options.filter(isPicked), ...options.filter(option => !isPicked(option))]
+}

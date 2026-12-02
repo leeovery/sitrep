@@ -37,7 +37,7 @@ import {
   waitingOnLee,
   type ReplyFields,
 } from './replies'
-import { kindShape } from './shapes'
+import { kindShape, offersOptions } from './shapes'
 import { statusChange } from './status'
 import { compareText } from './text'
 import {
@@ -369,10 +369,23 @@ const wantsOf = (body: AskBody | KindAskBody): Pick<Ask, 'wants' | 'yes' | 'kind
     : { kind: body.kind, ...kindShape(body.kind, body.needs) }
 
 /**
- * An ask holding only what its shape takes: a yes its label, a choice its
- * options and the one recommended, while still among them, words what they
- * are. One read from its kind takes its shape from the kind and what it
- * needs back, as they stand, and keeps its yes's words.
+ * The options an ask recommends that it still offers, each once, in its
+ * words as offered; a single choice's first alone. Undefined where none is:
+ * an edit's empty `recommended` clears them, as one changing the options
+ * away from them does.
+ */
+const recommendedAmong = ({ wants, options = [], recommended = [] }: Ask) => {
+  const offered = [...new Set(recommended.flatMap(each => offeredAs(options, each) ?? []))]
+  const kept = wants === 'single' ? offered.slice(0, 1) : offered
+
+  return kept.length === 0 ? undefined : kept
+}
+
+/**
+ * An ask holding only what its shape takes: a yes its label, a single or
+ * multi-choice its options and those recommended, while still among them,
+ * words what they are. One read from its kind takes its shape from the kind
+ * and what it needs back, as they stand, and keeps its yes's words.
  */
 const fitShape = (ask: Ask) => {
   if (ask.kind !== undefined) {
@@ -380,10 +393,8 @@ const fitShape = (ask: Ask) => {
   }
 
   ask.yes = ask.wants === 'yes' || ask.kind !== undefined ? ask.yes : undefined
-  ask.options = ask.wants === 'choice' ? ask.options : undefined
-  // An edit's empty `recommended` clears it, as one changing the options away from it does.
-  ask.recommended =
-    ask.recommended && ask.options ? offeredAs(ask.options, ask.recommended) : undefined
+  ask.options = offersOptions(ask.wants) ? ask.options : undefined
+  ask.recommended = recommendedAmong(ask)
   // An edit's empty `needs` clears it.
   ask.needs = ask.wants === 'words' ? ask.needs || undefined : undefined
 }
@@ -545,7 +556,7 @@ const HANDLERS: { [T in Body['type']]: Handler<T> } = {
     }
   },
 
-  reply: (fold, { id, item: target, verdict, option, note, to, at, by }) => {
+  reply: (fold, { id, item: target, verdict, option, ticked, note, to, at, by }) => {
     const item = fold.items.get(target)
 
     if (fold.replies.has(id) || fold.items.has(id) || item === undefined) {
@@ -557,6 +568,7 @@ const HANDLERS: { [T in Body['type']]: Handler<T> } = {
       item: target,
       verdict,
       option,
+      ticked,
       note,
       to,
       by,

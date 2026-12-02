@@ -64,10 +64,20 @@ export const yesAsk = (id: string, title: string, yes = 'Approve'): Body => ({
 export const choiceAsk = (id: string, title: string, options: string[], recommended?: string): Body => ({
   type: 'ask',
   id,
-  wants: 'choice',
+  wants: 'single',
   title,
   options,
-  ...(recommended === undefined ? {} : { recommended }),
+  ...(recommended === undefined ? {} : { recommended: [recommended] }),
+})
+
+/** An ask wanting any of `options`, Claude recommending those of `recommended`. */
+export const multiAsk = (id: string, title: string, options: string[], recommended: string[] = []): Body => ({
+  type: 'ask',
+  id,
+  wants: 'multi',
+  title,
+  options,
+  ...(recommended.length === 0 ? {} : { recommended }),
 })
 
 /** An ask wanting words, which `needs` says what they are. */
@@ -112,7 +122,7 @@ export const reply = (
   id: string,
   item: string,
   verdict: Verdict,
-  extra: { option?: string; note?: string; to?: string } = {},
+  extra: { option?: string; ticked?: string[]; note?: string; to?: string } = {},
 ): Body => ({ type: 'reply', id, item, verdict, ...extra })
 
 export const delivered = (...replies: string[]): Body => ({ type: 'delivered', replies })

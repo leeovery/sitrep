@@ -36,6 +36,7 @@ import { SNOOZE_DEFAULTS } from '../core'
 import { actionsOf, explainNow, sendReady, wakeByLeesPrompt, wakeByTurnEnd } from './actions'
 import { captured, heardSurvey } from './answering'
 import { lookAround, lookEvery } from './around'
+import { keptHeld, keptOthers, keptProjects } from './board'
 import { clipOf, heardRows, revealFocus, scrollList } from './clip'
 import {
   carryOn,
@@ -205,9 +206,9 @@ const hostOf = ($: EngineInterface): Host => ({
       update: change => update($, attachment, change),
     },
     board: {
-      read: () => read($, board),
+      read: async () => keptHeld(await read($, board)),
       write: value => update($, board, () => value),
-      update: change => update($, board, change),
+      update: change => update($, board, value => change(keptHeld(value))),
     },
     seen: {
       read: () => read($, seen),
@@ -215,14 +216,14 @@ const hostOf = ($: EngineInterface): Host => ({
       update: change => update($, seen, change),
     },
     projects: {
-      read: () => read($, projects),
+      read: async () => keptProjects(await read($, projects)),
       write: value => update($, projects, () => value),
-      update: change => update($, projects, change),
+      update: change => update($, projects, value => change(keptProjects(value))),
     },
     others: {
-      read: () => read($, others),
+      read: async () => keptOthers(await read($, others)),
       write: value => update($, others, () => value),
-      update: change => update($, others, change),
+      update: change => update($, others, value => change(keptOthers(value))),
     },
     queue: {
       read: () => read($, queue),

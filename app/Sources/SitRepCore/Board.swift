@@ -94,12 +94,12 @@ public struct Board: Versioned, Sendable, Equatable {
         let sessions: [Session]
     }
 
-    /// An open ask of a session, as the asks panel answers it: what it wants back, a yes's one button or a choice's
-    /// options, Claude's pick among them, and where Lee's reply to it stands. Only what the app reads is read, so a
-    /// field nothing reads, in whatever shape, never drops the ask or its arrow.
+    /// An open ask of a session, as the asks panel answers it: what it wants back, a yes's one button or a single
+    /// choice's options, Claude's pick among them, and where Lee's reply to it stands. Only what the app reads is read,
+    /// so a field nothing reads, in whatever shape, never drops the ask or its arrow.
     public struct Ask: Decodable, Sendable, Equatable {
         public enum Wants: String, Decodable, Sendable {
-            case yes, choice, words
+            case yes, single, multi, words
         }
 
         /// Where Lee's reply to it stands: on its way to the session, delivered, or not delivered, Claude having
@@ -122,11 +122,12 @@ public struct Board: Versioned, Sendable, Equatable {
         /// other ask.
         public let yes: String?
         public let title: String
-        /// A choice's options as the watch line lists them, Claude's pick first and the rest in Claude's order; none
-        /// for any other ask.
+        /// A single or multi-choice's options as the watch line lists them, Claude's picks first and the rest in
+        /// Claude's order; none for any other ask.
         public let options: [String]
-        /// The option Claude recommends; none from a CLI from before asks said it.
-        public let recommended: String?
+        /// The options Claude recommends: a single choice's one, which the line gives as text, or a multi-choice's,
+        /// which it lists; none from a CLI from before asks said it.
+        public let recommended: [String]
         /// None where Lee has sent none, and from a CLI from before the watch said it.
         public let reply: Reply?
         private let state: String
@@ -142,9 +143,17 @@ public struct Board: Versioned, Sendable, Equatable {
             yes = try wants == .yes ? given.decodeIfPresent(String.self, forKey: .yes) ?? "yes" : nil
             title = try given.decode(String.self, forKey: .title)
             options = try given.decodeIfPresent([String].self, forKey: .options) ?? []
-            recommended = try given.decodeIfPresent(String.self, forKey: .recommended)
+            recommended = try Self.recommended(in: given)
             reply = try given.decodeIfPresent(Reply.self, forKey: .reply)
             state = try given.decode(String.self, forKey: .state)
+        }
+
+        private static func recommended(in given: KeyedDecodingContainer<CodingKeys>) throws -> [String] {
+            if let one = try? given.decodeIfPresent(String.self, forKey: .recommended) {
+                return [one]
+            }
+
+            return try given.decodeIfPresent([String].self, forKey: .recommended) ?? []
         }
 
         private enum CodingKeys: String, CodingKey {

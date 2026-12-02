@@ -160,11 +160,12 @@ extension WatchLine {
         }
     }
 
-    /// An open ask, as `board --json` lists it: its yes button's words only where it wants a yes, and its snooze as
-    /// `snoozedUntil`, none for one until it moves, which `untilItMoves` says.
+    /// An open ask, as `board --json` lists it: its yes button's words only where it wants a yes, what it recommends as
+    /// a list on a multi-choice and otherwise as one option or null, and its snooze as `snoozedUntil`, none for one
+    /// until it moves, which `untilItMoves` says.
     public struct Ask: Encodable, Sendable {
         public enum Wants: String, Encodable, Sendable {
-            case yes, choice, words
+            case yes, single, multi, words
         }
 
         public enum State: String, Encodable, Sendable {
@@ -202,7 +203,7 @@ extension WatchLine {
         public var title: String
         public var `where`: String?
         public var options: [String]
-        public var recommended: String?
+        public var recommended: [String]
         public var needs: String?
         public var ref: String?
         public var state: State
@@ -212,7 +213,7 @@ extension WatchLine {
 
         public init(
             id: String = "k1", wants: Wants = .yes, yes: String? = "Approve", title: String = "Pick the export format",
-            where: String? = nil, options: [String] = [], recommended: String? = nil, needs: String? = nil,
+            where: String? = nil, options: [String] = [], recommended: [String] = [], needs: String? = nil,
             ref: String? = nil, state: State = .waiting, at: Int = 1_792_440_000_000, reply: Reply? = nil,
             snooze: Snooze? = nil
         ) {
@@ -252,7 +253,11 @@ extension WatchLine {
             try ask.encode(title, forKey: .title)
             try ask.encode(self.where, forKey: .where)
             try ask.encode(options, forKey: .options)
-            try ask.encode(recommended, forKey: .recommended)
+            if wants == .multi {
+                try ask.encode(recommended, forKey: .recommended)
+            } else {
+                try ask.encode(recommended.first, forKey: .recommended)
+            }
             try ask.encode(needs, forKey: .needs)
             try ask.encode(ref, forKey: .ref)
             try ask.encode(state, forKey: .state)

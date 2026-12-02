@@ -60,11 +60,11 @@ const DESK: Desk = {
     [
       T0 + 10 * MIN,
       askOf('k1', {
-        wants: 'choice',
+        wants: 'single',
         title: 'Which editor should replies use?',
         where: 'In Paper: the help desk file, page "Replies"',
         options: ['Rich text', 'Markdown', 'Plain text'],
-        recommended: 'Markdown',
+        recommended: ['Markdown'],
       }),
     ],
     [T0 + 20 * MIN, helpDesk('Drawing the Replies page', 'Tickets, round 2')],
@@ -72,10 +72,10 @@ const DESK: Desk = {
     [
       T0 + 34 * MIN,
       askOf('k3', {
-        wants: 'choice',
+        wants: 'single',
         title: 'Thread replies, or keep them flat?',
         options: ['Threaded', 'Flat'],
-        recommended: 'Threaded',
+        recommended: ['Threaded'],
       }),
     ],
     [T0 + 36 * MIN, reply('r1', 'k1', 'choose', { option: 'Markdown' })],

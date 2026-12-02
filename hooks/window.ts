@@ -55,6 +55,7 @@ import { announce, type News } from './news'
 import { addressed } from './places'
 import { destinations, type AsRead, type FiledUnder } from './queue'
 import { createReader, ownText, type FoldedRead, type Reader } from './reader'
+import { settleTicks } from './ticks'
 import { versionNow } from './version'
 import { whereNow } from './where'
 
@@ -241,6 +242,7 @@ const show = async (host: Host, hold: Hold, filed: Filed) => {
   hold.shown = { filed, json }
   await hear(host, hold, filed.session)
   await settleAnswering(host)
+  await settleTicks(host)
 }
 
 /**

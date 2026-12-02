@@ -125,7 +125,7 @@ struct AsksPanelKeysRunTests {
     }
 
     private static func answer(
-        _ words: String, to ask: String = "k1", wanting: Board.Ask.Wants = .choice
+        _ words: String, to ask: String = "k1", wanting: Board.Ask.Wants = .single
     ) -> Answering {
         Answering(.words(words), to: ask, of: AsksBoard.helpDesk, wanting: wanting)
     }
@@ -180,7 +180,7 @@ struct AsksPanelKeysRunTests {
 
         #expect(
             Self.press(.ignore, run, pointer)
-                == .answer(Answering(.ignore, to: "k1", of: AsksBoard.helpDesk, wanting: .choice))
+                == .answer(Answering(.ignore, to: "k1", of: AsksBoard.helpDesk, wanting: .single))
         )
     }
 

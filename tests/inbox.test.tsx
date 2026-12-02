@@ -408,7 +408,7 @@ test('the mark names only the replies the message carries: one whose item change
   await w.clock.advance(MIN)
   send(['r1', posted, 'yes'], ['r2', other, 'yes'])
   await w.clock.advance(1)
-  await w.call('edit', { item: other, wants: 'choice', options: ['Now', 'Later'] })
+  await w.call('edit', { item: other, wants: 'single', options: ['Now', 'Later'] })
   await w.clock.advance(TAKE_IN)
 
   expect(w.prompts.map(prompt => prompt.text)).toEqual([MESSAGE])

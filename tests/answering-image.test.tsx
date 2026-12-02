@@ -176,7 +176,7 @@ test('a comment with an image going with a queued yes the ask no longer fits is 
 
   await ui.press({ key: `yes:${w.item(id)}` })
   await ui.press({ key: `rewrite:${w.item(id)}` })
-  await w.call('edit', { item: id, wants: 'choice', options: ['Now', 'Later'] })
+  await w.call('edit', { item: id, wants: 'single', options: ['Now', 'Later'] })
   expect(await entered(w, $, 'After the copy pass [Image #1]', { attachments: [IMAGE] })).toEqual({
     drop: NOT_TAKEN,
   })

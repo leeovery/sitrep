@@ -30,11 +30,13 @@ import {
 } from './data'
 import {
   beat,
+  choiceAsk,
   delivered,
   file,
   finish,
   kindAsk,
   moveTo,
+  multiAsk,
   park,
   reply,
   resolve,
@@ -92,7 +94,13 @@ type Printed = {
       name: string
       isOpen: boolean
       state: string
-      asks: { reply: unknown; snoozedUntil: number | null }[]
+      asks: {
+        wants: string
+        options: string[]
+        recommended: unknown
+        reply: unknown
+        snoozedUntil: number | null
+      }[]
     }[]
   }[]
   windows: {
@@ -576,6 +584,21 @@ test('a project renamed is a line at the next look, though its folder holds no s
     'Contoso Ltd',
   ])
   expect(t.files.has(paths.log('cli'))).toBe(false)
+})
+
+test("a line gives a multi-choice ask's wants as multi and its recommended as a list, a single choice's as single and its recommended as text, Claude's picks first among the options; v stays 3", async () => {
+  const { t } = held([
+    [T0, multiAsk('k1', 'Choose the pages to rewrite', ['Inbox', 'Settings', 'Reports'], ['Inbox', 'Reports'])],
+    [T0, choiceAsk('k2', 'Keep the sidebar, or drop it?', ['Keep it', 'Drop it'], 'Drop it')],
+  ])
+  const { lines } = await watched(t, [])
+  const asks = lines[0]?.projects.flatMap(project => project.sessions).flatMap(session => session.asks)
+
+  expect(asks?.map(({ wants, options, recommended }) => [wants, options, recommended])).toEqual([
+    ['multi', ['Inbox', 'Reports', 'Settings'], ['Inbox', 'Reports']],
+    ['single', ['Drop it', 'Keep it'], 'Drop it'],
+  ])
+  expect((lines[0] as unknown as { v: number }).v).toBe(3)
 })
 
 test('a post is a line at the next look, its board carried; a new ask is new on that line alone', async () => {

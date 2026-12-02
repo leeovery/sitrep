@@ -11,10 +11,13 @@ const GAP = 2
 const flagWord = (name: string, flag: Flag) =>
   flag.form === 'switch' ? `--${name}` : `--${name} ${flag.value}`
 
+/** What follows a flag given once for each of a list. */
+const manyOf = (flag: Flag) => (flag.form === 'many' ? '...' : '')
+
 const flagUsage = ([name, flag]: [string, Flag]) => {
   const word = flagWord(name, flag)
 
-  return `${flag.isNeeded ? word : `[${word}]`}${flag.form === 'many' ? '...' : ''}`
+  return `${flag.isNeeded ? word : `[${word}]`}${manyOf(flag)}`
 }
 
 /** An argument as its usage gives it: itself, one or more of it, or it or any flag given in its place, with its value. */
@@ -28,7 +31,7 @@ const argUsage = ({ field, or = [], isMany }: Arg, flags: Grammar['flags']) => {
   const instead = or.map(name => {
     const flag = flags[name]
 
-    return flag === undefined ? `--${name}` : flagWord(name, flag)
+    return flag === undefined ? `--${name}` : `${flagWord(name, flag)}${manyOf(flag)}`
   })
 
   return `(${[word, ...instead].join(' | ')})`

@@ -82,11 +82,11 @@ export const panelSections = (feed: Feed, notHere: ReadonlySet<string>): PanelSe
 export type RowAsk = { ask: Ask; since: number }
 
 /**
- * The asks the panel answers, a yes, a choice or a words ask, by their
- * Needs you rows' sessions: each row's board asks waiting on Lee, in its
- * lines' order, newest first, each timed as its line is. None for a row of
- * Claude Code's own permission prompts and questions alone, nor for a
- * Stopped, working or Snoozed row.
+ * The asks the panel answers, a yes, a single or multi-choice or a words
+ * ask, by their Needs you rows' sessions: each row's board asks waiting on
+ * Lee, in its lines' order, newest first, each timed as its line is. None
+ * for a row of Claude Code's own permission prompts and questions alone,
+ * nor for a Stopped, working or Snoozed row.
  */
 export const answerableAsks = (feed: Feed): ReadonlyMap<string, RowAsk[]> => {
   const open = new Map(feed.projects.flatMap(project => project.sessions).map(session => [session.id, session.asks]))
