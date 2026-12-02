@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-02
+
+Multi-choice asks let you tick any number of options and send them as one reply.
+
+💥 Breaking
+- Asks now say `single` instead of `choice` for one-of-many questions — scripts reading `wants` from `board --json` or `watch` should expect `single`, and `recommended` is a list on multi-choice asks.
+
+✨ Added
+- Multi-choice asks in the asks panel — a box on each option, a Send line showing how many are chosen, and ⌘⏎ to send your ticks as one reply.
+- Keyboard control of multi-choice asks — arrows move focus between options and Send, and Space or ⏎ ticks an option or presses Send.
+- Multi-choice asks in the terminal board — options show ☐/☑ boxes, digits and Space tick them, and a Send line sends them.
+- Multi-choice asks in the Claude pane — each option has a box to tick, and ticks wait in Ready to send so you can add more or a comment.
+- `sitrep answer --tick <option>` answers a multi-choice ask, given once for each option ticked.
+- Claude can post a `multi` ask and recommend several options at once.
+
+🔧 Changed
+- Edits to a multi-choice ask's options keep your ticks on the options still offered, and drop ticks left with none.
+- Old `choice` asks and edits are still read as `single`, and single-choice lines stay readable by windows on older versions.
+
 ## [0.13.4] - 2026-12-01
 
 🔧 Changed
