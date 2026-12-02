@@ -375,12 +375,45 @@ test('u takes the send back within its two seconds, nothing going, the ticks and
   expect([tickedIn(undone), focusIn(undone)]).toEqual([[0, 2], 4])
 })
 
+/** A refusal of the write that went. */
+const refusedOf = ({ state, write }: { state: PanelState; write?: Write }) => step(state, { written: 'Not ticked: the ask changed.', write }).state
+
 test("a refusal says the command's words in the answer line and brings the ask back, its ticks kept", () => {
-  const gone = tickedAt(sending(), SEND_MS)
-  const refused = step(gone.state, { written: 'Not ticked: the ask changed.', write: gone.write }).state
+  const refused = refusedOf(tickedAt(sending(), SEND_MS))
 
   expect(refused.answer).toBe('Not ticked: the ask changed.')
   expect(tickedIn(pressed(refused, LEFT))).toEqual([0, 2])
+})
+
+/** Help desk redesign asking the multi-choice alone, its asks open, Queues and Scores held, sending. */
+const sendingAlone = () => pressed(ticked(open(board([REPORTS]))), DOWN, DOWN, ENTER)
+
+test("on a row whose only ask the multi-choice is, its ticks outlast the asks closing as the send goes: a refusal brings the ask back, its ticks as they were", () => {
+  const gone = tickedAt(sendingAlone(), SEND_MS)
+  const refused = refusedOf(gone)
+
+  expect(gone.write).toEqual(TICKS)
+  expect(gone.state.asking).toBeUndefined()
+  expect(tickedIn(pressed(refused, ENTER))).toEqual([0, 2])
+})
+
+test("the ticks of a send gone are dropped once its write is done, or once the board no longer lists its ask", () => {
+  const gone = tickedAt(sendingAlone(), SEND_MS)
+  const paged = tickedAt(sending(), SEND_MS)
+
+  expect(step(gone.state, { written: undefined, write: gone.write }).state.ticks).toBeUndefined()
+  expect(step(paged.state, { written: undefined, write: paged.write }).state.ticks).toBeUndefined()
+  expect(boardedAt(gone.state, board([OFFICE]), SEND_MS + 500).ticks).toBeUndefined()
+})
+
+test('esc while the send is held, then u: the asks closed meanwhile, the ticks come back as they were; let go instead, a refusal finds them too', () => {
+  const closed = pressed(sendingAlone(), ESC)
+  const undone = pressed(closed, U)
+
+  expect(shown(closed)).toEqual([ASKING, undefined])
+  expect(tickedIn(pressed(undone, ENTER))).toEqual([0, 2])
+  expect(tickedIn(pressed(refusedOf(tickedAt(closed, SEND_MS)), ENTER))).toEqual([0, 2])
+  expect(pressed(ticked(open(board([REPORTS]))), ESC).ticks, 'ticks not sent drop as the asks close').toBeUndefined()
 })
 
 test('x still ignores a multi-choice, ticks or none', () => {
@@ -418,12 +451,51 @@ test('short of rows, the Send line stays with the answers: the foot gives way fi
   expect(layoutOf(viewIn(short(8)), short(8).size).rows.find(row => row.key === ASKING)?.height).toBe(7)
 })
 
-test('short of rows, a digit, space or ⏎ ticks only an option drawn', () => {
-  const onFifth = pressed(short(8), DOWN, DOWN, DOWN, DOWN)
-
+test('short of rows, a digit ticks only an option drawn', () => {
   expect(tickedIn(pressed(short(8), digit(5)))).toEqual([])
   expect(tickedIn(pressed(short(8), digit(4)))).toEqual([3])
-  expect(focusIn(onFifth)).toBe(4)
-  expect(tickedIn(pressed(onFifth, SPACE))).toEqual([])
-  expect(tickedIn(pressed(onFifth, ENTER))).toEqual([])
+})
+
+test('short of rows, the walk passes only the options drawn: from the last drawn, on to Send where one is ticked, else on to the next row; ↑ from Send back to the last drawn', () => {
+  const onFourth = pressed(short(8), DOWN, DOWN, DOWN)
+  const onSend = pressed(short(8), digit(1), DOWN, DOWN, DOWN, DOWN)
+
+  expect(frameOf(short(8)).some(line => line.includes('5 ☐')), 'the fifth not drawn').toBe(false)
+  expect(focusIn(onFourth)).toBe(3)
+  expect(shown(pressed(onFourth, DOWN))).toEqual([YES, 'k1'])
+  expect(focusIn(onSend)).toBe(6)
+  expect(frameOf(onSend).find(line => line.includes('chosen'))).toBe(sendLine('1 chosen', 'Send 1', '›'))
+  expect(focusIn(pressed(onSend, UP))).toBe(3)
+  expect(shown(pressed(onSend, DOWN))).toEqual([YES, 'k1'])
+})
+
+// ---------------------------------------------------------------- the focus through an edit
+
+/** Help desk redesign's multi-choice offering these options instead, stepped in half a second on. */
+const offering = (state: PanelState, options: string[]) => boardedAt(state, board([{ ...REPORTS, options }, OFFICE]), 500)
+
+/** The frame's line holding the focus. */
+const focusLine = (state: PanelState) => frameOf(state).find(line => line.startsWith('  ›'))
+
+test('the focus holds its option by its words: an edit taking an option away before it leaves it on the same option', () => {
+  const onScores = pressed(open(), DOWN, DOWN)
+  const edited = offering(onScores, ['Times', 'Scores', 'None of these'])
+
+  expect(focusIn(edited)).toBe(1)
+  expect(focusLine(edited)).toBe('  ›2 ☐ Scores')
+})
+
+test('an edit taking the focused option away puts the focus on the nearest stop to where it stood', () => {
+  const edited = offering(pressed(open(), DOWN, DOWN), ['Queues', 'Times', 'None of these'])
+
+  expect(focusLine(edited)).toBe('  ›3 ☐ None of these')
+  expect(focusLine(offering(pressed(open(), DOWN, DOWN, DOWN), ['Queues', 'Times']))).toBe('  ›2 ☐ Times · Recommended')
+})
+
+test('the focus on Send stays on Send as an edit adds an option', () => {
+  const onSend = pressed(ticked(), DOWN, DOWN)
+  const edited = offering(onSend, [...OPTIONS, 'Charts'])
+
+  expect(focusIn(edited)).toBe(5)
+  expect(focusLine(edited)).toBe(sendLine('2 chosen', 'Send 2', '›'))
 })

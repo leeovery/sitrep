@@ -1,5 +1,5 @@
 import { expect, test } from './kit'
-import { askKey, countdown, NEW_MS, rowKey, viewOf, type HeldAnswer, type PanelRow, type ViewState } from '../cli/panel/view'
+import { askKey, countdown, NEW_MS, rowKey, viewOf, type Focus, type HeldAnswer, type PanelRow, type ViewState } from '../cli/panel/view'
 import {
   feedOf as boardOf,
   foldSession,
@@ -385,9 +385,9 @@ test("a multi-choice's picks are every option Claude recommends, first among its
   ])
 })
 
-test("a multi-choice shown says its answers ticked, by their places, and the stop with the focus: the first with none given, Send once one is ticked, kept within its stops; another ask says none", () => {
+test("a multi-choice shown says its answers ticked, by their places, and the stop with the focus: the first with none given; Send where one is ticked, else the last option; an option where its words are offered, else the nearest stop to where it stood; another ask says none", () => {
   const feed = boardWith(helpDesk([[T0, multiAsk('k1', 'Choose the reports', ['Queues', 'Times', 'Scores'])], [T0 + MIN, yesAsk('k2', 'Ship it')]]))
-  const ticking = (ask: string, focus: number | undefined, ...ticked: string[]) =>
+  const ticking = (ask: string, focus: Focus | undefined, ...ticked: string[]) =>
     viewOf(
       feed,
       {
@@ -401,10 +401,12 @@ test("a multi-choice shown says its answers ticked, by their places, and the sto
     ).asking?.ticking
 
   expect(ticking('k1', undefined)).toEqual({ ticked: [], focus: 0 })
-  expect(ticking('k1', 3, 'Scores', 'Queues')).toEqual({ ticked: [0, 2], focus: 3 })
-  expect(ticking('k1', 3), 'Send no stop with nothing ticked').toEqual({ ticked: [], focus: 2 })
-  expect(ticking('k1', 9, 'Times', 'Gone')).toEqual({ ticked: [1], focus: 3 })
-  expect(ticking('k2', 1, 'Queues')).toBeUndefined()
+  expect(ticking('k1', 'send', 'Scores', 'Queues')).toEqual({ ticked: [0, 2], focus: 3 })
+  expect(ticking('k1', 'send'), 'Send no stop with nothing ticked').toEqual({ ticked: [], focus: 2 })
+  expect(ticking('k1', { option: 'Times', at: 0 })).toEqual({ ticked: [], focus: 1 })
+  expect(ticking('k1', { option: 'Gone', at: 1 })).toEqual({ ticked: [], focus: 1 })
+  expect(ticking('k1', { option: 'Gone', at: 9 }, 'Times')).toEqual({ ticked: [1], focus: 3 })
+  expect(ticking('k2', { option: 'Queues', at: 0 }, 'Queues')).toBeUndefined()
 })
 
 test('an ask snoozed, and one whose answer is on its way, are not among them; with none left the row has none', () => {

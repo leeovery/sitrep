@@ -63,8 +63,8 @@ export type SendingLine = { part: 'sending'; lead: string; words: string; ring: 
 /** A multi-choice's option, on each of its lines: whether it is ticked, and whether it has the focus. */
 export type Option = { isTicked: boolean; isFocus: boolean }
 
-/** A multi-choice's Send line: `Choose any` or how many are chosen; `Send` or `Send 2` from column `x`, ready once one is ticked; and whether it has the focus. */
-export type SendLine = { part: 'send'; lead: string; send: string; x: number; isReady: boolean; isFocus: boolean }
+/** A multi-choice's Send line: its stop's place in the walk, after the answers; `Choose any` or how many are chosen; `Send` or `Send 2` from column `x`, ready once one is ticked; and whether it has the focus. */
+export type SendLine = { part: 'send'; index: number; lead: string; send: string; x: number; isReady: boolean; isFocus: boolean }
 
 /** A line of the opened row, as draw.ts draws it; the first line, `head` or `folded`, carries `▿`. An answer's line says which answer it is, by its place, whether it is its first, whether it is the one sending, and, a multi-choice's, its box and focus. */
 export type AsksLine =
@@ -275,6 +275,7 @@ const sendLineOf = ({ ticked, focus }: Ticking, answers: number, width: number):
 
   return {
     part: 'send',
+    index: answers,
     lead: count === 0 ? CHOOSE_ANY : `${count} chosen`,
     send,
     x: width - 1 - widthOf(send),
@@ -410,5 +411,12 @@ export const tapOn = (line: AsksLine, x: number): AsksTap | undefined => tapsOn(
 export const isAnswerDrawn = (lines: readonly AsksLine[], index: number) =>
   lines.some(line => line.part === 'answer' && line.index === index && line.isFirst)
 
-/** Whether the lines draw a multi-choice's Send line. */
-export const isSendDrawn = (lines: readonly AsksLine[]) => lines.some(line => line.part === 'send')
+/** The stops of a multi-choice's walk the lines draw, in order: each option whose first line is among them, then Send, where it is ready. */
+export const stopsDrawn = (lines: readonly AsksLine[]): number[] =>
+  lines.flatMap(line => {
+    if (line.part === 'answer') {
+      return line.option !== undefined && line.isFirst ? [line.index] : []
+    }
+
+    return line.part === 'send' && line.isReady ? [line.index] : []
+  })

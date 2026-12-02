@@ -74,6 +74,9 @@ export type PanelAsk = {
 /** A multi-choice shown: its answers ticked, by their places, and the stop of its walk with the focus, its answers' count for Send. */
 export type Ticking = { ticked: number[]; focus: number }
 
+/** The stop of a multi-choice's walk with the focus, as the state holds it: Send, or an option by the words it ticks, and the place it stood at, which the focus falls back to where an edit takes the option away. */
+export type Focus = 'send' | { option: string; at: number }
+
 export type PanelRow = {
   session: string
   mark: 'ask' | 'turn' | 'working' | 'onItsWork'
@@ -142,8 +145,8 @@ export type ViewState = {
   expanded?: string
   /** The snooze menu, open under the chosen row: never another row's. */
   menu?: Menu
-  /** The chosen row's asks, open under it, by its key, at the ask shown, by its id: never another row's. On a multi-choice, the stop of its walk with the focus, as `Ticking` counts it, the first where none is given. */
-  asking?: { row: string; ask: string; focus?: number }
+  /** The chosen row's asks, open under it, by its key, at the ask shown, by its id: never another row's. On a multi-choice, the stop of its walk with the focus, the first option where none is given. */
+  asking?: { row: string; ask: string; focus?: Focus }
   /** The options ticked on each multi-choice, by `askKey`, in the board's own words, while the asks stay open. */
   ticks?: ReadonlyMap<string, ReadonlySet<string>>
   /** The answer held, sending. */
@@ -342,10 +345,34 @@ const sectionsOf = (
 }
 
 /** The stops of a multi-choice's walk, its answers ticked counted: each of its answers, then Send once one is ticked. */
-export const stopsOf = (ask: PanelAsk, ticked: number) => ask.answers.length + (ticked > 0 ? 1 : 0)
+const stopsOf = (ask: PanelAsk, ticked: number) => ask.answers.length + (ticked > 0 ? 1 : 0)
 
-/** A multi-choice's ticks as shown on the row of `session`: its answers ticked, and the focus at `focus`, within its stops; none for any other ask. */
-const tickingOf = (ask: PanelAsk, session: string, ticks: ViewState['ticks'], focus = 0): { ticking?: Ticking } => {
+/** The focus on the stop at `stop`: Send past the answers, else the option there, by its words. */
+export const focusOn = (ask: PanelAsk, stop: number): Focus => {
+  const option = ask.sends[stop]
+
+  return option === undefined ? 'send' : { option, at: stop }
+}
+
+/** The stop the focus stands on, among a multi-choice's `stops`: the first option with none given; Send where it is a stop, else the last option; an option where its words are offered, else the nearest stop to where it stood. */
+const stopAt = (ask: PanelAsk, stops: number, focus: Focus | undefined) => {
+  const within = (stop: number) => Math.max(Math.min(stop, stops - 1), 0)
+
+  if (focus === undefined) {
+    return 0
+  }
+
+  if (focus === 'send') {
+    return within(stops - 1)
+  }
+
+  const found = ask.sends.indexOf(focus.option)
+
+  return within(found === -1 ? focus.at : found)
+}
+
+/** A multi-choice's ticks as shown on the row of `session`: its answers ticked, and the stop `focus` holds; none for any other ask. */
+const tickingOf = (ask: PanelAsk, session: string, ticks: ViewState['ticks'], focus: Focus | undefined): { ticking?: Ticking } => {
   if (ask.wants !== 'multi') {
     return {}
   }
@@ -353,7 +380,7 @@ const tickingOf = (ask: PanelAsk, session: string, ticks: ViewState['ticks'], fo
   const on = ticks?.get(askKey(session, ask.id)) ?? new Set()
   const ticked = ask.sends.flatMap((sends, index) => (on.has(sends) ? [index] : []))
 
-  return { ticking: { ticked, focus: Math.max(Math.min(focus, stopsOf(ask, ticked.length) - 1), 0) } }
+  return { ticking: { ticked, focus: stopAt(ask, stopsOf(ask, ticked.length), focus) } }
 }
 
 /** The asks open under the chosen row, the one shown by its place; none where the state's ask is not among the row's. */
