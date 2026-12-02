@@ -14,7 +14,9 @@ import Testing
 /// every ask, Explain fitting beside Snooze ▾, and Snooze ▾ only while Snooze offers a time; each answer's number in a
 /// keycap at its right end while the panel holds the keys, its words wrapping alike with or without; and while an
 /// answer is held, its row white with its check in its keycap's room, the countdown's arc half run out a second in, and
-/// Undo.
+/// Undo. A multi-choice's options, as board A of "Multi-choice asks" draws them, each led by its box, empty or ticked,
+/// the keys' focus lifting its row, its Send line under them, which gives way while its answer is held, its ticked
+/// rows white and their boxes ink.
 @MainActor
 @Suite(.backstop)
 struct AsksPanelDrawnTests {
@@ -33,6 +35,17 @@ struct AsksPanelDrawnTests {
         }
 
         return points.compactMap(drawn.stored).max { $0.lightness < $1.lightness }.map { isClose($0, hex, within) }
+            ?? false
+    }
+
+    /// Whether the darkest pixel in `rect`, as stored, is this colour: words' and strokes' full colour on white.
+    private static func darkest(_ hex: UInt32, in rect: CGRect, of drawn: Drawn, within: CGFloat = 3) -> Bool {
+        let step = 1 / drawn.scale
+        let points = stride(from: rect.minY, to: rect.maxY, by: step).flatMap { y in
+            stride(from: rect.minX, to: rect.maxX, by: step).map { CGPoint(x: $0, y: y) }
+        }
+
+        return points.compactMap(drawn.stored).min { $0.lightness < $1.lightness }.map { isClose($0, hex, within) }
             ?? false
     }
 
@@ -200,7 +213,7 @@ struct AsksPanelDrawnTests {
     )
     private static let choice = PanelAsk(
         id: "k1", title: "Thread replies, or keep them flat?", wants: .single, answers: ["Threaded", "Flat"],
-        recommended: "Threaded",
+        recommended: ["Threaded"],
         since: 0
     )
     private static let words = PanelAsk(id: "k1", title: "Say what an empty rota should read", wants: .words, since: 0)
@@ -208,7 +221,7 @@ struct AsksPanelDrawnTests {
     private static let longPick = PanelAsk(
         id: "k1", title: "Thread replies, or keep them flat?", wants: .single,
         answers: ["Thread replies under the message they answer, folded after three", "Flat"],
-        recommended: "Thread replies under the message they answer, folded after three", since: 0
+        recommended: ["Thread replies under the message they answer, folded after three"], since: 0
     )
     /// Claude's pick's lilac, #B1B9F9: its row's fill at 20% and border at 36% over the black, and lifted 28% and 50%.
     private static let lilac: UInt32 = 0xB1B9F9, tag: UInt32 = 0x9AA2EE
@@ -216,15 +229,21 @@ struct AsksPanelDrawnTests {
     private static let margin = 40.0
 
     /// The asks panel drawn over grey, so its shadow shows, a second after `sending` was held where one is, its
-    /// answers showing their keycaps where it has `keycaps`, its asks lying right to left where it `pointsLeft`.
+    /// answers showing their keycaps where it has `keycaps`, its asks lying right to left where it `pointsLeft`, a
+    /// multi-choice's rows `ticked` and the keys' `focus` on one of its stops.
     private static func drawn(
         _ ask: PanelAsk = choice, page: Int = 0, pages: Int = 2, sending: Sending? = nil, hover: AsksPart? = nil,
-        offersSnooze: Bool = true, keycaps: Bool = false, pointsLeft: Bool = false
+        offersSnooze: Bool = true, keycaps: Bool = false, pointsLeft: Bool = false, ticked: [Int] = [],
+        focus: AsksPart? = nil
     ) throws -> (Drawn, AsksShown) {
-        let asks = shown(
+        var asks = shown(
             ask, page: page, pages: pages, sending: sending, hover: hover, offersSnooze: offersSnooze, keycaps: keycaps,
             pointsLeft: pointsLeft
         )
+
+        asks.ticked = ticked
+        asks.focus = focus
+
         let layout = asks.layout
         let panel = AsksPanelLayer(), picture = CALayer()
 
@@ -436,7 +455,7 @@ struct AsksPanelDrawnTests {
 
     /// A row's words wrap alike whether its keycap shows, or its check, so nothing moves or wraps as they come and go.
     @Test func anAnswersWordsWrapAlikeWithKeycapsWithoutAndHeld() {
-        let held = Sending(row: 0, words: Self.longPick.answers[0], heldAt: 0, goesAt: 2000)
+        let held = Sending(rows: [0], words: Self.longPick.answers[0], heldAt: 0, goesAt: 2000)
         let lines = [
             Self.shown(Self.longPick), Self.shown(Self.longPick, keycaps: true), Self.shown(Self.longPick, sending: held),
         ].map { asks in AsksPanelParts.answerLines(0, of: asks).map(\.line) }
@@ -471,7 +490,7 @@ struct AsksPanelDrawnTests {
     /// "Sending Threaded", a second into its two: its row white, its words and its check in its keycap's room in ink,
     /// the arc run halfway round, from 12 o'clock to 6 down the right, the track bare on the left.
     @Test func aHeldAnswersRowIsWhiteAndItsCountdownHalfRunOutASecondIn() throws {
-        let held = Sending(row: 0, words: "Threaded", heldAt: 4 * 60_000, goesAt: 4 * 60_000 + 2000)
+        let held = Sending(rows: [0], words: "Threaded", heldAt: 4 * 60_000, goesAt: 4 * 60_000 + 2000)
         let (drawn, asks) = try Self.drawn(sending: held)
         let row = Self.placed(asks.layout.answers[0]), ring = Self.placed(asks.layout.countdown)
         let check = AsksLayout.check(in: row.size, lines: 1).offsetBy(dx: row.minX, dy: row.minY)
@@ -488,6 +507,101 @@ struct AsksPanelDrawnTests {
         #expect(Self.brightest(Self.soft, in: right, of: drawn))
         #expect(Self.brightest(0x2C2C31, in: left, of: drawn))
         #expect(Self.shows(0x2C2C31, at: CGPoint(x: undo.midX, y: undo.minY + 0.25), in: drawn))
+    }
+
+    // MARK: A multi-choice
+
+    private static let reports = PanelAsk(
+        id: "k1", title: "Choose which reports the nightly export writes", wants: .multi,
+        answers: ["Open tickets by queue", "Agent response times", "Customer satisfaction scores", "None of these"],
+        recommended: ["Open tickets by queue", "Agent response times"], since: 0
+    )
+
+    /// A multi-choice option's box in the picture, on its row's first line.
+    private static func tick(_ row: Int, of asks: AsksShown) -> CGRect {
+        let box = Self.placed(asks.layout.answers[row])
+
+        return AsksLayout.tick(in: box.size, lines: asks.layout.answerLines[row]).offsetBy(dx: box.minX, dy: box.minY)
+    }
+
+    /// Each option leads with its box, empty: bordered 1.5 in white at 32%, the row's fill inside; its words white
+    /// from 38 in, past the box; Claude's picks in lilac still.
+    @Test func eachOptionLeadsWithItsBoxEmpty() throws {
+        let (drawn, asks) = try Self.drawn(Self.reports), box = Self.tick(2, of: asks)
+        let row = Self.placed(asks.layout.answers[2]), pick = Self.placed(asks.layout.answers[1])
+
+        let border = Self.over(0xFFFFFF, 0x52, on: 0x1C1C1F)
+
+        #expect(Self.shows(border, at: CGPoint(x: box.minX + 0.75, y: box.midY), in: drawn))
+        #expect(Self.shows(0x1C1C1F, at: CGPoint(x: box.midX, y: box.midY), in: drawn))
+        #expect(Self.brightest(Self.white, in: CGRect(x: row.minX + 38, y: row.minY, width: 12, height: 38), of: drawn))
+        #expect(Self.shows(0x1C1C1F, at: CGPoint(x: box.maxX + 4, y: row.midY), in: drawn))
+        #expect(Self.shows(Self.over(Self.lilac, 0x33, on: 0), at: CGPoint(x: pick.maxX - 20, y: pick.midY), in: drawn))
+    }
+
+    /// Ticked, its box is filled white with an ink check, its row keeping its fill.
+    @Test func aTickedBoxIsWhiteWithAnInkCheck() throws {
+        let (drawn, asks) = try Self.drawn(Self.reports, ticked: [2]), box = Self.tick(2, of: asks)
+        let row = Self.placed(asks.layout.answers[2])
+
+        #expect(Self.shows(Self.white, at: CGPoint(x: box.minX + 2, y: box.midY), in: drawn))
+        #expect(Self.darkest(0x111113, in: box, of: drawn))
+        #expect(Self.shows(0x1C1C1F, at: CGPoint(x: row.maxX - 20, y: row.midY), in: drawn))
+    }
+
+    /// Held, its ticked rows turn white, their boxes ink with a white check, no check in the keycap's room; the rest
+    /// keep their look.
+    @Test func heldItsTickedRowsTurnWhiteTheirBoxesInk() throws {
+        let held = Sending(rows: [0, 2], words: "Open tickets by queue, Customer…", heldAt: 0, goesAt: 2000)
+        let (drawn, asks) = try Self.drawn(Self.reports, sending: held, ticked: [0, 2])
+        let row = Self.placed(asks.layout.answers[2]), box = Self.tick(2, of: asks)
+        let rest = Self.placed(asks.layout.answers[3])
+        let keycap = AsksLayout.check(in: row.size, lines: 1).offsetBy(dx: row.minX, dy: row.minY)
+
+        #expect(Self.shows(Self.white, at: CGPoint(x: row.maxX - 60, y: row.midY), in: drawn))
+        #expect(Self.shows(0x111113, at: CGPoint(x: box.minX + 2, y: box.midY), in: drawn))
+        #expect(Self.brightest(Self.white, in: box.insetBy(dx: 3, dy: 3), of: drawn))
+        #expect(Self.shows(Self.white, at: CGPoint(x: keycap.midX, y: keycap.midY), in: drawn))
+        #expect(Self.shows(0x1C1C1F, at: CGPoint(x: rest.maxX - 20, y: rest.midY), in: drawn))
+    }
+
+    /// The Send line: `Choose any` faint and Send outlined, its word faint, with nothing ticked; `2 chosen` soft and
+    /// Send filled white once something is, `Send 2` in ink, its key after it while the panel holds the keys.
+    @Test(arguments: [false, true])
+    func theSendLineSaysWhatIsChosen(keys: Bool) throws {
+        let (none, empty) = try Self.drawn(Self.reports, keycaps: keys)
+        let (two, ticked) = try Self.drawn(Self.reports, keycaps: keys, ticked: [0, 2])
+        let chosen = Self.placed(try #require(empty.layout.chosen))
+        let outlined = Self.placed(try #require(empty.layout.sendPill(ticked: 0, keys: keys)))
+        let filled = Self.placed(try #require(ticked.layout.sendPill(ticked: 2, keys: keys)))
+        let words = CGRect(x: chosen.minX, y: chosen.minY, width: 60, height: chosen.height)
+
+        #expect(Self.brightest(Self.faint, in: words, of: none))
+        #expect(Self.shows(0x2C2C31, at: CGPoint(x: outlined.midX, y: outlined.minY + 0.25), in: none))
+        #expect(Self.brightest(Self.faint, in: outlined.insetBy(dx: 4, dy: 4), of: none))
+        #expect(Self.brightest(Self.soft, in: words, of: two))
+        #expect(Self.shows(Self.white, at: CGPoint(x: filled.minX + 6, y: filled.midY), in: two))
+        #expect(Self.darkest(0x111113, in: filled.insetBy(dx: 12, dy: 6), of: two))
+        #expect(keys == !Self.darkest(Self.white, in: AsksPanelParts.sendWords(2, in: filled.size).keys
+            .offsetBy(dx: filled.minX, dy: filled.minY).intersection(filled.insetBy(dx: 4, dy: 4)), of: two))
+    }
+
+    /// The keys' focus lifts its option as the hover does, and the hover lifts none past it while the focus shows.
+    @Test func theFocusLiftsItsOptionAsTheHoverDoes() throws {
+        let (drawn, asks) = try Self.drawn(Self.reports, hover: .answer(3), keycaps: true, focus: .answer(2))
+        let focused = Self.placed(asks.layout.answers[2]), hovered = Self.placed(asks.layout.answers[3])
+
+        #expect(Self.shows(0x26262A, at: CGPoint(x: focused.maxX - 60, y: focused.midY), in: drawn))
+        #expect(Self.shows(0x1C1C1F, at: CGPoint(x: hovered.maxX - 60, y: hovered.midY), in: drawn))
+    }
+
+    /// While an answer is held, the Send line gives way: black where its words and Send stood.
+    @Test func whileHeldTheSendLineGivesWay() throws {
+        let held = Sending(rows: [0], words: "Open tickets by queue", heldAt: 0, goesAt: 2000)
+        let (drawn, asks) = try Self.drawn(Self.reports, sending: held, ticked: [0])
+        let line = Self.placed(try #require(asks.layout.send))
+
+        #expect(Self.brightest(0x000000, in: line, of: drawn))
     }
 
     // MARK: Sliding
@@ -567,7 +681,7 @@ struct AsksPanelDrawnTests {
     /// Where one of the two asks has an answer held, its sending line cross-fades with the other's foot as the slide
     /// goes: halfway, Open in Claude's outline, where Undo's is not, shows at half.
     @Test func halfwayASendingLineIsHalfFadedIntoTheOthersFoot() throws {
-        let held = Sending(row: 0, words: "Threaded", heldAt: 4 * 60_000, goesAt: 4 * 60_000 + 2000)
+        let held = Sending(rows: [0], words: "Threaded", heldAt: 4 * 60_000, goesAt: 4 * 60_000 + 2000)
         let (drawn, asks) = try Self.slidHalfway(sending: held), risen = asks.frame.height - asks.layout.height
         let open = Self.placed(asks.layout.open).offsetBy(dx: 0, dy: risen)
 

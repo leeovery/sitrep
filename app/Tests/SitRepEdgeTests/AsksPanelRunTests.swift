@@ -126,6 +126,7 @@ struct AsksPanelRunTests {
         case .explain: layout.explain
         case .open: layout.open
         case .undo: layout.undo
+        case .send: try #require(layout.sendPill(ticked: asks.ticked.count, keys: asks.keycaps))
         }
 
         return CGPoint(
@@ -492,7 +493,7 @@ struct AsksPanelRunTests {
 
         let sending = try #require(run.asksShown?.sending)
 
-        #expect(sending.row == 0 && sending.words == "Threaded" && sending.goesAt - sending.heldAt == 2000)
+        #expect(sending.rows == [0] && sending.words == "Threaded" && sending.goesAt - sending.heldAt == 2000)
         #expect(run.press(Self.at(run, try Self.part(.answer(1), run), setting)) == nil)
         #expect(run.press(Self.at(run, try Self.part(.undo, run), setting)) == .undo)
 

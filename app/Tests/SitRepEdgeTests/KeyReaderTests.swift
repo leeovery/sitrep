@@ -8,8 +8,8 @@ import Testing
 /// other goes through and ends the hold, as `o` and `⏎` end it as they are taken, and `e` while the asks panel is open,
 /// but while `⌘Z` is the panel's; a key taken is taken whole, its repeats acting again only for the arrows and `k` `j`,
 /// its key-up going nowhere; in a snooze menu on its own, digits choose, `z` closes and `k` `j` go on as arrows; `⌘Z`
-/// is the one key taken with a modifier, while the asks panel's sending line shows; with nothing holding, or the row's
-/// menu open, every key goes through.
+/// is taken with a modifier while the asks panel's sending line shows, and `⌘⏎` while it shows a multi-choice, Space
+/// its then too and `⏎` ticking; with nothing holding, or the row's menu open, every key goes through.
 @Suite(.backstop)
 struct KeyReaderTests {
     private static let holding = KeySnapshot.panel(hold: 1)
@@ -261,6 +261,36 @@ struct KeyReaderTests {
 
         #expect(reader.read(Self.jumping(panelKey), in: undoing) == .take(.panel(panelKey)))
         #expect(reader.read(Self.typing("z", .maskCommand), in: undoing) == .take(.panel(.undo)))
+    }
+
+    // MARK: A multi-choice
+
+    private static let ticking = KeySnapshot.panel(hold: 1, explains: true, ticks: true)
+
+    /// While the asks panel shows a multi-choice, Space alone is the panel's, a tick, and `⌘⏎` its Send, Return's or
+    /// keypad Enter's; `⏎` ticks, ending no hold, so the keys after it are the panel's still; `o` still jumps.
+    @Test func onAMultiChoiceSpaceAndCommandReturnAreThePanelsAndReturnTicks() {
+        var reader = KeyReader()
+
+        #expect(reader.read(Self.code(KeyCode.space), in: Self.ticking) == .take(.panel(.space)))
+        #expect(reader.read(Self.code(KeyCode.enter, flags: .maskCommand), in: Self.ticking) == .take(.panel(.send)))
+        #expect(
+            reader.read(Self.code(KeyCode.keypadEnter, flags: .maskCommand), in: Self.ticking) == .take(.panel(.send))
+        )
+        #expect(reader.read(Self.code(KeyCode.enter), in: Self.ticking) == .take(.panel(.enter)))
+        #expect(reader.read(Self.typing("1"), in: Self.ticking) == .take(.panel(.digit(1))))
+        #expect(reader.read(Self.typing("o"), in: Self.ticking) == .take(.panel(.open, ends: 1)))
+    }
+
+    /// Space with Shift, ⌘ or ⌥ is another key; and on any other ask Space and `⌘⏎` go through, letting go, and `⏎`
+    /// jumps, as before.
+    @Test func elsewhereSpaceAndCommandReturnAreNotThePanels() {
+        var shifted = KeyReader(), space = KeyReader(), send = KeyReader(), enter = KeyReader()
+
+        #expect(shifted.read(Self.code(KeyCode.space, flags: .maskShift), in: Self.ticking) == .letGo(hold: 1))
+        #expect(space.read(Self.code(KeyCode.space), in: Self.holding) == .letGo(hold: 1))
+        #expect(send.read(Self.code(KeyCode.enter, flags: .maskCommand), in: Self.holding) == .letGo(hold: 1))
+        #expect(enter.read(Self.code(KeyCode.enter), in: Self.holding) == .take(.panel(.enter, ends: 1)))
     }
 
     // MARK: The shortcut's hold

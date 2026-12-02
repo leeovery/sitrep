@@ -20,6 +20,12 @@ public struct AsksShown: Equatable, Sendable {
     public let sending: Sending?
     /// What the pointer is on, where it takes a click: nothing while it slides.
     public internal(set) var hover: AsksPart?
+    /// A multi-choice's rows Lee ticked, by their places among its answers, in their order (DESIGN, "A multi-choice
+    /// ask").
+    public internal(set) var ticked: [Int] = []
+    /// A multi-choice's option, or its Send, the keys act on: while the panel holds the keys, no menu holds the card
+    /// and no answer is held, as its keycaps show; drawn as the hover is.
+    public internal(set) var focus: AsksPart?
     /// How far, pt, its ask stands slid from its place as the asks page (`AsksSlide`): toward the next ask as it
     /// grows, the ask beside sliding in on that side.
     public internal(set) var slid = 0.0
@@ -34,12 +40,14 @@ public struct AsksShown: Equatable, Sendable {
     /// keycaps and its foot read as on the left edge.
     public internal(set) var pointsLeft = false
 
-    /// An ask beside the one shown as the asks slide: its page among the session's, laid out, the answer held for it.
+    /// An ask beside the one shown as the asks slide: its page among the session's, laid out, the answer held for it,
+    /// and its rows ticked.
     public struct Beside: Equatable, Sendable {
         public let page: Int
         public let ask: PanelAsk
         public let layout: AsksLayout
         public let sending: Sending?
+        public var ticked: [Int] = []
     }
 
     /// How far its ask has slid of the way to the ask beside, from 0 at rest to 1 as the ask beside takes its place.
@@ -72,8 +80,17 @@ public struct AsksShown: Equatable, Sendable {
             AsksShown(
                 row: row, session: session, ask: beside.ask, page: beside.page, pages: pages, layout: beside.layout,
                 frame: CGRect(origin: .zero, size: beside.layout.size), sending: beside.sending, hover: nil,
-                keycaps: keycaps, pointsLeft: pointsLeft
+                ticked: beside.ticked, keycaps: keycaps, pointsLeft: pointsLeft
             )
+        }
+    }
+
+    /// Whether a part of it is drawn lifted: an option or Send where the keys' focus is on it, while it has one, else
+    /// what the pointer is on.
+    public func lifts(_ part: AsksPart) -> Bool {
+        switch part {
+        case .answer, .send: focus.map { $0 == part } ?? (hover == part)
+        case .page, .ignore, .snooze, .explain, .open, .undo: hover == part
         }
     }
 
@@ -103,7 +120,7 @@ public struct AsksShown: Equatable, Sendable {
     /// The middle of a part in its own frame, its page dots where its slide has brought them; none where it has no such
     /// part.
     func middle(of part: AsksPart) -> CGPoint? {
-        layout.box(of: part, progress: progress, of: pages, pointsLeft: pointsLeft)
+        layout.box(of: part, progress: progress, of: pages, pointsLeft: pointsLeft, ticked: ticked.count)
             .map { CGPoint(x: $0.midX, y: $0.midY) }
     }
 
@@ -127,16 +144,17 @@ public struct AsksShown: Equatable, Sendable {
 
 /// An answer held, as the sending line shows it, counting down.
 public struct Sending: Equatable, Sendable {
-    /// The answer's row, by its place among the ask's answers; nil for an ignore.
-    public let row: Int?
-    /// The answer's words, after "Sending"; nil for an ignore, "Ignoring".
+    /// The answer's rows, by their places among the ask's answers: a choice's one, a multi-choice's ticked; none for an
+    /// ignore.
+    public let rows: [Int]
+    /// The answer's words, after "Sending", a multi-choice's options joined by `, `; nil for an ignore, "Ignoring".
     public let words: String?
     /// When it was held, and when it goes, ms on the wall clock: the countdown's.
     public let heldAt: Double
     public let goesAt: Double
 
-    public init(row: Int?, words: String?, heldAt: Double, goesAt: Double) {
-        self.row = row
+    public init(rows: [Int], words: String?, heldAt: Double, goesAt: Double) {
+        self.rows = rows
         self.words = words
         self.heldAt = heldAt
         self.goesAt = goesAt
@@ -150,10 +168,13 @@ public struct Sending: Equatable, Sendable {
 
         switch held.answering.answer {
         case let .words(words):
-            row = ask.answers.firstIndex(of: words)
+            rows = ask.answers.firstIndex(of: words).map { [$0] } ?? []
             self.words = words
+        case let .ticked(options):
+            rows = ask.answers.indices.filter { options.contains(ask.answers[$0]) }
+            words = options.joined(separator: ", ")
         case .ignore:
-            row = nil
+            rows = []
             words = nil
         }
         heldAt = held.heldAt.timeIntervalSince1970 * 1000

@@ -13,7 +13,9 @@ import Testing
 /// pick wraps to two lines, the pointer off it and on it; and a choice mid-swipe, the yes beside it sliding in. At the
 /// right edge, the pointer on a row's arrow at its left end, and the asks panel open from it. While the panel holds the
 /// keys: the choice and the two-line pick with their keycaps, an answer sending with them gone, and the choice on the
-/// right edge. Only when `SITREP_STILLS` names a folder for them, so a run of the tests writes nothing.
+/// right edge. A multi-choice, as board A of "Multi-choice asks" draws it: nothing ticked; the panel holding the keys,
+/// two ticked and the focus on the third; and the two sending. Only when `SITREP_STILLS` names a folder for them, so a
+/// run of the tests writes nothing.
 @MainActor
 @Suite(.backstop, .enabled(if: stills != nil))
 struct AsksPanelStillsTests {
@@ -223,15 +225,71 @@ struct AsksPanelStillsTests {
         try Self.shoot(run, pointer: title, as: "16-three-asks-right-sliding", on: edge, in: setting)
     }
 
+    // MARK: A multi-choice
+
+    /// Paper's board A1: Help desk redesign's multi-choice, nothing ticked, the panel holding no keys.
+    @Test
+    func aMultiChoiceWithNothingTicked() throws {
+        let run = try Self.opened(multi: true)
+
+        try Self.open(Self.helpDesk, run)
+        try #require(run.asksShown?.ask.isMulti == true)
+        try Self.shoot(run, pointer: try Self.onTitle(run), as: "17-multi-nothing-ticked")
+    }
+
+    /// Board A2: the panel holding the keys, one of Claude's picks ticked and the other not, a third option ticked,
+    /// the focus on it, so its row is lifted.
+    @Test
+    func aMultiChoiceTwoTickedTheFocusOnTheThird() throws {
+        let run = try Self.opened(Self.keys, multi: true)
+
+        try Self.open(Self.helpDesk, run, Self.keys)
+
+        let title = try Self.onTitle(run)
+
+        for digit in [1, 3] {
+            let moment = NotchRun.Moment(time: run.time + Self.frameMS, pointer: title, setting: Self.keys)
+
+            try #require(run.key(.digit(digit), moment) == .asks)
+        }
+        try #require(run.asksShown?.ticked == [0, 2] && run.asksShown?.focus == .answer(2))
+        try Self.shoot(run, pointer: title, as: "18-multi-two-ticked", in: Self.keys)
+    }
+
+    /// Board A3: the two sending, held 800ms before, so the ring has 60% to run.
+    @Test
+    func aMultiChoiceSending() throws {
+        let run = try Self.opened(Self.keys, multi: true), at = Date(timeIntervalSince1970: Self.now / 1000 - 0.8)
+        let ticked = Answering(
+            .ticked(["Open tickets by queue", "Customer satisfaction scores"]), to: "k1", of: "sr-nw0001",
+            wanting: .multi
+        )
+
+        try Self.open(Self.helpDesk, run, Self.keys)
+
+        let title = try Self.onTitle(run)
+
+        run.heard(
+            .held(HeldAnswer(answering: ticked, heldAt: at, goesAt: at.addingTimeInterval(2))),
+            NotchRun.Moment(time: run.time + Self.frameMS, pointer: title, setting: Self.keys)
+        )
+        try #require(run.asksShown?.sending?.rows == [0, 2])
+        try Self.shoot(run, pointer: title, as: "19-multi-sending", in: Self.keys)
+    }
+
     // MARK: The run
 
-    /// The run over the board, Help desk redesign asking a third where it has a `thirdAsk`, its panel poured out and
-    /// settled under the pointer held at the notch's home.
-    private static func opened(_ setting: NotchRun.Setting = setting, thirdAsk: Bool = false) throws -> NotchRun {
+    /// The run over the board, Help desk redesign asking a third where it has a `thirdAsk`, its first ask a
+    /// multi-choice where it is `multi`, its panel poured out and settled under the pointer held at the notch's home.
+    private static func opened(
+        _ setting: NotchRun.Setting = setting, thirdAsk: Bool = false, multi: Bool = false
+    ) throws -> NotchRun {
         let run = NotchRun(at: 0, in: setting, measure: AsksMeasure.drawn)
         let home = CGPoint(x: 4, y: setting.stage.notchY)
 
-        _ = run.show(board(thirdAsk: thirdAsk), NotchRun.Moment(time: 0, pointer: nil, setting: setting))
+        _ = run.show(
+            board(thirdAsk: thirdAsk, multi: multi), NotchRun.Moment(time: 0, pointer: nil, setting: setting)
+        )
         step(run, for: 5000, pointer: home, setting) { run.phase == .open && !run.frame.isMoving }
         try #require(run.phase == .open)
         return run
@@ -324,19 +382,20 @@ struct AsksPanelStillsTests {
 
     // MARK: The board
 
-    /// Paper's: in Needs you, Help desk redesign of Northwind asking two, a choice and a yes, and a third yes where it
-    /// has a `thirdAsk`; Shift schedules of Contoso asking for words; Onboarding flow of Tailspin asking a choice whose
-    /// pick, first as the CLI lists it, wraps to two lines; Invoice ledger of Fabrikam stopped at a permission prompt;
-    /// and two at work.
-    private static func board(thirdAsk: Bool = false) -> PanelBoard {
+    /// Paper's: in Needs you, Help desk redesign of Northwind asking two, a choice, or a multi-choice where it is
+    /// `multi`, and a yes, and a third yes where it has a `thirdAsk`; Shift schedules of Contoso asking for words;
+    /// Onboarding flow of Tailspin asking a choice whose pick, first as the CLI lists it, wraps to two lines; Invoice
+    /// ledger of Fabrikam stopped at a permission prompt; and two at work.
+    private static func board(thirdAsk: Bool = false, multi: Bool = false) -> PanelBoard {
         let ago = { (minutes: Int) in Int(now) - minutes * minute }
         let third: WatchLine.Row.Line? = thirdAsk
             ? .init("ask:sr-nw0001:k3", .ask, ask: "k3", first: "Ship the search box", since: ago(20)) : nil
+        let first = multi ? "Choose the nightly reports" : "Thread replies?"
         let rows = [
             WatchLine.Row(
                 session: "sr-nw0001", name: "Help desk redesign", projectName: "Northwind",
                 lines: [
-                    .init("ask:sr-nw0001:k1", .ask, ask: "k1", first: "Thread replies?", since: ago(4)),
+                    .init("ask:sr-nw0001:k1", .ask, ask: "k1", first: .init(lead: first), since: ago(4)),
                     .init("ask:sr-nw0001:k2", .ask, ask: "k2", first: "Review Tickets & Replies", since: ago(12)),
                     third,
                 ].compactMap { $0 }
@@ -365,7 +424,7 @@ struct AsksPanelStillsTests {
         let projects = [
             WatchLine.Project(name: "Northwind", sessions: [
                 WatchLine.Session(id: "sr-nw0001", name: "Help desk redesign", state: .needsYou, asks: [
-                    WatchLine.Ask(
+                    multi ? reports(at: ago(4)) : WatchLine.Ask(
                         id: "k1", wants: .single, yes: nil, title: "Thread replies, or keep them flat?",
                         options: ["Threaded", "Flat"], recommended: ["Threaded"], at: ago(4)
                     ),
@@ -397,6 +456,15 @@ struct AsksPanelStillsTests {
             at: Date(timeIntervalSince1970: now / 1000)
         )
         return PanelBoard(last)
+    }
+
+    /// Board A's multi-choice of four, Claude recommending the first two.
+    private static func reports(at time: Int) -> WatchLine.Ask {
+        WatchLine.Ask(
+            id: "k1", wants: .multi, yes: nil, title: "Choose which reports the nightly export writes",
+            options: ["Open tickets by queue", "Agent response times", "Customer satisfaction scores", "None of these"],
+            recommended: ["Open tickets by queue", "Agent response times"], at: time
+        )
     }
 }
 

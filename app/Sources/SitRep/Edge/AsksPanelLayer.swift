@@ -5,12 +5,13 @@ import SitRepPanel
 /// The asks panel in black (Paper's boards F and H3; DESIGN, "Answering from the panel"): the panel's black, 372 wide,
 /// its corners 24, a hairline round it and a submenu's shadow, over the list's front; its top line, the session's name
 /// and project and its page dots; the ask's title and its age; its answers' rows, Claude's pick first in lilac, none
-/// for an ask Lee answers in Claude, numbered in keycaps while the panel holds the keys; and its foot, Ignore,
-/// Snooze ▾, Explain and Open in Claude, or, while an answer of its ask is held, the sending line, its ring counting
-/// down the two seconds and Undo. It appears at once, as a Mac submenu does, and is drawn again only as what it shows
-/// changes; a frame moves it with its row. As its asks slide (DESIGN, "Paging"), the ask's own page, its title, age and
-/// answers, slides across with the ask beside it, clipped to its shape; its frame, its top line and its foot stay, its
-/// dots and its height following the slide, its foot at its bottom.
+/// for an ask Lee answers in Claude, numbered in keycaps while the panel holds the keys, a multi-choice's each led by
+/// its box, with its Send line under them; and its foot, Ignore, Snooze ▾, Explain and Open in Claude, or, while an
+/// answer of its ask is held, the sending line, its ring counting down the two seconds and Undo. It appears at once, as
+/// a Mac submenu does, and is drawn again only as what it shows changes; a frame moves it with its row. As its asks
+/// slide (DESIGN, "Paging"), the ask's own page, its title, age and answers, slides across with the ask beside it,
+/// clipped to its shape; its frame, its top line and its foot stay, its dots and its height following the slide, its
+/// foot at its bottom.
 @MainActor
 final class AsksPanelLayer {
     let layer = CALayer()
@@ -120,12 +121,14 @@ final class AsksPanelLayer {
         return (shadows + [body] + top(asks) + [dots, clip, rim], sliding)
     }
 
-    /// An ask's page, as wide as it and as tall as its ask: its title and age, and its answers' rows.
+    /// An ask's page, as wide as it and as tall as its ask: its title and age, its answers' rows, and a multi-choice's
+    /// Send line.
     private static func page(_ asks: AsksShown, at now: Double) -> CALayer {
         let page = CALayer()
 
         page.frame = CGRect(origin: .zero, size: asks.layout.size)
         page.sublayers = ask(asks, at: now) + asks.layout.answers.indices.map { answer($0, of: asks) }
+            + sendLine(asks)
         return page
     }
 
@@ -207,9 +210,10 @@ final class AsksPanelLayer {
     }
 
     /// An answer's row (Paper's board H3): its words alone, on up to two lines, Claude's pick filled and bordered in
-    /// lilac with "Recommended" after its words, any other in the panel's greys; each lighter under the pointer; its
-    /// number in a keycap at its right end while the panel holds the keys; white while it is the answer held, its words
-    /// in ink and a check in its keycap's room.
+    /// lilac with "Recommended" after its words, any other in the panel's greys; each lighter under the pointer or the
+    /// keys' focus; a multi-choice's led by its box (board A of "Multi-choice asks"); its number in a keycap at its
+    /// right end while the panel holds the keys; white while it is the answer held, its words in ink, and a check in
+    /// its keycap's room, or in its box.
     private static func answer(_ index: Int, of asks: AsksShown) -> CALayer {
         let shows = AsksPanelParts.answerRow(index, of: asks), lines = asks.layout.answerLines[index]
         let row = rounded(asks.layout.answers[index], AsksLayout.answerRadius, fill: nil)
@@ -221,13 +225,87 @@ final class AsksPanelLayer {
         for (line, box) in AsksPanelParts.answerLines(index, of: asks) {
             row.addSublayer(Self.line(line, in: box, isHeld: shows.isHeld))
         }
-        if shows.isHeld {
+        if let ticked = shows.ticked {
+            tick(ticked, isHeld: shows.isHeld, in: row.bounds.size, lines: lines).forEach(row.addSublayer)
+        } else if shows.isHeld {
             row.addSublayer(check(in: row.bounds.size, lines: lines))
-        } else if let number = shows.number {
+        }
+        if !shows.isHeld, let number = shows.number {
             row.addSublayer(keycap(number, in: AsksLayout.keycap(in: row.bounds.size, lines: lines)))
         }
         return row
     }
+
+    /// A multi-choice option's box: empty, its border white at 32%; ticked, filled white with an ink check; on the
+    /// answer held, filled ink with a white check.
+    private static func tick(_ ticked: Bool, isHeld: Bool, in row: CGSize, lines: Int) -> [CALayer] {
+        let tick = AsksPanelParts.tick(in: row, lines: lines)
+        let box = rounded(tick.box, AsksLayout.tickRadius, fill: nil)
+
+        guard ticked else {
+            box.borderWidth = AsksLayout.tickBorder
+            box.borderColor = EdgeStyle.tickBorder
+            return [box]
+        }
+
+        box.backgroundColor = isHeld ? EdgeStyle.onWhite : EdgeStyle.ink
+        return [
+            box,
+            stroked(
+                tick.path, in: tick.check, colour: isHeld ? EdgeStyle.ink : EdgeStyle.onWhite,
+                width: AsksPanelParts.checkWidth
+            ),
+        ]
+    }
+
+    /// A multi-choice's Send line, while no answer to it is held: `Choose any` faint with nothing ticked, else
+    /// `2 chosen` soft; and Send, outlined with its word faint while nothing is ticked, else filled white reading
+    /// `Send 2` in ink, its key after in ink at 45% while the panel holds the keys, ringed under the pointer or the
+    /// keys' focus.
+    private static func sendLine(_ asks: AsksShown) -> [CALayer] {
+        let layout = asks.layout, ticked = asks.ticked.count
+
+        guard asks.sending == nil, let chosen = layout.chosen,
+              let box = layout.sendPill(ticked: ticked, keys: asks.keycaps)
+        else {
+            return []
+        }
+
+        let words = TextLine.text(
+            AsksLayout.chosenWords(ticked), EdgeStyle.asksFootPlain, ticked == 0 ? EdgeStyle.ink3 : EdgeStyle.ink2
+        )
+
+        return [TextLine(words, in: chosen)]
+            + sendPill(box, ticked: ticked, keys: asks.keycaps, lit: asks.lifts(.send))
+    }
+
+    /// Send's pill, and while it is lit, a ring round it, 3 out, in the empty box's border: a white pill has no
+    /// lighter fill to lift to.
+    private static func sendPill(_ box: CGRect, ticked: Int, keys: Bool, lit: Bool) -> [CALayer] {
+        let at = AsksPanelParts.sendWords(ticked, in: box.size), label = AsksLayout.sendLabel(ticked)
+
+        guard ticked > 0 else {
+            let pill = pill(box, lit: false)
+
+            pill.addSublayer(TextLine(TextLine.text(label, EdgeStyle.asksFoot, EdgeStyle.ink3), in: at.words))
+            return [pill]
+        }
+
+        let pill = rounded(box, AsksLayout.pillRadius, fill: EdgeStyle.ink), out = Self.ringOut
+        let ring = rounded(box.insetBy(dx: -out, dy: -out), AsksLayout.pillRadius + out, fill: nil)
+
+        pill.addSublayer(TextLine(TextLine.text(label, EdgeStyle.asksFoot, EdgeStyle.onWhite), in: at.words))
+        if keys {
+            let key = TextLine.text(AsksLayout.sendKeys, EdgeStyle.asksFoot, EdgeStyle.sendKeys)
+
+            pill.addSublayer(TextLine(key, in: at.keys))
+        }
+        ring.borderWidth = AsksLayout.tickBorder
+        ring.borderColor = EdgeStyle.tickBorder
+        return lit ? [ring, pill] : [pill]
+    }
+
+    private static let ringOut = 3.0
 
     /// An answer's row's fill and border.
     private static func ground(_ shows: AsksPanelParts.AnswerRow) -> (fill: CGColor, border: CGColor) {

@@ -158,7 +158,7 @@ struct AsksPanelKeysRunTests {
         let (clicked, _) = try Self.asksOpen(Self.helpDesk, setting, board: board)
         let ask = try #require(run.asksShown?.ask)
 
-        #expect(ask.answers.first == ask.recommended)
+        #expect(ask.answers.first == ask.recommended.first)
         for (row, words) in ask.answers.enumerated() {
             let click = clicked.press(Self.at(clicked, try Self.part(.answer(row), clicked), setting))
 

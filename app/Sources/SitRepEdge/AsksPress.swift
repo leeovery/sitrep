@@ -6,7 +6,9 @@ import SitRepPanel
 enum AsksPress: Equatable {
     /// A page dot paged it, and nothing else.
     case paged
-    /// An answer's row, or Ignore: the answer to hold.
+    /// A multi-choice's option ticked or unticked, and nothing sent.
+    case ticked
+    /// An answer's row, Ignore, or a multi-choice's Send: the answer to hold.
     case answer(Answering)
     /// The sending line's Undo: the answer held taken back.
     case undo
@@ -22,9 +24,10 @@ extension AsksPanel {
     /// A press at a point on the stage on it as shown (DESIGN, "Answering from the panel"): a page dot slides to its ask
     /// at once, as it pages the same whatever ask shows, though not under the fingers; the rest once its asks have
     /// stopped sliding and what it shows has settled (`settle`). An answer's row, or Ignore, holds that answer, while
-    /// none is held; Undo takes the held one back; Snooze ▾ offers the snooze of the ask shown; Explain explains it,
-    /// while no answer is held, and jumps as Open in Claude does; Open in Claude jumps as its row does. Nil off it, or
-    /// on nothing of it that takes a press now.
+    /// none is held, but a multi-choice's option, which it ticks or unticks, and its Send, which holds the options
+    /// ticked (DESIGN, "A multi-choice ask"); Undo takes the held one back; Snooze ▾ offers the snooze of the ask
+    /// shown; Explain explains it, while no answer is held, and jumps as Open in Claude does; Open in Claude jumps as
+    /// its row does. Nil off it, or on nothing of it that takes a press now.
     mutating func press(
         at point: CGPoint, _ rows: some AsksRows, _ board: PanelBoard, mirror: CGAffineTransform, reducesMotion: Bool,
         at time: Double
@@ -72,12 +75,20 @@ extension AsksPanel {
     }
 
     /// What a press on a part of the ask shown comes to, at this point on the stage; a page dot's paging aside.
-    private func pressed(_ part: AsksPart, of asks: AsksShown, at point: CGPoint) -> AsksPress? {
+    private mutating func pressed(_ part: AsksPart, of asks: AsksShown, at point: CGPoint) -> AsksPress? {
         let ask = asks.ask, session = asks.session.id
 
         switch part {
+        case let .answer(row) where ask.isMulti:
+            choosing.tick(row, of: ask, of: session)
+            return .ticked
         case let .answer(row):
             return .answer(Answering(.words(ask.answers[row]), to: ask.id, of: session, wanting: ask.wants.shape))
+        case .send:
+            let options = choosing.options(of: ask, of: session)
+
+            return options.isEmpty
+                ? nil : .answer(Answering(.ticked(options), to: ask.id, of: session, wanting: .multi))
         case .ignore:
             return .answer(Answering(.ignore, to: ask.id, of: session, wanting: ask.wants.shape))
         case .undo:

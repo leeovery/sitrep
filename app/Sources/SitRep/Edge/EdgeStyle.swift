@@ -67,6 +67,10 @@ enum EdgeStyle {
     static let pickTag = srgb(0x9AA2EE)
     static let dot = srgb(0x3A3A40)
     static let onWhite = srgb(0x111113)
+    /// A multi-choice option's box while empty, its border white at 32%; and Send's key on its white pill, ink at 45%
+    /// (DESIGN, "A multi-choice ask").
+    static let tickBorder = white(0.32)
+    static let sendKeys = onWhite.copy(alpha: 0.45) ?? onWhite
     /// An answer's keycap, while the panel holds the keys.
     static let keycap = srgb(0x2C2C31)
     /// The asks panel's type: the session's name, the ask's title, an answer's words and its pick's "Recommended",
