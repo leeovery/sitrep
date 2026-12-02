@@ -7,12 +7,13 @@ import SitRepPanel
 extension NotchRun {
     /// The asks panel as the last frame or input placed it, beside its row, the part of it under the pointer lit, its
     /// answers showing their keycaps while the panel holds the keys, no menu holds the card and no answer is held, when
-    /// the digits answer; nil while it is closed.
+    /// the digits answer, and a multi-choice's focus showing then too, as the keys act on it; nil while it is closed.
     public var asksShown: AsksShown? {
         asking.shown.map { shown in
             var shown = shown
 
             shown.keycaps = hold.isOn && menuAt == nil && !asking.isHolding
+            shown.focus = shown.keycaps ? shown.focus : nil
             return shown
         }
     }
@@ -109,7 +110,7 @@ extension NotchRun {
 
     private func pressed(_ press: AsksPress?) -> Press? {
         switch press {
-        case .paged?: return .asks
+        case .paged?, .ticked?: return .asks
         case let .answer(answering)?: return .answer(answering)
         case .undo?: return .undo
         case let .snooze(ask, of: session, at: point)?: return .snooze(ask: ask, of: session, at: point)

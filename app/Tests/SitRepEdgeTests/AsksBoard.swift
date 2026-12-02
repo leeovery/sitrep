@@ -36,10 +36,19 @@ enum AsksBoard {
         id: "k1", wants: .words, yes: nil, title: "Say what an empty rota should read", needs: "The empty state's words"
     )
 
+    /// A multi-choice of four, Claude recommending two, as Paper's board A of "Multi-choice asks" asks it.
+    static let reports = WatchLine.Ask(
+        id: "k1", wants: .multi, yes: nil, title: "Choose which reports the nightly export writes",
+        options: ["Open tickets by queue", "Agent response times", "Customer satisfaction scores", "None of these"],
+        recommended: ["Open tickets by queue", "Agent response times"], at: at - 600 * minute
+    )
+
     /// The rows, those named in `without` left out of Help desk redesign's lines and asks, as an ask leaves the board;
     /// `alone`, Help desk redesign's row alone, its choice one of three, with nothing snoozed; `withNotes`, a third ask
-    /// of its, after its two.
-    static func line(without: Set<String> = [], alone: Bool = false, withNotes: Bool = false) -> WatchLine {
+    /// of its, after its two; and `first` its first ask in its choice's place.
+    static func line(
+        without: Set<String> = [], alone: Bool = false, withNotes: Bool = false, first: WatchLine.Ask? = nil
+    ) -> WatchLine {
         let notesLine = WatchLine.Row.Line(
             "ask:\(helpDesk):k4", .ask, ask: "k4", first: "Ship the release notes?", since: ago(20)
         )
@@ -89,7 +98,8 @@ enum AsksBoard {
             WatchLine.Project(name: "Northwind", sessions: [
                 WatchLine.Session(
                     id: helpDesk, name: "Help desk redesign", state: .needsYou,
-                    asks: [alone ? choiceOfThree : choice, yes, asleep, withNotes ? notes : nil].compactMap { $0 }
+                    asks: [first ?? (alone ? choiceOfThree : choice), yes, asleep, withNotes ? notes : nil]
+                        .compactMap { $0 }
                         .filter { !without.contains($0.id) }
                 ),
             ]),
@@ -112,11 +122,13 @@ enum AsksBoard {
     }
 
     /// The board as the panel has it.
-    static func board(without: Set<String> = [], alone: Bool = false, withNotes: Bool = false) -> PanelBoard {
+    static func board(
+        without: Set<String> = [], alone: Bool = false, withNotes: Bool = false, first: WatchLine.Ask? = nil
+    ) -> PanelBoard {
         var last = LastBoard()
 
         _ = last.hear(
-            .line(line(without: without, alone: alone, withNotes: withNotes).text),
+            .line(line(without: without, alone: alone, withNotes: withNotes, first: first).text),
             at: Date(timeIntervalSince1970: Double(at) / 1000)
         )
         return PanelBoard(last)

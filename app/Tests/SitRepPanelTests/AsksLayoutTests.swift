@@ -10,7 +10,7 @@ import Testing
 /// its age;
 /// Snooze ▾ only while Snooze offers a time, Explain after it, or after Ignore without it; the page dots, following a
 /// slide, and the clicks each takes; what else takes a click; where it stands beside its row, kept on the screen, at
-/// the height a slide gives it; and the row's arrow.
+/// the height a slide gives it; a multi-choice's boxes, its Send line and its Send; and the row's arrow.
 @Suite(.backstop)
 struct AsksLayoutTests {
     private static let measure = AsksMeasure(titleLines: { _ in 1 }, footWidth: { Double($0.count) * 7 })
@@ -35,10 +35,10 @@ struct AsksLayoutTests {
     @Test func anAnswerRowGrowsToTheTwoLinesItsWordsWrapTo() {
         let pick = PanelAsk(
             id: "k1", title: "Thread replies?", wants: .single, answers: ["Threaded", "Flat", "Off"],
-            recommended: "Threaded", since: 0
+            recommended: ["Threaded"], since: 0
         )
         let lines = AsksMeasure(
-            titleLines: { _ in 1 }, answerLines: { answer, isPick in isPick ? 2 : answer == "Off" ? 7 : 1 },
+            titleLines: { _ in 1 }, answerLines: { answer, isPick, _ in isPick ? 2 : answer == "Off" ? 7 : 1 },
             footWidth: { Double($0.count) * 7 }
         )
         let layout = AsksLayout(pick, measure: lines)
@@ -256,6 +256,115 @@ struct AsksLayoutTests {
                 == CGRect(x: 392, y: 288, width: 372, height: 200)
         )
         #expect(layout.frame(besideRowAt: 900, front: 372, on: Self.stage, height: 200).maxY == lowest)
+    }
+
+    // MARK: A multi-choice
+
+    private static let reports = PanelAsk(
+        id: "k1", title: "Choose which reports the nightly export writes", wants: .multi,
+        answers: ["Open tickets by queue", "Agent response times", "Customer satisfaction scores", "None of these"],
+        recommended: ["Open tickets by queue", "Agent response times"], since: 0
+    )
+
+    /// Each option's row led by its box, its words 38 in, 10 past the box, across 270; its Send line 28 tall, 8 under
+    /// the last option, and the foot 14 under that, so it stands 36 taller than a single choice of the same options.
+    @Test func aMultiChoicesRowsLeadWithTheirBoxesItsSendLineUnderThem() throws {
+        let layout = AsksLayout(Self.reports, measure: Self.measure)
+        let single = AsksLayout(
+            PanelAsk(id: "k1", title: "Pick", wants: .single, answers: Self.reports.answers, since: 0),
+            measure: Self.measure
+        )
+        let send = try #require(layout.send)
+
+        #expect(layout.answerLeft == 38 && layout.answerWordsWidth == 270)
+        #expect(layout.answers == single.answers)
+        #expect(send == CGRect(x: 12, y: layout.answers[3].maxY + 8, width: 348, height: 28))
+        #expect(layout.chosen == CGRect(x: 22, y: send.midY - 8, width: 328, height: 16))
+        #expect(layout.foot.minY == send.maxY + 14)
+        #expect(layout.height == single.height + 36)
+        #expect(single.send == nil && single.chosen == nil && single.answerLeft == 12)
+    }
+
+    /// The measure is told how wide an option's words wrap: short of its box on a multi-choice.
+    @Test func aMultiChoicesWordsWrapShortOfTheirBox() {
+        let measure = AsksMeasure(
+            titleLines: { _ in 1 }, answerLines: { _, _, width in width < 296 ? 2 : 1 }, footWidth: { _ in 30 }
+        )
+
+        #expect(AsksLayout(Self.reports, measure: measure).answerLines == [2, 2, 2, 2])
+        #expect(AsksLayout(Self.choice, measure: measure).answerLines == [1, 1])
+    }
+
+    /// The box 16 across, 12 in from the row's left, centred on its words' first line, as the keycap is.
+    @Test func theBoxStandsAtTheRowsLeftOnItsFirstLine() {
+        let one = CGSize(width: 348, height: 38), two = CGSize(width: 348, height: 54)
+
+        #expect(AsksLayout.tick(in: one, lines: 1) == CGRect(x: 12, y: 11, width: 16, height: 16))
+        #expect(AsksLayout.tick(in: two, lines: 2).midY == AsksLayout.keycap(in: two, lines: 2).midY)
+        #expect(AsksLayout.tick(in: one, lines: 1).maxX + 10 == CGFloat(AsksLayout.tickedPadLeft))
+    }
+
+    /// Send at its line's right, 26 tall on its middle, 12 round its words, `Send` or `Send 2`, and its key 5 after
+    /// them once something is ticked while the panel holds the keys.
+    @Test func sendEndsItsLineAsWideAsItReads() throws {
+        let layout = AsksLayout(Self.reports, measure: Self.measure), send = try #require(layout.send)
+
+        #expect(layout.sendPill(ticked: 0, keys: true) == CGRect(x: 308, y: send.midY - 13, width: 52, height: 26))
+        #expect(layout.sendPill(ticked: 2, keys: false)?.width == CGFloat(24 + 42))
+        #expect(layout.sendPill(ticked: 2, keys: true)?.width == CGFloat(24 + 42 + 5 + 14))
+        #expect(layout.sendPill(ticked: 2, keys: true)?.maxX == 360)
+        #expect(layout.sendPill(ticked: 5, keys: false) == nil)
+        #expect(AsksLayout(Self.choice, measure: Self.measure).sendPill(ticked: 1, keys: false) == nil)
+    }
+
+    /// Send takes a click only once something is ticked, and none while an answer is held; across the room its key
+    /// takes, keys or none, so a click lands alike as the key comes and goes, where a key presses it too.
+    @Test func sendTakesAClickOnceSomethingIsTicked() throws {
+        let layout = AsksLayout(Self.reports, measure: Self.measure)
+        let keyed = try #require(layout.sendPill(ticked: 2, keys: true))
+        let edge = CGPoint(x: keyed.minX + 2, y: keyed.midY), middle = CGPoint(x: keyed.midX, y: keyed.midY)
+        let part = { (point: CGPoint, sending: Bool, ticked: Int) in
+            layout.part(at: point, sending: sending, page: 0, of: 1, pointsLeft: false, ticked: ticked)
+        }
+
+        #expect(part(edge, false, 2) == .send)
+        #expect(part(middle, false, 0) == nil)
+        #expect(part(middle, true, 2) == nil)
+        #expect(part(CGPoint(x: 100, y: keyed.midY), false, 2) == nil)
+        #expect(part(CGPoint(x: 100, y: layout.answers[2].midY), false, 2) == .answer(2))
+        #expect(layout.box(of: .send, progress: 0, of: 1, pointsLeft: false, ticked: 2) == keyed)
+    }
+
+    /// The rough measure sets 41 characters a line across a row's words, Claude's pick's tag counting 16, as it did
+    /// before multi-choice asks; fewer across a row its box narrows.
+    @Test func theEstimatedMeasureSets41ALineAcrossARowFewerPastABox() {
+        let measure = AsksMeasure.estimated, plain = AsksLayout.answerWidth
+        let boxed = AsksLayout.inner - AsksLayout.tickedPadLeft - AsksLayout.answerPadRight
+        let words = { (count: Int) in String(repeating: "a", count: count) }
+
+        #expect(measure.answerLines(words(41), false, plain) == 1)
+        #expect(measure.answerLines(words(42), false, plain) == 2)
+        #expect(measure.answerLines(words(25), true, plain) == 1)
+        #expect(measure.answerLines(words(26), true, plain) == 2)
+        #expect(measure.answerLines(words(37), false, boxed) == 1)
+        #expect(measure.answerLines(words(38), false, boxed) == 2)
+    }
+
+    @Test func theSendLineSaysWhatIsChosen() {
+        #expect(AsksLayout.chosenWords(0) == "Choose any" && AsksLayout.chosenWords(2) == "2 chosen")
+        #expect(AsksLayout.sendLabel(0) == "Send" && AsksLayout.sendLabel(2) == "Send 2")
+    }
+
+    /// Claude's picks are each recommended, any among its options, none twice; a pick not offered is none.
+    @Test func itRecommendsEachOfClaudesPicksItOffers() {
+        let ask = PanelAsk(
+            id: "k1", title: "Pick", wants: .multi, answers: ["A", "B", "C"], recommended: ["B", "Z", "A", "B"],
+            since: 0
+        )
+
+        #expect(ask.recommended == ["B", "A"])
+        #expect(ask.recommends("A") && !ask.recommends("C") && ask.isMulti)
+        #expect(!PanelAsk(id: "k1", title: "Pick", wants: .multi, since: 0).isMulti)
     }
 
     @Test func theRowsArrowEnds3InFromItsRowOnItsMiddle() {

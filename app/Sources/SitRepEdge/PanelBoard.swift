@@ -199,19 +199,18 @@ private extension Session.Line {
 }
 
 private extension PanelAsk {
-    /// An ask as the asks panel answers it: a yes by its one button, a single choice by its options, a multi-choice
-    /// or a words ask in Claude; timed as its line on the row is.
+    /// An ask as the asks panel answers it: a yes by its one button, a single or multi-choice by its options and
+    /// Claude's picks among them, a words ask in Claude; timed as its line on the row is.
     init(_ ask: Board.Ask, of line: Board.Row.Line) {
-        let (wants, answers): (Wants, [String]) = switch ask.wants {
-        case .yes: (.yes, ask.yes.map { [$0] } ?? [])
-        case .single: (.single, ask.options)
-        case .multi: (.multi, [])
-        case .words: (.words, [])
+        let (wants, answers, recommended): (Wants, [String], [String]) = switch ask.wants {
+        case .yes: (.yes, ask.yes.map { [$0] } ?? [], [])
+        case .single: (.single, ask.options, Array(ask.recommended.prefix(1)))
+        case .multi: (.multi, ask.options, ask.recommended)
+        case .words: (.words, [], [])
         }
 
         self.init(
-            id: ask.id, title: ask.title, wants: wants, answers: answers,
-            recommended: ask.wants == .single ? ask.recommended.first : nil,
+            id: ask.id, title: ask.title, wants: wants, answers: answers, recommended: recommended,
             since: line.since.timeIntervalSince1970 * 1000
         )
     }

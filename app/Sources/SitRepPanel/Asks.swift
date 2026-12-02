@@ -1,10 +1,10 @@
 import CoreGraphics
 import Foundation
 
-/// An ask as the asks panel answers it (DESIGN, "Answering from the panel"): its title, the answers it offers as the
-/// board lists them, a yes's one or a single choice's options, Claude's pick first, and the one Claude recommends; none
-/// for a words ask, a multi-choice, or a single choice with no options, which Lee answers in Claude. Its time is its
-/// line's on the row: its posting, or its reopening.
+/// An ask as the asks panel answers it (DESIGN, "Answering from the panel", "A multi-choice ask"): its title, the
+/// answers it offers as the board lists them, a yes's one or a choice's options, Claude's picks first, and the ones
+/// Claude recommends, a single choice's one or a multi-choice's any; none for a words ask, or a choice with no options,
+/// which Lee answers in Claude. Its time is its line's on the row: its posting, or its reopening.
 public struct PanelAsk: Equatable, Sendable {
     /// What it wants back, as the board says it, which its answer passes on, so one reshaped since is refused.
     public enum Wants: Sendable {
@@ -15,20 +15,33 @@ public struct PanelAsk: Equatable, Sendable {
     public let title: String
     public let wants: Wants
     public let answers: [String]
-    public let recommended: String?
+    /// Among its answers, none twice.
+    public let recommended: [String]
     /// When its line began, ms on the wall clock.
     public let since: Double
 
     public init(
-        id: String, title: String, wants: Wants, answers: [String] = [], recommended: String? = nil, since: Double
+        id: String, title: String, wants: Wants, answers: [String] = [], recommended: [String] = [], since: Double
     ) {
         self.id = id
         self.title = title
         self.wants = wants
         self.answers = answers
-        self.recommended = recommended.flatMap { answers.contains($0) ? $0 : nil }
+        self.recommended = recommended.reduce(into: []) { kept, option in
+            if answers.contains(option), !kept.contains(option) {
+                kept.append(option)
+            }
+        }
         self.since = since
     }
+
+    /// Whether Claude recommends this answer.
+    public func recommends(_ answer: String) -> Bool {
+        recommended.contains(answer)
+    }
+
+    /// Whether Lee ticks any of its options, sending them as one answer.
+    public var isMulti: Bool { wants == .multi && !answers.isEmpty }
 
     /// "Asked 4m ago" at this time on the wall clock, its age as a row words its time; under a minute, "Asked just
     /// now".
@@ -44,26 +57,28 @@ public struct PanelAsk: Equatable, Sendable {
 
 /// What on the asks panel takes a click.
 public enum AsksPart: Hashable, Sendable {
-    /// An answer's row, by its place among the ask's answers.
+    /// An answer's row, by its place among the ask's answers: a multi-choice's option, which a click ticks.
     case answer(Int)
     /// A page dot, by the place of its ask among the session's.
     case page(Int)
     case ignore, snooze, explain, open
     /// The sending line's Undo.
     case undo
+    /// A multi-choice's Send, while something is ticked.
+    case send
 }
 
 /// How the drawing sets the asks panel's words, which the layout leaves room for: the lines an ask's title wraps to
-/// across the asks panel, at most three; the lines an answer wraps to across its row, at most two, Claude's pick's
-/// with its tag after it; and how wide words are in its foot's type.
+/// across the asks panel, at most three; the lines an answer wraps to across its row's words, as wide as they are set
+/// there, at most two, Claude's pick's with its tag after it; and how wide words are in its foot's type.
 public struct AsksMeasure: Sendable {
     public var titleLines: @Sendable (String) -> Int
-    public var answerLines: @Sendable (_ answer: String, _ isPick: Bool) -> Int
+    public var answerLines: @Sendable (_ answer: String, _ isPick: Bool, _ width: Double) -> Int
     public var footWidth: @Sendable (String) -> Double
 
     public init(
         titleLines: @escaping @Sendable (String) -> Int,
-        answerLines: @escaping @Sendable (_ answer: String, _ isPick: Bool) -> Int = { _, _ in 1 },
+        answerLines: @escaping @Sendable (_ answer: String, _ isPick: Bool, _ width: Double) -> Int = { _, _, _ in 1 },
         footWidth: @escaping @Sendable (String) -> Double
     ) {
         self.titleLines = titleLines
@@ -72,17 +87,23 @@ public struct AsksMeasure: Sendable {
     }
 
     /// A rough measure, for a run that no drawing measures for: a title's line for each 40 characters, an answer's for
-    /// each 41, its pick's tag counting 16, and 7 a character in the foot.
+    /// each 41 across a row's words, fewer as its box narrows them, its pick's tag counting 16, and 7 a character in
+    /// the foot.
     public static let estimated = AsksMeasure(
         titleLines: { min(AsksLayout.titleMost, max(1, ($0.count + 39) / 40)) },
-        answerLines: { min(AsksLayout.answerMost, max(1, ($0.count + ($1 ? 16 : 0) + 40) / 41)) },
+        answerLines: { answer, isPick, width in
+            let perLine = max(1, Int(41 * width / AsksLayout.answerWidth))
+
+            return min(AsksLayout.answerMost, max(1, (answer.count + (isPick ? 16 : 0) + perLine - 1) / perLine))
+        },
         footWidth: { Double($0.count) * 7 }
     )
 }
 
-/// Where the asks panel lays out one ask (Paper's boards F and H3): its top line, the session's name and project and
-/// its page dots; the ask's title and its age; its answers' rows, each as tall as the lines its words wrap to, none for
-/// an ask Lee answers in Claude; and its foot, Ignore, Snooze ▾ where Snooze offers a time, Explain, and Open in
+/// Where the asks panel lays out one ask (Paper's boards F and H3, and board A of "Multi-choice asks"): its top line,
+/// the session's name and project and its page dots; the ask's title and its age; its answers' rows, each as tall as
+/// the lines its words wrap to, a multi-choice's each led by its box, none for an ask Lee answers in Claude; a
+/// multi-choice's Send line under them; and its foot, Ignore, Snooze ▾ where Snooze offers a time, Explain, and Open in
 /// Claude, which the sending line takes the place of while an answer is held. Every box is in the asks panel's own
 /// frame, from its top left, 372 wide.
 public struct AsksLayout: Equatable, Sendable {
@@ -110,6 +131,14 @@ public struct AsksLayout: Equatable, Sendable {
     /// How wide an answer's words are set across its row.
     public static let answerWidth = inner - answerPadLeft - answerPadRight
     static let answerGap = 6.0
+    /// A multi-choice option's box (DESIGN, "A multi-choice ask"): 16 across, its corners 5, its border 1.5, at its
+    /// row's words' usual left, centred on their first line, 10 before the words, which stand that much further in.
+    public static let tickSide = 16.0, tickRadius = 5.0, tickBorder = 1.5, tickGap = 10.0
+    public static let tickedPadLeft = answerPadLeft + tickSide + tickGap
+    /// A multi-choice's Send line, 28 tall, this far under its last option, and its Send pill's room round its words.
+    public static let sendHeight = 28.0, sendGap = 8.0, sendPad = 12.0
+    /// Send's words, and its key after them while the panel holds the keys.
+    public static let sendWords = "Send", sendKeys = "⌘⏎"
     static let footHeight = 28.0, footPadLeft = 2.0, footGap = 2.0
     /// A foot's button's room round its words; the outlined pills', Open in Claude's and Undo's.
     public static let buttonPad = 8.0, pillHeight = 26.0, pillRadius = 13.0
@@ -134,6 +163,15 @@ public struct AsksLayout: Equatable, Sendable {
     public let answers: [CGRect]
     /// The lines each answer's words wrap to on its row.
     public let answerLines: [Int]
+    /// How far in from its row's left an answer's words stand: past its box on a multi-choice.
+    public let answerLeft: Double
+    /// A multi-choice's Send line, and its words at its left, `chosenWords`; none for any other ask.
+    public let send: CGRect?
+    public let chosen: CGRect?
+    /// Send's pill's width by how many options are ticked, with nothing ticked first, and how much wider its key makes
+    /// it while the panel holds the keys.
+    private let sendWidths: [Double]
+    private let sendKeysWidth: Double
     public let foot: CGRect
     public let ignore, explain, open: CGRect
     /// None while Snooze offers no time, as Lee switched every one off, or each has passed for today: Explain stands
@@ -152,11 +190,16 @@ public struct AsksLayout: Equatable, Sendable {
         let lines = min(Self.titleMost, max(1, measure.titleLines(ask.title)))
         let askTop = Self.padTop + Self.topHeight + Self.between
         let answersTop = askTop + Double(lines) * Self.titleLine + Self.ageGap + Self.textLine + Self.between
+        let answerLeft = ask.isMulti ? Self.tickedPadLeft : Self.answerPadLeft
+        let wordsWidth = Self.inner - answerLeft - Self.answerPadRight
         let answerLines = ask.answers.map { answer in
-            min(Self.answerMost, max(1, measure.answerLines(answer, answer == ask.recommended)))
+            min(Self.answerMost, max(1, measure.answerLines(answer, ask.recommends(answer), wordsWidth)))
         }
         let answers = Self.rows(answerLines, from: answersTop)
-        let footTop = answers.last.map { $0.maxY + Self.between } ?? answersTop
+        let send = ask.isMulti ? answers.last.map {
+            CGRect(x: side, y: $0.maxY + Self.sendGap, width: Self.inner, height: Self.sendHeight)
+        } : nil
+        let footTop = (send ?? answers.last).map { $0.maxY + Self.between } ?? answersTop
         let pillTop = footTop + (Self.footHeight - Self.pillHeight) / 2
         let right = side + Self.inner
         let word = { (words: String) in measure.footWidth(words) }
@@ -169,6 +212,11 @@ public struct AsksLayout: Equatable, Sendable {
         age = CGRect(x: text, y: title.maxY + Self.ageGap, width: textWidth, height: Self.textLine)
         self.answers = answers
         self.answerLines = answerLines
+        self.answerLeft = answerLeft
+        self.send = send
+        chosen = send.map { CGRect(x: text, y: $0.midY - Self.textLine / 2, width: textWidth, height: Self.textLine) }
+        sendWidths = send == nil ? [] : (0 ... ask.answers.count).map { 2 * Self.sendPad + word(Self.sendLabel($0)) }
+        sendKeysWidth = Self.wordsGap + word(Self.sendKeys)
         foot = CGRect(x: side, y: footTop, width: Self.inner, height: Self.footHeight)
         ignore = CGRect(
             x: side + Self.footPadLeft, y: footTop, width: 2 * Self.buttonPad + word(Self.ignoreWords),
@@ -204,6 +252,39 @@ public struct AsksLayout: Equatable, Sendable {
 
     public var size: CGSize { CGSize(width: Self.width, height: height) }
 
+    /// How wide an answer's words are set across its row: short of its box on a multi-choice.
+    public var answerWordsWidth: Double { Self.inner - answerLeft - Self.answerPadRight }
+
+    /// Send's words with this many options ticked: `Send`, or `Send 2`.
+    public static func sendLabel(_ ticked: Int) -> String {
+        ticked == 0 ? sendWords : "\(sendWords) \(ticked)"
+    }
+
+    /// The Send line's words at its left: `Choose any` with nothing ticked, else `2 chosen`.
+    public static func chosenWords(_ ticked: Int) -> String {
+        ticked == 0 ? "Choose any" : "\(ticked) chosen"
+    }
+
+    /// Send's pill at the Send line's right with this many options ticked, as wide as its words, and its key after
+    /// them where the panel holds the `keys` and something is ticked; none for an ask with no Send line.
+    public func sendPill(ticked: Int, keys: Bool) -> CGRect? {
+        guard let send, sendWidths.indices.contains(ticked) else {
+            return nil
+        }
+
+        let width = sendWidths[ticked] + (keys && ticked > 0 ? sendKeysWidth : 0)
+
+        return CGRect(
+            x: send.maxX - width, y: send.midY - Self.pillHeight / 2, width: width, height: Self.pillHeight
+        )
+    }
+
+    /// Where Send takes a click with this many options ticked: its pill as wide as its key makes it, whether the panel
+    /// holds the keys or not, so a click lands alike as its key comes and goes.
+    func sendRoom(ticked: Int) -> CGRect? {
+        sendPill(ticked: ticked, keys: true)
+    }
+
     /// The answers' rows from this far down, each as tall as its lines with their room above and below, 38 at least,
     /// 6 apart.
     private static func rows(_ lines: [Int], from top: Double) -> [CGRect] {
@@ -219,18 +300,18 @@ public struct AsksLayout: Equatable, Sendable {
     }
 
     /// What a click at a point in its own frame lands on, showing the ask at `page` of `pages`, its asks lying right to
-    /// left where it `pointsLeft` (`dots(at:of:pointsLeft:)`): a page dot, which pages whatever is held; while an
-    /// answer of its ask is held, Undo alone.
+    /// left where it `pointsLeft` (`dots(at:of:pointsLeft:)`), with this many options `ticked`: a page dot, which pages
+    /// whatever is held; while an answer of its ask is held, Undo alone; Send only while something is ticked.
     public func part(
-        at point: CGPoint, sending: Bool, page: Int, of pages: Int, pointsLeft: Bool
+        at point: CGPoint, sending: Bool, page: Int, of pages: Int, pointsLeft: Bool, ticked: Int = 0
     ) -> AsksPart? {
-        part(at: point, sending: sending, progress: Double(page), of: pages, pointsLeft: pointsLeft)
+        part(at: point, sending: sending, progress: Double(page), of: pages, pointsLeft: pointsLeft, ticked: ticked)
     }
 
     /// What a click lands on (above), its page dots standing as a slide between two asks has come to `progress`
     /// (`dots(at:of:pointsLeft:)`): a click on a dot lands on the dot drawn there.
     public func part(
-        at point: CGPoint, sending: Bool, progress: Double, of pages: Int, pointsLeft: Bool
+        at point: CGPoint, sending: Bool, progress: Double, of pages: Int, pointsLeft: Bool, ticked: Int = 0
     ) -> AsksPart? {
         if let dot = dot(at: point, progress: progress, of: pages, pointsLeft: pointsLeft) {
             return .page(dot)
@@ -240,6 +321,9 @@ public struct AsksLayout: Equatable, Sendable {
         }
         if let row = answers.firstIndex(where: { $0.contains(point) }) {
             return .answer(row)
+        }
+        if ticked > 0, sendRoom(ticked: ticked)?.contains(point) == true {
+            return .send
         }
         if ignore.contains(point) {
             return .ignore
@@ -348,16 +432,24 @@ public struct AsksLayout: Equatable, Sendable {
     /// How far from the edge the asks panel and its shadow reach, beside the open panel: what its window must hold.
     public static let reach = Tuning.panelDepth - overlap + width + 40
 
-    /// Where an answer's lines go in a row this big, as many as it wraps to, on its middle.
-    public static func answerBoxes(in row: CGSize, lines: Int) -> [CGRect] {
+    /// Where an answer's lines go in a row this big, as many as it wraps to, on its middle, from `left` in its row.
+    public static func answerBoxes(in row: CGSize, lines: Int, left: Double = answerPadLeft) -> [CGRect] {
         let top = (row.height - Double(lines) * answerLine) / 2
 
         return (0 ..< lines).map { line in
             CGRect(
-                x: answerPadLeft, y: top + Double(line) * answerLine, width: row.width - answerPadLeft - answerPadRight,
+                x: left, y: top + Double(line) * answerLine, width: row.width - left - answerPadRight,
                 height: answerLine
             )
         }
+    }
+
+    /// A multi-choice option's box in a row this big whose words wrap to `lines`, in the row's frame: at the words'
+    /// usual left, centred on their first line, as the keycap is at the other end.
+    public static func tick(in row: CGSize, lines: Int) -> CGRect {
+        let firstLine = (row.height - Double(lines) * answerLine) / 2 + answerLine / 2
+
+        return CGRect(x: answerPadLeft, y: firstLine - tickSide / 2, width: tickSide, height: tickSide)
     }
 
     /// An answer's keycap while the panel holds the keys (DESIGN, "Keys"): 20 across, its corners 6, 12 in from its
@@ -384,10 +476,14 @@ public struct AsksLayout: Equatable, Sendable {
     }
 
     /// Where a part stands in its own frame, its page dots as a slide between two asks has come to `progress`, lying
-    /// right to left where it `pointsLeft`: where a key presses it, as a click there does; none where it has no such
-    /// part.
-    public func box(of part: AsksPart, progress: Double, of pages: Int, pointsLeft: Bool) -> CGRect? {
+    /// right to left where it `pointsLeft`, and Send where it takes a click with this many options `ticked`: where a
+    /// key presses it, as a click there does; none where it has no such part.
+    public func box(
+        of part: AsksPart, progress: Double, of pages: Int, pointsLeft: Bool, ticked: Int = 0
+    ) -> CGRect? {
         switch part {
+        case .send:
+            return sendRoom(ticked: ticked)
         case let .answer(row):
             return answers.indices.contains(row) ? answers[row] : nil
         case let .page(page):

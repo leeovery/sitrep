@@ -529,7 +529,7 @@ struct NotchKeysTests {
         notch.heard(.held(HeldAnswer(answering: ship, heldAt: now, goesAt: now.addingTimeInterval(2))))
         notch.step(at: next(), pointer: pointer)
         try #require(notch.run.asksShown?.sending != nil)
-        guard case .panel(_, undoes: true, _, _, _) = tap.snapshot else {
+        guard case .panel(_, undoes: true, _, _, _, _) = tap.snapshot else {
             Issue.record("the tap was not told the sending line undoes: \(tap.snapshot)")
             return
         }
@@ -541,7 +541,7 @@ struct NotchKeysTests {
         for _ in 0 ... Int(AsksPanel.settle / Self.frameMS) {
             notch.step(at: next(), pointer: pointer)
         }
-        guard case let .panel(hold, undoes: false, _, _, _) = tap.snapshot else {
+        guard case let .panel(hold, undoes: false, _, _, _, _) = tap.snapshot else {
             Issue.record("the tap was still told the sending line undoes: \(tap.snapshot)")
             return
         }
@@ -566,7 +566,7 @@ struct NotchKeysTests {
         notch.heard(.right, pointer: pointer)
         notch.step(at: next(), pointer: pointer)
         try #require(notch.run.asksShown != nil)
-        guard case .panel(_, undoes: false, explains: true, _, _) = tap.snapshot else {
+        guard case .panel(_, undoes: false, explains: true, _, _, _) = tap.snapshot else {
             Issue.record("the tap was not told e is Explain: \(tap.snapshot)")
             return
         }

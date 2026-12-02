@@ -70,7 +70,7 @@ struct AsksAnswerLinesTests {
     @Test func aTagAloneOnItsLineSitsOnTheWordsBaseline() throws {
         let words = Self.fillingALine()
         let ask = PanelAsk(
-            id: "k1", title: "Shadow?", wants: .single, answers: [words, "Flat"], recommended: words, since: 0
+            id: "k1", title: "Shadow?", wants: .single, answers: [words, "Flat"], recommended: [words], since: 0
         )
         let layout = AsksLayout(ask, measure: .drawn)
         let session = Session(
@@ -110,14 +110,16 @@ struct AsksAnswerLinesTests {
         #expect(lines.count == 2 && lines.first?.words == "a" && lines.last?.words.hasSuffix("…") == true)
     }
 
-    /// The drawn measure leaves room for as many lines as the words are set on, at most two, Claude's pick's tag
-    /// counted.
+    /// The drawn measure leaves room for as many lines as the words are set on across the width it is told, at most
+    /// two, Claude's pick's tag counted: words filling a row wrap across a narrower one, as a multi-choice's is.
     @Test func theDrawnMeasureCountsTheLinesTheWordsTake() {
-        let measure = AsksMeasure.drawn
+        let measure = AsksMeasure.drawn, width = AsksLayout.answerWidth, filling = Self.fillingALine()
+        let whole = Double(TextLine.width(AsksPanelParts.answerText(filling, colour: EdgeStyle.ink)))
 
-        #expect(measure.answerLines("Flat", false) == 1)
-        #expect(measure.answerLines(Self.fillingALine(), false) == 1)
-        #expect(measure.answerLines(Self.fillingALine(), true) == 2)
-        #expect(measure.answerLines(Self.long, true) == 2)
+        #expect(measure.answerLines("Flat", false, width) == 1)
+        #expect(measure.answerLines(filling, false, width) == 1)
+        #expect(measure.answerLines(filling, true, width) == 2)
+        #expect(measure.answerLines(Self.long, true, width) == 2)
+        #expect(measure.answerLines(filling, false, whole - 1) == 2)
     }
 }

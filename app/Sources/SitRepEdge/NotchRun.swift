@@ -74,9 +74,9 @@ public final class NotchRun: Framed {
         /// The black off a row, which a move makes a drag.
         case carry
         /// What the asks panel shows changed, and nothing else: a row's arrow opened it beside its row, moved it there
-        /// or closed it; a click on the list closed it; or a page dot paged it.
+        /// or closed it; a click on the list closed it; a page dot paged it; or a multi-choice's option was ticked.
         case asks
-        /// An answer's row, or Ignore, on the asks panel: the answer to hold.
+        /// An answer's row, Ignore, or a multi-choice's Send, on the asks panel: the answer to hold.
         case answer(Answering)
         /// The sending line's Undo: the answer held taken back.
         case undo

@@ -83,6 +83,10 @@ struct AsksPanel {
     private var open: Open?
     private var held: HeldAnswer?
     private var gone: Set<AskOf> = []
+    /// Its multi-choice asks' ticks, and the keys' focus on the ask shown, which a press ticks and sends from.
+    var choosing = AsksChoosing()
+    /// Where the pointer was as it was last placed, which a focus following it moves from.
+    private var pointed: CGPoint?
     /// As the last frame placed it; nil while it is closed.
     private(set) var shown: AsksShown?
     /// Where the notch was last told it stands, with the pointer then (`beside`).
@@ -180,11 +184,13 @@ struct AsksPanel {
     }
 
     /// Moved by the keys beside the row `key`, at its session's first ask, whichever ask it showed (DESIGN, "Keys"), as
-    /// `toggle` opens it there. The move is the keys' change: where what it showed had `settled`, a key after it waits
-    /// on no beat (`isSettled(forKeysAt:)`), but a click waits out the beat on what it redrew (`isSettled(at:)`); and
-    /// it ends any beat `⌘Z` was its through, as closing it does.
-    mutating func move(to key: String, _ session: Session, on board: PanelBoard, settled: Bool) {
+    /// `toggle` opens it there, the focus on a multi-choice coming onto it at its first stop, or at its last going
+    /// `up`. The move is the keys' change: where what it showed had `settled`, a key after it waits on no beat
+    /// (`isSettled(forKeysAt:)`), but a click waits out the beat on what it redrew (`isSettled(at:)`); and it ends any
+    /// beat `⌘Z` was its through, as closing it does.
+    mutating func move(to key: String, _ session: Session, on board: PanelBoard, settled: Bool, up: Bool) {
         opening(key, session, on: board)
+        asks(of: session, on: board).first.map { choosing.arrive(on: $0, of: session.id, last: up) }
         sentAt = -.infinity
         keysMoved = true
         keysPaged = true
@@ -198,13 +204,15 @@ struct AsksPanel {
         slide.rest()
     }
 
-    /// Closed, any swipe on it ended, and any beat `⌘Z` was its through, so it opens again taking none.
+    /// Closed, any swipe on it ended, any beat `⌘Z` was its through, so it opens again taking none, and every tick let
+    /// go but those of an ask whose answer is held or on its way, which Undo or a refusal finds as they were.
     mutating func close() {
         open = nil
         slide.rest()
         swipe = AsksSwipe()
         isDragHeld = false
         sentAt = -.infinity
+        choosing.forget()
     }
 
     /// The list scrolled this far: closed once that moves it more than `scrollMost` from where it was as it opened, as
@@ -250,17 +258,25 @@ struct AsksPanel {
         self.open = Open(row: open.row, ask: ids[page], page: page, asks: ids)
     }
 
-    /// At the ask on this page of its row's session's, where it has one, sliding there (DESIGN, "Paging"); paged
-    /// `byKeys`, never starting `⌘Z`'s beat as it pages away from the sending line (`takesUndo`), and where what they
-    /// paged had `settled`, a key after it waits on no beat (`isSettled(forKeysAt:)`).
+    /// At the ask on this page of its row's session's, where it has one, sliding there (DESIGN, "Paging"), the focus on
+    /// a multi-choice coming onto its first option; paged `byKeys`, never starting `⌘Z`'s beat as it pages away from
+    /// the sending line (`takesUndo`), and where what they paged had `settled`, a key after it waits on no beat
+    /// (`isSettled(forKeysAt:)`).
     mutating func page(
         to page: Int, _ rows: some AsksRows, _ board: PanelBoard, reducesMotion: Bool, byKeys: Bool = false,
         settled: Bool = false
     ) {
-        guard let open, let asks = asks(of: open.row, in: rows, board), asks.indices.contains(page) else {
+        guard let open, let session = rows.session(ofRow: open.row) else {
             return
         }
 
+        let asks = asks(of: session, on: board)
+
+        guard asks.indices.contains(page) else {
+            return
+        }
+
+        choosing.arrive(on: asks[page], of: session.id, last: false)
         slide.slide(from: open.page, to: page, reducesMotion: reducesMotion)
         self.open = Open(row: open.row, ask: asks[page].id, page: page, asks: asks.map(\.id))
         keysPaged = byKeys
@@ -324,26 +340,53 @@ struct AsksPanel {
     }
 
     /// An answer's news: held, it shows sending until it is taken back or goes; gone, its ask leaves the asks panel,
-    /// unless the CLI refuses it, when it is back.
+    /// unless the CLI refuses it, when it is back; its ticks the answer's from its hold until it ends, Lee's again as
+    /// it is taken back or refused, gone as it is written.
     mutating func heard(_ news: AnswerNews) {
         switch news {
         case let .held(answer):
             held = answer
+            choosing.send(AskOf(answer.answering))
         case let .undone(answering):
             release(answering)
+            choosing.unsend(AskOf(answering))
         case let .went(answering):
             release(answering)
             gone.insert(AskOf(answering))
         case let .ended(answering, .refused):
             gone.remove(AskOf(answering))
-        case .ended:
-            break
+            choosing.unsend(AskOf(answering))
+        case let .ended(answering, .written):
+            choosing.forget(AskOf(answering))
         }
     }
 
-    /// A new board: an ask gone that it no longer lists is forgotten.
+    /// A new board: an ask gone that it no longer lists is forgotten, and the ticks kept to it.
     mutating func take(_ board: PanelBoard) {
         gone = gone.filter { gone in board.asks[gone.session]?.contains { $0.id == gone.ask } == true }
+        choosing.keep(to: board)
+    }
+
+    /// Whether the ask it shows is a multi-choice, whose options space and `⏎` tick and `⌘⏎` sends.
+    var showsMulti: Bool { open != nil && shown?.ask.isMulti == true }
+
+    /// The option of the ask shown, or its Send, the keys act on: a multi-choice's, while no answer is held.
+    var focus: AsksPart? {
+        guard let shown, !isHolding else {
+            return nil
+        }
+
+        return choosing.focus(on: shown.ask, of: shown.session.id)
+    }
+
+    /// The keys' focus walked a stop down or up the multi-choice shown, while no answer is held; whether it moved,
+    /// which it doesn't past its first stop or its last, nor on any other ask.
+    mutating func walk(_ step: Int) -> Bool {
+        guard let shown, !isHolding else {
+            return false
+        }
+
+        return choosing.walk(step, on: shown.ask, of: shown.session.id)
     }
 
     /// Kept to what shows (`keep`), the panel it opens beside out or not, and placed as a frame shows it (`shown`):
@@ -356,6 +399,7 @@ struct AsksPanel {
         keep(isOut: isOut, ground.rows, ground.board)
         slide.run(to: time)
         shown = placed(on: ground, pointer: pointer) { self.layout($0, offersSnooze: offersSnooze) }
+        focus(following: pointer)
         if opened?.row != shown?.row || keysMoved {
             opened = shown.map { ($0.row, ground.scroll) }
         }
@@ -377,6 +421,23 @@ struct AsksPanel {
         keysPaged = false
         keysPagedSettled = false
         keysMoved = false
+    }
+
+    /// The keys' focus on the multi-choice shown, which follows the pointer (DESIGN, "The keys of a multi-choice
+    /// ask"): moving onto an option or Send, the pointer puts it there; resting, it leaves it where the keys put it.
+    private mutating func focus(following pointer: CGPoint?) {
+        defer { pointed = pointer }
+
+        guard let placed = shown else {
+            return
+        }
+        if pointer != pointed, let hover = placed.hover {
+            choosing.focus(hover, on: placed.ask, of: placed.session.id)
+        }
+
+        let focused = focus
+
+        shown?.focus = focused
     }
 
     /// Its asks at rest at once, wherever their slide had come to, for the next placing to stand it as it rests: as
@@ -420,7 +481,7 @@ struct AsksPanel {
     }
 
     /// What a press, or the pointer, at a point on the stage is on, on the asks panel as shown: while an answer is
-    /// held, no answer's row, Ignore nor Explain, as it takes no other.
+    /// held, no answer's row, Ignore, Explain nor Send, as it takes no other.
     func part(at point: CGPoint, mirror: CGAffineTransform) -> AsksPart? {
         shown.flatMap { Self.part(of: $0, at: point, mirror: mirror, holding: isHolding) }
     }
@@ -439,11 +500,11 @@ struct AsksPanel {
     static func part(of shown: AsksShown, own point: CGPoint, holding: Bool) -> AsksPart? {
         let part = shown.layout.part(
             at: point, sending: shown.sending != nil, progress: shown.progress, of: shown.pages,
-            pointsLeft: shown.pointsLeft
+            pointsLeft: shown.pointsLeft, ticked: shown.ticked.count
         )
 
         switch part {
-        case .answer?, .ignore?, .explain?:
+        case .answer?, .ignore?, .explain?, .send?:
             return holding ? nil : part
         case .page?, .snooze?, .open?, .undo?, nil:
             return part
@@ -480,14 +541,15 @@ struct AsksPanel {
         var shown = AsksShown(
             row: open.row, session: page.session, ask: ask, page: open.page, pages: page.asks.count,
             layout: layout(ask), frame: .zero, sending: held.flatMap { Sending($0, to: ask, of: session) }, hover: nil,
-            slid: slide.offset, pointsLeft: ground.mirror.a < 0
+            ticked: choosing.rows(of: ask, of: session), slid: slide.offset, pointsLeft: ground.mirror.a < 0
         )
 
         if let beside = slide.beside, page.asks.indices.contains(beside) {
             let ask = page.asks[beside]
 
             shown.beside = AsksShown.Beside(
-                page: beside, ask: ask, layout: layout(ask), sending: held.flatMap { Sending($0, to: ask, of: session) }
+                page: beside, ask: ask, layout: layout(ask),
+                sending: held.flatMap { Sending($0, to: ask, of: session) }, ticked: choosing.rows(of: ask, of: session)
             )
         }
         shown.stand(besideRowAt: standing.top, front: standing.front, within: ground.visible)

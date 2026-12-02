@@ -61,19 +61,22 @@ enum AsksPanelParts {
         }
     }
 
-    /// An answer's row as it shows (Paper's board H3): Claude's pick, in lilac, or not; its ground, held, lifted
-    /// under the pointer, or filled; and the number its keycap shows, while it shows one (DESIGN, "Keys").
+    /// An answer's row as it shows (Paper's board H3, and board A of "Multi-choice asks"): Claude's pick, in lilac, or
+    /// not; its ground, held, lifted under the pointer or the keys' focus, or filled; a multi-choice option's box,
+    /// ticked or not; and the number its keycap shows, while it shows one (DESIGN, "Keys").
     struct AnswerRow: Equatable {
         enum Ground {
             /// The answer held.
             case held
-            /// Under the pointer.
+            /// Under the pointer, or the keys' focus.
             case lifted
             case filled
         }
 
         let ground: Ground
         let isPick: Bool
+        /// Whether its box is ticked; nil for a row with none, any but a multi-choice's.
+        let ticked: Bool?
         let number: Int?
 
         var isHeld: Bool { ground == .held }
@@ -81,11 +84,12 @@ enum AsksPanelParts {
 
     /// An answer's row as it shows: numbered while the asks panel shows keycaps, the first nine alone.
     static func answerRow(_ index: Int, of asks: AsksShown) -> AnswerRow {
-        let isHeld = asks.sending.map { $0.row == index } ?? false
-        let ground: AnswerRow.Ground = isHeld ? .held : asks.hover == .answer(index) ? .lifted : .filled
+        let isHeld = asks.sending?.rows.contains(index) ?? false
+        let ground: AnswerRow.Ground = isHeld ? .held : asks.lifts(.answer(index)) ? .lifted : .filled
 
         return AnswerRow(
-            ground: ground, isPick: asks.ask.answers[index] == asks.ask.recommended,
+            ground: ground, isPick: asks.ask.recommends(asks.ask.answers[index]),
+            ticked: asks.ask.isMulti ? isHeld || asks.ticked.contains(index) : nil,
             number: asks.keycaps && index < AsksLayout.keycapsMost ? index + 1 : nil
         )
     }
@@ -100,16 +104,16 @@ enum AsksPanelParts {
     static let pickTag = "  ·  Recommended", pickTagAlone = "Recommended"
 
     /// An answer's lines on its row as they show, each with its box in the row's frame and the slack past it that
-    /// words set whole take: across the row short of its keycap's room, held or not, keycaps or none, on no more lines
-    /// than the layout left it, so the row keeps its height and its words their lines. A tag on a line of its own is
-    /// lowered onto the words' baseline.
+    /// words set whole take: across the row past its box, where it has one, and short of its keycap's room, held or
+    /// not, keycaps or none, on no more lines than the layout left it, so the row keeps its height and its words their
+    /// lines. A tag on a line of its own is lowered onto the words' baseline.
     static func answerLines(_ index: Int, of asks: AsksShown) -> [(line: AnswerLine, box: CGRect)] {
-        let row = asks.layout.answers[index].size, shows = answerRow(index, of: asks)
+        let layout = asks.layout, row = layout.answers[index].size, shows = answerRow(index, of: asks)
         let lines = answerLines(
-            asks.ask.answers[index], isPick: shows.isPick, width: AsksLayout.answerWidth,
-            most: asks.layout.answerLines[index]
+            asks.ask.answers[index], isPick: shows.isPick, width: layout.answerWordsWidth,
+            most: layout.answerLines[index]
         )
-        let boxes = AsksLayout.answerBoxes(in: row, lines: lines.count)
+        let boxes = AsksLayout.answerBoxes(in: row, lines: lines.count, left: layout.answerLeft)
 
         return zip(lines, boxes).map { line, box in
             let drop = line.words.isEmpty
@@ -234,10 +238,36 @@ enum AsksPanelParts {
     /// The held answer's check, 11 across, in its keycap's room (`AsksLayout.check`), in a row this big whose words
     /// wrap to `lines`: its box in the row's frame, its path in the box's.
     static func check(in row: CGSize, lines: Int) -> (box: CGRect, path: CGPath) {
+        (AsksLayout.check(in: row, lines: lines), checkPath)
+    }
+
+    /// A check, 11 across, in its box's own frame.
+    private static let checkPath: CGPath = {
         let path = CGMutablePath()
 
         path.addLines(between: [CGPoint(x: 2, y: 5.8), CGPoint(x: 4.4, y: 8.2), CGPoint(x: 9, y: 3)])
-        return (AsksLayout.check(in: row, lines: lines), path)
+        return path
+    }()
+
+    /// A multi-choice option's box in a row this big whose words wrap to `lines`, in the row's frame
+    /// (`AsksLayout.tick`), and its check, as the held answer's, centred in it: the check's box in the row's frame, its
+    /// path in that box's.
+    static func tick(in row: CGSize, lines: Int) -> (box: CGRect, check: CGRect, path: CGPath) {
+        let box = AsksLayout.tick(in: row, lines: lines), inset = (AsksLayout.tickSide - AsksLayout.checkSide) / 2
+
+        return (box, box.insetBy(dx: inset, dy: inset), checkPath)
+    }
+
+    /// A multi-choice's Send pill's words in the pill's own frame: `Send 2` from its padding, and its key after them.
+    static func sendWords(_ ticked: Int, in pill: CGSize) -> (words: CGRect, keys: CGRect) {
+        let line = AsksLayout.textLine, y = (pill.height - line) / 2
+        let words = TextLine.width(TextLine.text(AsksLayout.sendLabel(ticked), EdgeStyle.asksFoot, EdgeStyle.ink))
+        let keysX = AsksLayout.sendPad + words + AsksLayout.wordsGap
+
+        return (
+            CGRect(x: AsksLayout.sendPad, y: y, width: words + Self.slack, height: line),
+            CGRect(x: keysX, y: y, width: max(0, pill.width - keysX), height: line)
+        )
     }
 
     /// A keycap's number, 11 semibold in the soft grey, centred in the keycap: its words, and their box in the
@@ -347,11 +377,9 @@ extension AsksMeasure {
                 return max(1, TextLine.wrapped(text, width: width, most: AsksLayout.titleMost).count)
             }
         },
-        answerLines: { answer, isPick in
+        answerLines: { answer, isPick, width in
             MainActor.assumeIsolated {
-                AsksPanelParts.answerLines(
-                    answer, isPick: isPick, width: AsksLayout.answerWidth, most: AsksLayout.answerMost
-                ).count
+                AsksPanelParts.answerLines(answer, isPick: isPick, width: width, most: AsksLayout.answerMost).count
             }
         },
         footWidth: { words in

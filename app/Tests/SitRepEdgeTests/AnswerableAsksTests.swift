@@ -7,8 +7,9 @@ import Testing
 
 /// The asks the asks panel answers, as the board gives them to the panel (DESIGN, "Answering from the panel"): each
 /// Needs you row's asks, taken from its lines in their order, each timed as its line is; a yes by its one button, a
-/// single choice by its options and Claude's pick, a words ask, a multi-choice, or a single choice with no options,
-/// with none, answered in Claude; and none for a row of Claude Code's own prompts, nor for a turn's or a working row.
+/// single choice by its options and Claude's pick, a multi-choice by its options and each of Claude's picks, a words
+/// ask, or a single choice with no options, with none, answered in Claude; and none for a row of Claude Code's own
+/// prompts, nor for a turn's or a working row.
 @Suite(.backstop)
 struct AnswerableAsksTests {
     private static let board = AsksBoard.board()
@@ -24,8 +25,8 @@ struct AnswerableAsksTests {
     @Test func aChoiceOffersItsOptionsAndItsPickAndAYesItsButton() throws {
         let asks = try #require(Self.board.asks[AsksBoard.helpDesk])
 
-        #expect(asks[0].answers == ["Threaded", "Flat"] && asks[0].recommended == "Threaded")
-        #expect(asks[1].answers == ["Approve"] && asks[1].recommended == nil)
+        #expect(asks[0].answers == ["Threaded", "Flat"] && asks[0].recommended == ["Threaded"])
+        #expect(asks[1].answers == ["Approve"] && asks[1].recommended.isEmpty)
     }
 
     @Test func aWordsAskOffersNoAnswers() throws {
@@ -35,12 +36,13 @@ struct AnswerableAsksTests {
         #expect(asks[0].answers.isEmpty)
     }
 
-    /// A multi-choice offers none of its options, nor Claude's picks among them: it is answered in Claude, as a words
-    /// ask is, and says it wants any of its options for its ignore to pass on.
-    @Test func aMultiChoiceOffersNoAnswersNorAPick() throws {
+    /// A multi-choice offers its options, Claude's picks first as the board lists them, and recommends each of the
+    /// picks, saying it wants any of its options for its answer to pass on.
+    @Test func aMultiChoiceOffersItsOptionsAndEachOfClaudesPicks() throws {
         let session = AsksBoard.helpDesk, title = "Choose the pages to rewrite"
         let ask = WatchLine.Ask(
-            id: "k1", wants: .multi, yes: nil, title: title, options: ["Inbox", "Settings"], recommended: ["Inbox"]
+            id: "k1", wants: .multi, yes: nil, title: title, options: ["Inbox", "Reports", "Settings"],
+            recommended: ["Inbox", "Reports"]
         )
         let row = WatchLine.Row(
             session: session, name: "Help desk redesign", projectName: "Northwind",
@@ -59,7 +61,7 @@ struct AnswerableAsksTests {
         let asks = try #require(PanelBoard(last).asks[session])
 
         #expect(asks.map(\.wants.shape) == [.multi])
-        #expect(asks[0].answers.isEmpty && asks[0].recommended == nil)
+        #expect(asks[0].answers == ["Inbox", "Reports", "Settings"] && asks[0].recommended == ["Inbox", "Reports"])
     }
 
     /// What each wants, as the board says it, for its answer to pass on, so one reshaped since is refused.
@@ -73,8 +75,8 @@ struct AnswerableAsksTests {
 
     @Test func aPickNotOfferedIsNone() {
         #expect(
-            PanelAsk(id: "k1", title: "Pick", wants: .single, answers: ["A"], recommended: "B", since: 0).recommended
-                == nil
+            PanelAsk(id: "k1", title: "Pick", wants: .single, answers: ["A"], recommended: ["B"], since: 0).recommended
+                .isEmpty
         )
     }
 

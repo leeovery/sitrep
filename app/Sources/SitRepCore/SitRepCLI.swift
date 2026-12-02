@@ -7,10 +7,11 @@ public enum WriteAnswer: Sendable, Equatable {
     case refused(String)
 }
 
-/// Lee's answer to an ask: a yes, one of a single choice's options or a words ask's words, as the CLI takes them; or
-/// his ignore, which any ask takes.
+/// Lee's answer to an ask: a yes, one of a single choice's options or a words ask's words, as the CLI takes them; a
+/// multi-choice's options he ticked; or his ignore, which any ask takes.
 public enum Answer: Sendable, Hashable {
     case words(String)
+    case ticked([String])
     case ignore
 }
 
@@ -62,12 +63,17 @@ public struct SitRepCLI: Sendable {
     /// Answers an ask of the session, or ignores it, into the session's inbox. The ask and the answer come after `--`,
     /// as the CLI reads a `--name` word before it as a flag, and `-h` or `--help` as a call for its help, so words such
     /// as `--force` or `ls -h` arrive whole. The answer's words, which can be anything Lee typed, are never logged.
-    /// `--wants` says what the ask wanted as Lee saw it, so one Claude reshaped since is refused, never answered.
+    /// `--wants` says what the ask wanted as Lee saw it, so one Claude reshaped since is refused, never answered. Each
+    /// option ticked goes as `--tick=<option>`, one word, so none is read as another flag or as a call for help.
     public func answer(_ answering: Answering) async -> WriteAnswer {
         let flags = ["answer", "--session", answering.session, "--wants", answering.wants.rawValue]
         let ended = switch answering.answer {
         case let .words(given):
             await sitrep(flags + ["--", answering.ask], unlogged: [given], limit: Self.sessionLimit)
+        case let .ticked(options):
+            await sitrep(
+                flags, unlogged: options.map { "--tick=\($0)" }, then: ["--", answering.ask], limit: Self.sessionLimit
+            )
         case .ignore:
             await sitrep(flags + ["--ignore", "--", answering.ask], limit: Self.sessionLimit)
         }
@@ -103,10 +109,12 @@ public struct SitRepCLI: Sendable {
         }
     }
 
-    /// The CLI run on the words given, then the `unlogged`, which its log line leaves out; a run that exits other than 0
-    /// is a failure, as one that never ends is. Ended early, it is killed with its process group.
-    private func sitrep(_ words: [String], unlogged: [String] = [], limit: TimeInterval) async -> Ended {
-        let program = await self.program(words + unlogged, limit: limit)
+    /// The CLI run on the words given, then the `unlogged`, which its log line leaves out, then the `rest`; a run that
+    /// exits other than 0 is a failure, as one that never ends is. Ended early, it is killed with its process group.
+    private func sitrep(
+        _ words: [String], unlogged: [String] = [], then rest: [String] = [], limit: TimeInterval
+    ) async -> Ended {
+        let program = await self.program(words + unlogged + rest, limit: limit)
         let clock = ContinuousClock()
         let started = clock.now
         let ended: Ended
@@ -123,7 +131,7 @@ public struct SitRepCLI: Sendable {
 
         let took = (clock.now - started).formatted(.units(allowed: [.milliseconds], width: .narrow))
 
-        Self.logger.info("sitrep \(words.joined(separator: " "), privacy: .public): \(ended.logged, privacy: .public), in \(took, privacy: .public)")
+        Self.logger.info("sitrep \((words + rest).joined(separator: " "), privacy: .public): \(ended.logged, privacy: .public), in \(took, privacy: .public)")
 
         return ended
     }

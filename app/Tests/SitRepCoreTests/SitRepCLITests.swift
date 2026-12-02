@@ -173,6 +173,24 @@ struct SitRepCLITests {
         ])
     }
 
+    /// A multi-choice's options ticked go each as `--tick=<option>`, one word, before `--` and the ask, wanting multi:
+    /// an option reading as a flag, or as a call for help, arrives whole.
+    @Test func ticksRunAnswerOfTheAskWithEachOptionTicked() async {
+        let (cli, programs) = Self.cli(Self.exited(0))
+        let ticked = Answering(
+            .ticked(["Open tickets by queue", "-h", "--force"]), to: "k4", of: "sr-4t2kq8", wanting: .multi
+        )
+
+        #expect(await cli.answer(ticked) == .written)
+        #expect(programs.all.map(\.arguments) == [
+            [
+                "answer", "--session", "sr-4t2kq8", "--wants", "multi", "--tick=Open tickets by queue", "--tick=-h",
+                "--tick=--force", "--", "k4",
+            ],
+        ])
+        #expect(programs.all.map(\.limit) == [10])
+    }
+
     @Test func anIgnoreRunsAnswerOfTheAskWithIgnoreAndNoWords() async {
         let (cli, programs) = Self.cli(Self.exited(0))
 
