@@ -1,5 +1,7 @@
 import { expect, test } from './kit'
 import { WRITER } from '../cli/main'
+import { settlingTicks, ticking } from '../hooks/queue'
+import type { SitrepInFlight, SitrepQueued } from '../types'
 import {
   answerOf,
   boardMessage,
@@ -19,7 +21,7 @@ import {
   type EditBody,
   type ReplyFields,
 } from '../core'
-import { CLOSES, META, MIN, T0, W1 } from './data'
+import { CLOSES, META, MIN, PROJECT, T0, W1 } from './data'
 import {
   choiceAsk,
   delivered,
@@ -405,4 +407,74 @@ test("board --json gives a multi-choice ask's wants as multi and its recommended
     ['k3', 'single', ['Keep it', 'Drop it'], 'Keep it'],
     ['k4', 'yes', [], null],
   ])
+})
+
+/** Where Lee's replies to k1, k3 and k4 go, as Ready to send names them. */
+const K1 = { project: PROJECT.key, session: META.id, item: 'k1' }
+const K3 = { ...K1, item: 'k3' }
+const K4 = { ...K1, item: 'k4' }
+
+/** The ask a queued reply answers, as the board reads the session. */
+const itemOf = (reply: Pick<SitrepQueued, 'item'>) => SESSION.items.get(reply.item)
+
+/** A send of Lee's in flight carrying a tick of k1. */
+const CARRYING: SitrepInFlight = {
+  ...K1,
+  source: 'send',
+  writer: W1,
+  text: '',
+  replies: [{ type: 'reply', id: 'r1', item: 'k1', verdict: 'tick', ticked: [QUEUES] }],
+  claimedAt: T0,
+  isHeld: true,
+  isTaken: false,
+}
+
+test("a press ticks an option into the tick queued on its ask, or unticks it, in place, in the ask's order of its options; the first queues it, the last unticked takes it out, its note with it", () => {
+  const first = ticking([{ ...K4, verdict: 'yes' }], K1, SCORES, OPTIONS)
+  const more = ticking(ticking(first, K1, NONE, OPTIONS), K1, QUEUES, OPTIONS)
+
+  expect(first).toEqual([{ ...K4, verdict: 'yes' }, { ...K1, verdict: 'tick', ticked: [SCORES] }])
+  expect(more[1]).toEqual({ ...K1, verdict: 'tick', ticked: [QUEUES, SCORES, NONE] })
+
+  const noted = [{ ...K1, verdict: 'tick' as const, ticked: [SCORES], note: 'Weekly' }]
+
+  expect(ticking(noted, K1, TIMES, OPTIONS)).toEqual([{ ...noted[0], ticked: [TIMES, SCORES] }])
+  expect(ticking(noted, K1, SCORES, OPTIONS)).toEqual([])
+})
+
+test('a press on an ask whose queued tick names none of the options offered now, or holding another reply, starts a tick afresh', () => {
+  const stale = [{ ...K1, verdict: 'tick' as const, ticked: ['Gone'], note: 'Weekly' }]
+  const comment = [{ ...K1, verdict: 'comment' as const, note: 'Why four?' }]
+
+  expect(ticking(stale, K1, TIMES, OPTIONS)).toEqual([{ ...K1, verdict: 'tick', ticked: [TIMES] }])
+  expect(ticking(comment, K1, TIMES, OPTIONS)).toEqual([
+    { ...K1, verdict: 'tick', ticked: [TIMES] },
+  ])
+})
+
+test("an edit to a multi-choice ask's options keeps a queued tick's ticks on those still there, in their new order; one left with none is taken out", () => {
+  const queued = [{ ...K1, verdict: 'tick' as const, ticked: [QUEUES, SCORES], note: 'Weekly' }]
+  const edited = (options: string[]) => (): Ask => ({ ...(itemOf(K1) as Ask), options })
+
+  expect(settlingTicks(queued, [], edited([SCORES, 'Backlog age', QUEUES]))).toEqual([
+    { ...queued[0], ticked: [SCORES, QUEUES] },
+  ])
+  expect(settlingTicks(queued, [], edited([TIMES, SCORES]))).toEqual([
+    { ...queued[0], ticked: [SCORES] },
+  ])
+  expect(settlingTicks(queued, [], edited([TIMES, 'Backlog age']))).toEqual([])
+})
+
+test('settling leaves a tick a send carries as it is, and one on an ask not read or no longer multi, and every other reply', () => {
+  const tick = { ...K1, verdict: 'tick' as const, ticked: ['Gone'] }
+  const onSingle = { ...tick, item: 'k3' }
+  const others = [
+    { ...K3, verdict: 'choose' as const, option: 'Keep it' },
+    { ...K4, verdict: 'yes' as const },
+  ]
+
+  expect(settlingTicks([tick], [CARRYING], itemOf)).toEqual([tick])
+  expect(settlingTicks([tick], [], () => undefined)).toEqual([tick])
+  expect(settlingTicks([onSingle], [], itemOf)).toEqual([onSingle])
+  expect(settlingTicks(others, [], itemOf)).toEqual(others)
 })

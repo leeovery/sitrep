@@ -27,6 +27,7 @@ import {
   reaches,
   type Ask,
   type Barred,
+  type Item,
   type Parked,
   type Random,
   type ProjectKey,
@@ -134,6 +135,69 @@ export const queuing = (queue: Queue, reply: SitrepQueued) =>
 /** The queue less the reply to one item. */
 export const unqueuing = (queue: Queue, session: string, item: string) =>
   queue.filter(each => !isFor(each, session, item))
+
+/** The options of `offered` among those ticked, in the order offered. */
+const tickedOf = (offered: readonly string[], ticked: readonly string[] = []) =>
+  offered.filter(option => ticked.includes(option))
+
+/**
+ * The queue with an option of a multi-choice ask ticked or unticked, its
+ * ask offering `offered`, in the tick queued on it, in place, its options
+ * kept in the order offered: the first tick queues one, and unticking the
+ * last takes it out, its note with it, as `↺ undo` does. A tick whose
+ * options are none of those offered now starts afresh, as from none.
+ */
+export const ticking = (
+  queue: Queue,
+  { project, session, item }: SitrepItemRef,
+  option: string,
+  offered: readonly string[],
+) => {
+  const queued = queuedOn(queue, session, item)
+  const was = queued?.verdict === 'tick' ? tickedOf(offered, queued.ticked) : []
+  const isTicked = (each: string) => (each === option ? !was.includes(each) : was.includes(each))
+  const ticked = offered.filter(isTicked)
+
+  if (ticked.length === 0) {
+    return unqueuing(queue, session, item)
+  }
+
+  const tick =
+    queued !== undefined && was.length > 0
+      ? queued
+      : { project, session, item, verdict: 'tick' as const }
+
+  return queuing(queue, { ...tick, ticked })
+}
+
+/** The options a queued tick keeps on its ask as it stands: those a multi-choice ask still offers, in its order; undefined for any other reply, or an ask no longer multi, which it fits no more. */
+const keptTicks = (item: Item | undefined, reply: SitrepQueued) =>
+  reply.verdict === 'tick' && item?.type === 'ask' && item.wants === 'multi'
+    ? tickedOf(item.options ?? [], reply.ticked)
+    : undefined
+
+/**
+ * The queue with each tick no send carries kept to the options its ask,
+ * as `itemOf` reads it, offers now, an edit to its options keeping those
+ * still there, in their order (DESIGN.md, "A multi-choice ask"); one left
+ * with none is taken out, as unticking the last. A tick on an ask not read,
+ * or no longer multi, stays as it is: a send leaves it, as any reply an
+ * edit left unfitting.
+ */
+export const settlingTicks = (
+  queue: Queue,
+  flights: Flights,
+  itemOf: (reply: SitrepQueued) => Item | undefined,
+) =>
+  queue.flatMap(reply => {
+    const kept = isCarried(flights, reply) ? undefined : keptTicks(itemOf(reply), reply)
+
+    if (kept === undefined) {
+      return [reply]
+    }
+
+    return kept.length === 0 ? [] : [{ ...reply, ticked: kept }]
+  })
 
 /** The messages in flight, in the order claimed. */
 type Flights = readonly SitrepInFlight[]
@@ -335,14 +399,15 @@ export const replyBodies = (
   ])
 
   return replies.map(reply => {
-    const { verdict, option, note } = reply
+    const { verdict, option, ticked, note } = reply
     const id = newItemId(draw, taken)
 
     taken.add(id)
 
+    const item = namedIn(to.id, reply)
     const goes = verdict === 'pickup' ? { to: to.id } : {}
 
-    return { type: 'reply', id, item: namedIn(to.id, reply), verdict, option, note, ...goes }
+    return { type: 'reply', id, item, verdict, option, ticked, note, ...goes }
   })
 }
 

@@ -39,14 +39,14 @@ import { beginAnswering, settleAnswering } from './answering'
 import { foldAt, lookAround } from './around'
 import { fromTheTop } from './clip'
 import { takeBack } from './deliver'
-import { inFolder, type Pressed } from './folders'
+import { inFolder, type InItsFolder, type Pressed } from './folders'
 import { logFailure, rootFor, type Host } from './host'
 import { writeHeld, writeInto, writeOwnFile } from './into'
 import { isCarriedAsShown } from './lists'
 import { changeQueue } from './media'
 import { closeBoard } from './pane'
 import { projectPlace } from './places'
-import { clearing, queuedOn, queuing, unqueuing } from './queue'
+import { clearing, queuedOn, queuing, ticking, unqueuing } from './queue'
 import { send, sendExplain } from './send'
 import { versionNow } from './version'
 import { attached, post, serially } from './window'
@@ -58,6 +58,8 @@ export type Actions = {
   show: (list: string, showing: SitrepShowing | undefined, hidden: readonly string[]) => void
   /** Queues Lee's reply to an item, in place of any it had. */
   reply: (reply: SitrepQueued<ProjectKey>) => void
+  /** Ticks an option of a multi-choice ask offering `offered`, or unticks it, in the tick queued on it (`ticking`). */
+  tick: (at: SitrepItemRef<ProjectKey>, option: string, offered: readonly string[]) => void
   /** Takes the reply to one item out of the queue. */
   unqueue: (session: string, item: string) => void
   /** Empties the queue, but for what the sends in flight carry. */
@@ -156,13 +158,17 @@ const kept = async <T extends Pressed>(host: Host, at: T, refused: string) => {
 
 const UNQUEUED = 'Not queued'
 
-/** Queues a reply; one to another session has that session read, for Ready to send to draw it. */
-const queue = async (host: Host, reply: SitrepQueued<ProjectKey>) => {
-  const keeping = await kept(host, reply, UNQUEUED)
+/** Changes the queue as `change` makes it of what stands, by a press on an item; one of another session's has that session read, for Ready to send to draw it. */
+const queue = async <T extends Pressed>(
+  host: Host,
+  at: T,
+  change: (replies: SitrepQueued[], keeping: InItsFolder<T>) => SitrepQueued[],
+) => {
+  const keeping = await kept(host, at, UNQUEUED)
 
   if (keeping !== undefined) {
-    await changeQueue(host, replies => queuing(replies, keeping))
-    await readIfElsewhere(host, reply)
+    await changeQueue(host, replies => change(replies, keeping))
+    await readIfElsewhere(host, at)
   }
 }
 
@@ -410,7 +416,11 @@ export const actionsOf = (host: Host): Actions => {
       ),
     show: (list, showing, hidden) =>
       run('showing the past', () => show(host, list, showing, hidden)),
-    reply: reply => run('queuing a reply', () => queue(host, reply)),
+    reply: reply => run('queuing a reply', () => queue(host, reply, queuing)),
+    tick: (at, option, offered) =>
+      run('ticking an option', () =>
+        queue(host, at, (replies, keeping) => ticking(replies, keeping, option, offered)),
+      ),
     unqueue: (session, item) =>
       run('taking a reply back', () =>
         changeQueue(host, replies => unqueuing(replies, session, item)),

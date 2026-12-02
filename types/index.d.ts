@@ -266,6 +266,8 @@ export type SitrepItemRef<K extends SessionKey = FolderKey> = SitrepSessionRef<K
 export type SitrepQueued<K extends SessionKey = FolderKey> = SitrepItemRef<K> & {
   verdict: SitrepVerdict
   option?: string
+  /** A tick's options, in its ask's order of them. */
+  ticked?: string[]
   note?: string
 }
 

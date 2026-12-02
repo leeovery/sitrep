@@ -147,7 +147,7 @@ test('a choice offers its options and a comment, never a yes', async ($, on) => 
   expect(await ui.find({ type: 'Text', text: /→ 400 days/ })).toBeDefined()
 })
 
-test('a multi-choice ask offers a comment, an ignore, an explain and a snooze: no option to press on any surface, nor a yes', async ($, on) => {
+test('a multi-choice ask offers a box to tick for each option on every surface, then a comment, an ignore, an explain and a snooze: no yes, and no option that answers at once', async ($, on) => {
   const w = world($, on)
 
   await w.begin()
@@ -163,14 +163,17 @@ test('a multi-choice ask offers a comment, an ignore, an explain and a snooze: n
     const ui = await w.pane(surface)
     const keys = (await ui.findAll({ type: 'Button' }))
       .map(each => each.key ?? '')
-      .filter(each => each.endsWith(key))
+      .filter(each => each.includes(key))
 
     await ui.unmount()
     return keys
   }
 
+  const ticks = [`tick:${key}:0`, `tick:${key}:1`, `tick:${key}:2`]
+
   expect(await pressable('terminal')).toEqual([
     `pick:${key}`,
+    ...ticks,
     `comment:${key}`,
     `ignore:${key}`,
     `explain:${key}`,
@@ -178,7 +181,10 @@ test('a multi-choice ask offers a comment, an ignore, an explain and a snooze: n
   ])
 
   for (const surface of SURFACES) {
-    expect((await pressable(surface)).filter(each => /^(choose|yes):/.test(each)), surface).toEqual([])
+    const keys = await pressable(surface)
+
+    expect(keys.filter(each => each.startsWith('tick:')), surface).toEqual(ticks)
+    expect(keys.filter(each => /^(choose|yes):/.test(each)), surface).toEqual([])
   }
 })
 
