@@ -110,7 +110,7 @@ A multi-choice ask takes `--wants multi`. Give `--recommended` once for each opt
 
 ```console
 $ sitrep ask \
-  "Choose which reports the nightly export writes" \
+  "Choose the nightly reports" \
   --wants multi \
   --option "Open tickets by queue" \
   --option "Agent response times" \

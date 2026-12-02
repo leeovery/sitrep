@@ -4,7 +4,7 @@ Some questions take more than one answer, such as which reports a nightly export
 
 ## Try it
 
-1. In Claude Code, say: "Start a session on Northwind, and ask me which reports the nightly export writes. I may want several."
+1. In Claude Code, say: "Start a session on Northwind, and ask me which nightly reports to export. I may want several."
 2. Type `/sitrep`, and press the ask title to open it. Each option starts with an empty box, such as `☐ Open tickets by queue`.
 3. Press two options. Their boxes turn to ticked boxes, `☑`, and one reply waits in READY TO SEND.
 4. Press **send to Claude**.
@@ -13,7 +13,7 @@ Claude reads how many options you ticked, then the list:
 
 ```text
 From the board:
-- Choose which reports the nightly export writes → 2 of 4:
+- Choose the nightly reports → 2 of 4:
   - Open tickets by queue
   - Customer satisfaction scores
   This closes the ask: nothing more to do with it.
