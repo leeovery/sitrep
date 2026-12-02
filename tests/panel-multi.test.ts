@@ -4,7 +4,7 @@ import { draw, text } from '../cli/panel/draw'
 import type { Key, Press } from '../cli/panel/keys'
 import { layoutOf } from '../cli/panel/layout'
 import { BEAT_MS, opening, step, type PanelEvent, type PanelState, type Write } from '../cli/panel/state'
-import { SEND_MS, viewOf } from '../cli/panel/view'
+import { askKey, SEND_MS, viewOf } from '../cli/panel/view'
 import { wordsOf } from '../cli/panel/writes'
 import type { Ask, Feed, Row, RowKind } from '../core'
 import { boardAsk, boardRow, feedOfRows, MIN, T0 } from './data'
@@ -397,13 +397,14 @@ test("on a row whose only ask the multi-choice is, its ticks outlast the asks cl
   expect(tickedIn(pressed(refused, ENTER))).toEqual([0, 2])
 })
 
-test("the ticks of a send gone are dropped once its write is done, or once the board no longer lists its ask", () => {
+test("the ticks of a send gone stay while its reply is on its way, the asks closed or open on the next ask, and go once the board no longer lists its ask, as the panel steps nothing for a write done", () => {
   const gone = tickedAt(sendingAlone(), SEND_MS)
   const paged = tickedAt(sending(), SEND_MS)
+  const key = askKey(ASKING, 'k1')
 
-  expect(step(gone.state, { written: undefined, write: gone.write }).state.ticks).toBeUndefined()
-  expect(step(paged.state, { written: undefined, write: paged.write }).state.ticks).toBeUndefined()
+  expect([gone.state.ticks?.has(key), paged.state.ticks?.has(key)]).toEqual([true, true])
   expect(boardedAt(gone.state, board([OFFICE]), SEND_MS + 500).ticks).toBeUndefined()
+  expect(boardedAt(paged.state, board([OFFICE]), SEND_MS + 500).ticks).toBeUndefined()
 })
 
 test('esc while the send is held, then u: the asks closed meanwhile, the ticks come back as they were; let go instead, a refusal finds them too', () => {
@@ -470,6 +471,47 @@ test('short of rows, the walk passes only the options drawn: from the last drawn
 })
 
 // ---------------------------------------------------------------- the focus through an edit
+
+/** Four options of two lines each, of which 39×10 draws the first three. */
+const LONG = boardAsk(
+  'k1',
+  'Which reports?',
+  { wants: 'multi', options: ['Open tickets by queue and by agent', 'Agent response times by the hour', 'Customer satisfaction by the week', 'None of the reports listed here'] },
+  NOW - 4 * MIN,
+)
+
+/** Shift schedules' asks open under Help desk redesign's four long options, in 39×10. */
+const belowLong = () => pressed(onRow(read(board([LONG, OFFICE]), { width: 39, height: 10 }), 1), ENTER)
+
+test('arriving by ↑ short of rows, the focus lands on the last stop drawn: the last option drawn with none ticked, Send where one is', () => {
+  const arrived = pressed(belowLong(), UP)
+  const ticked = pressed(arrived, digit(1), DOWN, DOWN, DOWN, DOWN, UP)
+
+  expect(frameOf(arrived).some(line => line.includes('4 ☐')), 'the fourth not drawn').toBe(false)
+  expect(focusIn(arrived)).toBe(2)
+  expect(focusLine(arrived)).toBe('  ›3 ☐ Customer satisfaction by the')
+  expect(tickedIn(pressed(arrived, SPACE))).toEqual([2])
+  expect(focusIn(pressed(arrived, digit(1), DOWN, DOWN, DOWN)), 'Send, past the three drawn').toBe(4)
+  expect(shown(pressed(arrived, digit(1), DOWN, DOWN, DOWN, DOWN))).toEqual([YES, 'k1'])
+  expect(focusIn(ticked)).toBe(4)
+})
+
+test('the focus is held by its option\'s words from the moment it lands: opened, paged onto, or come to by ↓, an option added in front leaves it where it was', () => {
+  const above = pressed(onRow(read(board([REPORTS, OFFICE], true)), 0), ENTER, DOWN)
+  const charts = board([{ ...REPORTS, options: ['Charts', ...OPTIONS], recommended: ['Charts', 'Queues', 'Times'] }, OFFICE])
+
+  for (const [how, state] of [['opened', open()], ['paged', pressed(open(), RIGHT, LEFT)], ['by ↓', above]] as const) {
+    expect(state.asking?.focus, how).toEqual({ option: 'Queues', at: 0 })
+    expect(focusLine(boardedAt(state, charts, 500)), how).toBe('  ›2 ☐ Queues · Recommended')
+  }
+})
+
+test('arriving by ↑ with none ticked, the focus holds the last option it lands on: an option added after it leaves it there', () => {
+  const arrived = pressed(open(), DOWN, DOWN, DOWN, DOWN, UP)
+
+  expect(arrived.asking?.focus).toEqual({ option: 'None of these', at: 3 })
+  expect(focusLine(offering(arrived, [...OPTIONS, 'Charts']))).toBe('  ›4 ☐ None of these')
+})
 
 /** Help desk redesign's multi-choice offering these options instead, stepped in half a second on. */
 const offering = (state: PanelState, options: string[]) => boardedAt(state, board([{ ...REPORTS, options }, OFFICE]), 500)

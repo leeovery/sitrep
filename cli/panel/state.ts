@@ -51,9 +51,10 @@
  *   options, or Send once one is ticked. `↑` `↓` walk them, then on to the
  *   row before or after as they go with the asks open; coming by `↓`, or
  *   opening the asks onto it, the focus starts on its first option, coming
- *   by `↑` on its last stop. The walk passes only the stops drawn. The
- *   focus holds its option by the words it ticks, or Send, so an edit
- *   leaves it where it was, or, its option gone, on the nearest stop. Space
+ *   by `↑` on its last stop, each the first or last stop drawn. The walk
+ *   passes only the stops drawn. The focus holds its option by the words it
+ *   ticks, or Send, from the moment it lands, so an edit leaves it where it
+ *   was, or, its option gone, on the nearest stop. Space
  *   or ⏎ ticks or unticks the option with the focus, or presses Send where
  *   it has it; a digit, or a tap on an option, ticks or unticks that
  *   option, the focus taken there; a tap on Send presses it; each only on
@@ -64,8 +65,8 @@
  *   and walking to other rows among them, and on the options its board ask
  *   still offers while it waits on Lee wanting multi. The asks closing
  *   drops them, but those of an ask whose reply is held or on its way,
- *   which an undo or a refusal finds as they were; they go once its write
- *   is done, or once the board no longer lists it.
+ *   which an undo or a refusal finds as they were; they go once the board
+ *   no longer lists it, as once its reply is on its way.
  * - `e`, or a tap on Explain, asks to write the ask shown's explain at once,
  *   with no hold, and to open its session as `o` does: only while a line of
  *   the ask is drawn and no answer is held. The ask stays among its row's
@@ -135,6 +136,7 @@ import {
   SEND_MS,
   focusOn,
   viewOf,
+  type Focus,
   type HeldAnswer,
   type HeldWords,
   type PanelAsk,
@@ -496,7 +498,7 @@ const firstAskOn = (state: PanelState) => rowIn(state, state.band)?.answerable?.
 /** The ticks of the multi-choice shown, as the view words them; none on any other ask, or with the asks closed. */
 const tickingIn = (state: PanelState): Ticking | undefined => viewIn(state).asking?.ticking
 
-/** The asks open on the row `row` at `ask`: the focus on a multi-choice's first option, as none given says; with `isLast`, on its last stop, Send where it is one. */
+/** The asks open on the row `row` at `ask`: the focus on a multi-choice's first stop drawn, as none given says; with `isLast`, on its last, Send where it is one (`focusLanded`). */
 const askingAt = (row: string, ask: PanelAsk, isLast: boolean): AskShown =>
   isLast && ask.wants === 'multi' ? { row, ask: ask.id, focus: 'send' } : { row, ask: ask.id }
 
@@ -708,19 +710,18 @@ const answeredBy = (write: Write | undefined) =>
   write?.command === 'answer' || write?.command === 'tick' || write?.command === 'ignore' ? askKey(write.session, write.ask) : undefined
 
 /** The ticks with those of the ask `key` dropped; none where none are left. */
-const ticksWithout = (ticks: PanelState['ticks'], key: string | undefined) => {
+const ticksWithout = (ticks: PanelState['ticks'], key: string) => {
   const kept = [...(ticks ?? [])].filter(([each]) => each !== key)
 
   return kept.length === 0 ? undefined : new Map(kept)
 }
 
-/** A write done: where it failed, why, said, and an answer's ask back in its row's asks, where it was left out as the answer went; where its ticks were written, their ask's ticks dropped. */
+/** A write done: where it failed, why, said, and an answer's ask back in its row's asks, where it was left out as the answer went. */
 const writeDone = (state: PanelState, { written: why, write }: { written: string | undefined; write?: Write }): PanelState => {
   const back = why === undefined ? undefined : answeredBy(write)
   const sent = [...(state.sent ?? [])].filter(each => each !== back)
-  const ticked = why === undefined && write?.command === 'tick' ? answeredBy(write) : undefined
 
-  return answered(withField(withField(state, 'sent', sent.length === 0 ? undefined : new Set(sent)), 'ticks', ticksWithout(state.ticks, ticked)), why)
+  return answered(withField(state, 'sent', sent.length === 0 ? undefined : new Set(sent)), why)
 }
 
 /** Whether the ask shown is the one sending, whose foot is the sending line. */
@@ -1138,8 +1139,39 @@ const ticksClosing = (before: PanelState, stepped: Stepped): Stepped => {
   return { ...stepped, state: withField(state, 'ticks', kept.length === 0 ? undefined : new Map(kept)) }
 }
 
+/** Whether the focus has yet to land on a stop of its own: none given, or Send with none ticked, as `↑` arriving gives it. */
+const isLanding = (focus: Focus | undefined, { ticked }: Ticking) => focus === undefined || (focus === 'send' && ticked.length === 0)
+
+/**
+ * The focus on a multi-choice shown landed where it holds no stop of its
+ * own, as the asks open on it, page or step onto it, or come to it by an
+ * arrow: on its first stop drawn, or, sent to Send with none ticked, its
+ * last; held by that option's words from then on. Left as it is with no
+ * stop drawn.
+ */
+const focusLanded = (stepped: Stepped): Stepped => {
+  const { state } = stepped
+  const { asking } = state
+
+  if (asking === undefined || (asking.focus !== undefined && asking.focus !== 'send')) {
+    return stepped
+  }
+
+  const asks = drawnAsks(state, asking.row)
+  const ticking = asks?.asking.ticking
+
+  if (asks === undefined || ticking === undefined || !isLanding(asking.focus, ticking)) {
+    return stepped
+  }
+
+  const stops = stopsDrawn(asks.lines)
+  const stop = asking.focus === undefined ? stops[0] : stops.at(-1)
+
+  return stop === undefined ? stepped : { ...stepped, state: { ...state, asking: { ...asking, focus: focusOn(asks.asking.ask, stop) } } }
+}
+
 /** The panel's state after the event, and the session it asks to open or the line it asks to write, if any. */
-export const step = (state: PanelState, event: PanelEvent): Stepped => ticksClosing(state, stepOf(state, event))
+export const step = (state: PanelState, event: PanelEvent): Stepped => focusLanded(ticksClosing(state, stepOf(state, event)))
 
 /** The panel's state after the event, its ticks as the event left them. */
 const stepOf = (state: PanelState, event: PanelEvent): Stepped => {
