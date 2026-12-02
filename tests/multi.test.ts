@@ -29,6 +29,7 @@ import {
   fold,
   multiAsk,
   reply,
+  wordsAsk,
   yesAsk,
   type Line,
 } from './lines'
@@ -283,6 +284,25 @@ test('on the board a tick is an arrow and its options joined, its comment after 
   )
 })
 
+test("a tick on its way after Claude reorders the options still fits, and reads in the ask's order of them now, in Lee's message and on the board", () => {
+  const reorder = edit('k1', { options: [SCORES, NONE, TIMES, QUEUES] })
+  const reordered = fold({ logs: { [W1]: file(...POSTED, [T0 + MIN, reorder]) } })
+  const ask = reordered.items.get('k1') as Ask
+
+  expect(fits(ask, tick(QUEUES, SCORES))).toBe(true)
+  expect(boardMessage(reordered, [tick(QUEUES, SCORES)])?.text).toBe(
+    [
+      'From the board:',
+      '- Choose which reports the nightly export writes → 2 of 4:',
+      '  - Customer satisfaction scores',
+      '  - Open tickets by queue',
+    ].join('\n') + CLOSES,
+  )
+  expect(answerOf(ask, tick(QUEUES, SCORES))).toBe(
+    '→ Customer satisfaction scores, Open tickets by queue',
+  )
+})
+
 test("Claude's board text says a multi-choice ask wants any of its options, a single choice one of them, the options and those recommended each joined by bars", () => {
   const text = boardText(SESSION)
 
@@ -319,9 +339,20 @@ test("the CLI's answer refuses a multi-choice ask's words, no tick, a tick namin
     'k1 wants any of its options, each ticked once: “Open tickets by queue” is ticked twice.',
   )
   expect(refused({ ask: 'k3', tick: ['Keep it'] })).toBe(
+    'k3 wants one of its options, not ticks: answer it with “Keep it” (recommended) or “Drop it”.',
+  )
+  expect(refused({ ask: 'k4', tick: ['Go'] })).toBe(
+    'k4 wants a yes, not ticks: answer it with “Go”.',
+  )
+  expect(refused({ ask: 'k3', answer: 'Keep' })).toBe(
     'k3 wants one of its options: answer it with “Keep it” (recommended) or “Drop it”.',
   )
-  expect(refused({ ask: 'k4', tick: ['Go'] })).toBe('k4 wants a yes: answer it with “Go”.')
+
+  const words = fold({ logs: { [W1]: file([T0, wordsAsk('k5', 'Paste the export log')]) } })
+
+  expect(refusal(checkAnswer(words, { ask: 'k5', tick: ['Done'] }))).toBe(
+    'k5 wants words, not ticks: give them after its id.',
+  )
   expect(refused({ ask: 'k1', tick: [QUEUES], ignore: true })).toBe(
     'Give an answer or --ignore, not both.',
   )
@@ -388,7 +419,7 @@ test("sitrep answer --tick writes a tick into the session's inbox, the options i
     { type: 'reply', id: FIRST_ID, item: 'k1', verdict: 'tick', ticked: [QUEUES, SCORES] },
   ])
   expect((await t.run('answer', 'k4', '--tick', 'Go', '--session', META.id)).err).toBe(
-    'sitrep: k4 wants a yes: answer it with “Go”.\n',
+    'sitrep: k4 wants a yes, not ticks: answer it with “Go”.\n',
   )
 })
 
@@ -442,18 +473,23 @@ test("a press ticks an option into the tick queued on its ask, or unticks it, in
   expect(ticking(noted, K1, SCORES, OPTIONS)).toEqual([])
 })
 
-test('a press on an ask whose queued tick names none of the options offered now, or holding another reply, starts a tick afresh', () => {
+test('a press on an ask whose queued tick names none of the options offered now, or holding a comment, starts a tick afresh, keeping the comment as its note', () => {
   const stale = [{ ...K1, verdict: 'tick' as const, ticked: ['Gone'], note: 'Weekly' }]
+  const bare = [{ ...K1, verdict: 'tick' as const, ticked: ['Gone'] }]
   const comment = [{ ...K1, verdict: 'comment' as const, note: 'Why four?' }]
 
-  expect(ticking(stale, K1, TIMES, OPTIONS)).toEqual([{ ...K1, verdict: 'tick', ticked: [TIMES] }])
+  expect(ticking(stale, K1, TIMES, OPTIONS)).toEqual([
+    { ...K1, verdict: 'tick', ticked: [TIMES], note: 'Weekly' },
+  ])
+  expect(ticking(bare, K1, TIMES, OPTIONS)).toEqual([{ ...K1, verdict: 'tick', ticked: [TIMES] }])
   expect(ticking(comment, K1, TIMES, OPTIONS)).toEqual([
-    { ...K1, verdict: 'tick', ticked: [TIMES] },
+    { ...K1, verdict: 'tick', ticked: [TIMES], note: 'Why four?' },
   ])
 })
 
-test("an edit to a multi-choice ask's options keeps a queued tick's ticks on those still there, in their new order; one left with none is taken out", () => {
+test("an edit to a multi-choice ask's options keeps a queued tick's ticks on those still there, in their new order; one left with none is taken out, unless it carries a comment, which keeps it queued as it was", () => {
   const queued = [{ ...K1, verdict: 'tick' as const, ticked: [QUEUES, SCORES], note: 'Weekly' }]
+  const bare = [{ ...K1, verdict: 'tick' as const, ticked: [QUEUES, SCORES] }]
   const edited = (options: string[]) => (): Ask => ({ ...(itemOf(K1) as Ask), options })
 
   expect(settlingTicks(queued, [], edited([SCORES, 'Backlog age', QUEUES]))).toEqual([
@@ -462,7 +498,8 @@ test("an edit to a multi-choice ask's options keeps a queued tick's ticks on tho
   expect(settlingTicks(queued, [], edited([TIMES, SCORES]))).toEqual([
     { ...queued[0], ticked: [SCORES] },
   ])
-  expect(settlingTicks(queued, [], edited([TIMES, 'Backlog age']))).toEqual([])
+  expect(settlingTicks(bare, [], edited([TIMES, 'Backlog age']))).toEqual([])
+  expect(settlingTicks(queued, [], edited([TIMES, 'Backlog age']))).toEqual(queued)
 })
 
 test('settling leaves a tick a send carries as it is, and one on an ask not read or no longer multi, and every other reply', () => {

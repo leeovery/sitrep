@@ -143,9 +143,10 @@ const tickedOf = (offered: readonly string[], ticked: readonly string[] = []) =>
 /**
  * The queue with an option of a multi-choice ask ticked or unticked, its
  * ask offering `offered`, in the tick queued on it, in place, its options
- * kept in the order offered: the first tick queues one, and unticking the
- * last takes it out, its note with it, as `↺ undo` does. A tick whose
- * options are none of those offered now starts afresh, as from none.
+ * kept in the order offered, ticks on options gone left out: the first
+ * tick queues one, and unticking the last takes it out, its note with it,
+ * as `↺ undo` does. Any other press keeps the note of what was queued on
+ * the ask, a tick's or a comment's, so no comment is dropped unsaid.
  */
 export const ticking = (
   queue: Queue,
@@ -162,12 +163,9 @@ export const ticking = (
     return unqueuing(queue, session, item)
   }
 
-  const tick =
-    queued !== undefined && was.length > 0
-      ? queued
-      : { project, session, item, verdict: 'tick' as const }
+  const note = queued?.note === undefined ? {} : { note: queued.note }
 
-  return queuing(queue, { ...tick, ticked })
+  return queuing(queue, { project, session, item, verdict: 'tick', ticked, ...note })
 }
 
 /** The options a queued tick keeps on its ask as it stands: those a multi-choice ask still offers, in its order; undefined for any other reply, or an ask no longer multi, which it fits no more. */
@@ -180,9 +178,10 @@ const keptTicks = (item: Item | undefined, reply: SitrepQueued) =>
  * The queue with each tick no send carries kept to the options its ask,
  * as `itemOf` reads it, offers now, an edit to its options keeping those
  * still there, in their order (DESIGN.md, "A multi-choice ask"); one left
- * with none is taken out, as unticking the last. A tick on an ask not read,
- * or no longer multi, stays as it is: a send leaves it, as any reply an
- * edit left unfitting.
+ * with none is taken out, as unticking the last, unless it carries a
+ * comment, which is never dropped unsaid. A tick on an ask not read, or no
+ * longer multi, or left with none but its comment, stays as it is: a send
+ * leaves it, as any reply an edit left unfitting.
  */
 export const settlingTicks = (
   queue: Queue,
@@ -192,7 +191,7 @@ export const settlingTicks = (
   queue.flatMap(reply => {
     const kept = isCarried(flights, reply) ? undefined : keptTicks(itemOf(reply), reply)
 
-    if (kept === undefined) {
+    if (kept === undefined || (kept.length === 0 && reply.note !== undefined)) {
       return [reply]
     }
 

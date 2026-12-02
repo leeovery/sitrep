@@ -16,7 +16,9 @@ const isTick = (reply: SitrepQueued) => reply.verdict === 'tick'
 /**
  * Keeps each queued tick to the options its ask, as the board reads it now,
  * offers (`settlingTicks`); nothing read where no tick is queued, and
- * nothing written where none changes.
+ * nothing written where none changes. What the sends carry is read again
+ * just before the change, so a send claimed meanwhile keeps its tick as it
+ * was, to go, or to come back to Ready to send unchanged if let go.
  */
 export const settleTicks = async (host: Host) => {
   const queue = await host.state.queue.read()
@@ -28,9 +30,13 @@ export const settleTicks = async (host: Host) => {
 
   const itemOf = (reply: SitrepQueued) =>
     filedAt(scene, reply.session)?.session.items.get(reply.item)
-  const settle = (queue: readonly SitrepQueued[]) => settlingTicks(queue, scene.inFlight, itemOf)
+  const settled = settlingTicks(scene.queue, scene.inFlight, itemOf)
 
-  if (JSON.stringify(settle(scene.queue)) !== JSON.stringify(scene.queue)) {
-    await changeQueue(host, settle)
+  if (JSON.stringify(settled) === JSON.stringify(scene.queue)) {
+    return
   }
+
+  const flights = await host.state.inFlight.read()
+
+  await changeQueue(host, now => settlingTicks(now, flights, itemOf))
 }

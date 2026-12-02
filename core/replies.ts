@@ -399,7 +399,17 @@ const IN_A_MESSAGE: Wording = {
     ].join('\n'),
 }
 
-/** A reply to an ask in a few words, bare of any arrow, put as `wording` puts it. */
+/** A tick's options in its ask's order of them as it stands, an edit having reordered them since; any it no longer offers after. */
+const inOrderOf = (ask: Ask, ticked: readonly string[]) => {
+  const options = ask.options ?? []
+
+  return [
+    ...options.filter(option => ticked.includes(option)),
+    ...ticked.filter(option => !options.includes(option)),
+  ]
+}
+
+/** A reply to an ask in a few words, bare of any arrow, put as `wording` puts it, a tick's options in the ask's order of them now. */
 const words = (ask: Ask, { verdict, option, ticked = [], note }: ReplyFields, wording: Wording): string => {
   const { quote } = wording
 
@@ -409,7 +419,7 @@ const words = (ask: Ask, { verdict, option, ticked = [], note }: ReplyFields, wo
     case 'choose':
       return `${option ?? ''}${withNote(note, quote, ask.needs)}`
     case 'tick':
-      return wording.ticks(ask, ticked, note)
+      return wording.ticks(ask, inOrderOf(ask, ticked), note)
     case 'answer':
       return `${ask.needs ?? 'answer'}:${quote(note ?? '')}`
     case 'comment':

@@ -1,10 +1,21 @@
 import { expect, test, tier } from './kit'
 import { parseEntries, sessionPaths } from '../core'
 import { TAKEN } from '../hooks/answering'
+import { AROUND_MS } from '../hooks/around'
 import { C } from '../hooks/look'
 import { at, entered } from './answers'
 import { readyRows, rowsOf } from './drawn'
-import { CLOSES, LEDGER, MIN, PROJECT, ROOT, W1, type Asked } from './data'
+import {
+  CLOSES,
+  LEDGER,
+  MIN,
+  PLUGIN_VERSION,
+  PROJECT,
+  ROOT,
+  W1,
+  W2,
+  type Asked,
+} from './data'
 import { multiAsk } from './lines'
 import { asked, toProject, turnSettled, world, type Board, type World } from './world'
 
@@ -57,6 +68,13 @@ const boxes = async (w: World, ui: Board, id: string) =>
   (await ui.findAll({ type: 'Button' }))
     .filter(each => each.key?.startsWith(`tick:${w.item(id)}:`) === true)
     .map(each => each.props.label)
+
+/** The ledger's window beating, attached now, on `version`, this sitrep's unless told: one on an older sitrep cannot read a tick. */
+const ledgerBeats = (w: World, version = PLUGIN_VERSION) => {
+  const now = w.clock.now()
+
+  w.beat(LEDGER.id, { writer: W2, attachedAt: now, seenAt: now, version })
+}
 
 /** The ask's last row hanging from its mark: where Lee's reply stands, while one does. */
 const lastRow = async (w: World, ui: Board, id: string) =>
@@ -247,7 +265,7 @@ test("another session's multi-choice ask, ticked from its view, goes into its in
   ledger.write(multiAsk('k5', 'Choose the ledger exports', ['CSV', 'PDF', 'JSON'], ['PDF']))
   await w.begin()
   await w.clock.advance(MIN)
-  ledger.beat()
+  ledgerBeats(w)
 
   const ui = await w.opened()
   const there = w.item('k5', LEDGER.id)
@@ -272,28 +290,88 @@ test("another session's multi-choice ask, ticked from its view, goes into its in
   ).toEqual([])
 })
 
-test("Claude's edit to the options keeps the ticks on options still there, in their new order; one leaving none takes the tick out", async ($, on) => {
+test("Claude's edit to the options keeps the ticks on options still there, in their new order; one leaving none takes a bare tick out", async ($, on) => {
   const w = world($, on)
   const { id, ui } = await onPages(w)
 
   await ticks(w, ui, id, INBOX, SETTINGS, REPORTS)
-  await ui.press({ key: `rewrite:${w.item(id)}` })
-  await entered(w, $, NOTE)
-
   await w.call('edit', { item: id, options: [REPORTS, 'Billing', INBOX] })
-  expect(w.state.queue).toEqual([
-    {
-      ...at(w, id),
-      verdict: 'tick',
-      ticked: [REPORTS, INBOX],
-      note: NOTE,
-    },
-  ])
-  expect(await lastRow(w, ui, id)).toMatch(/^└ → Reports, Inbox, with a comment/)
+  expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'tick', ticked: [REPORTS, INBOX] }])
+  expect(await lastRow(w, ui, id)).toBe(
+    '└ → Reports, Inbox · not sent yet ↺ undo ✎ comment',
+  )
 
   await w.call('edit', { item: id, options: ['Billing', 'Help'] })
   expect(w.state.queue).toEqual([])
   expect(await ui.find({ type: 'Text', text: /READY TO SEND/ })).toBeUndefined()
+})
+
+test('an edit leaving a tick with a comment none of its options keeps it queued as it was, unfitting; the next tick keeps the comment', async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await onPages(w)
+  const commented = { ...at(w, id), verdict: 'tick', ticked: [INBOX, REPORTS], note: NOTE }
+
+  await ticks(w, ui, id, INBOX, REPORTS)
+  await ui.press({ key: `rewrite:${w.item(id)}` })
+  await entered(w, $, NOTE)
+  await w.call('edit', { item: id, options: ['Billing', 'Help'] })
+
+  expect(w.state.queue).toEqual([commented])
+  expect(await lastRow(w, ui, id)).toMatch(/^└ → Inbox, Reports, with a comment/)
+
+  await ui.press({ key: `tick:${w.item(id)}:0` })
+  expect(w.state.queue).toEqual([{ ...commented, ticked: ['Billing'] }])
+})
+
+test("a tick a send carries is left as it went, whatever Claude's edit does to the options meanwhile", async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await onPages(w)
+
+  await ticks(w, ui, id, INBOX, REPORTS)
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+  await w.call('edit', { item: id, options: [REPORTS, 'Billing'] })
+
+  expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'tick', ticked: [INBOX, REPORTS] }])
+})
+
+test("a queue whose ticks stand as their asks do is written to by no read of the board: neither the looks around nor the held session's board changing", async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await onPages(w)
+
+  await ticks(w, ui, id, INBOX)
+
+  const written = w.writes.queue
+
+  await w.clock.advance(AROUND_MS)
+  await w.call('edit', { item: id, title: `${TITLE}, first` })
+  await w.clock.advance(AROUND_MS)
+
+  expect(w.state.board?.asks[0]?.title).toBe(`${TITLE}, first`)
+  expect(w.writes.queue).toBe(written)
+})
+
+test("a tick on another session's ask whose delivering window runs an older sitrep queues nothing, and says to reload it", async ($, on) => {
+  const w = world($, on)
+  const ledger = w.elsewhere(LEDGER)
+
+  ledger.write(multiAsk('k5', 'Choose the ledger exports', ['CSV', 'PDF']))
+  await w.begin()
+  await w.clock.advance(MIN)
+  ledgerBeats(w, '0.1.0')
+
+  const ui = await w.opened()
+  const there = w.item('k5', LEDGER.id)
+
+  await toProject(ui)
+  await ui.press({ key: `go:${LEDGER.id}` })
+  await ui.press({ key: `pick:${there}` })
+  await ui.press({ key: `tick:${there}:0` })
+
+  expect(w.state.queue ?? []).toEqual([])
+  expect(w.toasts).toContain(
+    'Not ticked: a window holding this session runs an older sitrep: run /reload-plugins in it first.',
+  )
 })
 
 test('an edit making the ask single leaves the tick unfitting, as any reply: kept, but no send carries it', async ($, on) => {

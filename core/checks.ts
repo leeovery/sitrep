@@ -1063,10 +1063,14 @@ const reshaped = (ask: Ask, shown: unknown) => {
     : `${ask.id} now wants ${WANTED[ask.wants]}, not ${WANTED[wants]}: look at it again.`
 }
 
-/** A yes or a single choice in the words given, the ask's own; or why they will not answer it. */
-const offered = (ask: Ask, given: string | undefined): Answer => {
+/** What an ask wants back, as a refusal says it, given ticks it takes none of. */
+const wantedOf = (ask: Ask, isTicked: boolean) =>
+  `${WANTED[ask.wants]}${isTicked ? ', not ticks' : ''}`
+
+/** A yes or a single choice in the words given, the ask's own; or why they will not answer it, saying ticks take no part where they were given. */
+const offered = (ask: Ask, given: string | undefined, isTicked: boolean): Answer => {
   const answers = answersOf(ask)
-  const wanted = WANTED[ask.wants]
+  const wanted = wantedOf(ask, isTicked)
 
   if (answers.length === 0) {
     return refuse(`${ask.id} gives no options to choose from: answer it in Claude Code's prompt.`)
@@ -1087,10 +1091,10 @@ const offered = (ask: Ask, given: string | undefined): Answer => {
   )
 }
 
-/** A words ask's answer, the words given its note, as the pane's words answer is; or a refusal where none are given. */
-const wordsGiven = (ask: Ask, given: string | undefined): Answer =>
+/** A words ask's answer, the words given its note, as the pane's words answer is; or a refusal where none are given, saying ticks take no part where they were. */
+const wordsGiven = (ask: Ask, given: string | undefined, isTicked: boolean): Answer =>
   given === undefined
-    ? refuse(`${ask.id} wants words: give them after its id.`)
+    ? refuse(`${ask.id} wants ${wantedOf(ask, isTicked)}: give them after its id.`)
     : ok({ type: 'reply', item: ask.id, verdict: 'answer', note: given })
 
 /** The options ticked as given, `--tick` once for each, each one line; undefined with none given, or with what is not text. */
@@ -1136,16 +1140,20 @@ const ticked = (ask: Ask, given: string | undefined, ticks: readonly string[] = 
 /**
  * An answer as the ask takes one: a multi-choice ask's ticks; any other's
  * words, a words ask's own, or a yes or a single choice in the ask's words.
- * A tick given any other is refused as no answer is, saying what it takes.
+ * A tick given any other is refused as no answer is, saying it takes no
+ * ticks, and what it takes.
  */
 const answered = (ask: Ask, given: string | undefined, ticks: readonly string[] | undefined): Answer => {
   if (ask.wants === 'multi') {
     return ticked(ask, given, ticks)
   }
 
-  const words = ticks === undefined ? given : undefined
+  const isTicked = ticks !== undefined
+  const words = isTicked ? undefined : given
 
-  return ask.wants === 'words' ? wordsGiven(ask, words) : offered(ask, words)
+  return ask.wants === 'words'
+    ? wordsGiven(ask, words, isTicked)
+    : offered(ask, words, isTicked)
 }
 
 /** Lee's ignore, as the board's `✕ ignore` gives it: seen, and not to be acted on, whatever the ask wants back; refused beside an answer. */
