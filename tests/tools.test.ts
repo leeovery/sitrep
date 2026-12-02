@@ -6,6 +6,7 @@ import {
   parseProject,
   projectPaths,
   sessionPaths,
+  type Body,
 } from '../core'
 import { AROUND_MS } from '../hooks/around'
 import { SPECS } from '../hooks/tools'
@@ -364,6 +365,46 @@ test("edit says nothing more where the ask won't wait on the user: an edit to it
   expect((await w.call('edit', { item: id, title: 'Sign in, then say' })).result, 'finished').toBe(
     plain,
   )
+})
+
+test("edit says an ask the user commented on waits on the user again where it drops the option of the user's choice or tick on its way, voiding it; one keeping the option says nothing more", async ($, on) => {
+  const w = world($, on)
+  const { paths } = await w.begin()
+  const plain = (id: string) => `Edited ${id}.`
+  const handedBack = (id: string) =>
+    `Edited ${id}. It waits on the user again: put it to the user in full after your last tool call.`
+  const asks: { wants: string; title: string; answer: (id: string) => Body }[] = [
+    {
+      wants: 'single',
+      title: 'Keep the band?',
+      answer: id => reply('r0', id, 'choose', { option: 'Drop it' }),
+    },
+    {
+      wants: 'multi',
+      title: 'Choose the bands',
+      answer: id => reply('r1', id, 'tick', { ticked: ['Drop it'] }),
+    },
+  ]
+
+  for (const [i, { wants, title, answer }] of asks.entries()) {
+    const id = await asked(w, { wants, title, options: ['Keep it', 'Drop it'] })
+    const stateOf = () => w.state.board?.asks.find(ask => ask.id === id)?.state
+
+    w.writer(paths)(reply(`c${i}`, id, 'comment', { note: 'Which is lighter?' }), delivered(`c${i}`))
+    w.put(paths.letters(SENDER), file([w.clock.now(), answer(id)]))
+    await w.clock.advance(WATCH_MS)
+
+    const edited = async (options: string[]) =>
+      (await w.call('edit', { item: id, options })).result
+
+    expect(await edited(['Drop it', 'Keep it', 'Move it']), wants).toBe(plain(id))
+    expect(stateOf(), wants).toBe('replied')
+    expect(await edited(['Keep it', 'Move it']), wants).toBe(handedBack(id))
+    expect(stateOf(), wants).toBe('waiting')
+
+    w.files.delete(paths.letters(SENDER))
+    await w.clock.advance(WATCH_MS)
+  }
 })
 
 test('edit gives a decide written before asks had options a new title, its options left as they were, though it still refuses options too few', async ($, on) => {

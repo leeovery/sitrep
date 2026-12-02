@@ -82,15 +82,19 @@ const isTickOf = (item: Item, ticked: readonly string[] = []) =>
   new Set(ticked).size === ticked.length &&
   ticked.every(option => item.type === 'ask' && item.options?.includes(option) === true)
 
+/** Whether the option a choice names is its ask's to choose: one of its options, in their very words. */
+const isChoiceOf = (item: Item, option: string | undefined) =>
+  option !== undefined && item.type === 'ask' && item.options?.includes(option) === true
+
 /**
  * Whether a reply fits its item: a verdict the item offers, with the option,
- * the options ticked or the words that verdict needs. A yes, a choice or a
- * tick fits with a comment as its note, or without one; an explain only
- * with none of them.
+ * the options ticked or the words that verdict needs, a choice's and a
+ * tick's among the item's options. A yes, a choice or a tick fits with a
+ * comment as its note, or without one; an explain only with none of them.
  */
 export const fits = (item: Item, reply: ReplyFields) =>
   takes(item, reply.verdict) &&
-  (reply.verdict !== 'choose' || Boolean(reply.option)) &&
+  (reply.verdict !== 'choose' || isChoiceOf(item, reply.option)) &&
   (reply.verdict !== 'tick' || isTickOf(item, reply.ticked)) &&
   (!WORDED.includes(reply.verdict) || Boolean(reply.note)) &&
   (!isExplain(reply) || (!reply.option && !reply.ticked && !reply.note))
