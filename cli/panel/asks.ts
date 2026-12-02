@@ -377,8 +377,8 @@ export const isHeadLine = (line: AsksLine) => line.part === 'head' || line.part 
 /**
  * Where a tap on a line of the ask lands: on an answer anywhere on its
  * lines; on a page dot's ask on the dot's cells and the space before it; on
- * Send on its words once one is ticked; on a hint, as its key, on its key and its word, `u
- * undo` on the sending line among them; nowhere else.
+ * Send on its words once one is ticked; on a hint, as its key, on its key
+ * and its word, `u undo` on the sending line among them; nowhere else.
  */
 export const tapsOn = (line: AsksLine): TapSpan[] => {
   switch (line.part) {

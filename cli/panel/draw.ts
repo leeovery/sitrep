@@ -89,8 +89,8 @@ const STYLE = {
   ring: { tone: 'orange' },
   box: { tone: 'grey', isMeta: true },
   ticked: { tone: 'ink' },
-  send: { tone: 'rule', isMeta: true },
-  sendReady: { tone: 'ink' },
+  chooseAny: { tone: 'rule', isMeta: true },
+  send: { tone: 'ink' },
 } satisfies Record<string, Style>
 
 /** On the chosen row, where the view answers one of its asks: its asks to open, or open. */
@@ -342,7 +342,7 @@ const answerLine = (frame: Frame, y: number, line: Extract<AsksLine, { part: 'an
 /** A multi-choice's Send line in the numbers' column: `Choose any` faint, or `Send 2` in the ink; the focus before it where Send has it. */
 const sendLine = (frame: Frame, y: number, line: SendLine) => {
   focused(frame, y, line.isFocus)
-  put(frame.grid, NAME, y, line.text, frame.pens.of(line.isReady ? STYLE.sendReady : STYLE.send))
+  put(frame.grid, NAME, y, line.text, frame.pens.of(line.isReady ? STYLE.send : STYLE.chooseAny))
 }
 
 /** The sending line: `Sending` in grey and the answer's words in the ink, or `Ignoring`, then the ring in orange and `u undo`. */

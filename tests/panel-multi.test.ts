@@ -1,6 +1,8 @@
 import { expect, test } from './kit'
 import type { Size } from '../cli/panel/cells'
+import { tapsOn } from '../cli/panel/asks'
 import { draw, text } from '../cli/panel/draw'
+import { NAME } from '../cli/panel/line'
 import type { Key, Press } from '../cli/panel/keys'
 import { layoutOf } from '../cli/panel/layout'
 import { BEAT_MS, opening, step, type PanelEvent, type PanelState, type Write } from '../cli/panel/state'
@@ -342,11 +344,14 @@ test("⏎ or space on Send holds the options ticked, in the answers' order: thei
   expect(frameOf(held).at(-1)).toBe(' u undo  esc close')
 })
 
-test('a tap on `Send 2` sends as ⏎ on it does, once it has stood a beat; a tap on `Choose any` does nothing', () => {
-  const send = tapOn(ticked(), 'Send 2')
+test('a tap on `Send 2` sends as ⏎ on it does, once it has stood a beat, on its words alone; `Choose any` takes no tap', () => {
+  const y = lineWith(ticked(), 'Send 2')
+  const at = (x: number) => pressedAt(ticked(), BEAT_MS, tap(y, x)).sending?.answer
 
-  expect(pressedAt(ticked(), BEAT_MS, send).sending?.answer).toEqual({ words: 'Queues, Scores', ticks: ['Queues', 'Scores'] })
-  expect(pressedAt(open(), BEAT_MS, tapOn(open(), 'Choose any')).sending).toBeUndefined()
+  expect(at(NAME)).toEqual({ words: 'Queues, Scores', ticks: ['Queues', 'Scores'] })
+  expect(at(NAME + 'Send 2'.length - 1)).toEqual({ words: 'Queues, Scores', ticks: ['Queues', 'Scores'] })
+  expect([at(NAME - 1), at(NAME + 'Send 2'.length)], 'the focus column, and the cell past its words').toEqual([undefined, undefined])
+  expect(tapsOn({ part: 'send', index: 4, text: 'Choose any', isReady: false, isFocus: true })).toEqual([])
 })
 
 test("the sending line's words are cut to leave the ring and `u undo` whole", () => {
