@@ -4,7 +4,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 ## On the board
 
-**ask**: Something only you can do or decide, posted by Claude. It wants a yes, one option, one or more options, or words back. It waits on you until you send a reply, Claude resolves it, or its session is finished. Snoozing its session only pauses it.
+**ask**: Something only you can do or decide, and can do now, posted by Claude. It wants a yes, one option, one or more options, or words back. It waits on you until you send a reply, Claude resolves it, or its session is finished. Snoozing its session only pauses it.
 
 **the board**: Everything Claude keeps for you: projects, the sessions in them, and their items. It is a folder of files in `~/.local/state/sitrep`, with no server, account or database. In Claude Code, the button that opens the pane says `▸ show board`.
 

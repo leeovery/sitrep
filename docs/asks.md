@@ -1,6 +1,6 @@
 # Asks: what waits on you, in one place
 
-When Claude needs something only you can do or decide, it posts an ask. SitRep counts the asks in all your sessions, above the Claude Code prompt and at the edge of your screen. It also shows each session that is Stopped: Claude has stopped, and it's your turn. So from any window, you can see what waits on you.
+When Claude needs something only you can do or decide, and you can do it now, it posts an ask. SitRep counts the asks in all your sessions, above the Claude Code prompt and at the edge of your screen. It also shows each session that is Stopped: Claude has stopped, and it's your turn. So from any window, you can see what waits on you.
 
 ![Claude Code in Ghostty, with the pane docked beside the chat. The band above the prompt reads "2 asks" and "2 elsewhere". The pane shows the Help desk redesign session, with two asks under ASKS: a single-choice ask between Threaded and Flat, with Threaded marked recommended, and a review of Tickets and Replies.](../art/screens/claude-code.webp)
 

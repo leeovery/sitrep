@@ -69,7 +69,9 @@ test("Claude's tools speak of sessions, never pieces of work, and join takes the
 test("Claude's tools name the person they are for the user, as Claude Code does, and guess at no pronoun", () => {
   const specs = JSON.stringify(SPECS)
 
-  expect(specs).toContain('Post an ask: something only the user can do or decide.')
+  expect(specs).toContain(
+    'Post an ask: something only the user can do or decide, and can act on now.',
+  )
   expect(specs).toContain("the move tool does, at the user's word.")
   expect(specs).toContain(
     "A parked item may be dropped by the user from the board: one gone that you didn't close was dropped, so leave it, and park it again or reopen it only at the user's word.",
@@ -555,6 +557,9 @@ test('the options, park and edit each say their words speak to the user, Claude 
     'Its words speak to the user, as an ask\'s do: Claude is "Claude", never "I", "me", "my" or "mine".',
   )
   expect(edit?.description).toContain("The words it gives speak to the user, as an ask's do.")
+  expect(edit?.description, 'a blocked ask resolved, never a condition edited in').toContain(
+    'Never edit a condition into an ask, such as "once the fix merges": resolve one that waits on other work, saying why, and post it again once it can be done.',
+  )
 })
 
 test('park puts an item by to come back to; one with no title is refused', async ($, on) => {
