@@ -8,16 +8,20 @@ import { at, entered } from './answers'
 import { readyRows, rowsOf } from './drawn'
 import {
   CLOSES,
+  HELD,
+  heldItem,
   LEDGER,
   MIN,
   PLUGIN_VERSION,
   PROJECT,
   ROOT,
+  T0,
   W1,
   W2,
   type Asked,
 } from './data'
-import { delivered, multiAsk, reply } from './lines'
+import { askOf, delivered, multiAsk, reply } from './lines'
+import { pane, sceneFrom } from './render'
 import { asked, toProject, turnSettled, world, type Board, type World } from './world'
 
 tier('user')
@@ -258,6 +262,24 @@ test('with where to look and a ref in the tree, the first tick and ↺ undo move
   ])
 
   await holdsStill(w, ui, id)
+})
+
+test("with Snooze's question in the boxes' place and a tick waiting, the tick's row hangs from the ask's mark, drawn once", async () => {
+  const item = heldItem('k1')
+  const ui = pane(
+    sceneFrom({
+      lines: [[T0, askOf('k1', PAGES)]],
+      pane: { selected: `snooze:${item}` },
+      queue: [{ project: PROJECT.key, session: HELD.id, item: 'k1', verdict: 'tick', ticked: [REPORTS] }],
+    }),
+  )
+  const rows = rowsOf(await ui.find({ key: `ask:${item}` })).map(row => row.trim())
+
+  expect(await ui.find({ key: `snooze-no:${item}` })).toBeDefined()
+  expect((await ui.findAll({ type: 'Button' })).filter(each => each.key?.startsWith('tick:'))).toEqual([])
+  expect(rows.filter(row => row.includes('→ Reports'))).toEqual([
+    '└ → Reports · not sent yet ↺ undo ✎ comment',
+  ])
 })
 
 test("closed, the ask keeps its waiting tick's row hanging from its mark, as any reply's", async ($, on) => {
