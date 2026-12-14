@@ -1,7 +1,8 @@
 /**
  * A call of Claude's tools answered within its hook's budget (DESIGN.md,
  * "A call is answered within its hook's budget"). Claude Code gives a hook
- * 10 seconds of its own time and, past it, skips the hook without asking
+ * a budget of its own time, `next.budget.ms` (10 seconds in Claude Code
+ * 2.1.323, 40 in 2.1.346), and, past it, skips the hook without asking
  * its `.catch`: the call fails, while its work runs on in the window's
  * queue to write its line. So a call is given until its budget's time left
  * less a margin, and is answered then by how far its work has come.

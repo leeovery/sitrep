@@ -1,4 +1,3 @@
-import type { HookBudget } from 'claude-code'
 import { expect, test, tier } from './kit'
 import { HEARTBEAT_MS, parseEntries, type SessionPaths } from '../core'
 import { AROUND_MS } from '../hooks/around'
@@ -9,8 +8,14 @@ import { kindsIn, postedId, world, type World } from './world'
 
 tier('user')
 
-/** A whole hook's budget: past every call's deadline, whatever its hook began with. */
-const PAST_THE_DEADLINE: HookBudget['ms'] = 10_000
+/**
+ * A whole hook's budget, `next.budget.ms`: past every call's deadline,
+ * whatever its hook began with. Claude Code 2.1.346 gives a hook 40
+ * seconds, where 2.1.323 gave 10; the kit has no value of it to read, so
+ * a test moving the clock 10 seconds came short of every deadline, and the
+ * calls answered at it never did (14 December 2026).
+ */
+const PAST_THE_DEADLINE = 40_000
 
 const BUSY = 'The board was busy, so nothing was written: send it again.'
 
@@ -184,8 +189,9 @@ test("a post with nothing to change, its row's name still being kept at its dead
   await w.clock.settle()
   await w.clock.advance(PAST_THE_DEADLINE)
   await w.clock.settle()
-  // Checked without waiting on the call: held past 10 s of real time, the
-  // hold above would overrun and let the name through, answering it anyway.
+  // Checked without waiting on the call: held past the hook's budget of
+  // real time, the hold above would overrun and let the name through,
+  // answering it anyway.
   expect(call.isAnswered, 'answered at the deadline, its name still held').toBe(true)
   expect(isNamingHeld, 'its name was being kept').toBe(false)
   expect(await resolve).toEqual({
