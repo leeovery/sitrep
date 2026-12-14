@@ -280,6 +280,9 @@ test('a conversation starts knowing how to keep the board and talk to Lee beside
   expect(guide, 'the ask rule, a bullet of its own').toContain(
     '\n- A turn that ends on a decision or a question for the user, or that leaves the user something to do, such as a release, a merge or a command to run, even said as a statement ("It\'s ready for you to release"), posts it as an ask, so the board shows it waiting on the user, never only in the status. Plain conversation needs none.\n',
   )
+  expect(guide, 'an ask only for what Lee can act on now, a blocked one resolved').toContain(
+    '\n- An ask is only for what the user can act on now, so post it once your work toward it is done. If an open ask comes to wait on other work, such as a fix to merge before a release, resolve it, saying why, and put what it waits on in the status\'s next line; post it again once it can be done. Never edit a condition into an open ask: the user reads an open ask as "do this now".\n',
+  )
   expect(guide).toContain(
     'Touch the board only once it is clear which project the work is on: the project being discussed, whatever folder this window started in.',
   )
