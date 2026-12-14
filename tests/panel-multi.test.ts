@@ -2,7 +2,7 @@ import { expect, test } from './kit'
 import type { Size } from '../cli/panel/cells'
 import { tapsOn } from '../cli/panel/asks'
 import { draw, text } from '../cli/panel/draw'
-import { PALETTE } from '../cli/panel/paint'
+import { PALETTE, type Paint } from '../cli/panel/paint'
 import { NAME } from '../cli/panel/line'
 import type { Key, Press } from '../cli/panel/keys'
 import { layoutOf } from '../cli/panel/layout'
@@ -192,16 +192,63 @@ test("ticked, an option's box is `■`, and the Send line reads `Send 2`, the co
   expect(runsOf(ticked(), '■').some(run => run.pen.faint === true)).toBe(false)
 })
 
+/** Each run of the frame's lines from the first holding `from` to the first holding `to`, blanks left out: its words and its ink, and whether it is faint. */
+const inksBetween = (state: PanelState, paint: Paint, from: string, to: string) => {
+  const [first, last] = [lineWith(state, from), lineWith(state, to)]
+
+  return draw(viewIn(state), state.size, paint)
+    .slice(first, last + 1)
+    .map(line => line.filter(run => run.text.trim() !== '').map(({ text, pen }) => [text.trim(), pen.fg, pen.faint === true]))
+}
+
 test("colour says what is ticked and nothing else: a ticked option's box and words in the pick's lilac; one not ticked in the ink, recommended or not, its box grey and its ` · Recommended` in the pick tag's tone", () => {
-  const rows = draw(viewIn(ticked()), SIZE, { level: 'truecolor' })
-  const fgOf = (line: string, words: string) =>
-    rows.find(row => row.map(run => run.text).join('').includes(line))?.find(run => run.text.includes(words))?.pen.fg
   const [pick, tag, grey] = [{ rgb: PALETTE.pick }, { rgb: PALETTE.pickTag }, { rgb: PALETTE.grey }]
 
-  expect([fgOf('1 ■', '■'), fgOf('1 ■', 'Queues'), fgOf('1 ■', 'Recommended')]).toEqual([pick, pick, tag])
-  expect([fgOf('2 □', '□'), fgOf('2 □', 'Times'), fgOf('2 □', 'Recommended')]).toEqual([grey, undefined, tag])
-  expect([fgOf('3 ■', '■'), fgOf('3 ■', 'Scores')]).toEqual([pick, pick])
-  expect([fgOf('4 □', '□'), fgOf('4 □', 'None')]).toEqual([grey, undefined])
+  expect(inksBetween(ticked(), { level: 'truecolor' }, '1 ■', '4 □')).toEqual([
+    [['1', grey, false], ['■', pick, false], ['Queues', pick, false], ['· Recommended', tag, false]],
+    [['2', grey, false], ['□', grey, false], ['Times', undefined, false], ['· Recommended', tag, false]],
+    [['›', undefined, false], ['3', grey, false], ['■', pick, false], ['Scores', pick, false]],
+    [['4', grey, false], ['□', grey, false], ['None of these', undefined, false]],
+  ])
+})
+
+test("at 16 colours, a ticked option's box and words are the terminal's bright blue, one not ticked has its words in the ink, the tag faint blue either way", () => {
+  const [pick, tag, grey] = [{ ansi: 12 }, { ansi: 4 }, { ansi: 8 }]
+
+  expect(inksBetween(ticked(), { level: '16' }, '1 ■', '4 □')).toEqual([
+    [['1', grey, false], ['■', pick, false], ['Queues', pick, false], ['· Recommended', tag, true]],
+    [['2', grey, false], ['□', grey, false], ['Times', undefined, false], ['· Recommended', tag, true]],
+    [['›', undefined, false], ['3', grey, false], ['■', pick, false], ['Scores', pick, false]],
+    [['4', grey, false], ['□', grey, false], ['None of these', undefined, false]],
+  ])
+})
+
+/** A multi-choice whose words wrap at 39 columns: Claude's pick's tag on a line of its own, the second option's words on two. */
+const WRAPPING = boardAsk(
+  'k1',
+  'Which reports?',
+  { wants: 'multi', options: ['Open tickets by queue', 'Customer satisfaction by the week', 'None of these'], recommended: ['Open tickets by queue'] },
+  NOW - 4 * MIN,
+)
+
+test("a ticked option's words keep the pick's lilac on every line they wrap to, and a ticked pick's ` · Recommended` on a line of its own keeps the tag's tone", () => {
+  const state = pressed(open(board([WRAPPING, OFFICE])), digit(1), digit(2))
+  const [pick, tag, grey] = [{ rgb: PALETTE.pick }, { rgb: PALETTE.pickTag }, { rgb: PALETTE.grey }]
+
+  expect(linesBetween(state, '1 ■', '3 □')).toEqual([
+    '   1 ■ Open tickets by queue',
+    '       · Recommended',
+    '  ›2 ■ Customer satisfaction by the',
+    '       week',
+    '   3 □ None of these',
+  ])
+  expect(inksBetween(state, { level: 'truecolor' }, '1 ■', '3 □')).toEqual([
+    [['1', grey, false], ['■', pick, false], ['Open tickets by queue', pick, false]],
+    [['· Recommended', tag, false]],
+    [['›', undefined, false], ['2', grey, false], ['■', pick, false], ['Customer satisfaction by the', pick, false]],
+    [['week', pick, false]],
+    [['3', grey, false], ['□', grey, false], ['None of these', undefined, false]],
+  ])
 })
 
 test("a single choice, a yes and a words ask draw as before: no box, no focus, no Send line; their digits answer", () => {

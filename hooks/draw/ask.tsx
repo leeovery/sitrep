@@ -153,16 +153,18 @@ const drawOption = (
 ) => {
   const { Text, Button } = d.els
   const variant = isPrimary ? 'primary' : undefined
-  const label = isTicked === undefined ? words : `${boxOf(isTicked)} ${words}`
-  const lead = isTicked === undefined ? [] : [drawBox(d, isTicked), ' ']
-  const tail = isRecommended ? [' ', <Text color={C.recommended}>{RECOMMENDED}</Text>] : []
+  const isBoxed = isTicked !== undefined
+  const label = isBoxed ? `${boxOf(isTicked)} ${words}` : words
 
-  return lead.length + tail.length === 0 ? (
-    <Button key={key} variant={variant} label={label} hotkey={hotkey} onPress={onPress} />
-  ) : (
+  return isBoxed || isRecommended ? (
     <Button key={key} variant={variant} label={label} hotkey={hotkey} onPress={onPress}>
-      {[...lead, words, ...tail]}
+      {isBoxed ? drawBox(d, isTicked) : null}
+      {isBoxed ? ` ${words}` : words}
+      {isRecommended ? ' ' : null}
+      {isRecommended ? <Text color={C.recommended}>{RECOMMENDED}</Text> : null}
     </Button>
+  ) : (
+    <Button key={key} variant={variant} label={label} hotkey={hotkey} onPress={onPress} />
   )
 }
 
@@ -210,17 +212,19 @@ const buttonsFor = (d: Drawing, ask: Ask, standing: Standing, verdict: Verdict, 
         }),
       )
     case 'tick':
-      return options.map((option, i) =>
-        drawOption(d, {
+      return options.map((option, i) => {
+        const isTicked = tickedOn(standing).includes(option)
+
+        return drawOption(d, {
           key: `tick:${key}:${i}`,
           words: option,
-          isPrimary: tickedOn(standing).includes(option),
+          isPrimary: isTicked,
           isRecommended: isRecommended(option),
-          isTicked: tickedOn(standing).includes(option),
+          isTicked,
           hotkey: numbered(first + i),
           onPress: () => d.act.tick(at, option, ask.options ?? []),
-        }),
-      )
+        })
+      })
     case 'answer':
       return drawWrite(d, `answer:${key}`, '✎ Answer', answeringOf(d, at, ask, 'answer'), {
         variant: 'primary',
