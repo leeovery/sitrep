@@ -5,12 +5,12 @@
    Choose which reports the nightly
    export writes
    Asked 4m ago                   ━━ ━
-   1 ☑ Open tickets by queue         ✓
+   1 ■ Open tickets by queue         ✓
        · Recommended
-   2 ☐ Agent response times
+   2 □ Agent response times
        · Recommended
-   3 ☑ Customer satisfaction scores  ✓
-   4 ☐ None of these
+   3 ■ Customer satisfaction scores  ✓
+   4 □ None of these
   ›Send 2
    Sending Open tickets by…  ◑  u undo
  ● Shift schedules        Contoso  26m

@@ -2,6 +2,7 @@ import { expect, test } from './kit'
 import type { Size } from '../cli/panel/cells'
 import { tapsOn } from '../cli/panel/asks'
 import { draw, text } from '../cli/panel/draw'
+import { PALETTE, type Paint } from '../cli/panel/paint'
 import { NAME } from '../cli/panel/line'
 import type { Key, Press } from '../cli/panel/keys'
 import { layoutOf } from '../cli/panel/layout'
@@ -162,33 +163,92 @@ test("a multi-choice's options lead with a box, their words from column 7, Claud
   expect(linesBetween(opened, 'Which reports?', 'x Ignore')).toEqual([
     '   Which reports?',
     '   Asked 4m ago                   ━━ ━',
-    '  ›1 ☐ Queues · Recommended',
-    '   2 ☐ Times · Recommended',
-    '   3 ☐ Scores',
-    '   4 ☐ None of these',
+    '  ›1 □ Queues · Recommended',
+    '   2 □ Times · Recommended',
+    '   3 □ Scores',
+    '   4 □ None of these',
     sendLine('Choose any'),
     '   x Ignore  e Explain  o Open',
   ])
   expect(frameOf(opened).at(-1)).toBe(' 1–4 tick  ←→ ask  esc close')
 })
 
-test("ticked, an option's box is `☑`, and the Send line reads `Send 2`, the count of ticks, in the numbers' column: `Choose any` faint, `Send 2` in the ink, and the boxes empty in grey", () => {
+test("ticked, an option's box is `■`, and the Send line reads `Send 2`, the count of ticks, in the numbers' column: `Choose any` faint, `Send 2` in the ink, and the boxes empty in grey", () => {
   const runsOf = (state: PanelState, glyph: string) =>
     draw(viewIn(state), SIZE, { level: 'none' })
       .flat()
       .filter(run => run.text.includes(glyph))
 
-  expect(linesBetween(ticked(), '1 ☑', 'Send 2')).toEqual([
-    '   1 ☑ Queues · Recommended',
-    '   2 ☐ Times · Recommended',
-    '  ›3 ☑ Scores',
-    '   4 ☐ None of these',
+  expect(linesBetween(ticked(), '1 ■', 'Send 2')).toEqual([
+    '   1 ■ Queues · Recommended',
+    '   2 □ Times · Recommended',
+    '  ›3 ■ Scores',
+    '   4 □ None of these',
     sendLine('Send 2'),
   ])
   expect(runsOf(open(), 'Choose any').map(run => run.pen.faint)).toEqual([true])
   expect(runsOf(ticked(), 'Send 2').map(run => run.pen.faint)).toEqual([undefined])
-  expect(runsOf(ticked(), '☐').every(run => run.pen.faint === true)).toBe(true)
-  expect(runsOf(ticked(), '☑').some(run => run.pen.faint === true)).toBe(false)
+  expect(runsOf(ticked(), '□').every(run => run.pen.faint === true)).toBe(true)
+  expect(runsOf(ticked(), '■').some(run => run.pen.faint === true)).toBe(false)
+})
+
+/** Each run of the frame's lines from the first holding `from` to the first holding `to`, blanks left out: its words and its ink, and whether it is faint. */
+const inksBetween = (state: PanelState, paint: Paint, from: string, to: string) => {
+  const [first, last] = [lineWith(state, from), lineWith(state, to)]
+
+  return draw(viewIn(state), state.size, paint)
+    .slice(first, last + 1)
+    .map(line => line.filter(run => run.text.trim() !== '').map(({ text, pen }) => [text.trim(), pen.fg, pen.faint === true]))
+}
+
+test("colour says what is ticked and nothing else: a ticked option's box and words in the pick's lilac; one not ticked in the ink, recommended or not, its box grey and its ` · Recommended` in the pick tag's tone", () => {
+  const [pick, tag, grey] = [{ rgb: PALETTE.pick }, { rgb: PALETTE.pickTag }, { rgb: PALETTE.grey }]
+
+  expect(inksBetween(ticked(), { level: 'truecolor' }, '1 ■', '4 □')).toEqual([
+    [['1', grey, false], ['■', pick, false], ['Queues', pick, false], ['· Recommended', tag, false]],
+    [['2', grey, false], ['□', grey, false], ['Times', undefined, false], ['· Recommended', tag, false]],
+    [['›', undefined, false], ['3', grey, false], ['■', pick, false], ['Scores', pick, false]],
+    [['4', grey, false], ['□', grey, false], ['None of these', undefined, false]],
+  ])
+})
+
+test("at 16 colours, a ticked option's box and words are the terminal's bright blue, one not ticked has its words in the ink, the tag faint blue either way", () => {
+  const [pick, tag, grey] = [{ ansi: 12 }, { ansi: 4 }, { ansi: 8 }]
+
+  expect(inksBetween(ticked(), { level: '16' }, '1 ■', '4 □')).toEqual([
+    [['1', grey, false], ['■', pick, false], ['Queues', pick, false], ['· Recommended', tag, true]],
+    [['2', grey, false], ['□', grey, false], ['Times', undefined, false], ['· Recommended', tag, true]],
+    [['›', undefined, false], ['3', grey, false], ['■', pick, false], ['Scores', pick, false]],
+    [['4', grey, false], ['□', grey, false], ['None of these', undefined, false]],
+  ])
+})
+
+/** A multi-choice whose words wrap at 39 columns: Claude's pick's tag on a line of its own, the second option's words on two. */
+const WRAPPING = boardAsk(
+  'k1',
+  'Which reports?',
+  { wants: 'multi', options: ['Open tickets by queue', 'Customer satisfaction by the week', 'None of these'], recommended: ['Open tickets by queue'] },
+  NOW - 4 * MIN,
+)
+
+test("a ticked option's words keep the pick's lilac on every line they wrap to, and a ticked pick's ` · Recommended` on a line of its own keeps the tag's tone", () => {
+  const state = pressed(open(board([WRAPPING, OFFICE])), digit(1), digit(2))
+  const [pick, tag, grey] = [{ rgb: PALETTE.pick }, { rgb: PALETTE.pickTag }, { rgb: PALETTE.grey }]
+
+  expect(linesBetween(state, '1 ■', '3 □')).toEqual([
+    '   1 ■ Open tickets by queue',
+    '       · Recommended',
+    '  ›2 ■ Customer satisfaction by the',
+    '       week',
+    '   3 □ None of these',
+  ])
+  expect(inksBetween(state, { level: 'truecolor' }, '1 ■', '3 □')).toEqual([
+    [['1', grey, false], ['■', pick, false], ['Open tickets by queue', pick, false]],
+    [['· Recommended', tag, false]],
+    [['›', undefined, false], ['2', grey, false], ['■', pick, false], ['Customer satisfaction by the', pick, false]],
+    [['week', pick, false]],
+    [['3', grey, false], ['□', grey, false], ['None of these', undefined, false]],
+  ])
 })
 
 test("a single choice, a yes and a words ask draw as before: no box, no focus, no Send line; their digits answer", () => {
@@ -333,11 +393,11 @@ test("⏎ or space on Send holds the options ticked, in the answers' order: thei
 
   expect(held.sending).toEqual({ row: ASKING, session: ASKING, ask: 'k1', wants: 'multi', answer: { words: 'Queues, Scores', ticks: ['Queues', 'Scores'] }, at: NOW })
   expect(pressed(ticked(), DOWN, DOWN, SPACE).sending).toEqual(held.sending)
-  expect(linesBetween(held, '1 ☑', 'Sending')).toEqual([
-    `${'   1 ☑ Queues · Recommended'.padEnd(37)}✓`,
-    '   2 ☐ Times · Recommended',
-    `${'   3 ☑ Scores'.padEnd(37)}✓`,
-    '   4 ☐ None of these',
+  expect(linesBetween(held, '1 ■', 'Sending')).toEqual([
+    `${'   1 ■ Queues · Recommended'.padEnd(37)}✓`,
+    '   2 □ Times · Recommended',
+    `${'   3 ■ Scores'.padEnd(37)}✓`,
+    '   4 □ None of these',
     sendLine('Send 2', '›'),
     '   Sending Queues, Scores  ◔  u undo',
   ])
@@ -451,9 +511,9 @@ const short = (height: number) => open(board([SIX, OFFICE]), { width: 39, height
 test('short of rows, the Send line stays with the answers: the foot gives way first, then the answers from the last, Send under those left', () => {
   const has = (height: number, words: string) => frameOf(short(height)).some(line => line.includes(words))
 
-  expect([has(11, 'x Ignore'), has(11, '6 ☐'), has(11, 'Choose any')]).toEqual([true, true, true])
-  expect([has(10, 'x Ignore'), has(10, '6 ☐'), has(10, 'Choose any')]).toEqual([false, true, true])
-  expect([has(8, '5 ☐'), has(8, '4 ☐'), has(8, 'Choose any')]).toEqual([false, true, true])
+  expect([has(11, 'x Ignore'), has(11, '6 □'), has(11, 'Choose any')]).toEqual([true, true, true])
+  expect([has(10, 'x Ignore'), has(10, '6 □'), has(10, 'Choose any')]).toEqual([false, true, true])
+  expect([has(8, '5 □'), has(8, '4 □'), has(8, 'Choose any')]).toEqual([false, true, true])
   expect(layoutOf(viewIn(short(8)), short(8).size).rows.find(row => row.key === ASKING)?.height).toBe(7)
 })
 
@@ -466,7 +526,7 @@ test('short of rows, the walk passes only the options drawn: from the last drawn
   const onFourth = pressed(short(8), DOWN, DOWN, DOWN)
   const onSend = pressed(short(8), digit(1), DOWN, DOWN, DOWN, DOWN)
 
-  expect(frameOf(short(8)).some(line => line.includes('5 ☐')), 'the fifth not drawn').toBe(false)
+  expect(frameOf(short(8)).some(line => line.includes('5 □')), 'the fifth not drawn').toBe(false)
   expect(focusIn(onFourth)).toBe(3)
   expect(shown(pressed(onFourth, DOWN))).toEqual([YES, 'k1'])
   expect(focusIn(onSend)).toBe(6)
@@ -492,9 +552,9 @@ test('arriving by ↑ short of rows, the focus lands on the last stop drawn: the
   const arrived = pressed(belowLong(), UP)
   const ticked = pressed(arrived, digit(1), DOWN, DOWN, DOWN, DOWN, UP)
 
-  expect(frameOf(arrived).some(line => line.includes('4 ☐')), 'the fourth not drawn').toBe(false)
+  expect(frameOf(arrived).some(line => line.includes('4 □')), 'the fourth not drawn').toBe(false)
   expect(focusIn(arrived)).toBe(2)
-  expect(focusLine(arrived)).toBe('  ›3 ☐ Customer satisfaction by the')
+  expect(focusLine(arrived)).toBe('  ›3 □ Customer satisfaction by the')
   expect(tickedIn(pressed(arrived, SPACE))).toEqual([2])
   expect(focusIn(pressed(arrived, digit(1), DOWN, DOWN, DOWN)), 'Send, past the three drawn').toBe(4)
   expect(shown(pressed(arrived, digit(1), DOWN, DOWN, DOWN, DOWN))).toEqual([YES, 'k1'])
@@ -507,7 +567,7 @@ test('the focus is held by its option\'s words from the moment it lands: opened,
 
   for (const [how, state] of [['opened', open()], ['paged', pressed(open(), RIGHT, LEFT)], ['by ↓', above]] as const) {
     expect(state.asking?.focus, how).toEqual({ option: 'Queues', at: 0 })
-    expect(focusLine(boardedAt(state, charts, 500)), how).toBe('  ›2 ☐ Queues · Recommended')
+    expect(focusLine(boardedAt(state, charts, 500)), how).toBe('  ›2 □ Queues · Recommended')
   }
 })
 
@@ -515,7 +575,7 @@ test('arriving by ↑ with none ticked, the focus holds the last option it lands
   const arrived = pressed(open(), DOWN, DOWN, DOWN, DOWN, UP)
 
   expect(arrived.asking?.focus).toEqual({ option: 'None of these', at: 3 })
-  expect(focusLine(offering(arrived, [...OPTIONS, 'Charts']))).toBe('  ›4 ☐ None of these')
+  expect(focusLine(offering(arrived, [...OPTIONS, 'Charts']))).toBe('  ›4 □ None of these')
 })
 
 /** Help desk redesign's multi-choice offering these options instead, stepped in half a second on. */
@@ -529,14 +589,14 @@ test('the focus holds its option by its words: an edit taking an option away bef
   const edited = offering(onScores, ['Times', 'Scores', 'None of these'])
 
   expect(focusIn(edited)).toBe(1)
-  expect(focusLine(edited)).toBe('  ›2 ☐ Scores')
+  expect(focusLine(edited)).toBe('  ›2 □ Scores')
 })
 
 test('an edit taking the focused option away puts the focus on the nearest stop to where it stood', () => {
   const edited = offering(pressed(open(), DOWN, DOWN), ['Queues', 'Times', 'None of these'])
 
-  expect(focusLine(edited)).toBe('  ›3 ☐ None of these')
-  expect(focusLine(offering(pressed(open(), DOWN, DOWN, DOWN), ['Queues', 'Times']))).toBe('  ›2 ☐ Times · Recommended')
+  expect(focusLine(edited)).toBe('  ›3 □ None of these')
+  expect(focusLine(offering(pressed(open(), DOWN, DOWN, DOWN), ['Queues', 'Times']))).toBe('  ›2 □ Times · Recommended')
 })
 
 test('the focus on Send stays on Send as an edit adds an option', () => {

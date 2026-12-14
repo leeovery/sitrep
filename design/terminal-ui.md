@@ -325,7 +325,7 @@ A row on one line cuts its words short, and says either the session's name or wh
 - **What it writes:** exactly what `sitrep answer` writes, run in the view's process as the command runs (`cli/acts.ts`), as the snooze menu writes `sitrep snooze`'s line: `sitrep answer <ask> <answer> --wants <what it wanted> --session <id>`, or `--ignore` in the answer's place. `--wants` gives what the ask wanted as it was shown, so an ask Claude reshaped since is refused, as the notch's are. The reply goes into the session's inbox, and its window delivers it as "From the board:", as every answer from the board goes.
 - **A refusal,** as an ask answered in its window meanwhile, gives the command's words in the answer line, as a pick's refusals do, and the ask stays.
 
-**A multi-choice ask** (Lee, 1 December 2026; DESIGN.md, "A multi-choice ask"). Each answer leads with a box, `☐`, `☑` once ticked, and a line under them sends them, `Send 2`, the count of ticks. Nothing sends until Send is pressed.
+**A multi-choice ask** (Lee, 1 December 2026; DESIGN.md, "A multi-choice ask"). Each answer leads with a box, `□`, `■` once ticked, and a line under them sends them, `Send 2`, the count of ticks. Nothing sends until Send is pressed.
 
 ```text
  ● Help desk redesign 2              ▿
@@ -333,17 +333,17 @@ A row on one line cuts its words short, and says either the session's name or wh
    Choose which reports the nightly
    export writes
    Asked 4m ago                   ━━ ━
-   1 ☑ Open tickets by queue
+   1 ■ Open tickets by queue
        · Recommended
-   2 ☐ Agent response times
+   2 □ Agent response times
        · Recommended
-  ›3 ☑ Customer satisfaction scores
-   4 ☐ None of these
+  ›3 ■ Customer satisfaction scores
+   4 □ None of these
    Send 2
    x Ignore  e Explain  o Open
 ```
 
-- **The box** stands in column 5, the words from column 7, wrapping there to two lines at most, as an answer's do from column 5. Claude's picks keep the lilac and ` · Recommended`, each, ticked or not; none starts ticked.
+- **The box** stands in column 5, the words from column 7, wrapping there to two lines at most, as an answer's do from column 5. Empty, `□` is grey; ticked, `■` and the option's words take the pick's lilac `#B1B9F9`. An option not ticked has its words in the terminal's ink, Claude's picks among them: colour says what is ticked and nothing else (Lee, 14 December 2026). Claude's picks still come first, each keeping ` · Recommended` in `#9AA2EE`, ticked or not; none starts ticked. Until 14 December 2026 the boxes were `☐` and `☑`, the ticked one in the ink, and Claude's picks' words were lilac whether ticked or not, so on a phone colour told Claude's picks, not the ticks.
 - **The Send line,** under the answers, one thing in the numbers' column, so the focus stands before it as before an option's number: `Choose any`, faint, with nothing ticked, no stop and taking no tap; `Send 2`, the count of ticks, in the terminal's ink once one is. The foot stays under it. Until the live run of 2 December 2026 it read `Choose any` or `2 chosen` at the left and `Send` at the right, ending at column W−2; on a wide terminal the focus then stood far from the Send it pressed, and Lee couldn't tell the last stop was Send, so Send moved to the left and took the count (Lee, 2 December 2026).
 - **The focus,** a `›` in the column before the option's number, bold in the terminal's ink, or before `Send 2`. `↑` `↓` walk the options, then Send once something is ticked, then on to the next row, as the arrows go with the asks open; coming by `↓`, or opening the asks onto the ask, it starts on the first option, coming by `↑` on the last stop.
 - **Its keys:** space or `⏎` ticks or unticks the option with the focus, and presses Send where it has it; a digit ticks or unticks its option and takes the focus there; a tap on an option ticks it, on `Send 2` sends. `⏎` never closes a multi-choice ask's asks: `esc` does. There is no `⌘⏎`: the view reads keys as plain bytes, which carry no ⌘, so Send is the walk's last stop.

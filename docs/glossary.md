@@ -42,7 +42,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **Stopped**: A session at your turn: Claude has stopped and waits for your next message, with no ask waiting. The Mac app shows it in blue, and titles its banner Stopped. The pane has no label for it, and says "your turn there" only when it asks whether to snooze a session.
 
-**tick**: Marking an option of a multi-choice ask as one you want. The option then shows a ticked box, `☑`. A tick sends nothing: Send, or **send to Claude** in the pane, sends every tick as one reply.
+**tick**: Marking an option of a multi-choice ask as one you want. The option then shows a filled box, `■`. A tick sends nothing: Send, or **send to Claude** in the pane, sends every tick as one reply.
 
 **Until it moves**: The snooze choice with no time. It wakes the session when Claude next ends a turn there, or sooner, the way any snooze wakes.
 
