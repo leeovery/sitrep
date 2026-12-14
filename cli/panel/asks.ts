@@ -17,7 +17,7 @@
  *   ` · Recommended` follows its words, or stands on a line of its own
  *   within the two where they leave no room, the words cut before it past
  *   two lines, so it always shows; each of a multi-choice's picks' does.
- * - A multi-choice's option: its box in column 5, `☐`, or `☑` once ticked,
+ * - A multi-choice's option: its box in column 5, `□`, or `■` once ticked,
  *   its words from column 7, wrapped there as an answer's are; the focus,
  *   `›`, in the column before its number, on the stop that has it. Under
  *   the options, the Send line, in the numbers' column: `Choose any` with
@@ -108,7 +108,7 @@ export const ANSWER = NAME + 2
 export const OPTION = ANSWER + 2
 
 /** A multi-choice's option's box: empty, or ticked. */
-export const BOX = { empty: '☐', ticked: '☑' }
+export const BOX = { empty: '□', ticked: '■' }
 
 /** The focus on a multi-choice, in the column before the stop that has it. */
 export const FOCUS = '›'

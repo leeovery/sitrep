@@ -6,14 +6,15 @@
  * words are, where to look, Claude's own record of it, and where Lee's
  * reply stands) and its buttons, by what it wants back: a yes in its own
  * words, its options, those Claude recommends first and marked in their
- * buttons, a multi-choice's each a box to tick, or words, written in the
- * prompt box (DESIGN.md, "Answering an ask"). Any session's asks answer
- * the same way; a reply names the session it goes to. One waiting on Lee
- * offers `? explain` after them, which sends at once, on its own, by the
- * `ui.press` hook; while his explain is in a send of this window's its
- * buttons give way, as for any reply of his, and while one is on its way
- * elsewhere only `? explain` does (DESIGN.md, "Explaining an ask"). While
- * his tick of a multi-choice waits to send, its boxes stay, to tick more.
+ * buttons, a multi-choice's each a box to tick, the ticked ones the
+ * primary, or words, written in the prompt box (DESIGN.md, "Answering an
+ * ask"). Any session's asks answer the same way; a reply names the session
+ * it goes to. One waiting on Lee offers `? explain` after them, which
+ * sends at once, on its own, by the `ui.press` hook; while his explain is
+ * in a send of this window's its buttons give way, as for any reply of
+ * his, and while one is on its way elsewhere only `? explain` does
+ * (DESIGN.md, "Explaining an ask"). While his tick of a multi-choice waits
+ * to send, its boxes stay, to tick more.
  *
  * An ask waiting on Lee offers `snooze` among its buttons, which asks in
  * place until when, and snoozes that ask alone. One snoozed, on its own or
@@ -121,32 +122,47 @@ const RECOMMENDED = '· recommended'
 const primaryOf = (ask: Ask) => ask.recommended?.[0] ?? ask.options?.[0]
 
 /** The box leading a multi-choice's option, by whether Lee ticked it. */
-const box = (isTicked: boolean) => (isTicked ? '☑' : '☐')
+const boxOf = (isTicked: boolean) => (isTicked ? '■' : '□')
 
-/** An option's button: its words, whether it is the primary, and whether Claude recommends it. */
+/** An option's button: its words, whether it is the primary, whether Claude recommends it, and a multi-choice's whether Lee ticked it. */
 type Option = {
   key: string
   words: string
   isPrimary: boolean
   isRecommended: boolean
+  isTicked?: boolean
   hotkey: string | undefined
   onPress: () => void
 }
 
-/** An option's button, its label ending with the word saying so where Claude recommends it: inside the button, so a long label wraps with it. */
+/** A multi-choice's box: filled in the button's own colour once ticked, else empty in grey. */
+const drawBox = (d: Drawing, isTicked: boolean) => {
+  const { Text } = d.els
+
+  return isTicked ? boxOf(true) : <Text color={C.grey}>{boxOf(false)}</Text>
+}
+
+/**
+ * An option's button, led by a multi-choice's box, its label ending with
+ * the word saying so where Claude recommends it: inside the button, so a
+ * long label wraps with it. The label names the control as it reads.
+ */
 const drawOption = (
   d: Drawing,
-  { key, words, isPrimary, isRecommended, hotkey, onPress }: Option,
+  { key, words, isPrimary, isRecommended, isTicked, hotkey, onPress }: Option,
 ) => {
   const { Text, Button } = d.els
   const variant = isPrimary ? 'primary' : undefined
+  const label = isTicked === undefined ? words : `${boxOf(isTicked)} ${words}`
+  const lead = isTicked === undefined ? [] : [drawBox(d, isTicked), ' ']
+  const tail = isRecommended ? [' ', <Text color={C.recommended}>{RECOMMENDED}</Text>] : []
 
-  return isRecommended ? (
-    <Button key={key} variant={variant} label={words} hotkey={hotkey} onPress={onPress}>
-      {words} <Text color={C.recommended}>{RECOMMENDED}</Text>
-    </Button>
+  return lead.length + tail.length === 0 ? (
+    <Button key={key} variant={variant} label={label} hotkey={hotkey} onPress={onPress} />
   ) : (
-    <Button key={key} variant={variant} label={words} hotkey={hotkey} onPress={onPress} />
+    <Button key={key} variant={variant} label={label} hotkey={hotkey} onPress={onPress}>
+      {[...lead, words, ...tail]}
+    </Button>
   )
 }
 
@@ -157,8 +173,9 @@ const tickedOn = ({ queued }: Standing) => (queued?.verdict === 'tick' ? (queued
  * The buttons a verdict puts on an ask, each keyed by the ask's address: one
  * for each option of a single choice, which queues it, and of a
  * multi-choice, a box leading it, which ticks or unticks it in the tick
- * queued on the ask, each Claude recommends the primary. Its answers are
- * numbered on from `first`, how many are drawn before them; its ignore
+ * queued on the ask, each ticked the primary: colour says what is ticked
+ * and nothing else, Claude's picks marked by their word alone. Its answers
+ * are numbered on from `first`, how many are drawn before them; its ignore
  * takes ✕'s key; its explain, drawn last, only while it waits on Lee with
  * no explain of his on its way, takes none.
  */
@@ -196,9 +213,10 @@ const buttonsFor = (d: Drawing, ask: Ask, standing: Standing, verdict: Verdict, 
       return options.map((option, i) =>
         drawOption(d, {
           key: `tick:${key}:${i}`,
-          words: `${box(tickedOn(standing).includes(option))} ${option}`,
-          isPrimary: isRecommended(option),
+          words: option,
+          isPrimary: tickedOn(standing).includes(option),
           isRecommended: isRecommended(option),
+          isTicked: tickedOn(standing).includes(option),
           hotkey: numbered(first + i),
           onPress: () => d.act.tick(at, option, ask.options ?? []),
         }),

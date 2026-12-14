@@ -5,8 +5,8 @@ Some questions take more than one answer, such as which reports a nightly export
 ## Try it
 
 1. In Claude Code, say: "Start a session on Northwind, and ask me which nightly reports to export. I may want several."
-2. Type `/sitrep`, and press the ask title to open it. Each option starts with an empty box, such as `☐ Open tickets by queue`.
-3. Press two options. Their boxes turn to ticked boxes, `☑`, and one reply waits in READY TO SEND.
+2. Type `/sitrep`, and press the ask title to open it. Each option starts with an empty box, such as `□ Open tickets by queue`.
+3. Press two options. They turn lilac and their boxes fill: `■`. One reply then waits in READY TO SEND.
 4. Press **send to Claude**.
 
 Claude reads how many options you ticked, then the list:
@@ -22,7 +22,7 @@ From the board:
 ## What happens
 
 - **A tick sends nothing.** Pressing an option, or its number key, ticks it or unticks it. Sending is a step of its own, after the ticks.
-- **Claude marks the options it recommends, and ticks none.** Those options come first, marked recommended, as on a single-choice ask. You tick each one you want, so you can take two of three.
+- **Claude marks the options it recommends, and ticks none.** Those options come first, marked recommended. In the pane and the terminal view, only the options you tick turn lilac. You tick each one you want, so you can take two of three.
 - **In the pane, your ticks make one reply.** The first tick puts a reply in Ready to send, and each tick after it changes that reply. The boxes stay, so you can tick more. Under the ask, `↺ undo` empties every box, and `✎ comment` adds your words.
 - **In the asks panel and the terminal view, a Send line counts the ticks.** It reads `Choose any` until you tick an option. The asks panel then shows a count, such as `2 chosen`, and Send at the right reads `Send 2`. The terminal view shows only `Send 2`, at the left. After Send, you get two seconds to undo.
 - **The arrow keys walk the options, then Send.** `↓` moves through the options, then to Send once something is ticked, then on to the next row. Space or `⏎` ticks the option you are on, or presses Send. While the asks panel holds the keys, `⌘⏎` sends from any option, once something is ticked.
@@ -48,6 +48,6 @@ For the command, see [The `sitrep` command](cli.md).
 
 ## Related
 
-- [Asks: what waits on you](asks.md)
+- [Asks: what waits on you, in one place](asks.md)
 - [Answering from the board](answering.md)
 - [Same keys, wherever the board shows](keys.md)

@@ -61,7 +61,7 @@ const ticks = async (w: World, ui: Board, id: string, ...options: string[]) => {
 const NOTE = 'Start with the empty states'
 
 /** Every box empty, as the buttons read in their order. */
-const EMPTY = ['☐ Inbox', '☐ Reports', '☐ Settings', '☐ None of these']
+const EMPTY = ['□ Inbox', '□ Reports', '□ Settings', '□ None of these']
 
 /** Each option's button as drawn, by its words, in the order drawn. */
 const boxes = async (w: World, ui: Board, id: string) =>
@@ -80,21 +80,21 @@ const ledgerBeats = (w: World, version = PLUGIN_VERSION) => {
 const lastRow = async (w: World, ui: Board, id: string) =>
   rowsOf(await ui.find({ key: `ask:${w.item(id)}` })).findLast(row => /^[├└]/.test(row))
 
-test("a multi-choice ask offers each option as a box to tick, Claude's picks first and primary, marked recommended in the darker lilac, each on its digit", async ($, on) => {
+test("a multi-choice ask offers each option as an empty box in grey to tick, none primary, Claude's picks first, marked recommended in the darker lilac, each on its digit", async ($, on) => {
   const w = world($, on)
   const { id, ui } = await onPages(w)
   const drawn = await ui.findAll({ type: 'Button' })
   const option = (i: number) => drawn.find(each => each.key === `tick:${w.item(id)}:${i}`)
 
   expect(BUTTONS.map((_, i) => option(i)?.text)).toEqual([
-    '☐ Inbox · recommended',
-    '☐ Reports · recommended',
-    '☐ Settings',
-    '☐ None of these',
+    '□ Inbox · recommended',
+    '□ Reports · recommended',
+    '□ Settings',
+    '□ None of these',
   ])
   expect(BUTTONS.map((_, i) => option(i)?.props.variant)).toEqual([
-    'primary',
-    'primary',
+    undefined,
+    undefined,
     undefined,
     undefined,
   ])
@@ -102,6 +102,12 @@ test("a multi-choice ask offers each option as a box to tick, Claude's picks fir
   expect(
     (await ui.findAll({ type: 'Text', text: '· recommended' })).map(each => each.props.color),
   ).toEqual([C.recommended, C.recommended])
+  expect((await ui.findAll({ type: 'Text', text: '□' })).map(each => each.props.color)).toEqual([
+    C.grey,
+    C.grey,
+    C.grey,
+    C.grey,
+  ])
   expect(drawn.map(each => each.key).filter(key => key?.endsWith(w.item(id)))).toEqual([
     `pick:${w.item(id)}`,
     `comment:${w.item(id)}`,
@@ -118,10 +124,10 @@ test("the first tick queues one tick in Ready to send; each press after ticks or
   await ticks(w, ui, id, NONE)
   expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'tick', ticked: [NONE] }])
   expect(await boxes(w, ui, id)).toEqual([
-    '☐ Inbox',
-    '☐ Reports',
-    '☐ Settings',
-    '☑ None of these',
+    '□ Inbox',
+    '□ Reports',
+    '□ Settings',
+    '■ None of these',
   ])
 
   await ticks(w, ui, id, SETTINGS, INBOX)
@@ -129,10 +135,10 @@ test("the first tick queues one tick in Ready to send; each press after ticks or
     { ...at(w, id), verdict: 'tick', ticked: [INBOX, SETTINGS, NONE] },
   ])
   expect(await boxes(w, ui, id)).toEqual([
-    '☑ Inbox',
-    '☐ Reports',
-    '☑ Settings',
-    '☑ None of these',
+    '■ Inbox',
+    '□ Reports',
+    '■ Settings',
+    '■ None of these',
   ])
 
   await ticks(w, ui, id, SETTINGS)
@@ -141,6 +147,33 @@ test("the first tick queues one tick in Ready to send; each press after ticks or
     '└ → Inbox, None of these · not sent yet ↺ undo ✎ comment',
   )
   expect(await readyRows(ui)).toContain('└ → Inbox, None of these ✎ comment')
+})
+
+test("colour says what is ticked and nothing else: a ticked option is the primary, its filled box in the button's own colour; one not ticked, recommended or not, a plain button, its box empty in grey", async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await onPages(w)
+  const option = async (i: number) =>
+    (await ui.findAll({ type: 'Button' })).find(each => each.key === `tick:${w.item(id)}:${i}`)
+
+  await ticks(w, ui, id, REPORTS, SETTINGS)
+
+  const drawn = await Promise.all(BUTTONS.map((_, i) => option(i)))
+
+  expect(drawn.map(each => each?.text)).toEqual([
+    '□ Inbox · recommended',
+    '■ Reports · recommended',
+    '■ Settings',
+    '□ None of these',
+  ])
+  expect(drawn.map(each => each?.props.variant)).toEqual([undefined, 'primary', 'primary', undefined])
+  expect(await ui.findAll({ type: 'Text', text: '■' })).toEqual([])
+  expect((await ui.findAll({ type: 'Text', text: '□' })).map(each => each.props.color)).toEqual([
+    C.grey,
+    C.grey,
+  ])
+  expect(
+    (await ui.findAll({ type: 'Text', text: '· recommended' })).map(each => each.props.color),
+  ).toEqual([C.recommended, C.recommended])
 })
 
 test('while the tick waits, the ask offers only its boxes: its comment, ignore, explain and snooze give way to the row under it', async ($, on) => {

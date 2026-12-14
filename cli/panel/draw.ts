@@ -21,12 +21,15 @@
  *   terminal's ink, from its number's column to W−2, `✓` at W−2, the band
  *   not under it (round 5); the sending line stands in the foot's place,
  *   and the key line reads `u undo  esc close`.
- * - A multi-choice's option leads with its box, `☐` in grey, `☑` in the
- *   ink once ticked; the focus, `›`, bold in the ink, stands before the
- *   number of the option that has it, or before the Send line's words. The
- *   Send line stands in the numbers' column: `Choose any` faint until one
- *   is ticked, then `Send 2` in the ink. Its digits tick: the key line
- *   reads `1–4 tick`.
+ * - A multi-choice's option leads with its box, `□` in grey, or `■` once
+ *   ticked, its box and words then in the pick's lilac: colour says what
+ *   is ticked and nothing else, an option not ticked in the ink, Claude's
+ *   picks marked by their ` · Recommended` alone (Lee, 14 December 2026).
+ *   A single choice's pick stays in the lilac. The focus, `›`, bold in the
+ *   ink, stands before the number of the option that has it, or before
+ *   the Send line's words. The Send line stands in the numbers' column:
+ *   `Choose any` faint until one is ticked, then `Send 2` in the ink. Its
+ *   digits tick: the key line reads `1–4 tick`.
  * - An empty board, and one not yet read, stand centred in the body's place.
  * - The snooze menu stands under the chosen row, a choice a line, each of
  *   the first nine after its number, the band on the choice picked rather
@@ -88,7 +91,6 @@ const STYLE = {
   otherDot: { tone: 'rule', isMeta: true },
   ring: { tone: 'orange' },
   box: { tone: 'grey', isMeta: true },
-  ticked: { tone: 'ink' },
   chooseAny: { tone: 'rule', isMeta: true },
   send: { tone: 'ink' },
 } satisfies Record<string, Style>
@@ -307,6 +309,15 @@ const hinted = (grid: Grid, pens: Pens, x: number, y: number, hints: readonly Hi
 
 const ANSWER_STYLES: Record<AnswerTag, Style> = { answer: STYLE.answer, pick: STYLE.pick, tag: STYLE.pickTag }
 
+/** An answer's words' style: a single choice's by what they are; a multi-choice's by whether it is ticked, the pick's tag kept either way. */
+const answerStyle = (tag: AnswerTag, option: Option | undefined): Style => {
+  if (option === undefined || tag === 'tag') {
+    return ANSWER_STYLES[tag]
+  }
+
+  return option.isTicked ? STYLE.pick : STYLE.answer
+}
+
 /** The focus, in the column before a stop's first line, where the stop has it. */
 const focused = ({ grid, pens }: Frame, y: number, isFocus: boolean) => {
   if (isFocus) {
@@ -314,16 +325,16 @@ const focused = ({ grid, pens }: Frame, y: number, isFocus: boolean) => {
   }
 }
 
-/** A multi-choice's option's box, on its first line: empty in grey, or ticked in the ink; held, in ink on white. */
+/** A multi-choice's option's box, on its first line: empty in grey, or ticked in the pick's lilac; held, in ink on white. */
 const box = ({ grid, pens }: Frame, y: number, { isTicked }: Option, isHeld: boolean) =>
-  put(grid, ANSWER, y, isTicked ? BOX.ticked : BOX.empty, isHeld ? pens.held : pens.of(isTicked ? STYLE.ticked : STYLE.box))
+  put(grid, ANSWER, y, isTicked ? BOX.ticked : BOX.empty, isHeld ? pens.held : pens.of(isTicked ? STYLE.pick : STYLE.box))
 
 /** An answer's line: its number in grey on its first, for the first nine, a multi-choice's box and focus with it, then its words; held, all in ink on white, the check at its first line's right. */
 const answerLine = (frame: Frame, y: number, line: Extract<AsksLine, { part: 'answer' }>) => {
   const { grid, layout, pens } = frame
   const { option } = line
   const number = line.isFirst && line.index < DIGITS ? String(line.index + 1) : ''
-  const runPen = (tag: AnswerTag) => (line.isHeld ? (tag === 'tag' ? pens.heldTag : pens.held) : pens.of(ANSWER_STYLES[tag]))
+  const runPen = (tag: AnswerTag) => (line.isHeld ? (tag === 'tag' ? pens.heldTag : pens.held) : pens.of(answerStyle(tag, option)))
 
   put(grid, NAME, y, number.padEnd(1), line.isHeld ? pens.held : pens.of(STYLE.meta))
 
