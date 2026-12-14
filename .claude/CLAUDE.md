@@ -2,8 +2,10 @@
 
 sitrep is Lee's board inside Claude Code: a mod (`hooks/`), a pure core
 (`core/`), a CLI (`cli/`), and SitRep, the Mac menu bar app (`app/`).
-`DESIGN.md` is the design and the record of what was decided and proven
-live; read the sections a change touches first.
+`DESIGN.md` is the design as decided and proven live up to 14 December
+2026; read the sections a change touches first. Since then the design
+record is kept with Ledger, in `.ledger/`: new decisions go there only,
+never into `DESIGN.md`.
 
 ## The live plugin
 

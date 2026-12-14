@@ -81,7 +81,7 @@ To see every session, move the pointer onto SitRep's notch, at the left edge of 
 - [The `sitrep` command](docs/cli.md): every command and flag.
 - [Settings, pane by pane](docs/settings.md): every control, with its default.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how the parts fit, and building, testing and releasing SitRep.
-- [DESIGN.md](DESIGN.md): the design record, every decision and why.
+- [DESIGN.md](DESIGN.md): every decision and why, up to 14 December 2026. Later decisions are in [`.ledger/`](.ledger).
 
 ## License
 
