@@ -69,9 +69,6 @@ import {
   type Drawing,
 } from './kit'
 
-const HINT =
-  "Your reply waits in Ready to send. Ignore tells Claude you've seen it and won't act on it. Explain goes at once, for Claude to explain it in the chat."
-
 /** The mark of an ask Lee's send closed. */
 const RESOLVED = { glyph: GLYPH.closed, color: C.ok }
 
@@ -384,23 +381,18 @@ const snoozeButton = (d: Drawing, { key, canSnooze }: Standing) => {
     : []
 }
 
-/** An opened ask's buttons, snooze among them where it can be, and the hint under them. */
+/** An opened ask's buttons, snooze among them where it can be. */
 const drawAnswers = (d: Drawing, ask: Ask, standing: Standing) => {
-  const { Box, Text } = d.els
+  const { Box } = d.els
   const buttons = VERDICTS[ask.wants].reduce<RenderElement[]>(
     (drawn, verdict) => [...drawn, ...buttonsFor(d, ask, standing, verdict, drawn.length)],
     [],
   )
 
   return (
-    <Box flexDirection="column">
-      <Box flexDirection="row" columnGap={1} flexWrap="wrap">
-        {buttons}
-        {snoozeButton(d, standing)}
-      </Box>
-      <Text color={C.grey} italic wrap="wrap">
-        {HINT}
-      </Text>
+    <Box flexDirection="row" columnGap={1} flexWrap="wrap">
+      {buttons}
+      {snoozeButton(d, standing)}
     </Box>
   )
 }
@@ -421,8 +413,8 @@ const drawSnoozing = (d: Drawing, { at, key, offered }: Standing) =>
 /**
  * A multi-choice's options to tick while Lee's tick waits to send, and the
  * tick's reply row under them, undoing it or adding a comment: the rest of
- * its buttons and the hint give way to that row, so the options stay where
- * they stood before the first tick.
+ * its buttons give way to that row, so the options stay where they stood
+ * before the first tick.
  */
 const drawTicks = (d: Drawing, ask: Ask, standing: Standing) => {
   const { Box } = d.els
@@ -438,7 +430,7 @@ const drawTicks = (d: Drawing, ask: Ask, standing: Standing) => {
   )
 }
 
-/** What an opened ask offers in its buttons' place: Snooze's question while it asks it, its options to tick while Lee's tick waits, else its buttons and the hint under them. */
+/** What an opened ask offers in its buttons' place: Snooze's question while it asks it, its options to tick while Lee's tick waits, else its buttons. */
 const drawOffered = (d: Drawing, ask: Ask, standing: Standing) => {
   if (standing.isChoosing && standing.canSnooze) {
     return drawSnoozing(d, standing)

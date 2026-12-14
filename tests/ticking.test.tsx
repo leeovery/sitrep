@@ -92,7 +92,7 @@ const optionsAt = async (w: World, ui: Board, id: string) =>
 const underOptions = async (w: World, ui: Board, id: string) =>
   (await askRows(w, ui, id))[(await optionsAt(w, ui, id)) + 1]
 
-test("a multi-choice ask offers each option as an empty box to tick, in the button's own colour, none primary, Claude's picks first, marked recommended in the darker lilac, each on its digit", async ($, on) => {
+test("a multi-choice ask offers each option as an empty box to tick, in the button's own colour, none primary, Claude's picks first, marked recommended in the darker lilac, each on its digit, no hint under them", async ($, on) => {
   const w = world($, on)
   const { id, ui } = await onPages(w)
   const drawn = await ui.findAll({ type: 'Button' })
@@ -121,6 +121,9 @@ test("a multi-choice ask offers each option as an empty box to tick, in the butt
     `ignore:${w.item(id)}`,
     `explain:${w.item(id)}`,
     `snooze:${w.item(id)}`,
+  ])
+  expect((await askRows(w, ui, id)).slice(1)).toEqual([
+    '[ □ Inbox · recommended ] [ □ Reports · recommended ] [ □ Settings ] [ □ None of these ] [ ✎ comment ] [ ✕ ignore ] [ ? explain ] [ snooze ]',
   ])
 })
 
@@ -196,12 +199,9 @@ test("while the tick waits, the ask offers only its boxes: its comment, ignore, 
     `undo:${w.item(id)}`,
     `rewrite:${w.item(id)}`,
   ])
-  expect(
-    (await ui.findAll({ type: 'Text', text: /Your reply waits in Ready to send/ })).length,
-  ).toBe(0)
 })
 
-test("opened, the first tick moves no option: the tick's row takes the place of the buttons and hint under them, and nothing hangs from the ask's mark", async ($, on) => {
+test("opened, the first tick moves no option: the tick's row is drawn under them, the rest of the buttons giving way to it, and nothing hangs from the ask's mark", async ($, on) => {
   const w = world($, on)
   const { id, ui } = await onPages(w)
   const before = await askRows(w, ui, id)

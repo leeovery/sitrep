@@ -193,17 +193,16 @@ test("a pick-up waiting to be sent is the parked item's last branch, and takes t
   ])
 })
 
-test("an opened ask hangs where and its record from its mark; its buttons and hint come after, at the title's column", async () => {
+test("an opened ask hangs where and its record from its mark; its buttons come after, at the title's column, with no hint under them", async () => {
   const ui = drawnFrom(
     [askOf('k1', { ...REVIEW, where: 'In Paper: page round 1', ref: 'docs/help-desk.md' })],
     { selected: heldItem('k1') },
   )
 
-  expect((await rows(ui, `ask:${heldItem('k1')}`)).slice(1, 5)).toEqual([
+  expect((await rows(ui, `ask:${heldItem('k1')}`)).slice(1)).toEqual([
     '├ In Paper: page round 1',
     '└ see docs/help-desk.md',
     '  [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ] [ ? explain ] [ snooze ]',
-    "  Your reply waits in Ready to send. Ignore tells Claude you've seen it and won't act on it. Explain goes at once, for Claude to explain it in the chat.",
   ])
 })
 
