@@ -305,9 +305,16 @@ const isAnswerable = (ask: Ask, standing: Standing) =>
   (standing.queued === undefined || standing.isTicking) &&
   ask.answerOnItsWay === undefined
 
-/** Whether an opened ask offers its boxes to tick while Lee's tick waits to send: its reply row then stands under them, not in its tree, so the first tick moves no option. */
+/** Whether an opened ask shows Snooze's question in its buttons' place. */
+const isAskingWhen = ({ isChoosing, canSnooze }: Standing) => isChoosing && canSnooze
+
+/**
+ * Whether an opened ask offers its boxes to tick while Lee's tick waits to
+ * send: the tick's row then stands under them, not in the tree, which
+ * stays as it was before the tick, so the first tick moves no option.
+ */
 const isTickingHere = (ask: Ask, standing: Standing) =>
-  standing.isTicking && isAnswerable(ask, standing)
+  standing.isTicking && isAnswerable(ask, standing) && !isAskingWhen(standing)
 
 /** Lee's reply as the branch the ask's row keeps, opened or not: waiting to be sent, or on its way; or, just closed, with Claude. */
 const replyBranch = (d: Drawing, ask: Ask, { queued, sent, isClosed }: Standing) => {
@@ -342,14 +349,16 @@ const commentWords = (ask: Ask, note: string) =>
 
 /**
  * What hangs from an ask's mark: opened, what its words are, where to look,
- * Claude's own record of it in the mark's colour and what Lee commented;
- * then, opened or not, when it wakes while snoozed, Lee's reply, unless it
- * is his tick standing under the boxes (`isTickingHere`), his explain on
- * its way, and Lee writing in the prompt.
+ * Claude's own record of it in the mark's colour and what Lee commented,
+ * until a reply of his stands in the tree; then, opened or not, when it
+ * wakes while snoozed, Lee's reply, unless it is his tick standing under
+ * the boxes (`isTickingHere`), his explain on its way, and Lee writing in
+ * the prompt.
  */
 const branchesOf = (d: Drawing, ask: Ask, color: string, standing: Standing) => {
   const { queued, sent, explained, isOpen, isAnswering, snoozedUntil } = standing
-  const isAnswered = queued !== undefined || sent !== undefined
+  const isReplyHere = !isTickingHere(ask, standing)
+  const isAnswered = isReplyHere && (queued !== undefined || sent !== undefined)
   const commented = isAnswered ? undefined : standingComment(ask)
 
   return shown(
@@ -358,7 +367,7 @@ const branchesOf = (d: Drawing, ask: Ask, color: string, standing: Standing) => 
     isOpen && seeRef(ask.ref, color),
     isOpen && commented !== undefined && commentWords(ask, commented),
     snoozedUntil !== undefined && drawAsleep(d, standing, snoozedUntil),
-    !isTickingHere(ask, standing) && replyBranch(d, ask, standing),
+    isReplyHere && replyBranch(d, ask, standing),
     explained !== undefined && drawOnItsWay(d, ask, explained),
     isAnswering && ANSWERING,
   )
@@ -432,11 +441,11 @@ const drawTicks = (d: Drawing, ask: Ask, standing: Standing) => {
 
 /** What an opened ask offers in its buttons' place: Snooze's question while it asks it, its options to tick while Lee's tick waits, else its buttons. */
 const drawOffered = (d: Drawing, ask: Ask, standing: Standing) => {
-  if (standing.isChoosing && standing.canSnooze) {
+  if (isAskingWhen(standing)) {
     return drawSnoozing(d, standing)
   }
 
-  return standing.isTicking ? drawTicks(d, ask, standing) : drawAnswers(d, ask, standing)
+  return isTickingHere(ask, standing) ? drawTicks(d, ask, standing) : drawAnswers(d, ask, standing)
 }
 
 /** What an opened ask offers (`drawOffered`), at its title's column, a blank row after them unless it is the last ask. */

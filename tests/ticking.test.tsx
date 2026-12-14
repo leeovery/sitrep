@@ -2,6 +2,7 @@ import { expect, test, tier } from './kit'
 import { parseEntries, sessionPaths } from '../core'
 import { TAKEN } from '../hooks/answering'
 import { AROUND_MS } from '../hooks/around'
+import { WATCH_MS } from '../hooks/window'
 import { C } from '../hooks/look'
 import { at, entered } from './answers'
 import { readyRows, rowsOf } from './drawn'
@@ -16,7 +17,7 @@ import {
   W2,
   type Asked,
 } from './data'
-import { multiAsk } from './lines'
+import { delivered, multiAsk, reply } from './lines'
 import { asked, toProject, turnSettled, world, type Board, type World } from './world'
 
 tier('user')
@@ -215,6 +216,48 @@ test("opened, the first tick moves no option: the tick's row is drawn under them
   expect(after.slice(0, options)).toEqual(before.slice(0, options))
   expect(after.slice(options + 1)).toEqual(['→ Reports · not sent yet ↺ undo ✎ comment'])
   expect(await lastRow(w, ui, id)).toBeUndefined()
+})
+
+/** The ask's rows above its options stay as they are, the options on their row, through Lee's first tick and its ↺ undo. */
+const holdsStill = async (w: World, ui: Board, id: string) => {
+  const before = await askRows(w, ui, id)
+  const options = await optionsAt(w, ui, id)
+  const above = before.slice(0, options + 1)
+
+  await ticks(w, ui, id, REPORTS)
+  expect(await optionsAt(w, ui, id)).toBe(options)
+  expect((await askRows(w, ui, id)).slice(0, options)).toEqual(before.slice(0, options))
+  expect(await underOptions(w, ui, id)).toMatch(/^→ Reports · not sent yet/)
+
+  await ui.press({ key: `undo:${w.item(id)}` })
+  expect((await askRows(w, ui, id)).slice(0, options + 1)).toEqual(above)
+}
+
+test("with Lee's comment standing in the tree, the first tick and ↺ undo move no option: the comment stays above the boxes", async ($, on) => {
+  const w = world($, on)
+  const { id, paths, ui } = await onPages(w)
+
+  w.writer(paths)(reply('r1', id, 'comment', { note: 'Looks off' }), delivered('r1'))
+  await w.clock.advance(WATCH_MS)
+  expect(await askRows(w, ui, id)).toContain('└ you commented: “Looks off”. Claude has it.')
+
+  await holdsStill(w, ui, id)
+})
+
+test('with where to look and a ref in the tree, the first tick and ↺ undo move no option', async ($, on) => {
+  const w = world($, on)
+
+  await w.begin()
+
+  const id = await asked(w, { ...PAGES, where: 'In Paper: page round 1', ref: 'docs/pages.md' })
+  const ui = await w.pane()
+
+  expect((await askRows(w, ui, id)).slice(1, 3)).toEqual([
+    '├ In Paper: page round 1',
+    '└ see docs/pages.md',
+  ])
+
+  await holdsStill(w, ui, id)
 })
 
 test("closed, the ask keeps its waiting tick's row hanging from its mark, as any reply's", async ($, on) => {
