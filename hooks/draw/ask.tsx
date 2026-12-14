@@ -14,7 +14,9 @@
  * in a send of this window's its buttons give way, as for any reply of
  * his, and while one is on its way elsewhere only `? explain` does
  * (DESIGN.md, "Explaining an ask"). While his tick of a multi-choice waits
- * to send, its boxes stay, to tick more.
+ * to send, its boxes stay, to tick more, the tick's row under them in the
+ * place of the rest of its buttons, not in its tree, so no option moves;
+ * closed, the row hangs from its mark, as any reply's.
  *
  * An ask waiting on Lee offers `snooze` among its buttons, which asks in
  * place until when, and snoozes that ask alone. One snoozed, on its own or
@@ -66,9 +68,6 @@ import {
   type Block,
   type Drawing,
 } from './kit'
-
-const HINT =
-  "Your reply waits in Ready to send. Ignore tells Claude you've seen it and won't act on it. Explain goes at once, for Claude to explain it in the chat."
 
 /** The mark of an ask Lee's send closed. */
 const RESOLVED = { glyph: GLYPH.closed, color: C.ok }
@@ -135,17 +134,12 @@ type Option = {
   onPress: () => void
 }
 
-/** A multi-choice's box: filled in the button's own colour once ticked, else empty in grey. */
-const drawBox = (d: Drawing, isTicked: boolean) => {
-  const { Text } = d.els
-
-  return isTicked ? boxOf(true) : <Text color={C.grey}>{boxOf(false)}</Text>
-}
-
 /**
  * An option's button, led by a multi-choice's box, its label ending with
  * the word saying so where Claude recommends it: inside the button, so a
- * long label wraps with it. The label names the control as it reads.
+ * long label wraps with it. The label names the control as it reads. The
+ * box is plain text, in the button's own colour: a Text with a colour of
+ * its own turns into a block of that colour under the pointer.
  */
 const drawOption = (
   d: Drawing,
@@ -153,15 +147,11 @@ const drawOption = (
 ) => {
   const { Text, Button } = d.els
   const variant = isPrimary ? 'primary' : undefined
-  const isBoxed = isTicked !== undefined
-  const label = isBoxed ? `${boxOf(isTicked)} ${words}` : words
+  const label = isTicked === undefined ? words : `${boxOf(isTicked)} ${words}`
 
-  return isBoxed || isRecommended ? (
+  return isRecommended ? (
     <Button key={key} variant={variant} label={label} hotkey={hotkey} onPress={onPress}>
-      {isBoxed ? drawBox(d, isTicked) : null}
-      {isBoxed ? ` ${words}` : words}
-      {isRecommended ? ' ' : null}
-      {isRecommended ? <Text color={C.recommended}>{RECOMMENDED}</Text> : null}
+      {label} <Text color={C.recommended}>{RECOMMENDED}</Text>
     </Button>
   ) : (
     <Button key={key} variant={variant} label={label} hotkey={hotkey} onPress={onPress} />
@@ -302,6 +292,30 @@ const standingOf = (d: Drawing, asked: AskedAt) => {
 
 type Standing = ReturnType<typeof standingOf>
 
+/**
+ * Whether an opened ask offers its buttons: one a reply reaches, which Lee
+ * is not answering in the prompt, with nothing of his waiting on it but a
+ * comment or an explain on its way, which bar no answer, or his tick
+ * waiting to send, to which more can be ticked.
+ */
+const isAnswerable = (ask: Ask, standing: Standing) =>
+  standing.isOpen &&
+  !standing.isUnreachable &&
+  !standing.isAnswering &&
+  (standing.queued === undefined || standing.isTicking) &&
+  ask.answerOnItsWay === undefined
+
+/** Whether an opened ask shows Snooze's question in its buttons' place. */
+const isAskingWhen = ({ isChoosing, canSnooze }: Standing) => isChoosing && canSnooze
+
+/**
+ * Whether an opened ask offers its boxes to tick while Lee's tick waits to
+ * send: the tick's row then stands under them, not in the tree, which
+ * stays as it was before the tick, so the first tick moves no option.
+ */
+const isTickingHere = (ask: Ask, standing: Standing) =>
+  standing.isTicking && isAnswerable(ask, standing) && !isAskingWhen(standing)
+
 /** Lee's reply as the branch the ask's row keeps, opened or not: waiting to be sent, or on its way; or, just closed, with Claude. */
 const replyBranch = (d: Drawing, ask: Ask, { queued, sent, isClosed }: Standing) => {
   if (queued !== undefined) {
@@ -335,13 +349,16 @@ const commentWords = (ask: Ask, note: string) =>
 
 /**
  * What hangs from an ask's mark: opened, what its words are, where to look,
- * Claude's own record of it in the mark's colour and what Lee commented;
- * then, opened or not, when it wakes while snoozed, Lee's reply, his
- * explain on its way, and Lee writing in the prompt.
+ * Claude's own record of it in the mark's colour and what Lee commented,
+ * until a reply of his stands in the tree; then, opened or not, when it
+ * wakes while snoozed, Lee's reply, unless it is his tick standing under
+ * the boxes (`isTickingHere`), his explain on its way, and Lee writing in
+ * the prompt.
  */
 const branchesOf = (d: Drawing, ask: Ask, color: string, standing: Standing) => {
   const { queued, sent, explained, isOpen, isAnswering, snoozedUntil } = standing
-  const isAnswered = queued !== undefined || sent !== undefined
+  const isReplyHere = !isTickingHere(ask, standing)
+  const isAnswered = isReplyHere && (queued !== undefined || sent !== undefined)
   const commented = isAnswered ? undefined : standingComment(ask)
 
   return shown(
@@ -350,7 +367,7 @@ const branchesOf = (d: Drawing, ask: Ask, color: string, standing: Standing) => 
     isOpen && seeRef(ask.ref, color),
     isOpen && commented !== undefined && commentWords(ask, commented),
     snoozedUntil !== undefined && drawAsleep(d, standing, snoozedUntil),
-    replyBranch(d, ask, standing),
+    isReplyHere && replyBranch(d, ask, standing),
     explained !== undefined && drawOnItsWay(d, ask, explained),
     isAnswering && ANSWERING,
   )
@@ -373,23 +390,18 @@ const snoozeButton = (d: Drawing, { key, canSnooze }: Standing) => {
     : []
 }
 
-/** An opened ask's buttons, snooze among them where it can be, and the hint under them. */
+/** An opened ask's buttons, snooze among them where it can be. */
 const drawAnswers = (d: Drawing, ask: Ask, standing: Standing) => {
-  const { Box, Text } = d.els
+  const { Box } = d.els
   const buttons = VERDICTS[ask.wants].reduce<RenderElement[]>(
     (drawn, verdict) => [...drawn, ...buttonsFor(d, ask, standing, verdict, drawn.length)],
     [],
   )
 
   return (
-    <Box flexDirection="column">
-      <Box flexDirection="row" columnGap={1} flexWrap="wrap">
-        {buttons}
-        {snoozeButton(d, standing)}
-      </Box>
-      <Text color={C.grey} italic wrap="wrap">
-        {HINT}
-      </Text>
+    <Box flexDirection="row" columnGap={1} flexWrap="wrap">
+      {buttons}
+      {snoozeButton(d, standing)}
     </Box>
   )
 }
@@ -407,24 +419,33 @@ const drawSnoozing = (d: Drawing, { at, key, offered }: Standing) =>
     { key: `snooze-no:${key}`, hotkey: HOTKEY.snooze, onPress: () => d.act.select(key) },
   )
 
-/** A multi-choice's options to tick while Lee's tick waits to send: the rest of its buttons give way to the tick, as to any reply queued, its row under the ask undoing it or adding a comment. */
+/**
+ * A multi-choice's options to tick while Lee's tick waits to send, and the
+ * tick's reply row under them, undoing it or adding a comment: the rest of
+ * its buttons give way to that row, so the options stay where they stood
+ * before the first tick.
+ */
 const drawTicks = (d: Drawing, ask: Ask, standing: Standing) => {
   const { Box } = d.els
+  const { queued } = standing
 
   return (
-    <Box flexDirection="row" columnGap={1} flexWrap="wrap">
-      {buttonsFor(d, ask, standing, 'tick', 0)}
+    <Box flexDirection="column">
+      <Box flexDirection="row" columnGap={1} flexWrap="wrap">
+        {buttonsFor(d, ask, standing, 'tick', 0)}
+      </Box>
+      {queued !== undefined && drawQueued(d, ask, queued)}
     </Box>
   )
 }
 
-/** What an opened ask offers in its buttons' place: Snooze's question while it asks it, its options to tick while Lee's tick waits, else its buttons and the hint under them. */
+/** What an opened ask offers in its buttons' place: Snooze's question while it asks it, its options to tick while Lee's tick waits, else its buttons. */
 const drawOffered = (d: Drawing, ask: Ask, standing: Standing) => {
-  if (standing.isChoosing && standing.canSnooze) {
+  if (isAskingWhen(standing)) {
     return drawSnoozing(d, standing)
   }
 
-  return standing.isTicking ? drawTicks(d, ask, standing) : drawAnswers(d, ask, standing)
+  return isTickingHere(ask, standing) ? drawTicks(d, ask, standing) : drawAnswers(d, ask, standing)
 }
 
 /** What an opened ask offers (`drawOffered`), at its title's column, a blank row after them unless it is the last ask. */
@@ -437,19 +458,6 @@ const drawButtons = (d: Drawing, ask: Ask, standing: Standing, isLast: boolean) 
     </Box>
   )
 }
-
-/**
- * Whether an opened ask offers its buttons: one a reply reaches, which Lee
- * is not answering in the prompt, with nothing of his waiting on it but a
- * comment or an explain on its way, which bar no answer, or his tick
- * waiting to send, to which more can be ticked.
- */
-const isAnswerable = (ask: Ask, standing: Standing) =>
-  standing.isOpen &&
-  !standing.isUnreachable &&
-  !standing.isAnswering &&
-  (standing.queued === undefined || standing.isTicking) &&
-  ask.answerOnItsWay === undefined
 
 /** An ask's mark: ticked once Lee's send closed it, faint where no reply can reach it, quieted while snoozed, else its ● as it stands in the pulse. */
 const markOf = (d: Drawing, ask: Ask, { isClosed, isUnreachable, snoozedUntil }: Standing) => {

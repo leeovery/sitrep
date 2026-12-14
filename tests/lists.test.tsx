@@ -255,7 +255,7 @@ test('a reply waiting on an ask not opened, or on its way, still hangs from it, 
   await pressed
 })
 
-test('an opened ask has a blank row after its buttons and hint, so the next ask does not run into them', async () => {
+test('an opened ask has a blank row after its buttons, so the next ask does not run into them', async () => {
   const rows = await rowsAt(
     { lines: minutely(...reviewLines('Review round 1', 'Review round 2')), now: T0 + 2 * MIN },
     { selected: heldItem('k2') },
@@ -266,7 +266,6 @@ test('an opened ask has a blank row after its buttons and hint, so the next ask 
     ' ● Review round 2 1m',
     ' └ In Paper: page round 2',
     '   [ ✓ Approve ] [ ✎ comment ] [ ✕ ignore ] [ ? explain ] [ snooze ]',
-    "   Your reply waits in Ready to send. Ignore tells Claude you've seen it and won't act on it. Explain goes at once, for Claude to explain it in the chat.",
     '',
     ' ● Review round 1 2m',
   ])
