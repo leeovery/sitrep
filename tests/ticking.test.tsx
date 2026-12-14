@@ -76,11 +76,23 @@ const ledgerBeats = (w: World, version = PLUGIN_VERSION) => {
   w.beat(LEDGER.id, { writer: W2, attachedAt: now, seenAt: now, version })
 }
 
-/** The ask's last row hanging from its mark: where Lee's reply stands, while one does. */
-const lastRow = async (w: World, ui: Board, id: string) =>
-  rowsOf(await ui.find({ key: `ask:${w.item(id)}` })).findLast(row => /^[├└]/.test(row))
+/** The ask as the rows it draws, each trimmed. */
+const askRows = async (w: World, ui: Board, id: string) =>
+  rowsOf(await ui.find({ key: `ask:${w.item(id)}` })).map(row => row.trim())
 
-test("a multi-choice ask offers each option as an empty box in grey to tick, none primary, Claude's picks first, marked recommended in the darker lilac, each on its digit", async ($, on) => {
+/** The ask's last row hanging from its mark: where Lee's reply stands, while one does there. */
+const lastRow = async (w: World, ui: Board, id: string) =>
+  (await askRows(w, ui, id)).findLast(row => /^[├└]/.test(row))
+
+/** Where the options' row stands among the ask's rows: the first led by a box. */
+const optionsAt = async (w: World, ui: Board, id: string) =>
+  (await askRows(w, ui, id)).findIndex(row => /^\[ [□■] /.test(row))
+
+/** The row drawn under the options of an opened ask: while a tick waits, where Lee's reply stands. */
+const underOptions = async (w: World, ui: Board, id: string) =>
+  (await askRows(w, ui, id))[(await optionsAt(w, ui, id)) + 1]
+
+test("a multi-choice ask offers each option as an empty box to tick, in the button's own colour, none primary, Claude's picks first, marked recommended in the darker lilac, each on its digit", async ($, on) => {
   const w = world($, on)
   const { id, ui } = await onPages(w)
   const drawn = await ui.findAll({ type: 'Button' })
@@ -102,12 +114,7 @@ test("a multi-choice ask offers each option as an empty box in grey to tick, non
   expect(
     (await ui.findAll({ type: 'Text', text: '· recommended' })).map(each => each.props.color),
   ).toEqual([C.recommended, C.recommended])
-  expect((await ui.findAll({ type: 'Text', text: '□' })).map(each => each.props.color)).toEqual([
-    C.grey,
-    C.grey,
-    C.grey,
-    C.grey,
-  ])
+  expect(await ui.findAll({ type: 'Text', text: /□/ })).toEqual([])
   expect(drawn.map(each => each.key).filter(key => key?.endsWith(w.item(id)))).toEqual([
     `pick:${w.item(id)}`,
     `comment:${w.item(id)}`,
@@ -143,13 +150,13 @@ test("the first tick queues one tick in Ready to send; each press after ticks or
 
   await ticks(w, ui, id, SETTINGS)
   expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'tick', ticked: [INBOX, NONE] }])
-  expect(await lastRow(w, ui, id)).toBe(
-    '└ → Inbox, None of these · not sent yet ↺ undo ✎ comment',
+  expect(await underOptions(w, ui, id)).toBe(
+    '→ Inbox, None of these · not sent yet ↺ undo ✎ comment',
   )
   expect(await readyRows(ui)).toContain('└ → Inbox, None of these ✎ comment')
 })
 
-test("colour says what is ticked and nothing else: a ticked option is the primary, its filled box in the button's own colour; one not ticked, recommended or not, a plain button, its box empty in grey", async ($, on) => {
+test("colour says what is ticked and nothing else: a ticked option is the primary, one not ticked, recommended or not, a plain button, each box drawn in the button's own colour, so none turns into a block of its own under the pointer", async ($, on) => {
   const w = world($, on)
   const { id, ui } = await onPages(w)
   const option = async (i: number) =>
@@ -166,17 +173,13 @@ test("colour says what is ticked and nothing else: a ticked option is the primar
     '□ None of these',
   ])
   expect(drawn.map(each => each?.props.variant)).toEqual([undefined, 'primary', 'primary', undefined])
-  expect(await ui.findAll({ type: 'Text', text: '■' })).toEqual([])
-  expect((await ui.findAll({ type: 'Text', text: '□' })).map(each => each.props.color)).toEqual([
-    C.grey,
-    C.grey,
-  ])
+  expect(await ui.findAll({ type: 'Text', text: /[□■]/ })).toEqual([])
   expect(
     (await ui.findAll({ type: 'Text', text: '· recommended' })).map(each => each.props.color),
   ).toEqual([C.recommended, C.recommended])
 })
 
-test('while the tick waits, the ask offers only its boxes: its comment, ignore, explain and snooze give way to the row under it', async ($, on) => {
+test("while the tick waits, the ask offers only its boxes: its comment, ignore, explain and snooze give way to the tick's row, drawn after them", async ($, on) => {
   const w = world($, on)
   const { id, ui } = await onPages(w)
 
@@ -189,10 +192,53 @@ test('while the tick waits, the ask offers only its boxes: its comment, ignore, 
 
   expect(keys).toEqual([
     `pick:${w.item(id)}`,
+    ...BUTTONS.map(option => tickKey(w, id, option)),
     `undo:${w.item(id)}`,
     `rewrite:${w.item(id)}`,
-    ...BUTTONS.map(option => tickKey(w, id, option)),
   ])
+  expect(
+    (await ui.findAll({ type: 'Text', text: /Your reply waits in Ready to send/ })).length,
+  ).toBe(0)
+})
+
+test("opened, the first tick moves no option: the tick's row takes the place of the buttons and hint under them, and nothing hangs from the ask's mark", async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await onPages(w)
+  const before = await askRows(w, ui, id)
+  const options = await optionsAt(w, ui, id)
+
+  await ticks(w, ui, id, REPORTS)
+
+  const after = await askRows(w, ui, id)
+
+  expect(await optionsAt(w, ui, id)).toBe(options)
+  expect(after.slice(0, options)).toEqual(before.slice(0, options))
+  expect(after.slice(options + 1)).toEqual(['→ Reports · not sent yet ↺ undo ✎ comment'])
+  expect(await lastRow(w, ui, id)).toBeUndefined()
+})
+
+test("closed, the ask keeps its waiting tick's row hanging from its mark, as any reply's", async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await onPages(w)
+
+  await ticks(w, ui, id, REPORTS)
+  await ui.press({ key: `pick:${w.item(id)}` })
+
+  expect(await boxes(w, ui, id)).toEqual([])
+  expect(await lastRow(w, ui, id)).toBe('└ → Reports · not sent yet ↺ undo ✎ comment')
+})
+
+test("while Lee writes a comment on his tick in the prompt, the boxes give way and the tick's row hangs from the ask's mark", async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await onPages(w)
+
+  await ticks(w, ui, id, REPORTS)
+  await ui.press({ key: `rewrite:${w.item(id)}` })
+
+  expect(await boxes(w, ui, id)).toEqual([])
+  expect((await askRows(w, ui, id)).filter(row => /^[├└]/.test(row))[0]).toMatch(
+    /^├ → Reports · not sent yet/,
+  )
 })
 
 test('unticking the last takes the tick out of Ready to send, every box empty again', async ($, on) => {
@@ -243,8 +289,8 @@ test('✎ comment on a queued tick has the next Enter go with it, as its note, a
   expect(w.state.queue).toEqual([
     { ...at(w, id), verdict: 'tick', ticked: [SETTINGS], note: NOTE },
   ])
-  expect(await lastRow(w, ui, id)).toBe(
-    `└ → Settings, with a comment: “${NOTE}” · not sent yet ↺ undo ✎ edit`,
+  expect(await underOptions(w, ui, id)).toBe(
+    `→ Settings, with a comment: “${NOTE}” · not sent yet ↺ undo ✎ edit`,
   )
 
   await ticks(w, ui, id, INBOX)
@@ -286,6 +332,7 @@ test('a tick in a send held for Claude\'s turn is frozen: the boxes give way to 
   expect(w.state.inFlight).toMatchObject({ isHeld: true })
   expect(await boxes(w, ui, id)).toEqual([])
   expect(await lastRow(w, ui, id)).toBe('└ → Reports · on its way')
+  expect((await askRows(w, ui, id)).filter(row => row.includes('→ Reports'))).toHaveLength(1)
 
   await turnSettled(w)
   expect(w.state.board?.asks[0]?.state).toBe('closed')
@@ -330,8 +377,8 @@ test("Claude's edit to the options keeps the ticks on options still there, in th
   await ticks(w, ui, id, INBOX, SETTINGS, REPORTS)
   await w.call('edit', { item: id, options: [REPORTS, 'Billing', INBOX] })
   expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'tick', ticked: [REPORTS, INBOX] }])
-  expect(await lastRow(w, ui, id)).toBe(
-    '└ → Reports, Inbox · not sent yet ↺ undo ✎ comment',
+  expect(await underOptions(w, ui, id)).toBe(
+    '→ Reports, Inbox · not sent yet ↺ undo ✎ comment',
   )
 
   await w.call('edit', { item: id, options: ['Billing', 'Help'] })
@@ -350,7 +397,7 @@ test('an edit leaving a tick with a comment none of its options keeps it queued 
   await w.call('edit', { item: id, options: ['Billing', 'Help'] })
 
   expect(w.state.queue).toEqual([commented])
-  expect(await lastRow(w, ui, id)).toMatch(/^└ → Inbox, Reports, with a comment/)
+  expect(await underOptions(w, ui, id)).toMatch(/^→ Inbox, Reports, with a comment/)
 
   await ui.press({ key: `tick:${w.item(id)}:0` })
   expect(w.state.queue).toEqual([{ ...commented, ticked: ['Billing'] }])
