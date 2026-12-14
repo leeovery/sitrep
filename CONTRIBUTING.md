@@ -1,6 +1,6 @@
 # Contributing to SitRep
 
-SitRep is four parts under one version: the mod (`hooks/`), which runs in every Claude Code window; a pure core (`core/`); a Bun CLI (`cli/`); and the Mac app (`app/`, a Swift package with no Xcode project). [DESIGN.md](DESIGN.md) is the design, and the record of what was decided and proven live: read the sections a change touches first.
+SitRep is four parts under one version: the mod (`hooks/`), which runs in every Claude Code window; a pure core (`core/`); a Bun CLI (`cli/`); and the Mac app (`app/`, a Swift package with no Xcode project). [DESIGN.md](DESIGN.md) is the design as decided and proven live up to 14 December 2026: read the sections a change touches first. Decisions since then are kept with Ledger, in [`.ledger/`](.ledger).
 
 ## How it works
 
