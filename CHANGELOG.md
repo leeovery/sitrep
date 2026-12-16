@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.5] - 2026-12-16
+
+Claude now starts a session for each piece of work instead of reusing the project's session.
+
+🔧 Changed
+- Claude starts a new session for new work and when a window moves on, rather than joining another session in the same project — the guide and the start and join tools now say so.
+- Session ids are recorded beside the piece of work they belong to, never as the project's session.
+- Starting a session in a window that already holds one now tells Claude to post to it only while the work is that session's, and to start a new session for new work.
+- Joining a session that other live windows are on now goes through and tells Claude so, so it can start its own session if its work is new.
+
 ## [0.14.4] - 2026-12-14
 
 🔧 Changed
