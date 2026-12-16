@@ -32,6 +32,7 @@ import {
   editSpokenTo,
   onBoardText,
   reopenedText,
+  sharedText,
   spokenTo,
   startText,
   summarise,
@@ -172,12 +173,14 @@ test("a board message's lines, each way it leaves an ask, name no person and gue
   expect(message).not.toMatch(PERSON)
 })
 
-test('the narration line, either way, and a reopened session, either finisher, name the user and no pronoun', () => {
+test('the narration line, either way, a reopened session, either finisher, and the other windows a join finds, one or several, name the user and no pronoun', () => {
   const lines = [
     summarisedLine(['Merged it.']),
     summarisedLine(['']),
     reopenedText({ who: 'lee', by: W1, at: T0 }),
     reopenedText({ who: 'claude', by: W1, at: T0, reason: 'Shipped' }),
+    sharedText(1),
+    sharedText(2),
   ]
 
   expect(lines[2]).toBe('It had been finished by the user; joining it reopened it.')

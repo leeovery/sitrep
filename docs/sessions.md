@@ -1,6 +1,6 @@
 # Sessions outlive their windows
 
-A session is one line of work with Claude, kept on the board. It keeps its status, history and asks after a `/clear`, and in a new Claude Code window the next day. Claude joins it again by its id. You can also move a session to another project, finish it, and find it later among old sessions.
+A session is the board's record of one piece of work with Claude. It keeps its status, history and asks after a `/clear`, and in a new Claude Code window the next day. Claude joins it again by its id. You can also move a session to another project, finish it, and find it later among old sessions.
 
 ## Try it
 
@@ -21,7 +21,7 @@ A session is one line of work with Claude, kept on the board. It keeps its statu
 ## Good to know
 
 - **You can finish a session no window runs.** Open it in the pane, and press `✓ finish this session` at its foot. The pane asks `Finish Invoice ledger? Its open asks stop counting.` Press `yes, finish it`. To finish a session a window runs, tell Claude in that window.
-- **Claude lists only current sessions.** An old session is not in the list Claude starts with, so naming it finds nothing. Claude can still join it by an id recorded in the project's own notes, and a finished session then opens again.
+- **Claude lists only current sessions.** An old session is not in the list Claude starts with, so naming it finds nothing. Claude can still join it by an id recorded beside that work in the project's notes, and a finished session then opens again.
 - **An old session is finished, or idle.** Idle means over 7 days since it last changed, with no window and nothing waiting on you. A session with an ask waiting never becomes an old session, however long it waits.
 - **Two ids, two jobs.** The board gives each session an id, such as `sr-nw0001`, which never changes. Claude Code has its own session id, which names one conversation and changes on `/clear`. The pane and the Mac app never show the session id, but the `sitrep` command does.
 

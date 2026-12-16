@@ -31,12 +31,15 @@ import {
   editSpokenTo,
   folderKey,
   handsBack,
+  isFilled,
   itemTitle,
   metaText,
   newSessionId,
+  othersLive,
   projectNamed,
   quotedAnd,
   reopenedText,
+  sharedText,
   withId,
   withParkId,
   WANTS,
@@ -494,13 +497,13 @@ const reopening = async (host: Host, session: Session) => {
 
   const reopened = await postKnown(host, session, [UNFINISH])
 
-  return { session: reopened ?? session, said: ` ${reopenedText(session.finished)}` }
+  return { session: reopened ?? session, said: reopenedText(session.finished) }
 }
 
 const start: Tool<'start'> = {
   spec: spec(
     'start',
-    `Start a session on the sitrep board, where ${USER.name} sees where each session stands and what is waiting, in the project it is on: the one being discussed, not the folder this window started in. A project on the board whose name matches, case, spaces and punctuation aside, takes it; else a new project is made. Returns the session id: record it wherever the project tracks the work (design doc, plan, memory), so a later window can join it.`,
+    `Start a session on the sitrep board, where ${USER.name} sees where each session stands and what is waiting, in the project it is on: the one being discussed, not the folder this window started in. A project on the board whose name matches, case, spaces and punctuation aside, takes it; else a new project is made. Each session is for one piece of work: start one for new work even when its project has a session open. Returns the session id: record it beside this piece of work (its plan, spec, handoff or line in the project's notes), never as the project's session, so a later window carrying on this work can join it.`,
     { name: NAME, summary: SUMMARY, project: PROJECT, directory: DIRECTORY },
     ['name', 'summary', 'project'],
   ),
@@ -544,7 +547,7 @@ const start: Tool<'start'> = {
     }
 
     return {
-      result: `Started ${meta.name} as ${id}, in ${destination.said}. Record ${id} wherever the project tracks this work, so a later window can join it.`,
+      result: `Started ${meta.name} as ${id}, in ${destination.said}. Record ${id} beside this piece of work, never as the project's session, so a later window carrying on this work can join it.`,
     }
   },
 }
@@ -552,7 +555,7 @@ const start: Tool<'start'> = {
 const join: Tool<'join'> = {
   spec: spec(
     'join',
-    'Join a session on the sitrep board by its id: after a /clear, or from a second window. A resumed conversation takes its session up again by itself. Joining a finished session reopens it. Returns the board as it stands.',
+    'Join a session on the sitrep board by its id, to carry on the piece of work it is for: after a /clear, or in another window opened to carry that work on. Never for new work, even in the same project: start a session for that. A resumed conversation takes its session up again by itself. Joining a finished session reopens it. Returns the board as it stands.',
     { session: text('The session id: sr- and six characters.') },
     ['session'],
   ),
@@ -580,9 +583,15 @@ const join: Tool<'join'> = {
 
     const joined = await reopening(host, session)
     const board = await markSeen(host, joined.session)
+    const said = [
+      `Joined ${session.status.name} (${id}).`,
+      joined.said,
+      sharedText(othersLive(session.presence, writer, attachedAt)),
+      'Correct anything on it that is stale against what you know.',
+    ]
 
     return {
-      result: `Joined ${session.status.name} (${id}).${joined.said} Correct anything on it that is stale against what you know. The board as it stands:\n${board}`,
+      result: `${said.filter(isFilled).join(' ')} The board as it stands:\n${board}`,
       names: joined.session.status.name,
     }
   },

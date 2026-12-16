@@ -94,7 +94,7 @@ test("the conversation's first message lists the current sessions by project and
   expect(block?.text).toContain('- Northwind: sr-cccccc "Invoice ledger"')
   expect(block?.text).not.toContain('sr-dddddd')
   expect(block?.text).toContain('This window already holds sr-bbbbbb (Help desk redesign)')
-  expect(block?.text).toContain('join it by its id with the sitrep join tool')
+  expect(block?.text).toContain('Join a session, by its id with the sitrep join tool')
 })
 
 test('the first message counts an ask whose answer from Lee is on its way as waiting on Lee: Claude has not been told the answer', async ($, on) => {
@@ -132,7 +132,9 @@ test('a session started in this conversation is listed, held, at the next conver
 
   const [block] = await firstMessage($)
 
-  expect(block?.text).toContain(`(${HELP_DESK.name}): post to its board as you go.`)
+  expect(block?.text).toContain(
+    `(${HELP_DESK.name}): post to its board while the work is that session's; for a new piece of work, start a session.`,
+  )
 })
 
 test('an in-process /resume takes up the session the resumed conversation was last seen in, though $.session.id() still names the last', async ($, on) => {

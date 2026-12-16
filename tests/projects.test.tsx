@@ -74,7 +74,7 @@ test('start makes a new project of the name given, keyed by its slug, whatever f
   const id = startedId(answer)
 
   expect(answer.result).toBe(
-    `Started sitrep as ${id}, in a new project, SitRep. Record ${id} wherever the project tracks this work, so a later window can join it.`,
+    `Started sitrep as ${id}, in a new project, SitRep. Record ${id} beside this piece of work, never as the project's session, so a later window carrying on this work can join it.`,
   )
   expect(fileIn(w, 'sitrep')).toEqual({ name: 'SitRep', created: T0, by: W1 })
   expect(parseMeta(w.text(sessionPaths(ROOT, folderKey('sitrep'), id).meta))).toMatchObject({

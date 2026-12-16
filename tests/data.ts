@@ -45,6 +45,26 @@ export const PLUGIN_VERSION = '0.2.0'
 /** A name, or a guess at a pronoun, where a text Claude reads names the person the board is for "the user". */
 export const PERSON = /\b(Lee|he|him|his|she|her|hers)\b/i
 
+/**
+ * The phrases Claude's texts may say "piece of work" in: a session is for a
+ * piece of work, never one. Before it became a session the board's own thing
+ * was called a piece of work (DESIGN.md, 19 Oct 2026), so any other use is
+ * that old name come back.
+ */
+const PIECE_PHRASES = [
+  'for one piece of work',
+  'its own piece of work',
+  'a new piece of work',
+  'this piece of work',
+  'the piece of work it is for',
+]
+
+/** Each "piece of work" a text says outside the phrases allowed it: none in a text that calls the board's thing a session. */
+export const boardPieces = (text: string) =>
+  PIECE_PHRASES.reduce((left, phrase) => left.replaceAll(phrase, ''), text).match(
+    /\bpieces? of work\b/gi,
+  ) ?? []
+
 /** Where sitrep keeps its folder, as `XDG_STATE_HOME` names it, and that folder. */
 export const STATE_HOME = '/state'
 export const ROOT = `${STATE_HOME}/sitrep`

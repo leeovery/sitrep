@@ -36,6 +36,6 @@ The sounds are the alert sounds of macOS, Basso to Tink. Choosing one plays it. 
 
 ## Related
 
-- [Asks: what waits on you](asks.md)
+- [Asks: what waits on you, in one place](asks.md)
 - [The edge of your screen](notch.md)
 - [Settings, pane by pane](settings.md)

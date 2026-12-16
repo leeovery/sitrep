@@ -6,12 +6,14 @@ import {
   parseProject,
   projectPaths,
   sessionPaths,
+  STALE_MS,
   type Body,
 } from '../core'
 import { AROUND_MS } from '../hooks/around'
 import { SPECS } from '../hooks/tools'
 import { WATCH_MS } from '../hooks/window'
 import {
+  boardPieces,
   ELSEWHERE,
   GO,
   HELP_DESK,
@@ -27,6 +29,7 @@ import {
   T0,
   W1,
   W2,
+  W3,
 } from './data'
 import { choiceAsk, delivered, file, finish, kindAsk, oldNote, park, reply, yesAsk } from './lines'
 import { asked, CONVERSATION, postedId, PROMPT, startedId, world, type World } from './world'
@@ -59,11 +62,12 @@ test("a window's start registers every tool, each schema loaded up front", async
   expect(w.registered).toEqual(TOOLS.map(name => ({ name, isDeferred: false })))
 })
 
-test("Claude's tools speak of sessions, never pieces of work, and join takes the session's id", () => {
+test("Claude's tools call the board's thing a session, never a piece of work, and join takes the session's id", () => {
   const join = SPECS.find(spec => spec.name === 'join')
 
   expect(join?.inputSchema).toMatchObject({ properties: { session: {} }, required: ['session'] })
-  expect(JSON.stringify(SPECS)).not.toMatch(/\bpieces? of work\b|\bwork ids?\b/i)
+  expect(boardPieces(JSON.stringify(SPECS)), 'a session is for a piece of work, never one').toEqual([])
+  expect(JSON.stringify(SPECS)).not.toMatch(/\bwork ids?\b/i)
 })
 
 test("Claude's tools name the person they are for the user, as Claude Code does, and guess at no pronoun", () => {
@@ -135,8 +139,9 @@ test('start files the session under the project it names, attaches the window an
   const paths = sessionPaths(ROOT, PROJECT.key, id)
 
   expect(answer.result).toBe(
-    `Started Help desk redesign as ${id}, in a new project, Northwind. Record ${id} wherever the project tracks this work, so a later window can join it.`,
+    `Started Help desk redesign as ${id}, in a new project, Northwind. Record ${id} beside this piece of work, never as the project's session, so a later window carrying on this work can join it.`,
   )
+  expect(boardPieces(String(answer.result)), 'a session is for a piece of work, never one').toEqual([])
   expect(parseProject(w.text(projectPaths(ROOT, PROJECT.key).file))?.name).toBe('Northwind')
   expect(parseMeta(w.text(paths.meta))).toEqual({
     id,
@@ -987,6 +992,96 @@ test('join reopens a finished session, saying who had finished it and why', asyn
 
   expect(String((await w.call('join', { session: 'sr-cccccc' })).result)).toContain(
     'It had been finished by Claude (Shipped); joining it reopened it.',
+  )
+})
+
+/** What a join onto a session other live windows are on says of them. */
+const SHARED_ONE =
+  "Another window is on this session now: carry on here only if your work is that window's; if it is new, start a session of your own."
+
+test('a join onto a session another live window is on goes through, saying so before the rest', async ($, on) => {
+  const w = world($, on)
+  const lobby = w.elsewhere({ ...META, id: 'sr-bbbbbb', name: 'Lobby', by: W2 })
+
+  lobby.beat()
+  await $.session.start(CONVERSATION)
+
+  const joined = await w.call('join', { session: 'sr-bbbbbb' })
+
+  expect(String(joined.result)).toStartWith(
+    `Joined Lobby (sr-bbbbbb). ${SHARED_ONE} Correct anything on it that is stale against what you know. The board as it stands:\n`,
+  )
+  expect(w.state.attachment).toMatchObject({ session: 'sr-bbbbbb' })
+})
+
+test('a join onto a session several other live windows are on counts them', async ($, on) => {
+  const w = world($, on)
+  const lobby = w.elsewhere({ ...META, id: 'sr-bbbbbb', name: 'Lobby', by: W2 })
+
+  lobby.beat()
+  w.beat('sr-bbbbbb', { writer: W3, attachedAt: T0, seenAt: w.clock.now() })
+  await $.session.start(CONVERSATION)
+
+  expect(String((await w.call('join', { session: 'sr-bbbbbb' })).result)).toContain(
+    'Joined Lobby (sr-bbbbbb). 2 other windows are on this session now: carry on here only if your work is theirs; if it is new, start a session of your own. Correct anything',
+  )
+})
+
+test('a join counts a window last seen STALE_MS ago, and says nothing of one seen any earlier', async ($, on) => {
+  const w = world($, on)
+  const lobby = w.elsewhere({ ...META, id: 'sr-bbbbbb', name: 'Lobby', by: W2 })
+  const themes = w.elsewhere({ ...META, id: 'sr-cccccc', name: 'Themes', by: W3 })
+
+  lobby.beat()
+  themes.beat()
+  await $.session.start(CONVERSATION)
+  await w.clock.advance(STALE_MS)
+
+  expect(String((await w.call('join', { session: 'sr-bbbbbb' })).result)).toStartWith(
+    `Joined Lobby (sr-bbbbbb). ${SHARED_ONE} Correct anything`,
+  )
+
+  await w.clock.advance(1)
+
+  expect(String((await w.call('join', { session: 'sr-cccccc' })).result)).toStartWith(
+    'Joined Themes (sr-cccccc). Correct anything',
+  )
+})
+
+test('the conversation after a /clear, joining the session the one before held, is told of no other window', async ($, on) => {
+  const w = world($, on)
+  const { id } = await w.begin()
+
+  await $.session.end({ reason: 'clear', sessionId: W1, resume: { id: W1 } })
+  w.become({ conversation: W2 })
+  await w.clock.advance(MIN)
+
+  expect(String((await w.call('join', { session: id })).result)).toStartWith(
+    `Joined Help desk redesign (${id}). Correct anything`,
+  )
+})
+
+test('a window joining the session it holds again is told of no other window', async ($, on) => {
+  const w = world($, on)
+  const { id } = await w.begin()
+
+  await w.clock.advance(MIN)
+
+  expect(String((await w.call('join', { session: id })).result)).toStartWith(
+    `Joined Help desk redesign (${id}). Correct anything`,
+  )
+})
+
+test('a join reopening a finished session another live window is on says both, the reopening first', async ($, on) => {
+  const w = world($, on)
+  const lobby = w.elsewhere({ ...META, id: 'sr-bbbbbb', name: 'Lobby', by: W2 })
+
+  lobby.write(finish('lee'))
+  lobby.beat()
+  await $.session.start(CONVERSATION)
+
+  expect(String((await w.call('join', { session: 'sr-bbbbbb' })).result)).toStartWith(
+    `Joined Lobby (sr-bbbbbb). It had been finished by the user; joining it reopened it. ${SHARED_ONE} Correct anything on it that is stale against what you know.`,
   )
 })
 

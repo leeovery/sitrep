@@ -45,4 +45,4 @@ Each is in Settings › Edge, and Show is in the menu too. See [Settings, pane b
 
 - [Sounds, banners and the pulse](notifications.md)
 - [Settings, pane by pane](settings.md)
-- [Asks: what waits on you](asks.md)
+- [Asks: what waits on you, in one place](asks.md)

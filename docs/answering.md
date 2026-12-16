@@ -45,6 +45,6 @@ Keys press these buttons too: see [Same keys, wherever the board shows](keys.md)
 
 ## Related
 
-- [Asks: what waits on you](asks.md)
+- [Asks: what waits on you, in one place](asks.md)
 - [The board in Claude Code](pane.md)
 - [Putting a session off](snooze.md)
