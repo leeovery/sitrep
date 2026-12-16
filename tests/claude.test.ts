@@ -9,7 +9,7 @@ import {
   summariseProject,
   toldSummary,
 } from '../core'
-import { BOARD_PIECE, MIN, PERSON, SENDER, T0, W1, W2 } from './data'
+import { boardPieces, MIN, PERSON, SENDER, T0, W1, W2 } from './data'
 import {
   beat,
   choiceAsk,
@@ -287,13 +287,13 @@ test('a conversation starts knowing how to keep the board and talk to Lee beside
     'Touch the board only once it is clear which project the work is on: the project being discussed, whatever folder this window started in.',
   )
   expect(guide, 'a join only to carry on its own piece of work').toContain(
-    "Join a session, by its id with the sitrep join tool, only to carry on its own piece of work: the user names it, or that work's plan, spec or handoff gives its id.",
+    "Join a session, by its id with the sitrep join tool, only to carry on its own piece of work: the user names it, or that work's plan, spec, handoff or line in the project's notes gives its id.",
   )
   expect(guide, 'new work never on another session of the project').toContain(
     "Another session in the same project is not this work, however broad its name: for new work, start one, naming its project as the user would say it (SitRep, Switchboard), by the name it has on the board when it is one there, and giving the project's directory once you know it.\n",
   )
   expect(guide, 'a new session as the window moves on, straight after the join line').toContain(
-    "giving the project's directory once you know it.\n- When this window moves on to a new piece of work, because the last one landed (merged, released or decided) or the talk turned to something else, start a session for the new piece, and finish the old one if nothing is left on it. Status lines that no longer fit the session's name mean the work has changed.\n- Record a session's id beside its own piece of work, in its plan, its spec or its line in the project's notes, so a later window carrying on that work can join it; never as the project's session. Drop it once the work lands.\n",
+    "giving the project's directory once you know it.\n- When this window moves on to a new piece of work, because the last one landed (merged, released or decided) or the talk turned to something else, start a session for the new piece, and finish the old one if nothing is left on it. Status lines that no longer fit the session's name mean the work has changed.\n- Record a session's id beside its own piece of work, in its plan, spec, handoff or line in the project's notes, so a later window carrying on that work can join it; never as the project's session. Drop it once the work lands.\n",
   )
   expect(guide, 'a move, only at Lee’s word, and the whole session').toContain(
     "- When the user asks to move this session to another project, move it with the sitrep move tool: the whole session goes, so never start a new one there instead. Move one only at the user's word.",
@@ -314,7 +314,7 @@ test('a conversation starts knowing how to keep the board and talk to Lee beside
   expect(guide, "the turn's order").toContain(
     "Every board call of a turn comes before your closing message to the user, never after it. Before any tool call, write the user a line at most: longer words before a tool call can reach the user as a short summary, or not at all. What the user must read goes after the turn's last tool call.",
   )
-  expect(guide, 'a session is for a piece of work, never one').not.toMatch(BOARD_PIECE)
+  expect(boardPieces(guide), 'a session is for a piece of work, never one').toEqual([])
   expect(
     startText([summariseProject('quiet', [])]),
     'a project with no sessions lists nothing',
@@ -323,6 +323,20 @@ test('a conversation starts knowing how to keep the board and talk to Lee beside
   expect(startText(projects, summarise(SESSION))).toBe(
     `${guide}\n${onBoardText(projects)}\nThis window already holds sr-k3f9qa (Help desk redesign): post to its board while the work is that session's; for a new piece of work, start a session.`,
   )
+})
+
+test("the board's thing called a piece of work, in any of its old shapes, is caught; the guide and the held line say a session is for one", () => {
+  const projects = [summariseProject('northwind', [summarise(SESSION)])]
+  const old = [
+    'Mark the attached piece of work done.',
+    'Joining a finished piece of work reopens it.',
+    'There is no piece of work sr-k3f9qa on the board.',
+    'No piece of work is attached to this window.',
+    'Say where each piece of work is on the board.',
+  ]
+
+  old.forEach(text => expect(boardPieces(text), text).toEqual(['piece of work']))
+  expect(boardPieces(startText(projects, summarise(SESSION)))).toEqual([])
 })
 
 /** A time in London, where the board words a snooze's time here. */

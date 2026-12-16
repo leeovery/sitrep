@@ -13,7 +13,7 @@ import { AROUND_MS } from '../hooks/around'
 import { SPECS } from '../hooks/tools'
 import { WATCH_MS } from '../hooks/window'
 import {
-  BOARD_PIECE,
+  boardPieces,
   ELSEWHERE,
   GO,
   HELP_DESK,
@@ -66,7 +66,7 @@ test("Claude's tools call the board's thing a session, never a piece of work, an
   const join = SPECS.find(spec => spec.name === 'join')
 
   expect(join?.inputSchema).toMatchObject({ properties: { session: {} }, required: ['session'] })
-  expect(JSON.stringify(SPECS)).not.toMatch(BOARD_PIECE)
+  expect(boardPieces(JSON.stringify(SPECS)), 'a session is for a piece of work, never one').toEqual([])
   expect(JSON.stringify(SPECS)).not.toMatch(/\bwork ids?\b/i)
 })
 
@@ -141,6 +141,7 @@ test('start files the session under the project it names, attaches the window an
   expect(answer.result).toBe(
     `Started Help desk redesign as ${id}, in a new project, Northwind. Record ${id} beside this piece of work, never as the project's session, so a later window carrying on this work can join it.`,
   )
+  expect(boardPieces(String(answer.result)), 'a session is for a piece of work, never one').toEqual([])
   expect(parseProject(w.text(projectPaths(ROOT, PROJECT.key).file))?.name).toBe('Northwind')
   expect(parseMeta(w.text(paths.meta))).toEqual({
     id,
@@ -1026,20 +1027,37 @@ test('a join onto a session several other live windows are on counts them', asyn
   )
 })
 
-test('a join says nothing of a window gone quiet, or one that let go, as the one before a /clear does', async ($, on) => {
+test('a join counts a window last seen STALE_MS ago, and says nothing of one seen any earlier', async ($, on) => {
   const w = world($, on)
   const lobby = w.elsewhere({ ...META, id: 'sr-bbbbbb', name: 'Lobby', by: W2 })
-  w.elsewhere({ ...META, id: 'sr-cccccc', name: 'Themes', by: W3 })
+  const themes = w.elsewhere({ ...META, id: 'sr-cccccc', name: 'Themes', by: W3 })
+
   lobby.beat()
-  await w.clock.advance(STALE_MS + 1)
-  w.beat('sr-cccccc', { writer: W3, attachedAt: T0, seenAt: w.clock.now(), leftAt: w.clock.now() })
+  themes.beat()
   await $.session.start(CONVERSATION)
+  await w.clock.advance(STALE_MS)
 
   expect(String((await w.call('join', { session: 'sr-bbbbbb' })).result)).toStartWith(
-    'Joined Lobby (sr-bbbbbb). Correct anything',
+    `Joined Lobby (sr-bbbbbb). ${SHARED_ONE} Correct anything`,
   )
+
+  await w.clock.advance(1)
+
   expect(String((await w.call('join', { session: 'sr-cccccc' })).result)).toStartWith(
     'Joined Themes (sr-cccccc). Correct anything',
+  )
+})
+
+test('the conversation after a /clear, joining the session the one before held, is told of no other window', async ($, on) => {
+  const w = world($, on)
+  const { id } = await w.begin()
+
+  await $.session.end({ reason: 'clear', sessionId: W1, resume: { id: W1 } })
+  w.become({ conversation: W2 })
+  await w.clock.advance(MIN)
+
+  expect(String((await w.call('join', { session: id })).result)).toStartWith(
+    `Joined Help desk redesign (${id}). Correct anything`,
   )
 })
 

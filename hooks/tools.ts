@@ -503,7 +503,7 @@ const reopening = async (host: Host, session: Session) => {
 const start: Tool<'start'> = {
   spec: spec(
     'start',
-    `Start a session on the sitrep board, where ${USER.name} sees where each session stands and what is waiting, in the project it is on: the one being discussed, not the folder this window started in. A project on the board whose name matches, case, spaces and punctuation aside, takes it; else a new project is made. Each session is for one piece of work: start one for new work even when its project has a session open. Returns the session id: record it beside this piece of work (its plan, spec or handoff), never as the project's session, so a later window carrying on this work can join it.`,
+    `Start a session on the sitrep board, where ${USER.name} sees where each session stands and what is waiting, in the project it is on: the one being discussed, not the folder this window started in. A project on the board whose name matches, case, spaces and punctuation aside, takes it; else a new project is made. Each session is for one piece of work: start one for new work even when its project has a session open. Returns the session id: record it beside this piece of work (its plan, spec, handoff or line in the project's notes), never as the project's session, so a later window carrying on this work can join it.`,
     { name: NAME, summary: SUMMARY, project: PROJECT, directory: DIRECTORY },
     ['name', 'summary', 'project'],
   ),

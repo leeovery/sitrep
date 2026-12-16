@@ -46,13 +46,24 @@ export const PLUGIN_VERSION = '0.2.0'
 export const PERSON = /\b(Lee|he|him|his|she|her|hers)\b/i
 
 /**
- * The board's own thing called a piece of work, as it was before it became a
- * session (DESIGN.md, 19 Oct 2026): a session is for a piece of work, never
- * one. Catches a piece of work started, joined, finished, reopened or moved,
- * one on the board, or one with a board of its own.
+ * The phrases Claude's texts may say "piece of work" in: a session is for a
+ * piece of work, never one. Before it became a session the board's own thing
+ * was called a piece of work (DESIGN.md, 19 Oct 2026), so any other use is
+ * that old name come back.
  */
-export const BOARD_PIECE =
-  /\b(?:start|join|finish|reopen|mov)\w* (?:a|an|the|this|that|its|one) pieces? of work\b|\bpieces? of work(?:'s)? (?:on the board|board)\b|\bpiece of work's\b/i
+const PIECE_PHRASES = [
+  'for one piece of work',
+  'its own piece of work',
+  'a new piece of work',
+  'this piece of work',
+  'the piece of work it is for',
+]
+
+/** Each "piece of work" a text says outside the phrases allowed it: none in a text that calls the board's thing a session. */
+export const boardPieces = (text: string) =>
+  PIECE_PHRASES.reduce((left, phrase) => left.replaceAll(phrase, ''), text).match(
+    /\bpieces? of work\b/gi,
+  ) ?? []
 
 /** Where sitrep keeps its folder, as `XDG_STATE_HOME` names it, and that folder. */
 export const STATE_HOME = '/state'

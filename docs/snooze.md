@@ -57,6 +57,6 @@ Beside each choice, the Snooze menu shows only what the choice name leaves out: 
 
 ## Related
 
-- [Asks: what waits on you](asks.md)
+- [Asks: what waits on you, in one place](asks.md)
 - [The edge of your screen](notch.md)
 - [Sessions outlive their windows](sessions.md)

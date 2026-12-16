@@ -1,6 +1,6 @@
 # Sessions outlive their windows
 
-A session is one piece of work with Claude, kept on the board. It keeps its status, history and asks after a `/clear`, and in a new Claude Code window the next day. Claude joins it again by its id. You can also move a session to another project, finish it, and find it later among old sessions.
+A session is the board's record of one piece of work with Claude. It keeps its status, history and asks after a `/clear`, and in a new Claude Code window the next day. Claude joins it again by its id. You can also move a session to another project, finish it, and find it later among old sessions.
 
 ## Try it
 

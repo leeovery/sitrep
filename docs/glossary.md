@@ -28,7 +28,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **resolved**: An item that is done with: an ask your reply closed, or any item Claude closed. The pane lists the resolved asks of a session under RESOLVED. Asks you ignored don't show there.
 
-**session**: One piece of work with Claude, with a status and asks. The items it parks belong to its project. It outlives its window. After `/clear`, or in a new window told to carry on, it is the same session.
+**session**: The board's record of one piece of work with Claude, with a status and asks. The items it parks belong to its project. It outlives its window. After `/clear`, or in a new window told to carry on, it is the same session.
 
 **session id**: The id the board gives a session, such as `sr-nw0001`. Claude uses it to join a session. The pane and the Mac app never show it, but the `sitrep` command does. It is not Claude Code's own session id, which names one conversation and changes on `/clear`.
 

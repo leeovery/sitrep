@@ -44,5 +44,5 @@ The pane shows the board inside Claude Code, docked beside the chat or inline un
 ## Related
 
 - [Answering from the board](answering.md)
-- [Asks: what waits on you](asks.md)
+- [Asks: what waits on you, in one place](asks.md)
 - [Sessions outlive their windows](sessions.md)
