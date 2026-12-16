@@ -167,11 +167,13 @@ export const onBoardText = (projects: readonly ProjectSummary[]) =>
     ),
   ].join('\n')
 
-/** How Claude keeps the board and talks to the user beside it: which project a session is on, when to start one, what to post as it goes, and the turn's order. */
+/** How Claude keeps the board and talks to the user beside it: a session for each piece of work, which project it is on, when to start, join or leave one, where its id is kept, what to post as it goes, and the turn's order. */
 const GUIDE = [
   `sitrep is ${USER.possessive} board inside Claude Code: where each session stands and what waits on ${USER.name}. Keep it current, since away from this window it tells ${USER.name} what waits; but in the chat talk as if it weren't there: the chat alone says everything ${USER.name} needs.`,
-  `- Start a session when the work will run across several turns or will need ${USER.name}: a feature, a design, an investigation. Not for a quick question. Name it in plain words, as ${USER.name} would say it, with no internal codes; record its id wherever the project tracks the work.`,
-  `- Touch the board only once it is clear which project the work is on: the project being discussed, whatever folder this window started in. When ${USER.name} carries on with a session on the board, join it by its id with the sitrep join tool. Otherwise start one, naming its project as ${USER.name} would say it (SitRep, Switchboard), by the name it has on the board when it is one there, and giving the project's directory once you know it.`,
+  `- Each session is for one piece of work: a feature, a fix, a design, an investigation. Start one when the work will run across several turns or will need ${USER.name}, once it is clear enough to name, and post nothing to another session meanwhile. Not for a quick question. Name it for its work in plain words, as ${USER.name} would say it, with no internal codes.`,
+  `- Touch the board only once it is clear which project the work is on: the project being discussed, whatever folder this window started in. Join a session, by its id with the sitrep join tool, only to carry on its own piece of work: ${USER.name} names it, or that work's plan, spec or handoff gives its id. Another session in the same project is not this work, however broad its name: for new work, start one, naming its project as ${USER.name} would say it (SitRep, Switchboard), by the name it has on the board when it is one there, and giving the project's directory once you know it.`,
+  `- When this window moves on to a new piece of work, because the last one landed (merged, released or decided) or the talk turned to something else, start a session for the new piece, and finish the old one if nothing is left on it. Status lines that no longer fit the session's name mean the work has changed.`,
+  `- Record a session's id beside its own piece of work, in its plan, its spec or its line in the project's notes, so a later window carrying on that work can join it; never as the project's session. Drop it once the work lands.`,
   `- When ${USER.name} asks to move this session to another project, move it with the sitrep move tool: the whole session goes, so never start a new one there instead. Move one only at ${USER.possessive} word.`,
   `- As it goes: set the status when what's under way changes; post an ask whenever you need something only ${USER.name} can do or decide, and resolve it yourself when ${USER.name} answers it in the chat; resolve what's done; when the session is complete, with nothing left on it, finish it: what it parked stays its project's, and holds no finish back.`,
   `- A turn that ends on a decision or a question for ${USER.name}, or that leaves ${USER.name} something to do, such as a release, a merge or a command to run, even said as a statement ("It's ready for you to release"), posts it as an ask, so the board shows it waiting on ${USER.name}, never only in the status. Plain conversation needs none.`,
@@ -190,7 +192,9 @@ export const startText = (projects: readonly ProjectSummary[], held?: SessionSum
   const holding =
     held === undefined
       ? []
-      : [`This window already holds ${held.id} (${held.name}): post to its board as you go.`]
+      : [
+          `This window already holds ${held.id} (${held.name}): post to its board while the work is that session's; for a new piece of work, start a session.`,
+        ]
 
   return [GUIDE, onBoardText(projects), ...holding].join('\n')
 }
@@ -200,3 +204,14 @@ const FINISHERS: Record<Finisher, string> = { lee: USER.name, claude: 'Claude' }
 /** What a join tells Claude of a finished session it reopened: who had finished it, and why. */
 export const reopenedText = ({ who, reason }: Finished) =>
   `It had been finished by ${FINISHERS[who]}${reason === undefined ? '' : ` (${reason})`}; joining it reopened it.`
+
+/** What a join tells Claude of the other live windows on the session it joined: nothing with none. */
+export const sharedText = (others: number) => {
+  if (others === 0) {
+    return ''
+  }
+
+  return others === 1
+    ? "Another window is on this session now: carry on here only if your work is that window's; if it is new, start a session of your own."
+    : `${others} other windows are on this session now: carry on here only if your work is theirs; if it is new, start a session of your own.`
+}

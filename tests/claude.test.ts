@@ -9,7 +9,7 @@ import {
   summariseProject,
   toldSummary,
 } from '../core'
-import { MIN, PERSON, SENDER, T0, W1, W2 } from './data'
+import { BOARD_PIECE, MIN, PERSON, SENDER, T0, W1, W2 } from './data'
 import {
   beat,
   choiceAsk,
@@ -269,8 +269,8 @@ test('a conversation starts knowing how to keep the board and talk to Lee beside
     /^sitrep is the user's board inside Claude Code: where each session stands and what waits on the user\./,
   )
   expect(guide, 'no name, and no pronoun guessed').not.toMatch(PERSON)
-  expect(guide).toContain(
-    'Start a session when the work will run across several turns or will need the user',
+  expect(guide, 'a session for each piece of work, started once it can be named').toContain(
+    '\n- Each session is for one piece of work: a feature, a fix, a design, an investigation. Start one when the work will run across several turns or will need the user, once it is clear enough to name, and post nothing to another session meanwhile. Not for a quick question. Name it for its work in plain words, as the user would say it, with no internal codes.\n',
   )
   expect(guide).toContain('Not for a quick question.')
   expect(guide).toContain(
@@ -286,11 +286,14 @@ test('a conversation starts knowing how to keep the board and talk to Lee beside
   expect(guide).toContain(
     'Touch the board only once it is clear which project the work is on: the project being discussed, whatever folder this window started in.',
   )
-  expect(guide).toContain(
-    'When the user carries on with a session on the board, join it by its id with the sitrep join tool.',
+  expect(guide, 'a join only to carry on its own piece of work').toContain(
+    "Join a session, by its id with the sitrep join tool, only to carry on its own piece of work: the user names it, or that work's plan, spec or handoff gives its id.",
   )
-  expect(guide).toContain(
-    "Otherwise start one, naming its project as the user would say it (SitRep, Switchboard), by the name it has on the board when it is one there, and giving the project's directory once you know it.",
+  expect(guide, 'new work never on another session of the project').toContain(
+    "Another session in the same project is not this work, however broad its name: for new work, start one, naming its project as the user would say it (SitRep, Switchboard), by the name it has on the board when it is one there, and giving the project's directory once you know it.\n",
+  )
+  expect(guide, 'a new session as the window moves on, straight after the join line').toContain(
+    "giving the project's directory once you know it.\n- When this window moves on to a new piece of work, because the last one landed (merged, released or decided) or the talk turned to something else, start a session for the new piece, and finish the old one if nothing is left on it. Status lines that no longer fit the session's name mean the work has changed.\n- Record a session's id beside its own piece of work, in its plan, its spec or its line in the project's notes, so a later window carrying on that work can join it; never as the project's session. Drop it once the work lands.\n",
   )
   expect(guide, 'a move, only at Lee’s word, and the whole session').toContain(
     "- When the user asks to move this session to another project, move it with the sitrep move tool: the whole session goes, so never start a new one there instead. Move one only at the user's word.",
@@ -311,14 +314,14 @@ test('a conversation starts knowing how to keep the board and talk to Lee beside
   expect(guide, "the turn's order").toContain(
     "Every board call of a turn comes before your closing message to the user, never after it. Before any tool call, write the user a line at most: longer words before a tool call can reach the user as a short summary, or not at all. What the user must read goes after the turn's last tool call.",
   )
-  expect(guide, 'sessions, never pieces of work').not.toMatch(/\bpieces? of work\b/i)
+  expect(guide, 'a session is for a piece of work, never one').not.toMatch(BOARD_PIECE)
   expect(
     startText([summariseProject('quiet', [])]),
     'a project with no sessions lists nothing',
   ).toBe(guide)
   expect(startText(projects)).toBe(`${guide}\n${onBoardText(projects)}`)
   expect(startText(projects, summarise(SESSION))).toBe(
-    `${guide}\n${onBoardText(projects)}\nThis window already holds sr-k3f9qa (Help desk redesign): post to its board as you go.`,
+    `${guide}\n${onBoardText(projects)}\nThis window already holds sr-k3f9qa (Help desk redesign): post to its board while the work is that session's; for a new piece of work, start a session.`,
   )
 })
 

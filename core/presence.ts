@@ -138,6 +138,10 @@ export const parsePresence = (text: string, writer: string): Presence | undefine
 export const isLive = (presence: Presence, now: number) =>
   presence.leftAt === undefined && now - presence.seenAt <= STALE_MS
 
+/** How many windows other than `writer`'s are live on a session at `now`. */
+export const othersLive = (presence: readonly Presence[], writer: string, now: number) =>
+  presence.filter(each => each.writer !== writer && isLive(each, now)).length
+
 /**
  * The window that submits a session's inbox replies: the one attached
  * longest, so two windows on one session never both submit. Undefined with

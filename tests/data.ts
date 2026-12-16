@@ -45,6 +45,15 @@ export const PLUGIN_VERSION = '0.2.0'
 /** A name, or a guess at a pronoun, where a text Claude reads names the person the board is for "the user". */
 export const PERSON = /\b(Lee|he|him|his|she|her|hers)\b/i
 
+/**
+ * The board's own thing called a piece of work, as it was before it became a
+ * session (DESIGN.md, 19 Oct 2026): a session is for a piece of work, never
+ * one. Catches a piece of work started, joined, finished, reopened or moved,
+ * one on the board, or one with a board of its own.
+ */
+export const BOARD_PIECE =
+  /\b(?:start|join|finish|reopen|mov)\w* (?:a|an|the|this|that|its|one) pieces? of work\b|\bpieces? of work(?:'s)? (?:on the board|board)\b|\bpiece of work's\b/i
+
 /** Where sitrep keeps its folder, as `XDG_STATE_HOME` names it, and that folder. */
 export const STATE_HOME = '/state'
 export const ROOT = `${STATE_HOME}/sitrep`
