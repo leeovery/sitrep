@@ -1,8 +1,8 @@
-# Now
-
-Phase: build. SitRep ships through releases; each change lands as a reviewed PR.
-
-- Asks that wait on other work: released in v0.14.3; proven live once a session resolves an ask that came to wait, rather than editing a condition into it. D1
-- Ticks you can see on a phone: released in v0.14.4; the pane proven live on the Mac, the phone and the terminal view not yet tried. D2 D3 D4
-- One session per piece of work: released in v0.14.5; proven live once a window given new work in a project with a session open starts its own. D5 D6
-- No repeated messages around an ask: merged in #261, waiting on a release; proven live once a window that wrote an ask's text before posting it closes with a line naming it; board session sr-7qqcyr. D7xj5s D7qevj (Claude's call)
+L1:db118514:IOq57gAP4u5eI1wQrRby3TI_ysVO
+L1:db118514:rlzdr5AwdXexqI7Y8HurvA
+L1:db118514:fXfftdhmdmYO13f5PTSq0QaEdA9k4ygd7IlHks3KmoHL0SqgRXH9nW17tWiz1DexuWGnA6pB22efSbth5-1r8IBV8DC3sRPPFcYTvIkP12FsvT0lZb3KFMvqYPbnP3LY
+L1:db118514:rlzdr5AwdXexqI7Y8HurvA
+L1:db118514:JW0LATiRTyLfPvNMJXcWFY8cwcRXaLRco6Bua09sS_vYaamD1hM7lygiMS6YoQIZdRqRumXpp3UAuPiXNfYn5-514I5lqS9dXvLBxCQ3FDRJrAfu4UsJtxFVj39YGMS5xhy8DL23ELPGYTBQVO_X4wW-I0ogBZ6_I-MdBoPLFOEZYHUC6EAZSckqrGvA8iYpvYBctA2MO5dWVui5Kue95kT8OXuoweWmLmQiXQqh
+L1:db118514:XI7qxaqWXpfuhQDX8EiKNA_yoCgPQwvD4N0OfKCGGCp9VViy1M5Rg3ezGLTeTKeCSKyYcDo-yjFFkGt7yknC9OVsqA7JFWv4XupyohyQj8Yc8s88jovr5vdgMrGFPx0C4c6AdH4XiiXx5uA-6wkqaqWXocT5IroKC7JxykyXHiELk9ZUxs5R8ax7Z05WTUDbv1j3OE5r9BwmRcpnlw
+L1:db118514:7fAfSTgPF5HtlUNpt1O0tT7ueVhYZL9B6j7ylETSepm8xX5u7psFzMbvVgxzscXxnaHIsveT3GwwazHX_u2p0nI_IDZ9nNxAXrMFv1QHMCfLowPfwg7Mmvu0CCFKPMW8uArTOVSM4sqEqqOubRiVk4V4jatpQv6jSnqN0DW-1jPTRZodxm7C6e8f544CXIWfrMcx3BqMKNc5su_NH6t9_E0OHxPK
+L1:db118514:05yTMqYmEtC7q6-1yRHrVnECAMKZzfvRlJPL6WXwCqkPa85rpuJroOZ7hYHVDnACgGwIhVwfbQ6rj0u8xzZCYQJv66XuhkNok15u15UjqoJuBwA2MKOOuulaq0eU0XxyDU8LDN0925ohz5-JLrpbxiSwyBxISr6ctqxh3IpuWi6nAv23MYmyn-qEvSd0NA-c4QmKWw1K7oDOKx4_ATP97qDk2Dx1VpOBrj5FWt4ugtP1q0ARb4LlCgbsQs4OMxFuUPzqDSyVAcJHOPgw_w0MnFkvrRUXSe5Vk2i1yl2nqyTF33o-kVi8Ef3s6f6Ph85ySIdyL2U

@@ -1,17 +1,17 @@
-# Product
-
-The design as decided up to 14 December 2026 is in `../DESIGN.md`; what is decided since is here.
-
-## Asks
-
-- An ask is only for what Lee can act on now: one that comes to wait on other work is resolved and posted again once it can be done, never edited to carry a condition. D1
-- On a multi-choice ask, colour says what is ticked: a ticked option takes the accent and a filled box ■, an unticked one an empty □; Claude's picks are marked by their words alone, in the pane and the terminal view. D2
-- In the pane, ticking a multi-choice moves no option: the box takes its button's colour, and while a tick waits its reply row stands under the options in place of the other buttons. D3
-- An opened ask in the pane shows no hint under its buttons. D4
-- Words Claude wrote that showed in full aren't given again after an ask: a line naming the ask is enough; only words the narration line says were lost are said again. D7xj5s
-- Words count as shown if they came earlier in the turn or in Claude's last message, and the ask tool's description says so as the results do. D7qevj (Claude's call)
-
-## Sessions
-
-- A board session is one piece of work, named for it: new work gets its own, a join only carries on the same work, a window moving on to new work starts a new one, and its id is recorded beside its work, never as the project's. D5
-- A join onto a session another live window is on goes through, and says so, telling Claude to start its own if its work is new. D6
+L1:db118514:c0YNP1kbiai-HghGTED702nPIZElMPF2cg
+L1:db118514:rlzdr5AwdXexqI7Y8HurvA
+L1:db118514:c04VZFB4MLck2gzbtECr25ef-xJ1nUYNru71sCS5iS0I6_YEkqMeJ9Ips0BALlSAXq4Y6BE0wAJkV_q9Aj-Zzez-GUDHSMbzO6Lsmd-9ygj4h69tEhX71v0nrDpFDMmi8IUjU8pNXyKZcIgm3mKvdj4
+L1:db118514:rlzdr5AwdXexqI7Y8HurvA
+L1:db118514:mqhw6biSiUO_hAhl1zRcZsW1T9WIzaE
+L1:db118514:rlzdr5AwdXexqI7Y8HurvA
+L1:db118514:_8Nzmc9t16FqDtfRFExF0B4lwuYAw-UAnpmtTU64TE13rp2RjozqYqb04XteG7it_2xVyYfXsjHybDHwln4vTv_HE7yQNg5hirmWJf3kwYw9EnL8Jvi7DGCD1H7rHt1sr8ry8FjU-4xOwV3YlgO4fS5_ussV_QGKWByjCJLwEiKznuP-8wfCc-3DDuRGjANZ7oybI2fNA20TsDJVSHSO-NmjcU6WpiUfxrlF3o5-5QEGPfbHI0coT_64
+L1:db118514:EgI9D4yEuRym8QAtUpq8wmn_dadp8soM-0SIhT1fysm86lmsXgVB66uX--EDjzq-ZIgyaq9M68KniC3I0XJqKa6VsxmlPnnHC7z0ua6ZfX4w2kRdXgOmf8d3Nv803uC1qppzu3BOKyzXRBfln526r4h83_jKFBzvWBAr1NCLOsH_KOSfBPUIq8JLxT-vsLE_K0NX0gMKQva4je8W1-wO-C0Eetw9ymF4r9oQPdXtAFSg7w0-Lc34HiToX8EpZ4fB4sF8RSnWrigMiQZPcMh965fX6dpbhKSJa395MnUfvE6c-cEY2vihA7xN4QD4UkQ
+L1:db118514:sjcYYQScVztT1YwORAuGON652A-feYpGuRnTNhb-7Er2E-HVBCDGZZCGmjVFcE7t9VAih96wjsohMczCAtRtOSv1qR6a5KVoeqx4caFjx7lV_Xetlu3yOBq4wZxIQx4iPbp5T8Aof9xwsr3EK7spFhUpiUIY-OkI10ns2fuuGnsOLi6TKPzdMbHw05hKpEyM7BQskkQcLvnVTqqYV30J9iO2oJSG9P1RTO70Lg1Ot0I5O0CErCVFh2-29lyGXcwiKt_ZrR0eTLVJ
+L1:db118514:xf_cT6ZqSP532olHe17fzChnhp5MkaKq_oRxaEHcgyr4J1y7FKMbYFw23o1tlhM0oqXIZXhVN7bT5Wn5Ai3_Z2CoM52skui8AmRdvW2QCA
+L1:db118514:GEpJOtDcWXOvuvl5LCGtGLm2Jd3v7KnUEdl3wT0B5aq8BT5Lndh8gHzut9LU5ZgFqEyyBQaIN8r2c3YgdG0TDftjjUK71Iz-ZQ1NqUQWSlq3bp0Wd5qsanwC6P1SAFVGoafnlTGPbWkfQPWCvu0lK-_TVrN9vJkGQkknwHGJjgHAwZ_-dSSrdzugCQ3dC4QkVqDX06W5tP8pULhvXAGUGGs620fV_sPkArkftmhGSFBGRrGqzryWzE6n85QnfQ
+L1:db118514:mjjBrQQdLdSRTDGkRJeyWjL3_jqB5xuPT5CnsqSFZGLMURQd64BNG15iKSGYvRAfyUSdtro3IeuxXuJfQ-8XD9eYuzbh6A6yYBFP-SauEs076AlGXkvFCPEsuIPavCemelIpDM2EOgz-zHE3NVbvFMJ1357agxoKZvqYgdlpm_T4L_gBOT-YEUp0lWIJ2dRUR3dpN__hWFfBVQ264Vm5ekaqLSGkq0EsqMXIWHMStsge_rfvGQ
+L1:db118514:rlzdr5AwdXexqI7Y8HurvA
+L1:db118514:5UhmRKDichUUf06r3xeBexOrLCH61h1uJfDi
+L1:db118514:rlzdr5AwdXexqI7Y8HurvA
+L1:db118514:ffS-cetatxF2tdF3ZvJ4PB0qnXQc8o00ZKl8AcdNAsMCc5XOUcmyS16UhLR3HWqa8JS4tlL-59VgDQwyF1u4nX6iKMd6s4SXrwu7_BvOmOT9WGoD3xvJPDVTM5751etGDB04yeUlRPPyRg5UdpwAlLPCtM5Ai_B0swdCjOyQWEpsXoUznVYQsQJNRnidWPpy6nblw2GdBVNbHPcqok3FVvT-M0K0GjkGN510bKE6Gf9b6qEM49wllOsK0RvgsTOB6mYq69rIfk6UDrtokfYyY3E7OWc1l8eQrSNd2o96N3U4OI6OfKNZzKbN97QoxZRRgYfUvNaD
+L1:db118514:Ln09GZ0l4YyS1XkrYNuIDq0lOa80hyYCnCkfm5sUm_w22gBY_zthw9slRbJoq8_KvcUinhT5X1yB_Sqr6Q0xz_ektEm8fPJ7ZCfk-G276v-UY6tXIqSPItJpgwNLZ6YMeZbYWQRn5SmHek292aAFOWr_OlUaeqao1NqN69Rr8jmjU2K8c_SDkqeHagRbolMYTyQi
