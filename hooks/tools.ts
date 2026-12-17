@@ -447,7 +447,7 @@ const editedText = (body: EditBody, before: Session | undefined) => {
     dropped === undefined ? undefined : unrecommendedText(dropped),
     left.length === 0 ? undefined : noLongerText(left),
     before !== undefined && handsBack(before, body)
-      ? `It waits on ${USER.name} again: put it to ${USER.name} in full after your last tool call.`
+      ? `It waits on ${USER.name} again: put it to ${USER.name} in full after your last tool call, unless your words earlier in this turn already did and no call's result has said they didn't show: then a line naming it is enough.`
       : undefined,
   ]
 
@@ -726,7 +726,7 @@ const TOOLS = [
       ['wants', 'title'],
     ),
     (session, input) => withId(spokenTo(checkAsk(input)), session, random),
-    ({ id }) => `Posted ask ${id}. Put it to ${USER.name} in full after your last tool call.`,
+    ({ id }) => `Posted ask ${id}. Put it to ${USER.name} in full after your last tool call, unless your words earlier in this turn already did and no call's result has said they didn't show: then a line naming it is enough.`,
   ),
   posting(
     spec(

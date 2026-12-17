@@ -119,7 +119,7 @@ test("every tool's answer and refusal names the user, and guesses at no pronoun"
   await say('join', { session: 'sr-bbbbbb' })
 
   expect(answers).toContain(
-    `Posted ask ${ask}. Put it to the user in full after your last tool call.`,
+    `Posted ask ${ask}. Put it to the user in full after your last tool call, unless your words earlier in this turn already did and no call's result has said they didn't show: then a line naming it is enough.`,
   )
   expect(answers).toContain(`${ask} was closed already by the user: nothing to resolve.`)
   expect(answers).toContain(
@@ -261,7 +261,7 @@ test('ask posts an ask with a fresh id, its answer saying to put it to Lee after
   const id = postedId(answer)
 
   expect(answer.result).toBe(
-    `Posted ask ${id}. Put it to the user in full after your last tool call.`,
+    `Posted ask ${id}. Put it to the user in full after your last tool call, unless your words earlier in this turn already did and no call's result has said they didn't show: then a line naming it is enough.`,
   )
   expect(w.state.board?.asks).toMatchObject([{ id, wants: 'single', options, state: 'waiting' }])
   expect(w.state.board?.waiting).toBe(1)
@@ -339,7 +339,7 @@ test("edit says an ask the user commented on waits on the user again, to put to 
   await w.clock.advance(WATCH_MS)
 
   expect((await w.call('edit', { item: id, title: 'Sign in on the iPad, then say' })).result).toBe(
-    `Edited ${id}. It waits on the user again: put it to the user in full after your last tool call.`,
+    `Edited ${id}. It waits on the user again: put it to the user in full after your last tool call, unless your words earlier in this turn already did and no call's result has said they didn't show: then a line naming it is enough.`,
   )
   expect(w.state.board?.asks[0]?.state).toBe('waiting')
 })
@@ -379,7 +379,7 @@ test("edit says an ask the user commented on waits on the user again where it dr
   const { paths } = await w.begin()
   const plain = (id: string) => `Edited ${id}.`
   const handedBack = (id: string) =>
-    `Edited ${id}. It waits on the user again: put it to the user in full after your last tool call.`
+    `Edited ${id}. It waits on the user again: put it to the user in full after your last tool call, unless your words earlier in this turn already did and no call's result has said they didn't show: then a line naming it is enough.`
   const asks: { wants: string; title: string; answer: (id: string) => Body }[] = [
     {
       wants: 'single',
