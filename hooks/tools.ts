@@ -438,6 +438,10 @@ const unrecommendedText = ({ gone, kept }: Unrecommended) => {
 const noLongerText = (left: readonly string[]) =>
   `${quotedAnd(left)} ${left.length === 1 ? 'is' : 'are'} no longer recommended.`
 
+/** When an ask put to Lee in full after the last tool call needs only a line naming it: Claude's words had already put it, `asIt` saying how, and nothing said they didn't show. */
+const shownAlready = (asIt = '') =>
+  `unless your words already put it to ${USER.name} in full${asIt}, earlier in this turn or in your last message, and no call's result, this one included, says they didn't show: then a line naming it is enough.`
+
 /** What an edit says it did: where it left an ask without options it recommended, what it recommends now, or which it left out of a multi-choice ask's; and where it handed an ask back, that it waits on Lee again. */
 const editedText = (body: EditBody, before: Session | undefined) => {
   const dropped = before === undefined ? undefined : droppedRecommendation(before, body)
@@ -447,7 +451,7 @@ const editedText = (body: EditBody, before: Session | undefined) => {
     dropped === undefined ? undefined : unrecommendedText(dropped),
     left.length === 0 ? undefined : noLongerText(left),
     before !== undefined && handsBack(before, body)
-      ? `It waits on ${USER.name} again: put it to ${USER.name} in full after your last tool call.`
+      ? `It waits on ${USER.name} again: put it to ${USER.name} in full after your last tool call, ${shownAlready(' as it now reads')}`
       : undefined,
   ]
 
@@ -712,7 +716,7 @@ const TOOLS = [
   posting(
     spec(
       'ask',
-      `Post an ask: something only ${USER.name} can do or decide, and can act on now. Ask when you cannot go on without ${USER.name}, when ${USER.possessive} judgement changes what happens next, or when you leave ${USER.name} something to do, such as a release, a merge or a command to run; say it in full in the chat as well, after your last tool call: the board never stands in for the chat. An ask speaks to ${USER.name} in every word: "you" in it is ${USER.name}, and Claude is "Claude", never "I", "me", "my" or "mine" ("Claude merges the eight", "You merge them, then tell Claude to swap"); words in backticks or double quotes are left out, for a name, a path or the words ${USER.name} will send. Want a yes for a go, an approval, or word that it works or is done, its button the verb given (Go, Approve, Done); single for one of options; multi for any of them, at least one, offering "None of these" among them where choosing none is a real answer; for either, give recommended whenever you lean toward any, never the word in an option; words for something written back, such as a command's output (needs says what). A reply from ${USER.name} arrives as a message from the board, with a line under it saying what to do: a yes, an option or the options ticked, an answer or an ignore closes the ask by itself, a comment going with a yes, an option or a tick too; a comment alone leaves it open for you to act on, then resolve, unless an answer to it was sent apart from that message, which closes it; rewording such an ask with edit instead hands it back, waiting on ${USER.name} again. An explain asks you to explain the ask in the chat and put it to ${USER.name} again there, or, if it no longer stands, to resolve it and say so in a line: it leaves the ask on the board as it stands, so never post it again, but reword it with edit if its words were the trouble. If ${USER.name} answers in the chat instead, resolve the ask yourself, saying so in the reason.`,
+      `Post an ask: something only ${USER.name} can do or decide, and can act on now. Ask when you cannot go on without ${USER.name}, when ${USER.possessive} judgement changes what happens next, or when you leave ${USER.name} something to do, such as a release, a merge or a command to run; say it in full in the chat as well, after your last tool call: the board never stands in for the chat. If your words already said it in full, earlier in the turn or in your last message, and no call's result says they didn't show, a line naming it is enough. An ask speaks to ${USER.name} in every word: "you" in it is ${USER.name}, and Claude is "Claude", never "I", "me", "my" or "mine" ("Claude merges the eight", "You merge them, then tell Claude to swap"); words in backticks or double quotes are left out, for a name, a path or the words ${USER.name} will send. Want a yes for a go, an approval, or word that it works or is done, its button the verb given (Go, Approve, Done); single for one of options; multi for any of them, at least one, offering "None of these" among them where choosing none is a real answer; for either, give recommended whenever you lean toward any, never the word in an option; words for something written back, such as a command's output (needs says what). A reply from ${USER.name} arrives as a message from the board, with a line under it saying what to do: a yes, an option or the options ticked, an answer or an ignore closes the ask by itself, a comment going with a yes, an option or a tick too; a comment alone leaves it open for you to act on, then resolve, unless an answer to it was sent apart from that message, which closes it; rewording such an ask with edit instead hands it back, waiting on ${USER.name} again. An explain asks you to explain the ask in the chat and put it to ${USER.name} again there, or, if it no longer stands, to resolve it and say so in a line: it leaves the ask on the board as it stands, so never post it again, but reword it with edit if its words were the trouble. If ${USER.name} answers in the chat instead, resolve the ask yourself, saying so in the reason.`,
       {
         wants: WANTS_BACK,
         yes: YES,
@@ -726,7 +730,7 @@ const TOOLS = [
       ['wants', 'title'],
     ),
     (session, input) => withId(spokenTo(checkAsk(input)), session, random),
-    ({ id }) => `Posted ask ${id}. Put it to ${USER.name} in full after your last tool call.`,
+    ({ id }) => `Posted ask ${id}. Put it to ${USER.name} in full after your last tool call, ${shownAlready()}`,
   ),
   posting(
     spec(

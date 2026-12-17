@@ -312,7 +312,7 @@ test('a conversation starts knowing how to keep the board and talk to Lee beside
     "An ask the user hasn't answered that you still need, raise again in the chat.",
   )
   expect(guide, "the turn's order").toContain(
-    "Every board call of a turn comes before your closing message to the user, never after it. Before any tool call, write the user a line at most: longer words before a tool call can reach the user as a short summary, or not at all. What the user must read goes after the turn's last tool call.",
+    "Every board call of a turn comes before your closing message to the user, never after it. Before any tool call, write the user a line at most: longer words before a tool call can reach the user as a short summary, or not at all. What the user must read goes after the turn's last tool call. If your words already said it in full, earlier in the turn or in your last message, they reached the user unless a tool call's result says they didn't: give again only what such a result says was lost, and for an ask they put whole, a line naming it is enough.",
   )
   expect(boardPieces(guide), 'a session is for a piece of work, never one').toEqual([])
   expect(
