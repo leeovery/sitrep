@@ -110,7 +110,7 @@ test('a post whose check passed by its deadline, its write held, is answered the
   const id = postedId(answer)
 
   expect(answer.result).toBe(
-    `Posted ask ${id}. Put it to the user in full after your last tool call, unless your words earlier in this turn already did and no call's result has said they didn't show: then a line naming it is enough.`,
+    `Posted ask ${id}. Put it to the user in full after your last tool call, unless your words already put it to the user in full, earlier in this turn or in your last message, and no call's result, this one included, says they didn't show: then a line naming it is enough.`,
   )
   expect(asksIn(w, paths), 'not written yet').toEqual([])
 

@@ -119,7 +119,7 @@ test("every tool's answer and refusal names the user, and guesses at no pronoun"
   await say('join', { session: 'sr-bbbbbb' })
 
   expect(answers).toContain(
-    `Posted ask ${ask}. Put it to the user in full after your last tool call, unless your words earlier in this turn already did and no call's result has said they didn't show: then a line naming it is enough.`,
+    `Posted ask ${ask}. Put it to the user in full after your last tool call, unless your words already put it to the user in full, earlier in this turn or in your last message, and no call's result, this one included, says they didn't show: then a line naming it is enough.`,
   )
   expect(answers).toContain(`${ask} was closed already by the user: nothing to resolve.`)
   expect(answers).toContain(
@@ -253,7 +253,7 @@ test('status sets what changed, keeps the rest, and the board keeps the change i
   expect((await w.call('status', {})).deny).toContain('at least one of')
 })
 
-test('ask posts an ask with a fresh id, its answer saying to put it to Lee after the last tool call; a single-choice ask with too few options is refused', async ($, on) => {
+test('ask posts an ask with a fresh id, its answer saying to put it to Lee after the last tool call, unless words before it already did and showed; a single-choice ask with too few options is refused', async ($, on) => {
   const w = world($, on)
   const { paths } = await w.begin()
   const options = ['Keep it', 'Drop it']
@@ -261,7 +261,7 @@ test('ask posts an ask with a fresh id, its answer saying to put it to Lee after
   const id = postedId(answer)
 
   expect(answer.result).toBe(
-    `Posted ask ${id}. Put it to the user in full after your last tool call, unless your words earlier in this turn already did and no call's result has said they didn't show: then a line naming it is enough.`,
+    `Posted ask ${id}. Put it to the user in full after your last tool call, unless your words already put it to the user in full, earlier in this turn or in your last message, and no call's result, this one included, says they didn't show: then a line naming it is enough.`,
   )
   expect(w.state.board?.asks).toMatchObject([{ id, wants: 'single', options, state: 'waiting' }])
   expect(w.state.board?.waiting).toBe(1)
@@ -339,7 +339,7 @@ test("edit says an ask the user commented on waits on the user again, to put to 
   await w.clock.advance(WATCH_MS)
 
   expect((await w.call('edit', { item: id, title: 'Sign in on the iPad, then say' })).result).toBe(
-    `Edited ${id}. It waits on the user again: put it to the user in full after your last tool call, unless your words earlier in this turn already did and no call's result has said they didn't show: then a line naming it is enough.`,
+    `Edited ${id}. It waits on the user again: put it to the user in full after your last tool call, unless your words already put it to the user in full as it now reads, earlier in this turn or in your last message, and no call's result, this one included, says they didn't show: then a line naming it is enough.`,
   )
   expect(w.state.board?.asks[0]?.state).toBe('waiting')
 })
@@ -379,7 +379,7 @@ test("edit says an ask the user commented on waits on the user again where it dr
   const { paths } = await w.begin()
   const plain = (id: string) => `Edited ${id}.`
   const handedBack = (id: string) =>
-    `Edited ${id}. It waits on the user again: put it to the user in full after your last tool call, unless your words earlier in this turn already did and no call's result has said they didn't show: then a line naming it is enough.`
+    `Edited ${id}. It waits on the user again: put it to the user in full after your last tool call, unless your words already put it to the user in full as it now reads, earlier in this turn or in your last message, and no call's result, this one included, says they didn't show: then a line naming it is enough.`
   const asks: { wants: string; title: string; answer: (id: string) => Body }[] = [
     {
       wants: 'single',
@@ -535,7 +535,7 @@ test("the ask and edit tools take wants, yes, options and needs; the ask says ho
     "Ask when you cannot go on without the user, when the user's judgement changes what happens next, or when you leave the user something to do, such as a release, a merge or a command to run;",
   )
   expect(ask?.description).toContain(
-    'say it in full in the chat as well, after your last tool call: the board never stands in for the chat.',
+    "say it in full in the chat as well, after your last tool call: the board never stands in for the chat. If your words already said it in full, earlier in the turn or in your last message, and no call's result says they didn't show, a line naming it is enough.",
   )
   expect(ask?.description, 'every reply has a line under it, an explain alike').toContain(
     'A reply from the user arrives as a message from the board, with a line under it saying what to do:',
