@@ -98,7 +98,7 @@ const drawAnswering = (els: Els, width: number, standing: Answering, scene: Scen
   return (
     <Box flexDirection="row" columnGap={CANCEL_GAP} width={width}>
       <Box flexGrow={1} flexShrink={1} paddingX={FILL_PADDING} backgroundColor={C.askFill}>
-        <Text color={C.onAskFill} bold wrap="truncate-end">
+        <Text color={C.onAskFill} wrap="truncate-end">
           {`✎ ${enter} ${doesNext(standing, width, enter, scene)}  ↓`}
         </Text>
       </Box>

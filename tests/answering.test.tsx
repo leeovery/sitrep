@@ -297,7 +297,7 @@ test('the band clips a long title to keep cancel on its line', async ($, on) => 
   expect([...(rows[0] ?? '')].length).toBeLessThanOrEqual(100)
 })
 
-test("the answering line is filled with the ask's orange, its words white and bold on it, cancel outside the fill", async ($, on) => {
+test("the answering line is filled with the ask's orange, its words white on it, not bold, cancel outside the fill", async ($, on) => {
   const w = world($, on)
 
   await answering(w)
@@ -311,7 +311,10 @@ test("the answering line is filled with the ask's orange, its words white and bo
   expect(fills).toHaveLength(1)
   expect(fill?.props).toMatchObject({ backgroundColor: C.askFill, paddingX: 1, flexGrow: 1 })
   expect(fill?.text).toBe(`✎ Your next Enter answers "${LIST.title}"  ↓`)
-  expect((await band.find({ type: 'Text' }))?.props).toMatchObject({ color: C.onAskFill, bold: true })
+  const words = await band.find({ type: 'Text' })
+
+  expect(words?.props.color).toBe(C.onAskFill)
+  expect(words?.props.bold).toBeUndefined()
   expect(await band.find({ key: 'band:cancel-answer' })).toMatchObject({ text: 'cancel' })
 })
 
