@@ -17,7 +17,8 @@
  * window's own message, and the item is its project's. An item whose
  * session the board has not read yet leaves it standing, unshown. A comment
  * on no item has none to end it: only a send carrying that comment as Lee
- * writes it again does, or the window holding no session.
+ * writes it again does, or the window letting its session go, to hold
+ * another or none, which ends any mode.
  *
  * A prompt carrying an attachment, an image, waits in Ready to send as any
  * does: each attachment is saved as a file of sitrep's while the hook is in
