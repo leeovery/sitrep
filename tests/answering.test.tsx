@@ -1,6 +1,6 @@
 import { expect, test, tier, type Engine } from './kit'
 import { sessionPaths, type Body } from '../core'
-import { CLEAR_AFTER_DROP_MS, DRAFT, LEFT, NOT_TAKEN, TAKEN } from '../hooks/answering'
+import { CLEAR_AFTER_DROP_MS, DRAFT, EDITING, LEFT, NOT_TAKEN, TAKEN } from '../hooks/answering'
 import { AROUND_MS } from '../hooks/around'
 import { C } from '../hooks/look'
 import { WATCH_MS } from '../hooks/window'
@@ -160,19 +160,107 @@ test('✎ comment has the next Enter comment on the ask', async ($, on) => {
   expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter comments on /)
 })
 
-test('with a draft in the prompt, ✎ is refused, and the draft is left as it is', async ($, on) => {
+/** Every press that has the next Enter write words, on what `begun` puts on the board, by its key once drawn; each verdict it queues them as. */
+const WRITES: Record<string, { begun: (w: World) => Promise<string>; queued: object }> = {
+  '✎ Answer on a words ask': {
+    begun: async w => `answer:${w.item(await asked(w, LIST))}`,
+    queued: { verdict: 'answer' },
+  },
+  '✎ comment on an ask': {
+    begun: async w => `comment:${w.item(await asked(w, GO))}`,
+    queued: { verdict: 'comment' },
+  },
+  '✎ comment on a bare yes queued': {
+    begun: async w => {
+      const id = await asked(w, GO)
+      const ui = await w.pane()
+
+      await ui.press({ key: `yes:${w.item(id)}` })
+      await ui.unmount()
+
+      return `readyrewrite:${w.item(id)}`
+    },
+    queued: { verdict: 'yes' },
+  },
+  '✎ comment on a pick-up queued': {
+    begun: async w => {
+      const id = postedId(await w.call('park', { title: EXPORT }))
+      const ui = await w.pane()
+
+      await ui.press({ key: `ppick:${w.item(id)}` })
+      await ui.press({ key: `pickup:${w.item(id)}` })
+      await ui.unmount()
+
+      return `readyrewrite:${w.item(id)}`
+    },
+    queued: { verdict: 'pickup' },
+  },
+}
+
+for (const [press, { begun, queued }] of Object.entries(WRITES)) {
+  test(`with a draft in the prompt, ${press} begins the mode, the draft left there, and the next Enter takes it`, async ($, on) => {
+    const w = world($, on)
+
+    await w.begin()
+
+    const key = await begun(w)
+    const ui = await w.pane()
+    const toasts = [...w.toasts]
+
+    w.box.text = 'Before the release'
+    await ui.press({ key })
+    expect(w.toasts, 'nothing refused').toEqual(toasts)
+    expect(w.state.answering).toMatchObject({ surface: 'terminal' })
+    expect(w.state.answering, 'the words are Lee’s, not the mode’s').not.toHaveProperty('filled')
+    expect(w.box.text).toBe('Before the release')
+
+    await entered(w, $, w.box.text)
+    expect(w.state.queue).toMatchObject([{ ...queued, note: 'Before the release' }])
+    expect(w.prompts).toEqual([])
+  })
+}
+
+test('with a draft in the prompt, a press on another item moves the mode there, the draft staying for the next Enter', async ($, on) => {
+  const w = world($, on)
+
+  await w.begin()
+
+  const list = await asked(w, LIST)
+  const go = await asked(w, GO)
+  const ui = await w.pane()
+
+  w.box.text = 'v1.2.3'
+  await ui.press({ key: `comment:${w.item(go)}` })
+  expect(w.state.answering).toMatchObject({ item: go })
+  await ui.press({ key: `pick:${w.item(list)}` })
+  await ui.press({ key: `answer:${w.item(list)}` })
+  expect(w.state.answering).toMatchObject({ item: list, as: 'answer' })
+  expect(w.box.text).toBe('v1.2.3')
+
+  await entered(w, $, w.box.text)
+  expect(w.state.queue).toEqual([{ ...at(w, list), verdict: 'answer', note: 'v1.2.3' }])
+})
+
+test('cancel on the band, and the mode ending as its ask closes, leave the draft it was entered over in the prompt, with no toast', async ($, on) => {
   const w = world($, on)
 
   await w.begin()
 
   const id = await asked(w, LIST)
   const ui = await w.pane()
+  const toasts = [...w.toasts]
 
   w.box.text = 'half a thought'
   await ui.press({ key: `answer:${w.item(id)}` })
-  expect(w.toasts).toContain(DRAFT)
-  expect(w.state.answering ?? null).toBeNull()
+  await (await w.band()).press({ key: 'band:cancel-answer' })
+  expect(w.state.answering).toBeNull()
   expect(w.box.text).toBe('half a thought')
+
+  await ui.press({ key: `answer:${w.item(id)}` })
+  await w.call('resolve', { item: id, reason: 'Ran it myself' })
+  expect(w.state.answering).toBeNull()
+  expect(w.box.text).toBe('half a thought')
+  expect(w.toasts).toEqual(toasts)
 })
 
 test('while answering, the band says only what the next Enter does, pointing at the prompt, and cancel', async ($, on) => {
@@ -725,6 +813,19 @@ test('✎ on another ask while editing: the words the mode put in the prompt are
   expect(w.box.text).toBe('')
 })
 
+test('✎ on another ask while editing, the words changed since: refused, a toast saying whose they are, and the next Enter is still the edit', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await editing(w, $)
+  const go = await asked(w, GO)
+  const was = w.state.answering
+
+  w.box.text = 'v1.2.4'
+  await ui.press({ key: `comment:${w.item(go)}` })
+  expect(w.toasts).toContain(EDITING)
+  expect(w.state.answering).toEqual(was)
+  expect(w.box.text).toBe('v1.2.4')
+})
+
 test('a comment that closes an old decide is an answer everywhere: its button, the band and the transcript', async ($, on) => {
   const w = world($, on)
   const { paths } = await w.begin()
@@ -1125,16 +1226,30 @@ test('✕ takes one added comment out and leaves the rest; cancel all clears the
   expect(await readyRows(ui)).toEqual([])
 })
 
-test('with a draft in the prompt + comment is refused; an empty Enter is not taken; cancel on the band ends it', async ($, on) => {
+test('with a draft in the prompt, + comment begins the mode, and the next Enter adds the draft; an added comment’s ✎ edit is refused over one', async ($, on) => {
   const w = world($, on)
   const { ui } = await goQueued(w)
 
-  w.box.text = 'half a thought'
+  w.box.text = 'Keep the copy short'
   await ui.press({ key: ADD })
-  expect(w.toasts).toContain(DRAFT)
-  expect(w.state.answering ?? null).toBeNull()
+  expect(w.state.answering).toMatchObject({ as: 'added' })
+  expect(w.box.text).toBe('Keep the copy short')
+  expect(await entered(w, $, w.box.text)).toEqual({ drop: TAKEN.added })
+  expect(addedIn(w)).toEqual(['Keep the copy short'])
+  expect(w.toasts).not.toContain(DRAFT)
 
-  w.box.text = ''
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+  w.box.text = 'half a thought'
+  await ui.press({ key: `readyrewrite:${addedAs(w, 'Keep the copy short')}` })
+  expect(w.toasts).toContain(DRAFT)
+  expect(w.state.answering).toBeNull()
+  expect(w.box.text).toBe('half a thought')
+})
+
+test('while adding a comment, an empty Enter is not taken; cancel on the band ends it', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
   await ui.press({ key: ADD })
   expect(await entered(w, $, ' \n ')).toEqual({ drop: NOT_TAKEN })
   expect(w.state.answering).toMatchObject({ as: 'added' })

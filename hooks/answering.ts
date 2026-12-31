@@ -31,8 +31,14 @@
  * its own, a pick-up of an item any session of its project parked, or a
  * comment on no item.
  *
+ * What Lee has typed there already is no bar to it: the draft stays in the
+ * box, and the next Enter takes it, whatever he attached with it (Lee, 31
+ * December 2026). Only words the mode is to put there itself need the box
+ * empty.
+ *
  * Ended with nothing taken, the mode takes back the words it put in the
- * prompt box, so none of the board's words go to Claude unasked.
+ * prompt box, so none of the board's words go to Claude unasked; a draft of
+ * Lee's it leaves there.
  */
 import type {
   PromptOrigin,
@@ -120,7 +126,12 @@ const SURFACE_OF: Partial<Record<PromptOrigin['kind'], SitrepAnswering['surface'
   bridge: 'mobile',
 }
 
-export const DRAFT = 'The prompt has a draft in it: send or clear it first, then answer.'
+/** Why ✎ edit is refused over a draft: the words to edit need the box. */
+export const DRAFT = 'The prompt has a draft in it: send or clear it first, then edit.'
+
+/** Why a press is refused over words the mode put in the prompt and Lee has changed: they are the reply's he is editing, not a draft for another. */
+export const EDITING =
+  'The prompt holds a reply you are editing: press Enter to keep it, or clear it, then try again.'
 
 /** Why a taken prompt went no further, as the transcript's one line, by what the reply does: an answer closes its ask. */
 export const TAKEN: Record<SitrepAnswering['as'], string> = {
@@ -326,24 +337,44 @@ export const endAnswering = async (host: Host) => {
 }
 
 /**
- * Puts the window in the mode for an item, filling the prompt box with
- * `text` to edit a reply already queued. A box holding a draft is refused:
- * its Enter would reply to the item with that draft. Words the mode itself
- * put there are no draft: they give way to the new mode's.
+ * Why the mode is not entered over what the prompt box holds, `was` the
+ * mode standing: words that mode put there, changed since, are the reply's
+ * Lee is editing; a draft of his gives no way to `text`, words to fill the
+ * box with. Undefined where it is entered: over an empty box, over words
+ * the mode put there, unchanged, or, with none to fill it with, over a
+ * draft, which the next Enter takes.
+ */
+const refusedOver = (box: string, was: SitrepAnswering | null, text: string | undefined) => {
+  if (box.trim() === '' || box === was?.filled) {
+    return undefined
+  }
+
+  if (was?.filled !== undefined) {
+    return EDITING
+  }
+
+  return text === undefined ? undefined : DRAFT
+}
+
+/**
+ * Puts the window in the mode, filling the prompt box with `text` to edit
+ * what is queued already, unless what the box holds refuses it
+ * (`refusedOver`). A draft it is entered over stays there; words the mode
+ * itself put there give way to the new mode's.
  */
 export const beginAnswering = async (host: Host, answering: SitrepAnswering, text?: string) => {
   const [box, was] = await Promise.all([host.prompt.read(), host.state.answering.read()])
-  const isOwn = box === was?.filled
+  const refused = refusedOver(box, was, text)
 
-  if (box.trim() !== '' && !isOwn) {
-    host.ui.toast(DRAFT)
+  if (refused !== undefined) {
+    host.ui.toast(refused)
 
     return
   }
 
   if (text !== undefined) {
     await host.prompt.fill(text)
-  } else if (isOwn) {
+  } else if (box === was?.filled) {
     await host.prompt.clear()
   }
 
