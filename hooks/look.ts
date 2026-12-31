@@ -11,8 +11,8 @@ import { ago } from '../core'
 export const C = {
   /** Claude Code's own orange, the notch's ask circle. */
   ask: '#d77757',
-  /** Words on a fill of the ask's orange, the band's answering line: Tokyo Night's black, 5.7 to 1 on it. */
-  onAsk: '#15161e',
+  /** Words on a fill of the ask's orange, the band's answering line: white, 3.15 to 1 on it, Lee's choice from seeing it live (31 December 2026). */
+  onAsk: '#ffffff',
   /** A new ask's flash: the ask's hue and chroma, its OKLCH lightness raised from 0.67 to 0.79, the old pulse's. */
   pulse: '#ff9c7b',
   sessions: '#7aa2f7',

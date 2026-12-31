@@ -294,7 +294,7 @@ test('the band clips a long title to keep cancel on its line', async ($, on) => 
   expect([...(rows[0] ?? '')].length).toBeLessThanOrEqual(100)
 })
 
-test("the answering line is filled with the ask's orange, its words dark and bold on it, cancel outside the fill", async ($, on) => {
+test("the answering line is filled with the ask's orange, its words white and bold on it, cancel outside the fill", async ($, on) => {
   const w = world($, on)
 
   await answering(w)
