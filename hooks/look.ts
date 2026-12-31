@@ -3,13 +3,16 @@
  * and how ages and long lines read.
  *
  * Text drawn with no colour is white: what is clickable, and the main
- * content. Colour goes on glyphs, headings and orange waiting counts alone.
+ * content. Colour goes on glyphs, headings and orange waiting counts alone;
+ * and behind the band's line while the next Enter won't go to Claude.
  */
 import { ago } from '../core'
 
 export const C = {
   /** Claude Code's own orange, the notch's ask circle. */
   ask: '#d77757',
+  /** Words on a fill of the ask's orange, the band's answering line: Tokyo Night's black, 5.7 to 1 on it. */
+  onAsk: '#15161e',
   /** A new ask's flash: the ask's hue and chroma, its OKLCH lightness raised from 0.67 to 0.79, the old pulse's. */
   pulse: '#ff9c7b',
   sessions: '#7aa2f7',

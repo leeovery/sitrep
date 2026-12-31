@@ -10,7 +10,8 @@
  * While Lee writes to an item in the prompt, the band on the surface Lee
  * began on says only that, the whole time, with the way out of it: the next
  * Enter answers that ask, comments on it, or picks up that parked item; or
- * adds a comment on no item, with no title to name.
+ * adds a comment on no item, with no title to name. It is filled with the
+ * ask's orange, being all that says the next Enter won't go to Claude.
  *
  * What another plugin draws above the prompt stays, stacked above the band in
  * the rows the band leaves it, so the band keeps the row on the prompt that
@@ -67,9 +68,15 @@ const boardButton = (pane: SitrepPane, surface: RenderSurface) => {
 /** What the answering line says acts: the next Enter, or, narrow, Enter alone. */
 const enterOf = (width: number) => (width < NARROW ? 'Enter' : 'Your next Enter')
 
-/** The cells the answering line keeps beside the item's title: its words around it, the arrow down to the prompt, the gap, and cancel. */
+/** The cells inside the answering line's fill, each side of its words. */
+const FILL_PADDING = 1
+
+/** The cells between the answering line's fill and cancel. */
+const CANCEL_GAP = 1
+
+/** The cells the answering line keeps beside the item's title: its words around it, the arrow down to the prompt, the fill's padding, the gap, and cancel. */
 const answeringCells = (enter: string, verb: string) =>
-  `✎ ${enter} ${verb} ""  ↓`.length + 2 + CANCEL.length
+  `✎ ${enter} ${verb} ""  ↓`.length + 2 * FILL_PADDING + CANCEL_GAP + CANCEL.length
 
 /** What the next Enter does, as the answering line says it `width` across: an item's title quoted, clipped to leave the rest its room. */
 const doesNext = (standing: Answering, width: number, enter: string, scene: Scene) => {
@@ -83,17 +90,16 @@ const doesNext = (standing: Answering, width: number, enter: string, scene: Scen
   return `${verb} "${title}"`
 }
 
-/** While Lee writes in the prompt, to an item or a comment on none: what the next Enter does, pointing down at the prompt, and cancel at the right. */
+/** While Lee writes in the prompt, to an item or a comment on none: what the next Enter does, on a fill of the ask's orange, pointing down at the prompt, and cancel at the right, outside the fill, since a button under the pointer inverts the colours it is on. */
 const drawAnswering = (els: Els, width: number, standing: Answering, scene: Scene) => {
   const { Box, Text, Button } = els
   const enter = enterOf(width)
 
   return (
-    <Box flexDirection="row" columnGap={2} width={width}>
-      <Box flexGrow={1} flexShrink={1}>
-        <Text wrap="truncate-end">
-          <Text color={C.ask}>✎</Text>
-          {` ${enter} ${doesNext(standing, width, enter, scene)}  ↓`}
+    <Box flexDirection="row" columnGap={CANCEL_GAP} width={width}>
+      <Box flexGrow={1} flexShrink={1} paddingX={FILL_PADDING} backgroundColor={C.ask}>
+        <Text color={C.onAsk} bold wrap="truncate-end">
+          {`✎ ${enter} ${doesNext(standing, width, enter, scene)}  ↓`}
         </Text>
       </Box>
       <Button key={BAND.cancelAnswer} plain label={CANCEL} onPress={answeredByTheHook} />

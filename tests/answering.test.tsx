@@ -4,6 +4,7 @@ import { CLEAR_AFTER_DROP_MS, DRAFT, EDITING, LEFT, NOT_TAKEN, TAKEN } from '../
 import { AROUND_MS } from '../hooks/around'
 import { C } from '../hooks/look'
 import { WATCH_MS } from '../hooks/window'
+import type { SitrepAnswering } from '../types'
 import {
   addedAs,
   adds,
@@ -22,7 +23,7 @@ import { ADD } from '../hooks/draw/ready'
 import { CONTROLS, glyphColors, readyHeading, readyRows, rowsOf } from './drawn'
 import { CLOSES, FRAMES, GO, heldItem, LEDGER, PROJECT, ROOT, T0, W1, W2, W3 } from './data'
 import { askOf, delivered, file, finish, kindAsk, park, reply, type Line } from './lines'
-import { pane, sceneFrom } from './render'
+import { band, pane, sceneFrom } from './render'
 import { asked, BAND, CONVERSATION, DOCKED, postedId, world, type Board, type World } from './world'
 
 tier('user')
@@ -157,7 +158,7 @@ test('✎ comment has the next Enter comment on the ask', async ($, on) => {
     title: GO.title,
     surface: 'terminal',
   })
-  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter comments on /)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter comments on /)
 })
 
 /** Every press that has the next Enter write words, on what `begun` puts on the board, by its key once drawn; each verdict it queues them as. */
@@ -269,7 +270,7 @@ test('while answering, the band says only what the next Enter does, pointing at 
   await answering(w)
 
   const { band, rows } = await bandRow(w)
-  const says = `✎ Your next Enter answers "${LIST.title}"  ↓`
+  const says = ` ✎ Your next Enter answers "${LIST.title}"  ↓`
 
   expect(rows).toEqual([`${says.padEnd(100 - 'cancel'.length)}cancel`])
   expect(await band.find({ key: 'band:asks' })).toBeUndefined()
@@ -289,8 +290,55 @@ test('the band clips a long title to keep cancel on its line', async ($, on) => 
   const { rows } = await bandRow(w)
 
   expect(rows).toHaveLength(1)
-  expect(rows[0]).toMatch(/^✎ Your next Enter answers "Run sitrep list .*…" {2}↓ +cancel$/)
+  expect(rows[0]).toMatch(/^ ✎ Your next Enter answers "Run sitrep list .*…" {2}↓ +cancel$/)
   expect([...(rows[0] ?? '')].length).toBeLessThanOrEqual(100)
+})
+
+test("the answering line is filled with the ask's orange, its words dark and bold on it, cancel outside the fill", async ($, on) => {
+  const w = world($, on)
+
+  await answering(w)
+
+  const { band } = await bandRow(w)
+  const fills = (await band.findAll({ type: 'Box' })).filter(
+    each => each.props.backgroundColor !== undefined,
+  )
+  const [fill] = fills
+
+  expect(fills).toHaveLength(1)
+  expect(fill?.props).toMatchObject({ backgroundColor: C.ask, paddingX: 1, flexGrow: 1 })
+  expect(fill?.text).toBe(`✎ Your next Enter answers "${LIST.title}"  ↓`)
+  expect((await band.find({ type: 'Text' }))?.props).toMatchObject({ color: C.onAsk, bold: true })
+  expect(await band.find({ key: 'band:cancel-answer' })).toMatchObject({ text: 'cancel' })
+})
+
+test('at every width a test draws the band at, the answering line is one row to the cell: its title clipped, never the words around it, or cancel', async () => {
+  const lines: Line[] = [[T0, askOf('k1', { ...GO, title: 'Review the layout again '.repeat(8) })]]
+  const at = { project: PROJECT.key, session: heldItem('k1').split(':')[0] ?? '' }
+  const drawnAt = async (columns: number, writing: SitrepAnswering) =>
+    rowsOf(
+      await band(sceneFrom({ lines, answering: writing }), columns).find({ type: 'Box' }),
+      columns,
+    )
+
+  for (const columns of [100, 64, 63, 50, 46]) {
+    const enter = columns < 64 ? 'Enter' : 'Your next Enter'
+    const [onItem = '', ...more] = await drawnAt(columns, {
+      ...at,
+      item: 'k1',
+      as: 'comment',
+      title: 'Review the layout again '.repeat(8),
+      surface: 'terminal',
+    })
+
+    expect(more, `${columns}: one row`).toEqual([])
+    expect([...onItem], `${columns}: to the cell`).toHaveLength(columns)
+    expect(onItem).toMatch(new RegExp(`^ ✎ ${enter} comments on "Review [^"]*…" {2}↓ {2}cancel$`))
+
+    expect(
+      await drawnAt(columns, { ...at, item: '+k3f9', as: 'added', surface: 'terminal' }),
+    ).toEqual([`${` ✎ ${enter} adds a comment  ↓`.padEnd(columns - 'cancel'.length)}cancel`])
+  }
 })
 
 test('below 64 columns the band says Enter alone, so the title keeps room and cancel its line', async ($, on) => {
@@ -302,7 +350,7 @@ test('below 64 columns the band says Enter alone, so the title keeps room and ca
   const rows = rowsOf(await band.find({ type: 'Box' }), 46)
 
   expect(rows).toHaveLength(1)
-  expect(rows[0]).toMatch(/^✎ Enter answers "[^…"]{8,}…?" {2}↓ +cancel$/)
+  expect(rows[0]).toMatch(/^ ✎ Enter answers "[^…"]{8,}…?" {2}↓ +cancel$/)
   expect([...(rows[0] ?? '')].length).toBeLessThanOrEqual(46)
 })
 
@@ -596,7 +644,7 @@ test('a reload keeps the mode: the band still shows it, and the next Enter is st
 
   const { rows } = await bandRow(w)
 
-  expect(rows[0]).toMatch(/^✎ Your next Enter answers/)
+  expect(rows[0]).toMatch(/^ ✎ Your next Enter answers/)
   expect(await entered(w, $, 'v1.2.3')).toEqual({ drop: TAKEN.answer })
   expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'answer', note: 'v1.2.3' }])
 })
@@ -652,7 +700,7 @@ for (const [as, press, item] of [
     await ui.press({ key: `pick:${there}` })
     await ui.press({ key: `${press}:${there}` })
     expect(w.state.others, 'the ledger not read in full').toEqual([])
-    expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter (answers|comments on) /)
+    expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter (answers|comments on) /)
 
     await w.call('park', { title: 'The schema is drawn' })
     expect(w.state.answering, 'a redraw of the held board').toMatchObject({
@@ -742,7 +790,7 @@ test('while a survey holds the band in its place, the mode is hidden and takes n
   expect(w.prompts.map(each => each.text)).toEqual(['3'])
   expect(w.state.answering).toMatchObject({ item: id })
 
-  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter answers/)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter answers/)
   expect(await entered(w, $, 'v1.2.3')).toEqual({ drop: TAKEN.answer })
 })
 
@@ -841,7 +889,7 @@ test('a comment that closes an old decide is an answer everywhere: its button, t
 
   expect(await ui.find({ key: `comment:${w.item('o2')}`, text: '✎ answer' })).toBeDefined()
   await ui.press({ key: `comment:${w.item('o2')}` })
-  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter answers "Keep the ledger/)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter answers "Keep the ledger/)
   expect(await entered(w, $, 'Two years, then archive')).toEqual({ drop: TAKEN.answer })
   await w.clock.advance(CLEAR_AFTER_DROP_MS)
 
@@ -849,7 +897,7 @@ test('a comment that closes an old decide is an answer everywhere: its button, t
   await ui.press({ key: `choose:${w.item('o2')}:1` })
   await ui.press({ key: `rewrite:${w.item('o2')}` })
   expect((await bandRow(w)).rows[0], 'a comment going with the choice').toMatch(
-    /^✎ Your next Enter comments on /,
+    /^ ✎ Your next Enter comments on /,
   )
   expect(await entered(w, $, 'Storage is cheap')).toEqual({ drop: TAKEN.comment })
 })
@@ -928,7 +976,7 @@ test('✎ comment under a queued pick-up has the next Enter be its note: it says
   expect(await ui.find({ key: `pickup:${w.item(id)}` })).toBeUndefined()
 
   const { rows } = await bandRow(w)
-  const says = `✎ Your next Enter comments on "${TMUX}"  ↓`
+  const says = ` ✎ Your next Enter comments on "${TMUX}"  ↓`
 
   expect(rows).toEqual([`${says.padEnd(100 - 'cancel'.length)}cancel`])
 })
@@ -998,7 +1046,7 @@ test('a reload keeps picking up: the band still names it, and the next Enter is 
   const { id } = await pickingUp(w)
 
   await $.session.start(CONVERSATION)
-  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter comments on "A priority badge"/)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter comments on "A priority badge"/)
   expect(await entered(w, $, 'Before the release')).toEqual({ drop: TAKEN.pickup })
   expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'pickup', note: 'Before the release' }])
 })
@@ -1088,7 +1136,7 @@ test('a queued pick-up with a note shows it, how many lines more, undo and ✎ e
   await ui.press({ key: `rewrite:${w.item(id)}` })
   expect(w.box.text).toBe(FOUR_LINES)
   expect(w.state.answering).toMatchObject({ item: id, as: 'pickup' })
-  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter comments on /)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter comments on /)
   expect(await entered(w, $, 'Before the release')).toEqual({ drop: TAKEN.pickup })
   expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'pickup', note: 'Before the release' }])
 })
@@ -1141,7 +1189,7 @@ test('+ comment has the next Enter add a comment on no item: the band says so, a
   await ui.press({ key: ADD })
   expect(w.state.answering).toMatchObject({ as: 'added', surface: 'terminal' })
 
-  const says = '✎ Your next Enter adds a comment  ↓'
+  const says = ' ✎ Your next Enter adds a comment  ↓'
 
   expect((await bandRow(w)).rows).toEqual([`${says.padEnd(100 - 'cancel'.length)}cancel`])
   expect(
@@ -1175,7 +1223,7 @@ test('narrow, the band says Enter adds a comment, on one line with its cancel', 
 
   const rows = rowsOf(await (await w.band('terminal', 46)).find({ type: 'Box' }), 46)
 
-  expect(rows).toEqual([`${'✎ Enter adds a comment  ↓'.padEnd(46 - 'cancel'.length)}cancel`])
+  expect(rows).toEqual([`${' ✎ Enter adds a comment  ↓'.padEnd(46 - 'cancel'.length)}cancel`])
 })
 
 test('+ comment always adds another: several wait, each with an id of its own that is no item’s, a paste shown by its first line', async ($, on) => {
@@ -1207,7 +1255,7 @@ test('an added comment’s ✎ edit fills the prompt with its words, and the nex
   await adds(w, $, ui, 'Then the footer')
   await ui.press({ key: `readyrewrite:${addedAs(w, FOUR_LINES)}` })
   expect(w.box.text).toBe(FOUR_LINES)
-  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter adds a comment {2}↓/)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter adds a comment {2}↓/)
   expect(await entered(w, $, 'Keep the copy short')).toEqual({ drop: TAKEN.added })
   expect(addedIn(w)).toEqual(['Keep the copy short', 'Then the footer'])
 })
