@@ -90,15 +90,15 @@ const doesNext = (standing: Answering, width: number, enter: string, scene: Scen
   return `${verb} "${title}"`
 }
 
-/** While Lee writes in the prompt, to an item or a comment on none: what the next Enter does, on a fill of the ask's orange, pointing down at the prompt, and cancel at the right, outside the fill, since a button under the pointer inverts the colours it is on. */
+/** While Lee writes in the prompt, to an item or a comment on none: what the next Enter does, on a fill of the ask's orange, deepened, pointing down at the prompt, and cancel at the right, outside the fill, since a button under the pointer inverts the colours it is on. */
 const drawAnswering = (els: Els, width: number, standing: Answering, scene: Scene) => {
   const { Box, Text, Button } = els
   const enter = enterOf(width)
 
   return (
     <Box flexDirection="row" columnGap={CANCEL_GAP} width={width}>
-      <Box flexGrow={1} flexShrink={1} paddingX={FILL_PADDING} backgroundColor={C.ask}>
-        <Text color={C.onAsk} bold wrap="truncate-end">
+      <Box flexGrow={1} flexShrink={1} paddingX={FILL_PADDING} backgroundColor={C.askFill}>
+        <Text color={C.onAskFill} bold wrap="truncate-end">
           {`✎ ${enter} ${doesNext(standing, width, enter, scene)}  ↓`}
         </Text>
       </Box>

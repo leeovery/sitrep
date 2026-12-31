@@ -1,5 +1,6 @@
 import type { On } from 'claude-code'
 import { expect, test, tier, type Engine } from './kit'
+import { rgbOf } from '../cli/panel/paint'
 import { sessionPaths, type Body } from '../core'
 import { CLEAR_AFTER_DROP_MS, DRAFT, EDITING, LEFT, NOT_TAKEN, TAKEN } from '../hooks/answering'
 import { AROUND_MS } from '../hooks/around'
@@ -21,6 +22,7 @@ import {
   OUTPUT,
 } from './answers'
 import { ADD } from '../hooks/draw/ready'
+import { contrast } from './contrast'
 import { CONTROLS, glyphColors, readyHeading, readyRows, rowsOf } from './drawn'
 import { CLOSES, FRAMES, GO, heldItem, LEDGER, PROJECT, ROOT, T0, W1, W2, W3 } from './data'
 import { askOf, delivered, file, finish, kindAsk, park, reply, type Line } from './lines'
@@ -307,10 +309,17 @@ test("the answering line is filled with the ask's orange, its words white and bo
   const [fill] = fills
 
   expect(fills).toHaveLength(1)
-  expect(fill?.props).toMatchObject({ backgroundColor: C.ask, paddingX: 1, flexGrow: 1 })
+  expect(fill?.props).toMatchObject({ backgroundColor: C.askFill, paddingX: 1, flexGrow: 1 })
   expect(fill?.text).toBe(`✎ Your next Enter answers "${LIST.title}"  ↓`)
-  expect((await band.find({ type: 'Text' }))?.props).toMatchObject({ color: C.onAsk, bold: true })
+  expect((await band.find({ type: 'Text' }))?.props).toMatchObject({ color: C.onAskFill, bold: true })
   expect(await band.find({ key: 'band:cancel-answer' })).toMatchObject({ text: 'cancel' })
+})
+
+test("white reads at 4.5 to 1 or more on the answering line's fill, and better than black, so no terminal that mends a low contrast draws its words black", () => {
+  const onFill = (color: string) => contrast(rgbOf(color), rgbOf(C.askFill))
+
+  expect(onFill(C.onAskFill)).toBeGreaterThanOrEqual(4.5)
+  expect(onFill(C.onAskFill)).toBeGreaterThan(onFill('#000000'))
 })
 
 test('at every width a test draws the band at, the answering line is one row to the cell: its title clipped, never the words around it, or cancel', async () => {
