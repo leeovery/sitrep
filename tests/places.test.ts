@@ -3,6 +3,7 @@ import {
   folderKey,
   isSessionId,
   LOG_SUFFIX,
+  newAddedId,
   newItemId,
   newSessionId,
   PRESENCE_SUFFIX,
@@ -91,6 +92,12 @@ test('an id already taken is drawn again', () => {
 
 test('an item id is four characters, unlike any id the session already uses', () => {
   expect(newItemId(scripted([19, 3, 15, 9], [1, 1, 1, 1]), new Set(['k3f9']))).toBe('1111')
+})
+
+test('an added comment’s id is its own, unlike any queued, and no item’s: it has a character none of theirs has', () => {
+  const draws = scripted([19, 3, 15, 9], [1, 1, 1, 1])
+
+  expect(newAddedId(draws, new Set(['+k3f9', 'k3f9']))).toBe('+1111')
 })
 
 test('where every draw at one length is taken, the id grows a character rather than loop', () => {

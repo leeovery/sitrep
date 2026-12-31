@@ -2,8 +2,9 @@ import { expect, test, tier } from './kit'
 import { parseEntries, sessionPaths } from '../core'
 import { LINGER_MS, shownAsks } from '../hooks/scene'
 import { WATCH_MS } from '../hooks/window'
-import { readyRows, rowsOf } from './drawn'
-import { CLOSES, LEAVES_OPEN, MIN, PROJECT, REVIEW, ROOT, T0, W1 } from './data'
+import { addedAs, adds } from './answers'
+import { CONTROLS, readyHeading, readyRows, rowsOf } from './drawn'
+import { CLOSES, LEAVES_OPEN, MIN, PROJECT, REVIEW, reviewRounds, ROOT, T0, W1 } from './data'
 import { delivered, file, fold, park, reply, yesAsk } from './lines'
 import {
   asked,
@@ -11,7 +12,9 @@ import {
   CONVERSATION,
   INLINE,
   kindsIn,
+  openAsk,
   postedId,
+  pressYes,
   PROMPT,
   startedId,
   turnSettled,
@@ -252,7 +255,7 @@ test('a reload keeps Ready to send as Lee left it', async ($, on) => {
 
   expect(w.state.queue).toMatchObject([{ item: id, verdict: 'yes' }])
   expect(await readyRows(ui)).toEqual(left)
-  expect(left).toContain('[ send to Claude ] [ cancel all ]')
+  expect(left).toEqual(expect.arrayContaining(CONTROLS))
 })
 
 test('a send taken after Claude moved to another session mid-turn is written into the session it answered, and that ask closes', async ($, on) => {
@@ -386,4 +389,148 @@ test('a send refused from an inline board still closes it; the toast says why, a
   expect(await again.find({ type: 'Text', text: /READY TO SEND/ })).toBeDefined()
   expect(await again.find({ type: 'Text', text: '· not sent yet' })).toBeDefined()
   expect(await again.find({ key: 'send' })).toBeDefined()
+})
+
+/** What Lee's message says his comment on no item is. */
+const ON_NONE = '- Comment, on no ask in particular:'
+
+test("comments added on no item go with the replies, last in Lee's message, and are written down nowhere: the session's file holds the reply alone", async ($, on) => {
+  const w = world($, on)
+  const { paths, id, ui } = await asking(w)
+
+  await ui.press({ key: `yes:${w.item(id)}` })
+  await adds(w, $, ui, 'Keep the copy short')
+  await adds(w, $, ui, 'Two things:\n  the header\n  the footer')
+  await ui.press({ key: 'send' })
+
+  expect(w.submitted).toEqual([
+    [
+      `From the board:\n- Review Tickets & Replies, round 1 → Approve${CLOSES}`,
+      `${ON_NONE} “Keep the copy short”`,
+      ON_NONE,
+      '  ```',
+      '  Two things:',
+      '    the header',
+      '    the footer',
+      '  ```',
+    ].join('\n'),
+  ])
+  expect(kindsIn(w, paths.log(W1))).toEqual(['ask', 'reply', 'delivered'])
+  expect(w.text(paths.log(W1))).not.toContain('Keep the copy short')
+  expect(w.state.queue).toEqual([])
+  expect(w.state.inFlight).toBeNull()
+  expect(await readyRows(ui)).toEqual([])
+})
+
+test('a comment added before a reply still comes after it in the message', async ($, on) => {
+  const w = world($, on)
+  const { ids, ui } = await asking(w, { asks: reviewRounds(2) })
+  const [first = '', second = ''] = ids
+
+  await openAsk(w, ui, w.item(first))
+  await pressYes(ui, w.item(first))
+  await adds(w, $, ui, 'Keep the copy short')
+  await openAsk(w, ui, w.item(second))
+  await pressYes(ui, w.item(second))
+  await ui.press({ key: 'send' })
+
+  expect(w.submitted[0]?.split('\n').filter(line => line.startsWith('- '))).toEqual([
+    '- Review round 1 → Approve',
+    '- Review round 2 → Approve',
+    `${ON_NONE} “Keep the copy short”`,
+  ])
+})
+
+test('with nothing but a comment left, send shows and sends it alone, writing no line of it, not even an empty mark, and its claim ends', async ($, on) => {
+  const w = world($, on)
+  const { paths, id, ui } = await asking(w)
+
+  await ui.press({ key: `yes:${w.item(id)}` })
+  await adds(w, $, ui, 'Keep the copy short')
+  await ui.press({ key: `unready:${w.item(id)}` })
+
+  expect(await readyRows(ui)).toEqual([
+    readyHeading(1),
+    '',
+    'to this session',
+    'Your comment ✕',
+    '└ “Keep the copy short” ✎ edit',
+    ...CONTROLS,
+  ])
+
+  await ui.press({ key: 'send' })
+
+  expect(w.submitted).toEqual([`From the board:\n${ON_NONE} “Keep the copy short”`])
+  expect(kindsIn(w, paths.log(W1))).toEqual(['ask'])
+  expect(w.state.queue).toEqual([])
+  expect(w.state.inFlight).toBeNull()
+  expect(w.toasts.filter(toast => /^(Not|Nothing)/.test(toast))).toEqual([])
+})
+
+test('two quick presses of send submit a comment alone once', async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await asking(w)
+  const turn = w.holdPrompts()
+
+  await ui.press({ key: `yes:${w.item(id)}` })
+  await ui.press({ key: 'add-comment' })
+  await $.prompt.submit({ text: 'Keep the copy short', wait: false, origin: { kind: 'composer' } })
+  await ui.press({ key: `unready:${w.item(id)}` })
+
+  const presses = [ui.press({ key: 'send' }), ui.press({ key: 'send' })]
+
+  await turn.arrived
+  turn.end()
+  await Promise.all(presses)
+
+  expect(w.submitted).toEqual([`From the board:\n${ON_NONE} “Keep the copy short”`])
+})
+
+test('a comment Claude Code refuses stays in Ready to send, to be sent again', async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await asking(w)
+
+  await ui.press({ key: `yes:${w.item(id)}` })
+  await adds(w, $, ui, 'Keep the copy short')
+  await ui.press({ key: `unready:${w.item(id)}` })
+  w.dropPrompts('the session is closing')
+  await ui.press({ key: 'send' })
+
+  expect(w.toasts).toContain(
+    'Not sent: the session is closing. Your replies are still on the board.',
+  )
+  expect(w.state.queue).toMatchObject([{ verdict: 'added', note: 'Keep the copy short' }])
+
+  w.dropPrompts()
+  await ui.press({ key: 'send' })
+  expect(w.prompts.map(each => each.text)).toEqual([
+    `From the board:\n${ON_NONE} “Keep the copy short”`,
+  ])
+})
+
+test('a comment added before Claude moved this window to another session goes to the Claude still here, and is written into neither session', async ($, on) => {
+  const w = world($, on)
+  const { paths, id, ui } = await asking(w)
+
+  await ui.press({ key: `yes:${w.item(id)}` })
+  await adds(w, $, ui, 'Keep the copy short')
+  await ui.press({ key: `unready:${w.item(id)}` })
+
+  const themes = startedId(
+    await w.call('start', { name: 'Themes', summary: 'The dark palette', project: PROJECT.name }),
+  )
+
+  expect(await readyRows(ui)).toContain('to this session')
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+  expect(
+    await ui.find({ key: `unready:${addedAs(w, 'Keep the copy short')}` }),
+    'frozen while held',
+  ).toBeUndefined()
+  await turnSettled(w)
+
+  expect(w.submitted).toEqual([`From the board:\n${ON_NONE} “Keep the copy short”`])
+  expect(w.state.queue).toEqual([])
+  expect(kindsIn(w, paths.log(W1))).toEqual(['ask'])
+  expect(w.files.has(sessionPaths(ROOT, PROJECT.key, themes).log(W1))).toBe(false)
 })

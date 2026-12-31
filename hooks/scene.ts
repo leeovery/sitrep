@@ -51,7 +51,7 @@ export type Scene = {
   projects: readonly SitrepProject[]
   /** The other sessions the board draws in full, by id. */
   others: ReadonlyMap<string, Filed>
-  /** Ready to send: every session's replies, in the order queued. */
+  /** Ready to send: every session's replies, and the comments on no item, in the order queued. */
   queue: readonly SitrepQueued[]
   /** The messages on their way to Claude, in the order claimed: sends of Lee's, their replies frozen in the queue, or the inbox's. */
   inFlight: readonly SitrepInFlight[]
@@ -61,7 +61,7 @@ export type Scene = {
   pane: SitrepPane
   /** How far down the docked board's list stands, at the place it was moved at. */
   scroll: SitrepScroll | null
-  /** The item Lee is answering in the prompt box, as `$.state` holds it: whether it still stands is `answeringIn`'s to say. */
+  /** What Lee is writing in the prompt box, to an item or on none, as `$.state` holds it: whether it still stands is `answeringIn`'s to say. */
   answering: SitrepAnswering | null
   pulse: SitrepPulse
   flash: number

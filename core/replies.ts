@@ -1,13 +1,16 @@
 /**
  * Lee's replies: which verdicts fit which item, what a delivered one does to
  * it, which window submits them, the words Claude receives them in, and the
- * lines that record them once Claude has them.
+ * lines that record them once Claude has them. And the comment Lee adds on no
+ * item, which only his message carries: its words, and what tells it from a
+ * reply.
  *
  * A reply changes nothing until it is delivered: the board never claims
  * Claude knows something it was not told.
  */
 import {
   UNTIL_IT_MOVES,
+  type AddedComment,
   type Ask,
   type AskKind,
   type AskState,
@@ -31,6 +34,18 @@ import { USER } from './user'
 
 /** What a reply says, whatever it is written as. */
 export type ReplyFields = Pick<ReplyBody, 'item' | 'verdict' | 'option' | 'ticked' | 'note'>
+
+/** Whether what Lee says is a comment on no item (`AddedComment`), rather than a reply to one. */
+export const isAdded = <T extends { verdict: string }>(
+  said: T,
+): said is Extract<T, { verdict: AddedComment['verdict'] }> => said.verdict === 'added'
+
+/** What a message carries that is a reply to an item: all but a comment on none. */
+type ToItem<T> = Exclude<T, { verdict: AddedComment['verdict'] }>
+
+/** Whether what Lee says is a reply to an item, rather than a comment on none (`isAdded`). */
+export const isToItem = <T extends { verdict: string }>(said: T): said is ToItem<T> =>
+  !isAdded(said)
 
 /** The verdicts each item takes, as its buttons offer them: by what an ask wants back, its explain whatever that is. */
 export const VERDICTS: Record<Wants | 'park', readonly Verdict[]> = {
@@ -74,7 +89,8 @@ export const FROM_THE_BOARD = 'From the board:'
  * Whether a reply is Lee's explain of an ask: no answer and no comment, it
  * asks Claude to explain the ask in the chat, and moves nothing.
  */
-export const isExplain = (reply: Pick<ReplyFields, 'verdict'>) => reply.verdict === 'explain'
+export const isExplain = (reply: Pick<ReplyFields | AddedComment, 'verdict'>) =>
+  reply.verdict === 'explain'
 
 /** Whether the options a tick names are its ask's to tick: one at least, each among its options, none twice. */
 const isTickOf = (item: Item, ticked: readonly string[] = []) =>
@@ -465,6 +481,14 @@ export const answerOf = (item: Ask | Parked, reply: ReplyFields) => {
 export const shownAnswerOf = (item: Ask | Parked, reply: ReplyFields) =>
   answerOf(item, reply.note === undefined ? reply : { ...reply, note: shownWords(reply.note) })
 
+/** A comment on no item on one row as Lee sees it: its first line, quoted, each saved attachment it names shown short. */
+export const shownAdded = ({ note }: Pick<AddedComment, 'note'>) =>
+  quoted(firstLine(shownWords(note)))
+
+/** A comment on no item as Lee's message carries it: said to be on no ask, its words after it as a reply's are. */
+const addedLine = ({ note }: Pick<AddedComment, 'note'>) =>
+  `- Comment, on no ask in particular:${IN_MESSAGE(note)}`
+
 /** Whose a picked-up item was, as Lee's message says it: the name of the session that parked it, where that is another than the message's. */
 const parkedBy = (name: string | undefined) => (name === undefined ? '' : `, ${name}'s`)
 
@@ -608,14 +632,17 @@ export const messageText = (
  * undefined when none does. Under its last reply to each ask that moves it,
  * a line says where the message leaves the ask, on that reply's line; under
  * an explain, what Claude is asked. Several explains to one ask go as the
- * first's line, the rest's empty, so a press made twice asks once.
+ * first's line, the rest's empty, so a press made twice asks once. The
+ * comments on no item come after every reply, whatever their place among
+ * those given, and none is ever left out.
  */
-export const boardMessage = <R extends ReplyFields>(
+export const boardMessage = <R extends ReplyFields | AddedComment>(
   session: Session,
-  replies: readonly R[],
-  answered: (reply: R) => Session | undefined = () => session,
+  said: readonly R[],
+  answered: (reply: ToItem<R>) => Session | undefined = () => session,
 ) => {
-  const fitting = replies.flatMap(reply => {
+  const added = said.filter(isAdded)
+  const fitting = said.filter(isToItem).flatMap(reply => {
     const holding = answered(reply)
     const item = holding?.items.get(reply.item)
     const elsewhere = holding?.id === session.id ? undefined : holding?.status.name
@@ -633,16 +660,18 @@ export const boardMessage = <R extends ReplyFields>(
   })
   const carried = withoutAnsweredExplains(fitting)
 
-  if (carried.length === 0) {
+  const replies: R[] = [...carried.map(({ reply }) => reply), ...added]
+
+  if (replies.length === 0) {
     return undefined
   }
 
-  const lines = messageLines(carried)
+  const lines = [...messageLines(carried), ...added.map(addedLine)]
 
   return {
-    text: messageText(lines, carried.map(({ reply }) => reply.note)),
+    text: messageText(lines, replies.map(reply => reply.note)),
     lines,
-    replies: carried.map(({ reply }) => reply),
+    replies,
   }
 }
 

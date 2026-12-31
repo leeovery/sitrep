@@ -44,7 +44,7 @@ import {
   type SnoozeChoice,
   type Verdict,
 } from '../../core'
-import type { SitrepItemRef, SitrepQueued } from '../../types'
+import type { SitrepItemRef, SitrepQueuedReply } from '../../types'
 import { C, GLYPH } from '../look'
 import { addressed, canReach, itemKey, type AskedAt } from '../places'
 import { isCarried, queuedOn } from '../queue'
@@ -176,7 +176,7 @@ const buttonsFor = (d: Drawing, ask: Ask, standing: Standing, verdict: Verdict, 
   const { at, key } = standing
   const options = pickFirst(ask.options ?? [], ask.recommended)
   const isRecommended = (option: string) => ask.recommended?.includes(option) === true
-  const reply = (fields: Omit<SitrepQueued, keyof SitrepItemRef>) =>
+  const reply = (fields: Omit<SitrepQueuedReply, keyof SitrepItemRef>) =>
     d.act.reply({ ...at, ...fields })
 
   switch (verdict) {

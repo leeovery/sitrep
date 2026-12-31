@@ -5,6 +5,8 @@ import { AROUND_MS } from '../hooks/around'
 import { C } from '../hooks/look'
 import { WATCH_MS } from '../hooks/window'
 import {
+  addedAs,
+  adds,
   answering,
   at,
   entered,
@@ -16,7 +18,8 @@ import {
   onLedgersParked,
   OUTPUT,
 } from './answers'
-import { glyphColors, rowsOf } from './drawn'
+import { ADD } from '../hooks/draw/ready'
+import { CONTROLS, glyphColors, readyHeading, readyRows, rowsOf } from './drawn'
 import { CLOSES, FRAMES, GO, heldItem, LEDGER, PROJECT, ROOT, T0, W1, W2, W3 } from './data'
 import { askOf, delivered, file, finish, kindAsk, park, reply, type Line } from './lines'
 import { pane, sceneFrom } from './render'
@@ -32,7 +35,7 @@ const pasted = (text: string, id = '08fd') =>
   `\n\n<pasted_content id="${id}">\n${text}\n</pasted_content id="${id}">\n`
 
 /** The board on a surface the world's own panes leave out. */
-const paneOn = (engine: Engine, surface: 'vscode' | 'mobile') =>
+const paneOn = (engine: Engine, surface: 'desktop' | 'vscode' | 'mobile') =>
   engine.ui.mount({
     plugin: 'sitrep',
     surface,
@@ -1012,4 +1015,187 @@ test("in Claude's app ✎ comment adds a pick-up's note too, nothing offering to
   await vscode.press({ key: `pickup:${w.item(id)}` })
   expect(await vscode.find({ key: `rewrite:${w.item(id)}` })).toBeUndefined()
   expect(await vscode.find({ key: `readyrewrite:${w.item(id)}` })).toBeUndefined()
+})
+
+/** This session with an ask wanting a yes, its yes queued, so Ready to send shows: the ask's id and the board. */
+const goQueued = async (w: World, bodyRows = DOCKED.scroll.bodyRows) => {
+  await w.begin()
+
+  const id = await asked(w, GO)
+  const ui = await w.pane('terminal', { ...DOCKED, scroll: { offset: 0, bodyRows } })
+
+  await ui.press({ key: `yes:${w.item(id)}` })
+
+  return { id, ui }
+}
+
+/** What the added comments waiting in Ready to send say, in the order queued. */
+const addedIn = (w: World) =>
+  (w.state.queue ?? []).flatMap(each => (each.verdict === 'added' ? [each.note] : []))
+
+test('+ comment has the next Enter add a comment on no item: the band says so, and it waits in Ready to send as an entry of its own, nothing to Claude', async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await goQueued(w)
+
+  await ui.press({ key: ADD })
+  expect(w.state.answering).toMatchObject({ as: 'added', surface: 'terminal' })
+
+  const says = '✎ Your next Enter adds a comment  ↓'
+
+  expect((await bandRow(w)).rows).toEqual([`${says.padEnd(100 - 'cancel'.length)}cancel`])
+  expect(
+    await ui.find({ key: `ask:${w.item(id)}`, text: /answering in the prompt/ }),
+    'no ask is being answered',
+  ).toBeUndefined()
+
+  expect(await entered(w, $, 'Keep the copy short')).toEqual({ drop: TAKEN.added })
+  expect(TAKEN.added).toBe('Your comment waits in Ready to send.')
+  expect(w.prompts).toEqual([])
+  expect(w.state.answering).toBeNull()
+  expect(await readyRows(ui)).toEqual([
+    readyHeading(2),
+    '',
+    'to this session',
+    `${GO.title} ✕`,
+    '└ → Go ✎ comment',
+    'Your comment ✕',
+    '└ “Keep the copy short” ✎ edit',
+    ...CONTROLS,
+  ])
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+  expect(w.box.text).toBe('')
+})
+
+test('narrow, the band says Enter adds a comment, on one line with its cancel', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
+  await ui.press({ key: ADD })
+
+  const rows = rowsOf(await (await w.band('terminal', 46)).find({ type: 'Box' }), 46)
+
+  expect(rows).toEqual([`${'✎ Enter adds a comment  ↓'.padEnd(46 - 'cancel'.length)}cancel`])
+})
+
+test('+ comment always adds another: several wait, each with an id of its own that is no item’s, a paste shown by its first line', async ($, on) => {
+  const w = world($, on)
+  // Tall enough for Ready to send to list them all.
+  const { ui } = await goQueued(w, 60)
+
+  await adds(w, $, ui, 'Keep the copy short')
+  await adds(w, $, ui, 'Keep the copy short')
+  await adds(w, $, ui, pasted(FOUR_LINES))
+
+  const ids = w.state.queue?.slice(1).map(each => each.item) ?? []
+
+  expect(new Set(ids).size).toBe(3)
+  expect(ids.every(id => /^\+[0-9a-z]{4}$/.test(id)), 'no item’s id has a +').toBe(true)
+  expect((await readyRows(ui))[0]).toBe(readyHeading(4))
+  expect((await readyRows(ui)).slice(-4)).toEqual([
+    'Your comment ✕',
+    '└ “Northwind” +3 lines ✎ edit',
+    ...CONTROLS,
+  ])
+})
+
+test('an added comment’s ✎ edit fills the prompt with its words, and the next Enter replaces that one, in its place', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
+  await adds(w, $, ui, FOUR_LINES)
+  await adds(w, $, ui, 'Then the footer')
+  await ui.press({ key: `readyrewrite:${addedAs(w, FOUR_LINES)}` })
+  expect(w.box.text).toBe(FOUR_LINES)
+  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter adds a comment {2}↓/)
+  expect(await entered(w, $, 'Keep the copy short')).toEqual({ drop: TAKEN.added })
+  expect(addedIn(w)).toEqual(['Keep the copy short', 'Then the footer'])
+})
+
+test('✕ takes one added comment out and leaves the rest; cancel all clears them with the replies', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
+  await adds(w, $, ui, 'Keep the copy short')
+  await adds(w, $, ui, 'Then the footer')
+  await ui.press({ key: `unready:${addedAs(w, 'Keep the copy short')}` })
+  expect(addedIn(w)).toEqual(['Then the footer'])
+
+  await ui.press({ key: 'cancel-all' })
+  expect(w.state.queue).toEqual([])
+  expect(await readyRows(ui)).toEqual([])
+})
+
+test('with a draft in the prompt + comment is refused; an empty Enter is not taken; cancel on the band ends it', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
+  w.box.text = 'half a thought'
+  await ui.press({ key: ADD })
+  expect(w.toasts).toContain(DRAFT)
+  expect(w.state.answering ?? null).toBeNull()
+
+  w.box.text = ''
+  await ui.press({ key: ADD })
+  expect(await entered(w, $, ' \n ')).toEqual({ drop: NOT_TAKEN })
+  expect(w.state.answering).toMatchObject({ as: 'added' })
+
+  await (await w.band()).press({ key: 'band:cancel-answer' })
+  expect((await entered(w, $, 'Carry on.')).drop).toBeUndefined()
+  expect(addedIn(w)).toEqual([])
+})
+
+test('adding a comment stands whatever becomes of the asks, and ends once the window lets its session go, the words it filled in taken back', async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await goQueued(w)
+
+  await adds(w, $, ui, 'Keep the copy short')
+  await ui.press({ key: `readyrewrite:${addedAs(w, 'Keep the copy short')}` })
+  await w.call('resolve', { item: id, reason: 'Done in the chat' })
+  await w.clock.advance(AROUND_MS)
+  expect(w.state.answering).toMatchObject({ as: 'added' })
+
+  await w.call('start', { name: 'Themes', summary: 'The dark palette', project: PROJECT.name })
+  expect(w.state.answering).toBeNull()
+  expect(w.box.text).toBe('')
+})
+
+test('a send carrying the comment being written again ends the mode: its words leave the prompt, and the next Enter goes to Claude', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
+  await adds(w, $, ui, 'Keep the copy short')
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: `readyrewrite:${addedAs(w, 'Keep the copy short')}` })
+  await ui.press({ key: 'send' })
+  expect(w.state.answering).toBeNull()
+  expect(w.box.text).toBe('')
+  expect((await entered(w, $, 'And another thing.')).drop).toBeUndefined()
+  expect(addedIn(w)).toEqual(['Keep the copy short'])
+})
+
+test("in Claude's app + comment adds one by the app's Enter, with ✕ and nothing to edit; Desktop and VS Code, which can write nothing, have no + comment", async ($, on) => {
+  const w = world($, on)
+
+  await goQueued(w)
+
+  const app = await paneOn($, 'mobile')
+
+  await app.press({ key: ADD })
+  expect(
+    (await bandOn($, 'mobile').then(band => band.find({ type: 'Text' })))?.text,
+  ).toContain('Your next Enter adds a comment')
+  expect(await entered(w, $, 'Keep the copy short', { origin: { kind: 'bridge' } })).toEqual({
+    drop: TAKEN.added,
+  })
+  expect((await readyRows(app)).slice(-4)).toEqual([
+    'Your comment ✕',
+    '└ “Keep the copy short”',
+    ...CONTROLS,
+  ])
+
+  for (const surface of ['desktop', 'vscode'] as const) {
+    expect(await readyRows(await paneOn($, surface)), surface).toContain(
+      '[ send to Claude ] [ cancel all ]',
+    )
+  }
 })

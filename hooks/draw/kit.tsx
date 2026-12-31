@@ -12,6 +12,7 @@ import type { ElementTable, RenderElement, RenderSurface } from 'claude-code'
 import {
   ago,
   moreLines,
+  shownAdded,
   shownAnswerOf,
   type Ask,
   type Parked,
@@ -21,10 +22,13 @@ import {
 import type {
   ProjectKey,
   SessionKey,
+  SitrepAdded,
   SitrepAnswering,
+  SitrepAnsweringItem,
   SitrepItemRef,
   SitrepPlace,
   SitrepQueued,
+  SitrepQueuedReply,
 } from '../../types'
 import type { Actions } from '../actions'
 import { answeringIn } from '../answering'
@@ -466,25 +470,27 @@ export const drawRow = (
   )
 }
 
+/** What goes after a reply's words on its row, if anything does. */
+type After = RenderElement | false | undefined
+
 /**
- * A reply on one row, as the board shows it under its item and in Ready to
- * send: its words cut short at the edge, how many lines they run to past
- * the first, and what goes after them, kept whole.
+ * What Lee said, on one row: `words` cut short at the edge, how many lines
+ * `said` runs to past the first, and what goes after them, kept whole.
  */
-export const drawReplyRow = (
+const drawSaid = (
   { els }: Drawing,
-  item: Ask | Parked,
-  reply: ReplyFields,
-  after?: RenderElement | false,
+  words: string,
+  said: Pick<ReplyFields, 'note'>,
+  after: After,
 ) => {
   const { Box, Text } = els
-  const more = moreLines(reply)
+  const more = moreLines(said)
 
   return (
     <Box flexGrow={1} flexShrink={1} flexDirection="row" columnGap={1}>
       <Box flexShrink={1}>
         <Text color={C.soft} wrap="truncate-end">
-          {shownAnswerOf(item, reply)}
+          {words}
         </Text>
       </Box>
       {more > 0 && (
@@ -498,6 +504,18 @@ export const drawReplyRow = (
     </Box>
   )
 }
+
+/** A reply on one row, as the board shows it under its item and in Ready to send. */
+export const drawReplyRow = (
+  d: Drawing,
+  item: Ask | Parked,
+  reply: ReplyFields,
+  after?: After,
+) => drawSaid(d, shownAnswerOf(item, reply), reply, after)
+
+/** An added comment on one row, as Ready to send shows it. */
+export const drawAddedRow = (d: Drawing, added: SitrepAdded, after?: After) =>
+  drawSaid(d, shownAdded(added), added, after)
 
 /** A reply sent but not delivered yet, as a branch under what it answers. */
 export const drawOnItsWay = (d: Drawing, item: Ask | Parked, reply: ReplyFields) => {
@@ -563,8 +581,8 @@ export const answeringOf = <K extends SessionKey>(
   d: Drawing,
   at: SitrepItemRef<K>,
   item: Pick<Ask | Parked, 'title'>,
-  as: SitrepAnswering['as'],
-): SitrepAnswering<K> | undefined => {
+  as: SitrepAnsweringItem['as'],
+): SitrepAnsweringItem<K> | undefined => {
   const writing = WRITING[d.surface]
 
   return writing === undefined
@@ -594,7 +612,7 @@ export const drawWrite = (
   d: Drawing,
   key: string,
   label: string,
-  answering: SitrepAnswering<SessionKey> | undefined,
+  answering: SitrepAnsweringItem<SessionKey> | undefined,
   { variant, hotkey }: { variant?: 'primary'; hotkey?: string } = {},
 ) => {
   const { Button } = d.els
@@ -613,7 +631,7 @@ export const drawWrite = (
 }
 
 /** What a queued reply's words are written again as: an answer, a pick-up's note, else a comment, alone or with a yes, a choice or a tick; nothing for an ignore or an explain. */
-const REWRITTEN_AS: Record<Verdict, SitrepAnswering['as'] | undefined> = {
+const REWRITTEN_AS: Record<Verdict, SitrepAnsweringItem['as'] | undefined> = {
   yes: 'comment',
   choose: 'comment',
   tick: 'comment',
@@ -624,13 +642,21 @@ const REWRITTEN_AS: Record<Verdict, SitrepAnswering['as'] | undefined> = {
   explain: undefined,
 }
 
+/** The words of the button writing again what waits in Ready to send. */
+const EDIT = '✎ edit'
+
 /**
  * The way to write a queued reply's words in the prompt box, under `key`: a
  * bare yes's, choice's or pick-up's comment; or, where the box can be
  * filled with them, the words of an answer, a comment, a yes's or choice's
  * comment, or a pick-up's note, written again. None for an ignore.
  */
-export const drawRewrite = (d: Drawing, key: string, item: Ask | Parked, queued: SitrepQueued) => {
+export const drawRewrite = (
+  d: Drawing,
+  key: string,
+  item: Ask | Parked,
+  queued: SitrepQueuedReply,
+) => {
   const { Button } = d.els
   const words = queued.note
   const as = REWRITTEN_AS[queued.verdict]
@@ -646,8 +672,40 @@ export const drawRewrite = (d: Drawing, key: string, item: Ask | Parked, queued:
       key={key}
       plain
       dimColor
-      label={words === undefined ? '✎ comment' : '✎ edit'}
+      label={words === undefined ? '✎ comment' : EDIT}
       onPress={() => d.act.answer(answering, words)}
+    />
+  )
+}
+
+/** The button that has the next Enter in the prompt add a comment on no item, under `key`; none on a surface Lee cannot write back from. */
+export const drawAdd = (d: Drawing, key: string, label: string) => {
+  const { Button } = d.els
+  const writing = WRITING[d.surface]
+
+  return writing === undefined ? undefined : (
+    <Button
+      key={key}
+      plain
+      dimColor
+      label={label}
+      onPress={() => d.act.addComment(writing.surface)}
+    />
+  )
+}
+
+/** The way to write an added comment again in the prompt box, under `key`, where the box can be filled with its words. */
+export const drawRewriteAdded = (d: Drawing, key: string, added: SitrepAdded) => {
+  const { Button } = d.els
+  const writing = WRITING[d.surface]
+
+  return writing?.canFill !== true ? undefined : (
+    <Button
+      key={key}
+      plain
+      dimColor
+      label={EDIT}
+      onPress={() => d.act.addComment(writing.surface, added)}
     />
   )
 }
@@ -685,7 +743,7 @@ export const notSent = (
 /** Where a reply in Ready to send stands, as the branch under what it answers says it. */
 const queuedWords = (
   scene: Scene,
-  queued: SitrepQueued,
+  queued: SitrepQueuedReply,
   isOnItsWay: boolean,
   barred: HeldBack | undefined,
 ) => {
@@ -701,7 +759,7 @@ const queuedWords = (
  * there until a send carries it, its words written again from there while
  * its item takes it and a reply reaches it.
  */
-export const drawQueued = (d: Drawing, item: Ask | Parked, queued: SitrepQueued) => {
+export const drawQueued = (d: Drawing, item: Ask | Parked, queued: SitrepQueuedReply) => {
   const { Box, Text, Button } = d.els
   const isOnItsWay = isCarried(d.scene.inFlight, queued)
   const barred = heldBack(d.scene, item, queued)

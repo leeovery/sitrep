@@ -1,4 +1,4 @@
-import type { SitrepPane, SitrepQueued } from '../types'
+import type { SitrepPane, SitrepQueuedReply } from '../types'
 import { expect, test, tier } from './kit'
 import type { Body } from '../core'
 import { hoverScope } from '../hooks/draw/kit'
@@ -25,7 +25,10 @@ const DECIDE = {
 } satisfies Asked
 
 /** Lee's reply to an item of the held session, waiting in Ready to send. */
-const queued = (item: string, reply: Pick<SitrepQueued, 'verdict' | 'option'>): SitrepQueued => ({
+const queued = (
+  item: string,
+  reply: Pick<SitrepQueuedReply, 'verdict' | 'option'>,
+): SitrepQueuedReply => ({
   project: PROJECT.key,
   session: HELD.id,
   item,
@@ -36,7 +39,7 @@ const queued = (item: string, reply: Pick<SitrepQueued, 'verdict' | 'option'>): 
 const drawnFrom = (
   bodies: readonly Body[],
   shown: Partial<SitrepPane> = {},
-  queue: readonly SitrepQueued[] = [],
+  queue: readonly SitrepQueuedReply[] = [],
 ) => pane(sceneFrom({ lines: bodies.map((body): Line => [T0, body]), pane: shown, queue }))
 
 /** The rows the element keyed `key` is drawn on, as the docked board draws it. */

@@ -141,6 +141,14 @@ export type ReplyBody = {
   to?: string
 }
 
+/**
+ * A comment of Lee's on no item, going to Claude with his replies: its words,
+ * under an id of its own that is no item's. It answers nothing, so no line of
+ * a session's file holds one and no `Verdict` names it: a reader would fold it
+ * as a reply to an item that isn't there.
+ */
+export type AddedComment = { item: string; verdict: 'added'; note: string }
+
 export type DeliveredBody = { type: 'delivered'; replies: string[] }
 
 /**

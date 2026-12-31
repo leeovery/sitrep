@@ -3,7 +3,8 @@
  * ask"). ✎ on the board puts the window in the mode for an ask or a parked
  * item, and the next Enter at the prompt is taken as the ask's answer, a
  * comment on it, or the note of the parked item's pick-up: queued in Ready
- * to send with everything else, and nothing of it goes to Claude.
+ * to send with everything else, and nothing of it goes to Claude. Ready to
+ * send's + puts it in the mode for a comment on no item, queued the same.
  *
  * The mode is one-shot, and is the surface's it began on: only an Enter
  * there is taken, and only there does it show. It stands exactly while the
@@ -14,7 +15,9 @@
  * next Enter goes to Claude as ever, and the mode ends. The held session
  * finished, or a parked item's, ends nothing: a reply there goes in this
  * window's own message, and the item is its project's. An item whose
- * session the board has not read yet leaves it standing, unshown.
+ * session the board has not read yet leaves it standing, unshown. A comment
+ * on no item has none to end it: only a send carrying that comment as Lee
+ * writes it again does, or the window holding no session.
  *
  * A prompt carrying an attachment, an image, waits in Ready to send as any
  * does: each attachment is saved as a file of sitrep's while the hook is in
@@ -25,7 +28,8 @@
  * as a send is from its claim, but submitted by Lee's Enter, and written
  * down once Claude Code takes it. It goes into this window's Claude, so
  * only for a reply that goes to the session the window holds: to an item of
- * its own, or a pick-up of an item any session of its project parked.
+ * its own, a pick-up of an item any session of its project parked, or a
+ * comment on no item.
  *
  * Ended with nothing taken, the mode takes back the words it put in the
  * prompt box, so none of the board's words go to Claude unasked.
@@ -47,7 +51,14 @@ import {
   type Parked,
   type Verdict,
 } from '../core'
-import type { SitrepAnswering, SitrepAttachment, SitrepInFlight, SitrepQueued } from '../types'
+import type {
+  SitrepAdding,
+  SitrepAnswering,
+  SitrepAnsweringItem,
+  SitrepAttachment,
+  SitrepInFlight,
+  SitrepQueued,
+} from '../types'
 import { claimRide, letRideGo, rideTaken, type Ridden } from './deliver'
 import { logFailure, type Host } from './host'
 import { changeQueue, removeMedia, savedWith } from './media'
@@ -55,21 +66,25 @@ import { unwrapPastes } from './paste'
 import { briefOf, canReach, filedAt, parkedOf } from './places'
 import {
   apartFrom,
+  carriedBodies,
   goesTo,
   isCarried,
   leftOut,
   leftOutOnceClaimed,
+  queuedAs,
   queuedOn,
   queuing,
-  replyBodies,
   type Folded,
   type LeftOut,
 } from './queue'
 import { sceneOf, type Scene } from './scene'
 import { flightNow, readForSend, readHeld, refresh, serially } from './window'
 
-/** The mode as it stands: what it writes, and the item it writes to. */
-export type Answering = { answering: SitrepAnswering; item: Ask | Parked }
+/** The mode as it stands on an item: what it writes, and the item it writes to. */
+export type AnsweringItem = { answering: SitrepAnsweringItem; item: Ask | Parked }
+
+/** The mode as it stands: writing to an item, or a comment on none. */
+export type Answering = AnsweringItem | { answering: SitrepAdding; item?: undefined }
 
 /** The mode as the board reads its item: standing, or over once the item can take the reply no longer. */
 type Standing = Answering | 'over'
@@ -88,8 +103,12 @@ export type LetIn = { enter: <R extends Entered>(pass: (text: string) => Promise
 /** What the mode makes of Lee's prompt: dropped, taken or kept in the box, and why, for the transcript; or let in. */
 export type Captured = { drop: string } | LetIn
 
-/** What the next Enter queues, by what the mode was entered for. */
-const VERDICT: Record<SitrepAnswering['as'], Verdict> = {
+/** Whether what Lee is writing is a comment on no item. */
+const isAdding = (answering: SitrepAnswering): answering is SitrepAdding =>
+  answering.as === 'added'
+
+/** What the next Enter queues on an item, by what the mode was entered for. */
+const VERDICT: Record<SitrepAnsweringItem['as'], Verdict> = {
   answer: 'answer',
   comment: 'comment',
   pickup: 'pickup',
@@ -108,6 +127,7 @@ export const TAKEN: Record<SitrepAnswering['as'], string> = {
   answer: 'Your answer waits in Ready to send.',
   comment: 'Your comment waits in Ready to send.',
   pickup: 'Your pick-up waits in Ready to send.',
+  added: 'Your comment waits in Ready to send.',
 }
 
 /** Why a prompt the mode could not take went no further: back in the box, for Lee to put right. */
@@ -165,7 +185,7 @@ const answerable = (scene: Scene, session: string, item: Item | undefined) =>
  */
 const seenIn = (
   scene: Scene,
-  { session, item }: SitrepAnswering,
+  { session, item }: SitrepAnsweringItem,
 ): Ask | Parked | undefined | typeof UNREAD => {
   const filed = filedAt(scene, session)
 
@@ -191,22 +211,31 @@ const seenIn = (
 }
 
 /** Whether an item is open to the mode's reply (`barredBy`), and of a shape that takes it. */
-const isOpenTo = (item: Ask | Parked, as: SitrepAnswering['as']) =>
+const isOpenTo = (item: Ask | Parked, as: SitrepAnsweringItem['as']) =>
   barredBy(item, VERDICT[as]) === undefined && takes(item, VERDICT[as])
 
 /** Whether the item can take the reply: open to it, and not carried by a send. */
-const canTake = (scene: Scene, { session, as }: SitrepAnswering, item: Ask | Parked) => {
+const canTake = (scene: Scene, { session, as }: SitrepAnsweringItem, item: Ask | Parked) => {
   const queued = queuedOn(scene.queue, session, item.id)
 
   return isOpenTo(item, as) && (queued === undefined || !isCarried(scene.inFlight, queued))
 }
 
-/** Where the mode stands: over once its item can take the reply no longer; undefined while the window is not answering, or the board has not read the item's session yet. */
+/** Where the mode stands: over once its item can take the reply no longer, or a send carries the comment on none it writes again; undefined while the window is not answering, or the board has not read the item's session yet. */
 const standingIn = (scene: Scene): Standing | undefined => {
   const { answering } = scene
-  const seen = answering === null ? UNREAD : seenIn(scene, answering)
 
-  if (answering === null || seen === UNREAD) {
+  if (answering === null) {
+    return undefined
+  }
+
+  if (isAdding(answering)) {
+    return isCarried(scene.inFlight, answering) ? 'over' : { answering }
+  }
+
+  const seen = seenIn(scene, answering)
+
+  if (seen === UNREAD) {
     return undefined
   }
 
@@ -234,17 +263,22 @@ const carrierOf = ({ session, item, as }: SitrepAnswering, queue: readonly Sitre
     : undefined
 }
 
-/** What a reply of the mode's queues as: an answer; a comment, as the note of a yes, a choice or a tick queued on the ask, else on its own; a pick-up, its note the words. */
+/** What a reply of the mode's queues as: an answer; a comment, as the note of a yes, a choice or a tick queued on the ask, else on its own; a pick-up, its note the words; a comment on no item, as itself. */
 const replyOf = (
   answering: SitrepAnswering,
   queue: readonly SitrepQueued[],
   note: string,
 ): SitrepQueued => {
-  const { project, session, item, as } = answering
+  const { project, session, item } = answering
+
+  if (isAdding(answering)) {
+    return { project, session, item, verdict: 'added', note }
+  }
+
   const carrier = carrierOf(answering, queue)
 
   return carrier === undefined
-    ? { project, session, item, verdict: VERDICT[as], note }
+    ? { project, session, item, verdict: VERDICT[answering.as], note }
     : { ...carrier, note }
 }
 
@@ -256,9 +290,9 @@ const replyOf = (
  * pick-up.
  */
 export const writtenAs = (
-  { answering, item }: Answering,
+  { answering, item }: AnsweringItem,
   queue: readonly SitrepQueued[],
-): SitrepAnswering['as'] =>
+): SitrepAnsweringItem['as'] =>
   item.type === 'ask' &&
   carrierOf(answering, queue) === undefined &&
   isAnswer(item, VERDICT[answering.as])
@@ -338,7 +372,7 @@ const wordsOf = (text: string) =>
 /** Lee's words queued in Ready to send as the reply, nothing of them going to Claude; the prompt dropped, saying where they wait. */
 const queued = async (host: Host, standing: Answering, words: string): Promise<Captured> => {
   const queue = await host.state.queue.read()
-  const taken = TAKEN[writtenAs(standing, queue)]
+  const as = standing.item === undefined ? standing.answering.as : writtenAs(standing, queue)
 
   await changeQueue(host, waiting => queuing(waiting, replyOf(standing.answering, waiting, words)))
   await forget(host)
@@ -349,7 +383,7 @@ const queued = async (host: Host, standing: Answering, words: string): Promise<C
     () => void host.prompt.clear().catch(logFailure(host, 'clearing the prompt')),
   )
 
-  return { drop: taken }
+  return { drop: TAKEN[as] }
 }
 
 /**
@@ -376,9 +410,9 @@ const enterWith =
     return entered
   }
 
-/** Whether a reply to the mode's item goes to the session the window holds, whose Claude takes Lee's prompt: one to its own item, or a pick-up. */
-const goesHere = (held: SitrepAttachment, { project, session, item, as }: SitrepAnswering) =>
-  goesTo(held, { project, session, item, verdict: VERDICT[as] }).session === held.session
+/** Whether what the mode queues goes to the session the window holds, whose Claude takes Lee's prompt: a reply to its own item, a pick-up, or a comment on no item. */
+const goesHere = (held: SitrepAttachment, answering: SitrepAnswering) =>
+  goesTo(held, replyOf(answering, [], '')).session === held.session
 
 /** The held session read afresh, in turn with whatever reads or changes the hold; as the scene has it where none is held now. */
 const heldAfresh = async (host: Host, scene: Scene) =>
@@ -395,7 +429,11 @@ const kept = (host: Host, why: LeftOut): Captured => {
 type LeftOnceClaimed = { reason: LeftOut; isStanding: boolean }
 
 /** Whether the mode's item, as `folded` has it but for the ride's own answer on its way, takes the mode's reply: from the window holding the ride's session, which a reply there reaches (`reaches`). */
-const takesIn = (folded: Folded, { session, item, as }: SitrepAnswering, ride: SitrepInFlight) => {
+const takesIn = (
+  folded: Folded,
+  { session, item, as }: SitrepAnsweringItem,
+  ride: SitrepInFlight,
+) => {
   const read = folded.get(session)
   const taking = read?.items.get(item)
 
@@ -411,7 +449,8 @@ const takesIn = (folded: Folded, { session, item, as }: SitrepAnswering, ride: S
  * ride is claimed, as a send would read it, the ride's own answer on its
  * way barring nothing; and whether the mode, put back, would stand. Read
  * apart from the board's drawing, whose failure is no failure to read. A
- * session that no longer reads has changed, and holds no mode.
+ * session that no longer reads has changed, and holds no mode. A comment on
+ * no item always goes: it has none to read.
  */
 const leftOnceClaimed = async (
   host: Host,
@@ -419,6 +458,10 @@ const leftOnceClaimed = async (
   reply: SitrepQueued,
   ride: SitrepInFlight,
 ): Promise<LeftOnceClaimed | undefined> => {
+  if (isAdding(answering)) {
+    return undefined
+  }
+
   const session = await serially(() => readHeld(host))
 
   if (session === undefined) {
@@ -507,10 +550,10 @@ const letIn = async (
       session: session.id,
       writer: held.writer,
       text: message.text,
-      replies: replyBodies(session, message.replies, { folded, flights: await flightNow(host) }),
+      replies: carriedBodies(session, message.replies, { folded, flights: await flightNow(host) }),
     },
     reply,
-    queuedOn(queue, answering.session, answering.item),
+    queuedAs(queue, answering.session, answering.item),
     ride => leftOnceClaimed(host, answering, reply, ride),
   )
 

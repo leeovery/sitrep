@@ -10,7 +10,7 @@ import { expect, test, tier } from './kit'
 import { parseEntries, sessionPaths } from '../core'
 import { AROUND_MS } from '../hooks/around'
 import { WATCH_MS } from '../hooks/window'
-import { readyHeading, readyRows, rowsOf } from './drawn'
+import { CONTROLS, readyHeading, readyRows, rowsOf } from './drawn'
 import {
   CLOSES,
   EXPLAINS,
@@ -27,6 +27,7 @@ import {
   W1,
   W2,
 } from './data'
+import { adds } from './answers'
 import { delivered, file, reply, resolve, yesAsk } from './lines'
 import {
   asked,
@@ -208,8 +209,7 @@ test('explain taken back is queued under its ask as any bare reply, with its ✕
     'to this session',
     'Review round 1 ✕',
     '└ ? explain',
-    '',
-    '[ send to Claude ] [ cancel all ]',
+    ...CONTROLS,
   ])
   expect(await ui.find({ key: `unready:${key}` }), 'its ✕').toBeDefined()
   expect(await ui.find({ key: `readyrewrite:${key}` }), 'no words to edit').toBeUndefined()
@@ -568,5 +568,21 @@ test('a send Claude Code refuses lets the explain held behind it go as well: the
   expect(w.toasts.filter(toast => toast.startsWith('Not'))).toEqual([
     'Not sent: the session is closing. Your replies are still on the board.',
     'Not explained: the session is closing.',
+  ])
+})
+
+test('explain sends alone: a comment added on no item stays in Ready to send with the rest', async ($, on) => {
+  const w = world($, on)
+  const { ids, ui } = await approvedFirst(w)
+  const [, second = ''] = ids
+
+  await adds(w, $, ui, 'Keep the copy short')
+  await openAsk(w, ui, w.item(second))
+  await pressExplain(ui, w.item(second))
+
+  expect(w.submitted).toEqual([explaining('Review round 2')])
+  expect(w.state.queue).toMatchObject([
+    { item: ids[0], verdict: 'yes' },
+    { verdict: 'added', note: 'Keep the copy short' },
   ])
 })

@@ -5,7 +5,9 @@
  * ask or a parked item being answered.
  */
 import type { PromptSubmitAttachment } from 'claude-code'
-import type { Engine } from './kit'
+import type { Engine, Mounted } from './kit'
+import { CLEAR_AFTER_DROP_MS } from '../hooks/answering'
+import { ADD } from '../hooks/draw/ready'
 import { LEDGER, MIN, type Asked } from './data'
 import { park, wordsAsk, yesAsk } from './lines'
 import { asked, toProject, type World } from './world'
@@ -34,6 +36,33 @@ export const entered = (
   w.box.text = text.includes('<pasted_content') ? '[Pasted text #1 +3 lines]' : text
 
   return engine.prompt.submit({ text, wait: false, origin: { kind: 'composer' }, ...extra })
+}
+
+/** Lee adds a comment on no item from Ready to send: its +, then `words` and Enter, the box emptied after. What his Enter came to. */
+export const adds = async (
+  w: World,
+  engine: Engine,
+  ui: Pick<Mounted, 'press'>,
+  words: string,
+) => {
+  await ui.press({ key: ADD })
+
+  const made = await entered(w, engine, words)
+
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+
+  return made
+}
+
+/** The address of an added comment waiting in Ready to send, by its words. */
+export const addedAs = (w: World, words: string) => {
+  const added = w.state.queue?.find(each => each.note === words)
+
+  if (added === undefined) {
+    throw new Error(`no comment waits saying ${words}`)
+  }
+
+  return w.item(added.item, added.session)
 }
 
 /** An image Lee pasted with no handle to read its bytes by, so it can't be saved, and rides in with Lee's prompt. */

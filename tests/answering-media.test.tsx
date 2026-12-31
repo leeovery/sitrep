@@ -14,7 +14,7 @@ import { actionsOf } from '../hooks/actions'
 import { captured, ELSEWHERE, NOT_TAKEN, TAKEN } from '../hooks/answering'
 import type { Host } from '../hooks/host'
 import { removeArgv, SAVED_READ, touchArgv } from '../hooks/media'
-import type { SitrepAnswering } from '../types'
+import type { SitrepAnswering, SitrepAnsweringItem } from '../types'
 import { answering, entered, LIST, onLedgersAsks, OUTPUT } from './answers'
 import {
   CLOSES,
@@ -58,7 +58,7 @@ const savedIn = (files: ReadonlyMap<string, File>) =>
 const modeOn = (
   session: string,
   item: string,
-  as: SitrepAnswering['as'],
+  as: SitrepAnsweringItem['as'],
   title: string,
 ): SitrepAnswering => ({ project: PROJECT.key, session, item, as, title, surface: 'terminal' })
 
@@ -132,6 +132,25 @@ test('a submission given up while its image was saved queues nothing, and leaves
   expect(savedIn(files)).toEqual([])
   expect(await host.state.queue.read()).toEqual([])
   expect(await host.state.answering.read()).toMatchObject({ item: 'k1', as: 'comment' })
+})
+
+test("an added comment's image is saved and named in its words as any reply's is, and goes with it as it is taken out", async () => {
+  const at = { project: PROJECT.key, session: HELD.id, item: '+k3f9' }
+  const { made, host, files } = await enteredOn(
+    { ...COMMENTING, answering: { ...at, as: 'added', surface: 'terminal' } },
+    'Like this [Image #1]',
+    [PASTED],
+  )
+  const [path = ''] = savedIn(files)
+
+  expect(made).toEqual({ drop: TAKEN.added })
+  expect(await host.state.queue.read()).toEqual([
+    { ...at, verdict: 'added', note: `Like this [image: ${path}]` },
+  ])
+
+  actionsOf(host).unqueue(HELD.id, at.item)
+  await drained()
+  expect(savedIn(files)).toEqual([])
 })
 
 /** The ledger's words ask, the window answering it. */

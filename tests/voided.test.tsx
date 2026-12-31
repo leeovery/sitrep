@@ -12,7 +12,7 @@ import { parseEntries, type Presence, type SessionPaths } from '../core'
 import { CLEAR_AFTER_DROP_MS } from '../hooks/answering'
 import { SETTLE_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
-import { entered } from './answers'
+import { adds, entered } from './answers'
 import { readyHeading, readyRows } from './drawn'
 import { CLI, CLOSES, LEAVES_OPEN, MIN, reviewRounds, SENDER, W1, W2, W3 } from './data'
 import { beat, delivered, drop, file, reopen, reply, resolve, type Line } from './lines'
@@ -660,4 +660,47 @@ test("the submit's judging landing before a take-back it raced: the take-back fi
   expect(w.submitted).toEqual([message(2)])
   expect(writtenIn(w, paths).replied).toEqual([second])
   expect(w.state.queue ?? []).toEqual([])
+})
+
+/** An added comment, as Lee's message carries it. */
+const ADDED = '- Comment, on no ask in particular: “Keep the copy short”'
+
+test('of a held send, a comment on no item is still the last line once a reply settled meanwhile leaves it', async ($, on) => {
+  const w = world($, on)
+  const { paths, ids, ui } = await reviewing(w, 2)
+  const [first = '', second = ''] = ids
+
+  await approve(w, ui, first)
+  await adds(w, $, ui, 'Keep the copy short')
+  await approve(w, ui, second)
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+  await w.call('resolve', { item: first, reason: 'Done in the chat' })
+  await w.clock.advance(LOOK)
+  await turnSettled(w)
+  expect(w.submitted).toEqual([`${message(2)}\n${ADDED}`])
+  expect(writtenIn(w, paths).replied).toEqual([second])
+  expect(w.state.queue).toEqual([])
+})
+
+test('a held send whose every reply is settled still goes, carrying the comment on no item alone, and writes nothing of it', async ($, on) => {
+  const w = world($, on)
+  const { paths, id, ui } = await reviewing(w, 1)
+
+  await approve(w, ui, id)
+  await adds(w, $, ui, 'Keep the copy short')
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+
+  const taken = w.takeBack()
+
+  await w.call('resolve', { item: id, reason: 'Done in the chat' })
+  await w.clock.advance(LOOK)
+  expect(w.takeBack(), 'the same send still').toBe(taken)
+  await turnSettled(w)
+
+  expect(w.submitted).toEqual([`From the board:\n${ADDED}`])
+  expect(kindsIn(w, paths.log(W1))).toEqual(['ask', 'resolve'])
+  expect(w.state.queue).toEqual([])
+  expect(w.flights()).toEqual([])
 })

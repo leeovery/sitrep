@@ -15,11 +15,11 @@ An ask waits in the pane with its buttons, so you answer it without finding the 
 ## What happens
 
 - **You write words in the Claude Code prompt.** After `✎ Answer`, the band reads `✎ Your next Enter answers "…"`. After `✎ comment`, it reads `✎ Your next Enter comments on "…"`. Press Escape once to reach the prompt, then write and press Enter. The words go to Ready to send, and `cancel` on the band backs out.
-- **Replies wait in Ready to send.** Each has `✕`, and under its ask, `↺ undo`. A reply with words also has `✎ edit`, and a bare yes, option or tick has `✎ comment`. Ticks on a multi-choice ask make one reply: see [Ticking several options](multi-choice.md). Nothing goes until you press **send to Claude**. A snooze, a wake or a finish skips Ready to send and acts at once.
+- **Replies wait in Ready to send.** Each has `✕`, and under its ask, `↺ undo`. A reply with words also has `✎ edit`, and a bare yes, option or tick has `✎ comment`. `+ comment` adds a comment on no ask, for this window's Claude. Ticks on a multi-choice ask make one reply: see [Ticking several options](multi-choice.md). Nothing goes until you press **send to Claude**. A snooze, a wake or a finish skips Ready to send and acts at once.
 - **A reply for this session arrives as your own message.** It starts "From the board:", and under each ask one line says what to do. "This closes the ask: nothing more to do with it." Or: "This leaves the ask open: act on it, then resolve it, or reword it with edit to hand it back to the user."
 - **A send goes in after Claude's current step.** Mid-turn, Ready to send shows `⧗ Goes in after Claude's current step.` and `↺ take back`. SitRep then stops the turn and sends the message, and Claude carries on. A running tool or command holds the send. If no tool follows, or you typed a slash command or cleared a draft mid-turn, the send waits for the turn's end.
 - **A reply for another session goes into that session's inbox.** A window running that session sends it on, and its band shows `✦ 1 reply from the board`. Until one does, the reply waits.
-- **`? explain` goes at once, for Claude to explain the ask.** Ready to send keeps its replies. Claude says in that session's chat what the ask needs and why, then asks you again. If the ask no longer stands, Claude resolves it.
+- **`? explain` goes at once, for Claude to explain the ask.** Ready to send keeps its replies. Claude says in that session's chat what the ask needs and why, then asks you again.
 
 ## Good to know
 
@@ -36,10 +36,10 @@ An ask waits in the pane with its buttons, so you answer it without finding the 
 | `✎ Answer` | A words ask | Sends words; closes the ask |
 | `✎ comment` | Any ask but a words ask | Sends words; leaves it open |
 | `✕ ignore` | Every ask | Closes the ask, unanswered |
-| `? explain` | An ask waiting on you | Claude explains it in the chat |
 | `snooze` | An ask waiting on you | Asks until when; puts that ask off |
 | `↺ take back` | A send held | Returns its replies to Ready to send |
-| `cancel all` | Ready to send | Clears the replies not sent |
+| `+ comment` | Ready to send | Adds a comment on no ask |
+| `cancel all` | Ready to send | Clears everything not sent |
 
 Keys press these buttons too: see [Same keys, wherever the board shows](keys.md).
 
