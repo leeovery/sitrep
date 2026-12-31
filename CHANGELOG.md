@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2026-12-31
+
+You can now send Claude a comment of your own along with your replies, without tying it to any ask.
+
+✨ Added
+- Comment on no particular ask — press `+ comment` in Ready to send, type it at the prompt, and it goes to the Claude in this window with your next send.
+
+🔧 Changed
+- Answering or commenting from the board now works with a draft already in the prompt — the draft stays there and your next Enter takes it as your words.
+- The line above the prompt that says where your next Enter will go now has an orange fill, making it harder to miss.
+
 ## [0.14.6] - 2026-12-17
 
 🔧 Changed
