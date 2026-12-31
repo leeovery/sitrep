@@ -1,3 +1,4 @@
+import type { On } from 'claude-code'
 import { expect, test, tier, type Engine } from './kit'
 import { sessionPaths, type Body } from '../core'
 import { CLEAR_AFTER_DROP_MS, DRAFT, EDITING, LEFT, NOT_TAKEN, TAKEN } from '../hooks/answering'
@@ -794,6 +795,72 @@ test('while a survey holds the band in its place, the mode is hidden and takes n
   expect(await entered(w, $, 'v1.2.3')).toEqual({ drop: TAKEN.answer })
 })
 
+/** Enter in Claude's app with `text` written there: the terminal's box stays as it is, whatever it holds. */
+const sentFromApp = (engine: Engine, text: string) =>
+  engine.prompt.submit({ text, wait: false, origin: { kind: 'bridge' } })
+
+/** What Claude's app has Lee write over a draft at the terminal: the button that begins it, and the words' reply. */
+const FROM_APP = {
+  '✎ comment': { begun: async (w: World) => `comment:${w.item(await asked(w, GO))}`, as: 'comment' },
+  '✎ Answer': { begun: async (w: World) => `answer:${w.item(await asked(w, LIST))}`, as: 'answer' },
+  '+ comment': {
+    begun: async (w: World) => {
+      await (await w.pane()).press({ key: `yes:${w.item(await asked(w, GO))}` })
+
+      return ADD
+    },
+    as: 'added',
+  },
+} as const
+
+for (const [button, { begun, as }] of Object.entries(FROM_APP)) {
+  test(`${button} written and sent in Claude’s app leaves a draft in the terminal’s prompt alone`, async ($, on) => {
+    const w = world($, on)
+
+    await w.begin()
+
+    const key = await begun(w)
+    const toasts = [...w.toasts]
+
+    w.box.text = 'half a thought'
+    await (await paneOn($, 'mobile')).press({ key })
+    expect(await sentFromApp($, 'Keep the copy short')).toEqual({ drop: TAKEN[as] })
+    await w.clock.advance(CLEAR_AFTER_DROP_MS)
+    expect(w.box.text).toBe('half a thought')
+    expect(w.toasts).toEqual(toasts)
+  })
+}
+
+test('words taken from Claude’s app, put in the terminal’s prompt as they are dropped, are cleared from it', async ($, on) => {
+  const w = world($, on)
+
+  await w.begin()
+
+  const id = await asked(w, LIST)
+
+  await (await paneOn($, 'mobile')).press({ key: `answer:${w.item(id)}` })
+  await sentFromApp($, 'v1.2.3\n')
+  w.box.text = 'v1.2.3\n'
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+  expect(w.box.text).toBe('')
+})
+
+test('an Enter at the terminal leaves its prompt empty, a paste the box shows folded too', async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await answering(w)
+
+  await entered(w, $, 'v1.2.3')
+  expect(w.box.text, 'as the engine puts it back').toBe('v1.2.3')
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+  expect(w.box.text).toBe('')
+
+  await ui.press({ key: `unready:${w.item(id)}` })
+  await ui.press({ key: `answer:${w.item(id)}` })
+  await entered(w, $, pasted('Northwind'))
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+  expect(w.box.text).toBe('')
+})
+
 /** The board on the words ask, answered, then ✎ edit pressed: the prompt holds the queued words again. */
 const editing = async (w: World, engine: Engine) => {
   const { id, ui } = await answering(w)
@@ -872,6 +939,88 @@ test('✎ on another ask while editing, the words changed since: refused, a toas
   expect(w.toasts).toContain(EDITING)
   expect(w.state.answering).toEqual(was)
   expect(w.box.text).toBe('v1.2.4')
+})
+
+/** A door after the writes of one of the mod's values, set up before the test first calls the engine: once `hold` is called, the next lands, then waits until `open()`, nothing that follows on it begun; `arrived` once it has landed. */
+const landingDoor = (on: On, key: 'board' | 'answering') => {
+  let isHeld = false
+  let arrive = () => {}
+  let open = () => {}
+  const arrived = new Promise<void>(resolve => {
+    arrive = resolve
+  })
+  const opened = new Promise<void>(resolve => {
+    open = resolve
+  })
+
+  on('state.set', { plugin: 'sitrep' }, async ($, e, next) => {
+    const set = await next(e)
+
+    if (isHeld && e.key === key) {
+      isHeld = false
+      arrive()
+      await opened
+    }
+
+    return set
+  })
+
+  return {
+    hold: () => {
+      isHeld = true
+    },
+    arrived,
+    open: () => open(),
+  }
+}
+
+test('a press in Claude’s app while editing at the terminal takes back the words ✎ edit put there, and is refused once Lee has changed them', async ($, on) => {
+  const w = world($, on)
+
+  await editing(w, $)
+
+  const go = await asked(w, GO)
+  const app = await paneOn($, 'mobile')
+  const was = w.state.answering
+
+  w.box.text = 'v1.2.4'
+  await app.press({ key: `comment:${w.item(go)}` })
+  expect(w.toasts).toContain(EDITING)
+  expect(w.state.answering).toEqual(was)
+  expect(w.box.text).toBe('v1.2.4')
+
+  w.box.text = 'v1.2.3'
+  await app.press({ key: `comment:${w.item(go)}` })
+  expect(w.state.answering).toMatchObject({ item: go, surface: 'mobile' })
+  expect(w.box.text).toBe('')
+})
+
+test('an Enter in Claude’s app that finds the edit at the terminal over goes to Claude, the words ✎ edit put there taken back', async ($, on) => {
+  const w = world($, on)
+  const closing = landingDoor(on, 'board')
+  const ending = landingDoor(on, 'answering')
+  const { id } = await editing(w, $)
+
+  closing.hold()
+
+  const resolving = w.call('resolve', { item: id, reason: 'Ran it myself' })
+
+  await closing.arrived
+  expect(w.state.answering, 'the board shows the ask closed, the mode not yet ended').not.toBeNull()
+  ending.hold()
+
+  const sending = sentFromApp($, 'Carry on.')
+
+  await ending.arrived
+  expect(w.state.answering, 'ended by the Enter').toBeNull()
+  ending.open()
+  await w.clock.advance(1)
+  expect(w.box.text, 'taken back by the Enter itself').toBe('')
+
+  closing.open()
+  await resolving
+  expect((await sending).drop).toBeUndefined()
+  expect(w.prompts.map(each => each.text)).toEqual(['Carry on.'])
 })
 
 test('a comment that closes an old decide is an answer everywhere: its button, the band and the transcript', async ($, on) => {

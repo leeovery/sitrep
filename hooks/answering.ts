@@ -34,7 +34,8 @@
  * What Lee has typed there already is no bar to it: the draft stays in the
  * box, and the next Enter takes it, whatever he attached with it (Lee, 31
  * December 2026). Only words the mode is to put there itself need the box
- * empty.
+ * empty. The box the mode reads, fills and clears is the terminal's: a mode
+ * begun in Claude's app leaves a draft there as it is.
  *
  * Ended with nothing taken, the mode takes back the words it put in the
  * prompt box, so none of the board's words go to Claude unasked; a draft of
@@ -342,7 +343,9 @@ export const endAnswering = async (host: Host) => {
  * Lee is editing; a draft of his gives no way to `text`, words to fill the
  * box with. Undefined where it is entered: over an empty box, over words
  * the mode put there, unchanged, or, with none to fill it with, over a
- * draft, which the next Enter takes.
+ * draft, which the next Enter there takes. The box is the terminal's, so a
+ * press in Claude's app, which never fills it, is refused only over a reply
+ * being edited at the terminal.
  */
 const refusedOver = (box: string, was: SitrepAnswering | null, text: string | undefined) => {
   if (box.trim() === '' || box === was?.filled) {
@@ -400,19 +403,44 @@ const wordsOf = (text: string) =>
     .replace(/^\s*\n/, '')
     .trimEnd()
 
+/**
+ * Clears the terminal's prompt box, the only one a mod can reach, of a
+ * prompt taken from `surface` and dropped. The engine puts a prompt dropped
+ * at the terminal back in the box, over a clear made while the hook runs
+ * (live), so the clear waits until the drop has settled. The engine's types
+ * don't say whether it does the same with one from Claude's app (as of 31
+ * December 2026, not tried live). So for the app the box is cleared only
+ * where it holds the very `text` submitted: anything else is Lee's draft at
+ * the terminal.
+ */
+const clearOnceDropped = (host: Host, surface: SitrepAnswering['surface'], text: string) => {
+  const clear = async () => {
+    if (surface === 'terminal' || (await host.prompt.read()) === text) {
+      await host.prompt.clear()
+    }
+  }
+
+  host.clock.after(
+    CLEAR_AFTER_DROP_MS,
+    () => void clear().catch(logFailure(host, 'clearing the prompt')),
+  )
+}
+
+/** Lee's prompt as he submitted it, and the reply's words made of it. */
+type Written = { text: string; words: string }
+
 /** Lee's words queued in Ready to send as the reply, nothing of them going to Claude; the prompt dropped, saying where they wait. */
-const queued = async (host: Host, standing: Answering, words: string): Promise<Captured> => {
+const queued = async (
+  host: Host,
+  standing: Answering,
+  { text, words }: Written,
+): Promise<Captured> => {
   const queue = await host.state.queue.read()
   const as = standing.item === undefined ? standing.answering.as : writtenAs(standing, queue)
 
   await changeQueue(host, waiting => queuing(waiting, replyOf(standing.answering, waiting, words)))
   await forget(host)
-  // The engine puts a dropped prompt back in the box, over a clear made while
-  // the hook runs (live), so the box is cleared once the drop has settled.
-  host.clock.after(
-    CLEAR_AFTER_DROP_MS,
-    () => void host.prompt.clear().catch(logFailure(host, 'clearing the prompt')),
-  )
+  clearOnceDropped(host, standing.answering.surface, text)
 
   return { drop: TAKEN[as] }
 }
@@ -600,7 +628,7 @@ const withAttachments = async (
   host: Host,
   scene: Scene,
   standing: Answering,
-  words: string,
+  { text, words }: Written,
   attachments: readonly PromptSubmitAttachment[],
   signal: AbortSignal | undefined,
 ): Promise<Captured | undefined> => {
@@ -616,7 +644,7 @@ const withAttachments = async (
     return { drop: NOT_TAKEN }
   }
 
-  return queued(host, standing, saved.words)
+  return queued(host, standing, { text, words: saved.words })
 }
 
 /**
@@ -634,7 +662,13 @@ export const captured = async (
 ): Promise<Captured | undefined> => {
   const surface = SURFACE_OF[origin.kind]
 
-  if (surface === undefined || (await host.state.answering.read()) === null) {
+  if (surface === undefined) {
+    return undefined
+  }
+
+  const answering = await host.state.answering.read()
+
+  if (answering === null) {
     return undefined
   }
 
@@ -642,8 +676,9 @@ export const captured = async (
   const standing = scene === undefined ? 'over' : standingIn(scene)
 
   if (scene === undefined || standing === 'over') {
-    // The prompt in the box is the one going to Claude now: nothing to take back.
-    await forget(host)
+    // Submitted where the mode began, the prompt in the box is the one going
+    // to Claude now: nothing to take back.
+    await (answering.surface === surface ? forget(host) : endAnswering(host))
 
     return undefined
   }
@@ -661,6 +696,6 @@ export const captured = async (
   }
 
   return attachments.length === 0
-    ? queued(host, standing, words)
-    : withAttachments(host, scene, standing, words, attachments, signal)
+    ? queued(host, standing, { text, words })
+    : withAttachments(host, scene, standing, { text, words }, attachments, signal)
 }
