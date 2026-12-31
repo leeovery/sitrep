@@ -12,7 +12,7 @@ import { parseEntries, type SessionPaths } from '../core'
 import { QUIET_MS, SETTLE_MS } from '../hooks/deliver'
 import { SEND_NOW } from '../hooks/draw/ready'
 import { WATCH_MS } from '../hooks/window'
-import { readyHeading, readyRows, rowsOf } from './drawn'
+import { CONTROLS, readyHeading, readyRows, rowsOf } from './drawn'
 import { CLOSES, HELP_DESK, PROJECT, reviewRound, reviewRounds, W1 } from './data'
 import {
   asked,
@@ -62,9 +62,6 @@ const toSend = (...rounds: number[]) => [
   'to this session',
   ...rounds.flatMap(round => [`Review round ${round} ✕`, '└ → Approve ✎ comment']),
 ]
-
-/** Send and cancel all, at the box's foot. */
-const CONTROLS = ['', '[ send to Claude ] [ cancel all ]']
 
 /** The board docked over a window tall enough for Ready to send to list everything here, under half of it (its cut is clip.test.tsx's). */
 const TALL: RenderPropsOf['Pane'] = { ...DOCKED, scroll: { offset: 0, bodyRows: 60 } }

@@ -6,7 +6,9 @@
  * send is claimed behind the sends ahead of it, never behind the inbox's;
  * the inbox's only with nothing in flight. The claim holds what it takes to
  * write the message down: the session it goes to, the writer that claimed
- * it, its text, and the replies it carries, their ids fixed.
+ * it, its text, and the replies it carries, their ids fixed. A comment Lee
+ * added on no item goes in the claim as a reply does, the last of its lines:
+ * it holds the claim to its end, though it is written down nowhere.
  *
  * The window holds each message while the main conversation is mid-turn,
  * and submits the first at Claude's next step after a tool of its own
@@ -25,7 +27,8 @@
  * (core's `settledBy`), or a pick-up whose item left Parked, leaves it and
  * Ready to send with no word, the message written again as one carrying
  * only the replies left, and one left with nothing is let go, as a
- * take-back lets it go. A session read in part drops none: the message goes
+ * take-back lets it go. An added comment, with no item to settle it, goes
+ * whatever leaves. A session read in part drops none: the message goes
  * as claimed but for a pick-up whose item such a read shows gone, held back
  * in Ready to send. The same discipline holds: one update decides between a
  * take-back and the submit, the judging with it.
@@ -34,14 +37,16 @@
  * from the turn it starts, whose text is the message's; whichever comes
  * first writes it down, into the session it went to, whatever the window
  * holds by then, and a pick-up of an item another session of its project
- * parked into that session. Writing it down again finds its lines there and
- * writes nothing. A message refused is let go at once; one never heard is
- * let go once the window has been quiet a while without it since its
- * submit. Either way, and taken back, its replies are left as they were,
- * for Lee's next send or the inbox's next look. One refused because Lee
- * stopped Claude's turn is held again instead, and the window marked
- * stopped: nothing is submitted until Lee's input is heard, or he presses
- * send or send now, whose submit carries his press.
+ * parked into that session; an added comment nowhere, being on no item a
+ * reader could fold it onto, so a message of those alone writes nothing.
+ * Writing it down again finds its lines there and writes nothing. A message
+ * refused is let go at once; one never heard is let go once the window has
+ * been quiet a while without it since its submit. Either way, and taken
+ * back, its replies are left as they were, for Lee's next send or the
+ * inbox's next look. One refused because Lee stopped Claude's turn is held
+ * again instead, and the window marked stopped: nothing is submitted until
+ * Lee's input is heard, or he presses send or send now, whose submit
+ * carries his press.
  *
  * Every change to the claims goes to the heartbeat as well, which says the
  * replies each send carries to its own session from its claim to its end, so
@@ -51,8 +56,10 @@ import type { PromptOrigin, PromptSubmitResult, Timer } from 'claude-code'
 import {
   boardMessage,
   deliveredMark,
+  isAdded,
   isExplain,
   isObject,
+  isToItem,
   messageText,
   sentLines,
   settledBy,
@@ -63,6 +70,7 @@ import {
   type Session,
 } from '../core'
 import type {
+  SitrepCarried,
   SitrepInFlight,
   SitrepQueued,
   SitrepReplyBody,
@@ -341,7 +349,7 @@ const AFTER: Record<SitrepSource, After> = {
 }
 
 /** Whether two replies claims carry are one: by id, and by the item named, since two claims' pick-ups of one session's items can draw one id (the rare clash `replyBodies` leaves). */
-const isSameReply = (a: SitrepReplyBody, b: SitrepReplyBody) => a.id === b.id && a.item === b.item
+const isSameReply = (a: SitrepCarried, b: SitrepCarried) => a.id === b.id && a.item === b.item
 
 /**
  * Whether `current` is the claim `delivery` names: claimed at its moment,
@@ -707,12 +715,13 @@ type Writing = Into & { replies: SitrepReplyBody[] }
  * pick-up of an item another session of its project parked in that
  * session, each reply naming its item by its own id. The claim names that
  * session by its id alone, so its folder is found by it, the message's own
- * tried first; one no folder holds is written in none, logged as gone.
+ * tried first; one no folder holds is written in none, logged as gone. An
+ * added comment is written in none.
  */
 const writingsOf = async (host: Host, delivery: SitrepInFlight): Promise<Writing[]> => {
   const bySession = new Map<string, SitrepReplyBody[]>()
 
-  for (const reply of delivery.replies) {
+  for (const reply of delivery.replies.filter(isToItem)) {
     const { session, item } = repliedTo(delivery, reply.item)
 
     bySession.set(session, [...(bySession.get(session) ?? []), { ...reply, item }])
@@ -1061,7 +1070,8 @@ type Verdict = 'goes' | 'gone' | 'doubted'
  * Judges a reply a held claim carries again as its sessions stand (`read`;
  * `Verdict`): every one of the inbox's is gone in a session finished; a
  * pick-up, where its item has left Parked (`isStillParked`); any other,
- * where its item stands settled (core's `settledBy`). A session not read,
+ * where its item stands settled (core's `settledBy`). An added comment
+ * always goes: it has no item. A session not read,
  * as one the window holds no more, or an item it does not hold, is no word,
  * and the reply goes as claimed; so does one judged in a session read in
  * part, but for a pick-up, which is in doubt.
@@ -1069,7 +1079,11 @@ type Verdict = 'goes' | 'gone' | 'doubted'
 const goesNow = (flight: SitrepInFlight, read: ReadNow) => {
   const held = whole(read.get(flight.session))
 
-  return (reply: SitrepReplyBody): Verdict => {
+  return (reply: SitrepCarried): Verdict => {
+    if (isAdded(reply)) {
+      return 'goes'
+    }
+
     if (flight.source === 'inbox' && held?.finished !== undefined) {
       return 'gone'
     }
@@ -1092,7 +1106,7 @@ const goesNow = (flight: SitrepInFlight, read: ReadNow) => {
 }
 
 /** The replies a held claim carries that go no more (`goesNow`): those gone, and the pick-ups in doubt, held back in Ready to send; and the sessions they were judged in, which the claim is written again from. */
-type Judgement = { read: ReadNow; gone: SitrepReplyBody[]; doubted: SitrepReplyBody[] }
+type Judgement = { read: ReadNow; gone: SitrepCarried[]; doubted: SitrepCarried[] }
 
 /**
  * Judges again the replies a held claim carries, in `held`, the held
@@ -1122,7 +1136,7 @@ const judgedNow = async (
 type Judged = { kept?: SitrepInFlight; gone?: SitrepInFlight; heldBack?: SitrepInFlight }
 
 /** A reply a claim keeps, and its line in the claim. */
-type Kept = { reply: SitrepReplyBody; line: string }
+type Kept = { reply: SitrepCarried; line: string }
 
 /**
  * A held claim written again carrying only `kept`, as a claim of those
@@ -1152,7 +1166,7 @@ const rewritten = (
 }
 
 /** Whether a reply is one of `replies`, by its id and the item it names. */
-const isAmong = (replies: readonly SitrepReplyBody[]) => (reply: SitrepReplyBody) =>
+const isAmong = (replies: readonly SitrepCarried[]) => (reply: SitrepCarried) =>
   replies.some(each => isSameReply(each, reply))
 
 /**
@@ -1164,13 +1178,13 @@ const isAmong = (replies: readonly SitrepReplyBody[]) => (reply: SitrepReplyBody
 const judged = (flight: SitrepInFlight, { read, gone, doubted }: Judgement): Judged => {
   const isGone = isAmong(gone)
   const isHeldBack = isAmong(doubted)
-  const isLeaving = (reply: SitrepReplyBody) => isGone(reply) || isHeldBack(reply)
+  const isLeaving = (reply: SitrepCarried) => isGone(reply) || isHeldBack(reply)
 
   if (!isLined(flight) || !flight.replies.some(isLeaving)) {
     return { kept: flight }
   }
 
-  const part = (isIt: (reply: SitrepReplyBody) => boolean) => {
+  const part = (isIt: (reply: SitrepCarried) => boolean) => {
     const replies = flight.replies.filter(isIt)
 
     return replies.length === 0 ? undefined : { ...flight, replies }

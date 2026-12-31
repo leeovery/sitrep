@@ -6,7 +6,9 @@
  * Under them, the replies still to send, grouped by where each goes, this
  * session first, a pick-up always to it whichever session of the project
  * parked its item, each hung from its item with its own ✕, then send and
- * cancel all, which reach only those, while any of them would go.
+ * cancel all, which reach only those, while any of them would go. An added
+ * comment, on no item, is listed as a reply is, under a title of its own,
+ * always to this session; + at the right of those buttons adds one.
  *
  * Replies sent into another session's inbox stay in their group until Claude
  * has them, and a while after: the group says where they stand there, and
@@ -23,14 +25,14 @@ import type { RenderElement } from 'claude-code'
 import {
   deliveryOf,
   type Ask,
+  isAdded,
   type Delivery,
   type Filed,
   type Parked,
   type Reply,
-  type ReplyFields,
   type Voided,
 } from '../../core'
-import type { SitrepInFlight, SitrepQueued } from '../../types'
+import type { SitrepAdded, SitrepInFlight, SitrepQueued, SitrepQueuedReply } from '../../types'
 import { agoWords, C, counted, GLYPH, wrapped } from '../look'
 import { briefOf, filedAt, itemKey, sessionLabel } from '../places'
 import {
@@ -47,7 +49,16 @@ import {
   type HeldBack,
 } from '../queue'
 import type { Scene } from '../scene'
-import { answeredByTheHook, drawReplyRow, drawRewrite, notSent, type Drawing } from './kit'
+import {
+  answeredByTheHook,
+  drawAdd,
+  drawAddedRow,
+  drawReplyRow,
+  drawRewrite,
+  drawRewriteAdded,
+  notSent,
+  type Drawing,
+} from './kit'
 
 /** A send the window holds while Claude is mid-turn, which Lee can take back until it goes, at Claude's next step or the turn's end. */
 const HELD = "⧗ Goes in after Claude's current step."
@@ -104,7 +115,24 @@ const STANDING: Record<Delivery, { text: string; color: string }> = {
  */
 export const SEND = 'send'
 const CANCEL_ALL = 'cancel-all'
+/** The key of the button adding a comment on no item. */
+export const ADD = 'add-comment'
 const UNREADY = 'unready:'
+
+const SEND_LABEL = 'send to Claude'
+const CANCEL_ALL_LABEL = 'cancel all'
+
+/** The labels of the button adding a comment, the one that says so first: the row takes the first it has room for. */
+const ADD_LABELS = ['+ comment', '+']
+
+/** The cells a button's brackets take around its label. */
+const BRACKETS = 4
+
+/** The cells between the buttons of a row. */
+const BUTTON_GAP = 1
+
+/** What an added comment is listed under, where a reply is under its item's title. */
+const ADDED_TITLE = 'Your comment'
 
 /** The key of the button stepping to the next held send the box has no row for. */
 export const STEP_HELD = 'step-held'
@@ -143,7 +171,12 @@ const BOX_SIDES = 4
 const BUTTONS_ROWS = 1
 
 /** A reply waiting for a send, or carried by one on its way, the item it answers, and what holds it back from a send, if anything does. */
-type Queued = { item: Ask | Parked; queued: SitrepQueued; barred?: HeldBack }
+type QueuedReply = { item: Ask | Parked; queued: SitrepQueuedReply; barred?: HeldBack }
+
+/** An added comment waiting for a send, or carried by one on its way: on no item, and held back by nothing. */
+type QueuedAdded = { item?: undefined; queued: SitrepAdded; barred?: undefined }
+
+type Queued = QueuedReply | QueuedAdded
 
 /** A reply sent into its session's inbox, and the item it answers. */
 type Sent = { item: Ask | Parked; sent: Reply }
@@ -182,9 +215,13 @@ export type Ready = {
   more: number
 }
 
-/** Queued replies that fit their items, each read in its own session where the board has that in full, with what holds it back from a send, if anything does. */
+/** Queued replies that fit their items, each read in its own session where the board has that in full, with what holds it back from a send, if anything does; and every added comment. */
 const queuedIn = (scene: Scene, queue: readonly SitrepQueued[]): Queued[] =>
-  queue.flatMap(queued => {
+  queue.flatMap((queued): Queued[] => {
+    if (isAdded(queued)) {
+      return [{ queued }]
+    }
+
     const filed = filedAt(scene, queued.session)
     const item = filed === undefined ? undefined : answered(filed.session, queued)
 
@@ -475,38 +512,45 @@ const line = ({ els }: Drawing, text: string, color?: string) => {
   )
 }
 
-/** The answer hung from its reply's title by a `└`, on one row, and what goes after it there. */
-const drawAnswer = (
-  d: Drawing,
-  key: string,
-  item: Ask | Parked,
-  reply: ReplyFields,
-  after?: RenderElement,
-) => {
+/** What a reply listed is under: its item's title, or, for an added comment, its own. */
+const titleOf = ({ item }: Listed) => item?.title ?? ADDED_TITLE
+
+/** The row of a reply's words hung from its title by a `└`. */
+const drawHung = (d: Drawing, key: string, row: RenderElement) => {
   const { Box, Text } = d.els
 
   return (
     <Box key={key} flexDirection="row" gap={1}>
       <Text color={C.faint}>{GLYPH.last}</Text>
-      {drawReplyRow(d, item, reply, after)}
+      {row}
     </Box>
   )
 }
 
+/** The way to write what waits again, or, for a bare yes, choice, tick or pick-up, to comment on it. */
+const drawEdit = (d: Drawing, key: string, { item, queued }: Queued) =>
+  item === undefined ? drawRewriteAdded(d, key, queued) : drawRewrite(d, key, item, queued)
+
 /** What follows a queued reply's answer: why it will not go, where something holds it back; else its edit, unless a send carries it. */
-const afterQueued = (d: Drawing, key: string, { item, queued, barred }: Queued) => {
+const afterQueued = (d: Drawing, key: string, entry: Queued) => {
+  const { queued, barred } = entry
+
   if (barred !== undefined) {
     return line(d, notSent(d.scene, barred, queued), C.grey)
   }
 
   return isCarried(d.scene.inFlight, queued)
     ? undefined
-    : drawRewrite(d, `readyrewrite:${key}`, item, queued)
+    : drawEdit(d, `readyrewrite:${key}`, entry)
 }
+
+/** What Lee said, on its one row, and what goes after it there. */
+const drawWords = (d: Drawing, { item, queued }: Queued, after: RenderElement | undefined) =>
+  item === undefined ? drawAddedRow(d, queued, after) : drawReplyRow(d, item, queued, after)
 
 /** A reply waiting for a send, as the box lists it: what it answers, its ✕, and the answer under it. */
 const drawQueuedEntry = (d: Drawing, entry: Queued) => {
-  const { item, queued } = entry
+  const { queued } = entry
   const { Box, Button } = d.els
   const key = itemKey(queued.session, queued.item)
 
@@ -514,7 +558,7 @@ const drawQueuedEntry = (d: Drawing, entry: Queued) => {
     <Box key={`ready:${key}`} flexDirection="column">
       <Box flexDirection="row" gap={1}>
         <Box flexGrow={1} flexShrink={1}>
-          {line(d, item.title)}
+          {line(d, titleOf(entry))}
         </Box>
         {!isCarried(d.scene.inFlight, queued) && (
           <Button
@@ -526,7 +570,7 @@ const drawQueuedEntry = (d: Drawing, entry: Queued) => {
           />
         )}
       </Box>
-      {drawAnswer(d, `readyanswer:${key}`, item, queued, afterQueued(d, key, entry))}
+      {drawHung(d, `readyanswer:${key}`, drawWords(d, entry, afterQueued(d, key, entry)))}
     </Box>
   )
 }
@@ -550,7 +594,11 @@ const drawSentEntry = (d: Drawing, { item, sent }: Sent) => {
   return (
     <Box key={`sentreply:${sent.id}`} flexDirection="column">
       {line(d, item.title)}
-      {drawAnswer(d, `sentanswer:${sent.id}`, item, sent, line(d, standing, C.grey))}
+      {drawHung(
+        d,
+        `sentanswer:${sent.id}`,
+        drawReplyRow(d, item, sent, line(d, standing, C.grey)),
+      )}
     </Box>
   )
 }
@@ -653,7 +701,7 @@ const briefLine = (d: Drawing, group: SendGroup) => {
   const carried =
     first === undefined
       ? counted(count, 'reply', 'replies')
-      : `${first.item.title}${count > 1 ? ` +${count - 1}` : ''}`
+      : `${titleOf(first)}${count > 1 ? ` +${count - 1}` : ''}`
   const of = step === undefined ? '' : ` · ${step.at + 1} of ${step.of}`
 
   return `${lead} ${carried}${of}`
@@ -698,19 +746,31 @@ const drawToSendGroup = (d: Drawing, { filed, standing, listed }: ToSendGroup) =
   )
 }
 
-/** Send and cancel all, for the replies still to send. */
+/** The words of the button adding a comment, as send and cancel all leave them room on their row of a box drawn `width` across, so it never wraps; none where there is none for even the +. */
+const addLabel = (width: number) => {
+  const taken = [SEND_LABEL, CANCEL_ALL_LABEL].map(label => label.length + BRACKETS + BUTTON_GAP)
+  const room = taken.reduce((left, cells) => left - cells, width - BOX_SIDES)
+
+  return ADD_LABELS.find(label => label.length <= room)
+}
+
+/** Send and cancel all, for the replies still to send, and at the right the way to add a comment to them; one row, whatever its width. */
 const drawControls = (d: Drawing) => {
   const { Box, Button } = d.els
+  const add = addLabel(d.width)
 
   return (
-    <Box flexDirection="row" columnGap={1} paddingTop={GAP_ROWS}>
-      <Button
-        key={SEND}
-        variant="primary"
-        label="send to Claude"
-        onPress={answeredByTheHook}
-      />
-      <Button key={CANCEL_ALL} dimColor label="cancel all" onPress={() => d.act.cancelAll()} />
+    <Box flexDirection="row" columnGap={BUTTON_GAP} paddingTop={GAP_ROWS}>
+      <Box flexDirection="row" columnGap={BUTTON_GAP} flexGrow={1}>
+        <Button key={SEND} variant="primary" label={SEND_LABEL} onPress={answeredByTheHook} />
+        <Button
+          key={CANCEL_ALL}
+          dimColor
+          label={CANCEL_ALL_LABEL}
+          onPress={() => d.act.cancelAll()}
+        />
+      </Box>
+      {add !== undefined && drawAdd(d, ADD, add)}
     </Box>
   )
 }

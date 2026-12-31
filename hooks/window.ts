@@ -24,6 +24,7 @@ import {
   heartbeat,
   HEARTBEAT_MS,
   isOpen,
+  isToItem,
   leave,
   parseEntries,
   parsePresence,
@@ -351,7 +352,7 @@ const stateNow = async (host: Host, attachedAt: number) =>
  * their way there already, nor for a send to another session, or claimed as
  * another writer. Nor a pick-up of another session's item: its id may be
  * one an item of the held session has too, which every reader would carry
- * it onto.
+ * it onto. Nor an added comment, which no reader would find an item for.
  */
 const sendingTo = (
   held: SitrepAttachment,
@@ -362,6 +363,7 @@ const sendingTo = (
     .map(send => ({
       at: send.claimedAt,
       replies: send.replies
+        .filter(isToItem)
         .filter(reply => addressed(reply.item) === undefined)
         .map(({ type, ...reply }) => reply),
     }))

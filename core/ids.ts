@@ -45,6 +45,13 @@ export const newSessionId = (random: Random, taken: ReadonlySet<string>) =>
 export const newItemId = (random: Random, taken: ReadonlySet<string>) =>
   fresh(random, taken, '', ITEM_ID_LENGTH)
 
+/** What marks an added comment's id: a character no item's id has, so none is ever an item's, posted now or later. */
+const ADDED_PREFIX = '+'
+
+/** A new id for a comment of Lee's on no item, unlike any in `taken` and any item's. */
+export const newAddedId = (random: Random, taken: ReadonlySet<string>) =>
+  fresh(random, taken, ADDED_PREFIX, ITEM_ID_LENGTH)
+
 /** How long a saved attachment's name is: enough that two never meet, with no list of the taken to check. */
 const MEDIA_NAME_LENGTH = 16
 

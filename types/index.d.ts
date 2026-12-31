@@ -262,8 +262,8 @@ export type SitrepSessionRef<K extends SessionKey = FolderKey> = {
 /** An item of a session's, wherever the board shows it. */
 export type SitrepItemRef<K extends SessionKey = FolderKey> = SitrepSessionRef<K> & { item: string }
 
-/** A reply of Lee's waiting in Ready to send: the item it answers, and what it says. */
-export type SitrepQueued<K extends SessionKey = FolderKey> = SitrepItemRef<K> & {
+/** A reply of Lee's to an item, waiting in Ready to send: the item it answers, and what it says. */
+export type SitrepQueuedReply<K extends SessionKey = FolderKey> = SitrepItemRef<K> & {
   verdict: SitrepVerdict
   option?: string
   /** A tick's options, in its ask's order of them. */
@@ -272,20 +272,42 @@ export type SitrepQueued<K extends SessionKey = FolderKey> = SitrepItemRef<K> & 
 }
 
 /**
- * An item Lee is writing to in the prompt box: the next Enter there queues
- * what was written as an ask's answer or a comment on it, or as the note of
- * a parked item's pick-up, and nothing goes to Claude. The item's title, for
- * the band to name it wherever the item is.
+ * A comment of Lee's on no item, waiting in Ready to send, which only his
+ * message to the window's own Claude carries: its words; the session the
+ * window held as Lee began it; and, as its item, an id of its own that is
+ * no item's. A build before it finds no item by that id, so leaves it where
+ * it is, undrawn and unsent.
  */
-export type SitrepAnswering<K extends SessionKey = FolderKey> = SitrepItemRef<K> & {
-  /** What the words are: an ask's answer or a comment on it, or a pick-up's note. An older load's value is one of the first two. */
-  as: 'answer' | 'comment' | 'pickup'
-  title: string
+export type SitrepAdded = SitrepItemRef & { verdict: 'added'; note: string }
+
+/** What waits in Ready to send: a reply to an item, or a comment on none, told apart by the verdict (core's `isAdded`). */
+export type SitrepQueued = SitrepQueuedReply | SitrepAdded
+
+/** What the prompt box's next Enter writes to, and where Lee began it. */
+type SitrepWriting<K extends SessionKey = FolderKey> = SitrepItemRef<K> & {
   /** Where Lee began it, and the only surface whose Enter it takes: the terminal's prompt, or Claude's app's. */
   surface: 'terminal' | 'mobile'
   /** The words the mode put in the prompt box to be written again, if any. */
   filled?: string
 }
+
+/**
+ * An item Lee is writing to in the prompt box: the next Enter there queues
+ * what was written as an ask's answer or a comment on it, or as the note of
+ * a parked item's pick-up, and nothing goes to Claude. The item's title, for
+ * the band to name it wherever the item is.
+ */
+export type SitrepAnsweringItem<K extends SessionKey = FolderKey> = SitrepWriting<K> & {
+  /** What the words are: an ask's answer or a comment on it, or a pick-up's note. An older load's value is one of the first two. */
+  as: 'answer' | 'comment' | 'pickup'
+  title: string
+}
+
+/** A comment on no item Lee is writing in the prompt box (`SitrepAdded`), which the next Enter there queues by the id it is given here. */
+export type SitrepAdding = SitrepWriting & { as: 'added' }
+
+/** What Lee is writing in the prompt box for Ready to send: to an item, or a comment on none. */
+export type SitrepAnswering = SitrepAnsweringItem | SitrepAdding
 
 /** Replies this window wrote into another session's inbox, by their ids: shown in Ready to send until Claude has them. */
 export type SitrepSent = SitrepSessionRef & { replies: string[] }
@@ -301,6 +323,12 @@ export type SitrepReplyBody = {
   note?: string
   to?: string
 }
+
+/** A comment on no item as a message in flight carries it, with the id its claim drew: a line of no session's file, as `SitrepReplyBody` is one. */
+export type SitrepAddedBody = { id: string; item: string; verdict: 'added'; note: string }
+
+/** What a message in flight carries: a reply to an item, or a comment on none. */
+export type SitrepCarried = SitrepReplyBody | SitrepAddedBody
 
 /** Whose replies a message carries: Lee's send from this window's board, or what other sessions left in its inbox. */
 export type SitrepSource = 'send' | 'inbox'
@@ -318,8 +346,8 @@ export type SitrepInFlight = SitrepSessionRef & {
   writer: string
   /** The message, exactly as submitted: the text the turn it starts carries. */
   text: string
-  /** The replies the message carries, their ids fixed as it was claimed: each naming its item by its own id, or a pick-up of another session's item by its address (`sr-q7rx01:k3f9`), its session's id first, since two sessions' items can share an id. */
-  replies: SitrepReplyBody[]
+  /** The replies the message carries, their ids fixed as it was claimed: each naming its item by its own id, or a pick-up of another session's item by its address (`sr-q7rx01:k3f9`), its session's id first, since two sessions' items can share an id. A send's comments on no item come last, each by the id it was queued under. */
+  replies: SitrepCarried[]
   /** Each reply's line in its text, in the order of `replies`, an ask's last ending with where the message leaves it, so a held message can go without a reply settled meanwhile. None on one an older load claimed, which goes as claimed, nor on an answer that went in with Lee's prompt, never held. */
   lines?: string[]
   /** When it was claimed: with a reply it carries, what tells this claim from any other, its text written again as replies leave it. */
@@ -483,7 +511,7 @@ declare module 'claude-code' {
       projects: SitrepProject[]
       /** The other sessions the board draws in full: the session it looks at, and those replies wait for or went to. */
       others: SitrepOther[]
-      /** Ready to send, in the order queued. */
+      /** Ready to send, in the order queued: Lee's replies, and his comments on no item. */
       queue: SitrepQueued[]
       /** Where replies written into other sessions' inboxes went, until Claude has them. */
       sent: SitrepSent[]
@@ -494,7 +522,7 @@ declare module 'claude-code' {
       pane: SitrepPane
       /** How far down the docked board's list stands, or null at its top. */
       scroll: SitrepScroll | null
-      /** The item the next Enter in the prompt box writes to, or null. */
+      /** What the next Enter in the prompt box writes, to an item or on none, or null. */
       answering: SitrepAnswering | null
       pulse: SitrepPulse
       /** How many replies from the board the band is flashing as just taken in; 0 for none. */

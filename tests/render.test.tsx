@@ -20,6 +20,7 @@ import {
   W1,
   W3,
 } from './data'
+import { rowsOf } from './drawn'
 import {
   askOf,
   delivered,
@@ -367,4 +368,52 @@ test("a drawing with no engine refuses a read in a Client's module, which it nev
   await expect(ui.drawn({ in: 'board' })).rejects.toThrow(/no Client's module/)
   await expect(ui.find({ key: 'tab:all', in: 'board' })).rejects.toThrow(/no Client's module/)
   await expect(ui.findAll({ type: 'Box', in: 'board' })).rejects.toThrow(/no Client's module/)
+})
+
+/** Ready to send holding a yes and a comment on no item, docked `bodyColumns` across, as the rows it draws. */
+const readyAt = async (bodyColumns: number) => {
+  const ui = pane(
+    sceneFrom({
+      ...DESK,
+      queue: [
+        { project: PROJECT.key, session: HELD.id, item: 'k2', verdict: 'yes' },
+        {
+          project: PROJECT.key,
+          session: HELD.id,
+          item: '+k3f9',
+          verdict: 'added',
+          note: 'Keep the copy short',
+        },
+      ],
+    }),
+    { ...DOCKED, bodyColumns },
+  )
+
+  return rowsOf(await ui.find({ key: 'ready' }), bodyColumns - 4)
+}
+
+test('+ comment ends the row of send and cancel all, at the box’s right edge, + alone where the box has no room for the word: one row at every width a test draws, down to the narrowest', async () => {
+  const cases = [
+    [WIDE.bodyColumns, '+ comment'],
+    [DOCKED.bodyColumns, '+ comment'],
+    // 43 cells inside the box: send and cancel all, and the word, to the cell.
+    [49, '+ comment'],
+    [48, '+'],
+    [46, '+'],
+    [42, '+'],
+    [41, '+'],
+  ] as const
+
+  for (const [bodyColumns, label] of cases) {
+    const inside = bodyColumns - 6
+    const controls = (await readyAt(bodyColumns)).at(-1) ?? ''
+
+    expect(controls, `${bodyColumns}`).toBe(
+      ` ${'[ send to Claude ] [ cancel all ]'.padEnd(inside - label.length)}${label}`,
+    )
+  }
+
+  expect((await readyAt(40)).at(-1), 'no room for even the +').toBe(
+    ' [ send to Claude ] [ cancel all ]',
+  )
 })

@@ -50,6 +50,8 @@ Each word below means one thing on every page of these docs. The words are group
 
 ## In Claude Code
 
+**added comment**: A comment of yours on no ask or parked item, written after you press `+ comment` in Ready to send. It goes to the Claude in this window with your next send. The board keeps no record of it.
+
 **the band**: The line above the Claude Code prompt. It counts the asks of this session and the asks waiting elsewhere, and ends with the button that shows or hides the pane. Each count opens the pane.
 
 **drop**: Taking a parked item off the board from the pane, once you confirm. Claude learns only that the item is gone.
@@ -60,7 +62,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **pick up**: Handing a parked item to the Claude in this window, from the pane. You can pick one up from any window running a session of its project.
 
-**Ready to send**: The foot of the pane, where replies and pick-ups wait. Nothing goes to Claude until you press **send to Claude**.
+**Ready to send**: The foot of the pane, where replies, pick-ups and added comments wait. Nothing goes to Claude until you press **send to Claude**.
 
 **reply**: Your answer or comment on an ask, given from the board, or a pick-up of a parked item. A reply for this session reaches Claude as your own message, marked "From the board:". A reply for another session goes into its inbox.
 

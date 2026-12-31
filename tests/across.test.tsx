@@ -2,7 +2,8 @@ import { expect, test, tier } from './kit'
 import { parseEntries, sessionPaths, SNOOZE_DEFAULTS, snoozeFile } from '../core'
 import { AROUND_MS } from '../hooks/around'
 import { isShowing, SENT_LINGER_MS } from '../hooks/queue'
-import { readyRows, rowsOf } from './drawn'
+import { adds } from './answers'
+import { CONTROLS, readyHeading, readyRows, rowsOf } from './drawn'
 import {
   CLI,
   CLOSES,
@@ -124,6 +125,37 @@ test("send writes another session's replies into its inbox as this window's lett
     parseEntries(w.text(paths.log(W1))).map(line => line.type),
     'only this session’s reply is written to its own file',
   ).toEqual(['ask', 'reply', 'delivered'])
+})
+
+test("a comment added beside replies to another session alone comes to this window's Claude, and never into that session's inbox", async ($, on) => {
+  const w = world($, on)
+  const { ui } = await threeSessions(w)
+
+  await answer(ui, LEDGER.id, 'k3')
+  await adds(w, $, ui, 'Keep the copy short')
+
+  expect(await readyRows(ui)).toEqual([
+    readyHeading(2),
+    '',
+    'to this session',
+    'Your comment ✕',
+    '└ “Keep the copy short” ✎ edit',
+    '',
+    'to Invoice ledger',
+    'Review the ledger schema ✕',
+    '└ → Approve ✎ comment',
+    ...CONTROLS,
+  ])
+
+  await ui.press({ key: 'send' })
+
+  expect(repliesIn(w, LETTERS)).toMatchObject([{ item: 'k3', verdict: 'yes' }])
+  expect(w.text(LETTERS)).not.toContain('Keep the copy short')
+  expect(w.toasts).toContain('Sent 1 reply to Invoice ledger.')
+  expect(w.submitted).toEqual([
+    'From the board:\n- Comment, on no ask in particular: “Keep the copy short”',
+  ])
+  expect(w.state.queue).toEqual([])
 })
 
 test('a send of replies to other sessions only closes an inline board, once they are in their inboxes', async ($, on) => {

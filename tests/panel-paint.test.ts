@@ -1,3 +1,4 @@
+import { contrast } from './contrast'
 import { expect, test } from './kit'
 import {
   levelOf,
@@ -95,22 +96,6 @@ test("a light background by COLORFGBG draws in the terminal's 16; a dark one kee
 test("the palette at 256 colours is the nearest of xterm's to each ink, Claude's pick 147 and its tag 111", () => {
   expect(Object.values(PALETTE).map(nearest256)).toEqual([173, 111, 146, 103, 60, 147, 111])
 })
-
-/** WCAG's contrast between two colours, to measure the band's step by. */
-const contrast = (a: readonly number[], b: readonly number[]) => {
-  const luminance = (rgb: readonly number[]) => {
-    const [r = 0, g = 0, b = 0] = rgb.map(channel => {
-      const c = channel / 255
-
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-    })
-
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-  }
-  const [one, other] = [luminance(a) + 0.05, luminance(b) + 0.05]
-
-  return Math.max(one, other) / Math.min(one, other)
-}
 
 /** The step a quarter of the way toward #3E4A5B makes on #212121, the step every dark ground's band stands off by. */
 const STEP = contrast([40, 43, 48], [33, 33, 33])

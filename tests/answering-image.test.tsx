@@ -9,7 +9,10 @@ import { parseEntries, parsePresence, sessionPaths } from '../core'
 import { CANNOT_RIDE, ELSEWHERE, NOT_TAKEN } from '../hooks/answering'
 import { QUIET_MS, RIDE_LOST, SETTLE_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
+import { ADD } from '../hooks/draw/ready'
 import {
+  addedAs,
+  adds,
   answering,
   at,
   entered,
@@ -676,4 +679,51 @@ test("a pick-up with an image of another session's parked item Lee dropped meanw
   })
   expect(w.toasts).toContain('Not sent: you dropped it.')
   expect(w.prompts).toEqual([])
+})
+
+test("an added comment whose image can't be saved goes in at once with Lee's own prompt, and is written down nowhere", async ($, on) => {
+  const w = world($, on)
+
+  await w.begin()
+
+  const id = await asked(w, GO)
+  const ui = await w.pane()
+
+  await ui.press({ key: `yes:${w.item(id)}` })
+  await ui.press({ key: ADD })
+  expect((await entered(w, $, 'Like this [Image #1]', { attachments: [IMAGE] })).drop).toBeUndefined()
+
+  expect(w.prompts).toEqual([
+    {
+      text: 'From the board:\n- Comment, on no ask in particular: “Like this [Image #1]”',
+      context: undefined,
+      origin: { kind: 'composer' },
+      attachments: [IMAGE],
+    },
+  ])
+  expect(writtenIn(w)).toEqual([])
+  expect(w.flights()).toEqual([])
+  expect(w.state.queue, 'the yes still waits').toEqual([{ ...at(w, id), verdict: 'yes' }])
+})
+
+test("an added comment written again with an image that can't be saved, dropped beneath, is back as it was, the mode standing", async ($, on) => {
+  const w = world($, on)
+
+  await w.begin()
+
+  const id = await asked(w, GO)
+  const ui = await w.pane()
+
+  await ui.press({ key: `yes:${w.item(id)}` })
+  await adds(w, $, ui, 'Keep the copy short')
+
+  const queue = w.state.queue
+
+  await ui.press({ key: `readyrewrite:${addedAs(w, 'Keep the copy short')}` })
+  w.dropPrompts('Blocked by a hook')
+  expect(await entered(w, $, 'Like this [Image #1]', { attachments: [IMAGE] })).toEqual({
+    drop: 'Blocked by a hook',
+  })
+  expect(w.state.queue).toEqual(queue)
+  expect(w.state.answering).toMatchObject({ as: 'added' })
 })

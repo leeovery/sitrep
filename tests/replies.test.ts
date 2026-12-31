@@ -11,8 +11,10 @@ import {
   explainOnItsWay,
   fits,
   FROM_THE_BOARD,
+  MEDIA_HINT,
   messageText,
   parseEntries,
+  parseSentReply,
   replyOnItsWay,
   replyState,
   sentLines,
@@ -2446,4 +2448,48 @@ test("an answer Claude's closing left counts only on the ask as it closed then: 
   })
 
   expect(standing(session, 'k1')).toBeUndefined()
+})
+
+test("a comment on no item is said to be on no ask in particular, after every reply whatever its place, one line quoted and several fenced, each its own line of the message's", () => {
+  const session = fold({ logs: { [W1]: file(...POSTED) } })
+  const short = { item: '+k3f9', verdict: 'added', note: 'Keep the copy short' } as const
+  const long = { item: '+m2p4', verdict: 'added', note: 'Two things:\n  the header' } as const
+  const yes = { item: 'k1', verdict: 'yes' } as const
+  const message = boardMessage(session, [short, yes, long])
+
+  expect(message).toEqual({
+    text: [
+      FROM_THE_BOARD,
+      '- Review Tickets & Replies, round 1 → Approve',
+      '  This closes the ask: nothing more to do with it.',
+      '- Comment, on no ask in particular: “Keep the copy short”',
+      '- Comment, on no ask in particular:',
+      '  ```',
+      '  Two things:',
+      '    the header',
+      '  ```',
+    ].join('\n'),
+    lines: [
+      '- Review Tickets & Replies, round 1 → Approve\n  This closes the ask: nothing more to do with it.',
+      '- Comment, on no ask in particular: “Keep the copy short”',
+      '- Comment, on no ask in particular:\n  ```\n  Two things:\n    the header\n  ```',
+    ],
+    replies: [yes, short, long],
+  })
+})
+
+test('a message of a comment on no item alone is its line, with what to do with a saved attachment its words name', () => {
+  const session = fold({ logs: { [W1]: file(...POSTED) } })
+  const note = 'Like this [image: /state/sitrep/media/k3x9.png]'
+
+  expect(boardMessage(session, [{ item: '+k3f9', verdict: 'added', note }])?.text).toBe(
+    [FROM_THE_BOARD, `- Comment, on no ask in particular: “${note}”`, MEDIA_HINT].join('\n'),
+  )
+})
+
+test('no reader takes a comment on no item for a reply, in a session’s file or a heartbeat', () => {
+  const added = { id: 'r1', item: 'k1', verdict: 'added', note: 'Keep the copy short' }
+
+  expect(parseEntries(JSON.stringify({ v: 1, at: T0, seq: 1, type: 'reply', ...added }))).toEqual([])
+  expect(parseSentReply(added)).toBeUndefined()
 })

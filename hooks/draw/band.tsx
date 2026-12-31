@@ -9,7 +9,9 @@
  *
  * While Lee writes to an item in the prompt, the band on the surface Lee
  * began on says only that, the whole time, with the way out of it: the next
- * Enter answers that ask, comments on it, or picks up that parked item.
+ * Enter answers that ask, comments on it, or picks up that parked item; or
+ * adds a comment on no item, with no title to name. It is filled with the
+ * ask's orange, being all that says the next Enter won't go to Claude.
  *
  * What another plugin draws above the prompt stays, stacked above the band in
  * the rows the band leaves it, so the band keeps the row on the prompt that
@@ -19,7 +21,7 @@
  */
 import type { RenderElement, RenderPropsOf, RenderSurface } from 'claude-code'
 import type { SitrepPane } from '../../types'
-import { answeringIn, writtenAs, type Answering } from '../answering'
+import { answeringIn, writtenAs, type Answering, type AnsweringItem } from '../answering'
 import { C, clip, CLOSE, counted, GLYPH } from '../look'
 import { BAND, placementOn } from '../pane'
 import { waitingElsewhere, waitingHere } from '../places'
@@ -37,7 +39,7 @@ const NARROW = 64
 const NEXT_ENTER = { answer: 'answers', comment: 'comments on', pickup: 'picks up' } as const
 
 /** What the band says the next Enter does: a pick-up's note comments on the item once the pick-up is queued, as a Go's does; it picks the item up only where none is. */
-const verbOf = (standing: Answering, queue: Scene['queue']) => {
+const verbOf = (standing: AnsweringItem, queue: Scene['queue']) => {
   const as = writtenAs(standing, queue)
   const { session, item } = standing.answering
 
@@ -45,6 +47,9 @@ const verbOf = (standing: Answering, queue: Scene['queue']) => {
     ? NEXT_ENTER.comment
     : NEXT_ENTER[as]
 }
+
+/** What the next Enter does while Lee writes a comment on no item. */
+const ADDS = 'adds a comment'
 
 const CANCEL = 'cancel'
 
@@ -63,23 +68,38 @@ const boardButton = (pane: SitrepPane, surface: RenderSurface) => {
 /** What the answering line says acts: the next Enter, or, narrow, Enter alone. */
 const enterOf = (width: number) => (width < NARROW ? 'Enter' : 'Your next Enter')
 
-/** The cells the answering line keeps beside the item's title: its words around it, the arrow down to the prompt, the gap, and cancel. */
-const answeringCells = (enter: string, verb: string) =>
-  `✎ ${enter} ${verb} ""  ↓`.length + 2 + CANCEL.length
+/** The cells inside the answering line's fill, each side of its words. */
+const FILL_PADDING = 1
 
-/** While Lee writes to an item in the prompt: what the next Enter does, pointing down at the prompt, and cancel at the right. */
-const drawAnswering = (els: Els, width: number, standing: Answering, scene: Scene) => {
-  const { Box, Text, Button } = els
-  const enter = enterOf(width)
+/** The cells between the answering line's fill and cancel. */
+const CANCEL_GAP = 1
+
+/** The cells the answering line keeps beside the item's title: its words around it, the arrow down to the prompt, the fill's padding, the gap, and cancel. */
+const answeringCells = (enter: string, verb: string) =>
+  `✎ ${enter} ${verb} ""  ↓`.length + 2 * FILL_PADDING + CANCEL_GAP + CANCEL.length
+
+/** What the next Enter does, as the answering line says it `width` across: an item's title quoted, clipped to leave the rest its room. */
+const doesNext = (standing: Answering, width: number, enter: string, scene: Scene) => {
+  if (standing.item === undefined) {
+    return ADDS
+  }
+
   const verb = verbOf(standing, scene.queue)
   const title = clip(standing.answering.title, Math.max(8, width - answeringCells(enter, verb)))
 
+  return `${verb} "${title}"`
+}
+
+/** While Lee writes in the prompt, to an item or a comment on none: what the next Enter does, on a fill of the ask's orange, deepened, pointing down at the prompt, and cancel at the right, outside the fill, since a button under the pointer inverts the colours it is on. */
+const drawAnswering = (els: Els, width: number, standing: Answering, scene: Scene) => {
+  const { Box, Text, Button } = els
+  const enter = enterOf(width)
+
   return (
-    <Box flexDirection="row" columnGap={2} width={width}>
-      <Box flexGrow={1} flexShrink={1}>
-        <Text wrap="truncate-end">
-          <Text color={C.ask}>✎</Text>
-          {` ${enter} ${verb} "${title}"  ↓`}
+    <Box flexDirection="row" columnGap={CANCEL_GAP} width={width}>
+      <Box flexGrow={1} flexShrink={1} paddingX={FILL_PADDING} backgroundColor={C.askFill}>
+        <Text color={C.onAskFill} wrap="truncate-end">
+          {`✎ ${enter} ${doesNext(standing, width, enter, scene)}  ↓`}
         </Text>
       </Box>
       <Button key={BAND.cancelAnswer} plain label={CANCEL} onPress={answeredByTheHook} />

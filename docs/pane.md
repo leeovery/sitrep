@@ -38,7 +38,7 @@ The pane shows the board inside Claude Code, docked beside the chat or inline un
 | STATUS | Now and next; `show history` for the changes |
 | PARKED | Parked items, 3 at first; pick up or drop |
 | RESOLVED | Closed asks, 3 at first; `show all` for the rest |
-| READY TO SEND | Replies and pick-ups not sent yet |
+| READY TO SEND | Replies, pick-ups and comments not sent yet |
 | The band | Asks here, asks elsewhere, show or hide |
 
 ## Related

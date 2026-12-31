@@ -16,6 +16,7 @@ import { keptFlights, QUIET_MS, SETTLE_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
 import type { SitrepInFlight, SitrepStoredFlights } from '../types'
 import { CLOSES, PROJECT, REVIEW, ROOT, SENDER, W1 } from './data'
+import { adds } from './answers'
 import { file, reply } from './lines'
 import {
   asked,
@@ -521,4 +522,68 @@ test("keptFlights: the claims $.state kept, none, one alone or a list, in the or
     { ...claimAt(3), isHeld: false },
   ])
   expect(keptFlights(spread)).toEqual([])
+})
+
+/** Every file on the disk holding `words`, by path. */
+const filesSaying = (w: World, words: string) =>
+  [...w.files].flatMap(([path, { text }]) => (text.includes(words) ? [path] : []))
+
+test("an added comment is in no file at any moment of its send: held, the heartbeat says the reply sent with it alone, and with the reply taken out, nothing; taken, the session's file holds the reply alone", async ($, on) => {
+  const w = world($, on)
+  const { paths } = await w.begin()
+  const id = await asked(w, REVIEW)
+  const ui = await w.pane()
+
+  await ui.press({ key: `yes:${w.item(id)}` })
+  await adds(w, $, ui, 'Keep the copy short')
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+  await w.clock.advance(HEARTBEAT_MS)
+
+  expect(w.flights()[0]?.replies).toMatchObject([
+    { type: 'reply', item: id },
+    { verdict: 'added', note: 'Keep the copy short' },
+  ])
+  expect(sendingIn(w, paths)?.map(each => each.replies.map(sent => sent.item))).toEqual([[id]])
+  expect(filesSaying(w, 'Keep the copy short')).toEqual([])
+  expect(filesSaying(w, 'added')).toEqual([])
+
+  await ui.press({ key: w.takeBack() })
+  await ui.press({ key: `unready:${w.item(id)}` })
+  await ui.press({ key: 'send' })
+  await w.clock.advance(HEARTBEAT_MS)
+  expect(w.flights()).toHaveLength(1)
+  expect(JSON.parse(w.text(paths.heartbeat(W1))), 'nothing said, not even an empty send').not.toHaveProperty(
+    'sending',
+  )
+
+  await turnSettled(w)
+  expect(w.submitted).toHaveLength(1)
+  expect(kindsIn(w, paths.log(W1))).toEqual(['ask'])
+  expect(filesSaying(w, 'Keep the copy short')).toEqual([])
+})
+
+test('an added comment whose submit a reload lost is heard as its turn starts, its claim ended, never going in again', async ($, on) => {
+  const w = world($, on)
+
+  await w.begin()
+
+  const id = await asked(w, REVIEW)
+  const ui = await w.pane()
+
+  await ui.press({ key: `yes:${w.item(id)}` })
+  await adds(w, $, ui, 'Keep the copy short')
+  await ui.press({ key: `unready:${w.item(id)}` })
+
+  const turn = w.holdPrompts()
+
+  lost(ui.press({ key: 'send' }))
+  await turn.arrived
+  turn.lose()
+  await $.session.start(CONVERSATION)
+  await w.turnStarts(w.submitted[0] ?? '')
+  expect(w.state.inFlight).toBeNull()
+  expect(w.state.queue).toEqual([])
+  await longAfter(w)
+  expect(w.submitted).toHaveLength(1)
 })

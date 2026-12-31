@@ -1,11 +1,16 @@
 /**
- * Ready to send: Lee's replies waiting on the board, one to an item, until
- * a send carries them. Each names the session it answers, by the folder its
- * files are in, so it waits for that session whichever one the window
- * holds, and a send knows where to write it. A pick-up goes to the held
- * session, whichever session of its project parked the item: its claim
- * names the item by its address, and it is written down in the session that
- * parked it.
+ * Ready to send: Lee's replies waiting on the board, one to an item, and the
+ * comments he adds on no item, until a send carries them. Each reply names
+ * the session it answers, by the folder its files are in, so it waits for
+ * that session whichever one the window holds, and a send knows where to
+ * write it. A pick-up goes to the held session, whichever session of its
+ * project parked the item: its claim names the item by its address, and it
+ * is written down in the session that parked it.
+ *
+ * An added comment (core's `isAdded`) waits, freezes, comes back and leaves
+ * as a reply does, by an id of its own that is no item's. It goes to the held
+ * session, as a pick-up does, and with no item to close, change or answer,
+ * nothing holds it back.
  *
  * The held session's replies a send carries stay in the queue, frozen, until
  * Claude Code has taken the message, or Lee takes the send back while the
@@ -23,6 +28,9 @@ import {
   deliveryOf,
   explainOnItsWay,
   fits,
+  isAdded,
+  isToItem,
+  newAddedId,
   newItemId,
   reaches,
   type Ask,
@@ -37,9 +45,11 @@ import {
   type Verdict,
 } from '../core'
 import type {
+  SitrepCarried,
   SitrepInFlight,
   SitrepItemRef,
   SitrepQueued,
+  SitrepQueuedReply,
   SitrepSent,
   SitrepSessionRef,
 } from '../types'
@@ -78,13 +88,16 @@ export type FiledUnder = (session: string) => ProjectKey | undefined
 
 /**
  * The session a queued reply goes to from a window holding `held`: a
- * pick-up to the held session, whichever session parked the item; any
- * other reply to its item's session. It only routes: whether a pick-up is
- * held back for where its sessions are filed is `pickedElsewhere`'s to
- * judge, as the board (`heldBack`) and a send (`whyLeftIn`) read it.
+ * pick-up to the held session, whichever session parked the item, and so an
+ * added comment; any other reply to its item's session. It only routes:
+ * whether a pick-up is held back for where its sessions are filed is
+ * `pickedElsewhere`'s to judge, as the board (`heldBack`) and a send
+ * (`whyLeftIn`) read it.
  */
 export const goesTo = (held: SitrepSessionRef, reply: SitrepQueued): SitrepSessionRef =>
-  reply.verdict === 'pickup' ? held : { project: reply.project, session: reply.session }
+  reply.verdict === 'pickup' || isAdded(reply)
+    ? held
+    : { project: reply.project, session: reply.session }
 
 /** Why a pick-up is held back for where its sessions are filed: the one that parked its item under another project than the held session's, or either not read. */
 export type Elsewhere = 'moved' | 'unread'
@@ -132,6 +145,10 @@ export const queuing = (queue: Queue, reply: SitrepQueued) =>
     ? queue.map(each => (isFor(each, reply.session, reply.item) ? reply : each))
     : [...queue, reply]
 
+/** An id for a comment Lee is adding, unlike any in the queue, and any item's. */
+export const addedId = (queue: Queue, draw: Random = random) =>
+  newAddedId(draw, new Set(queue.map(each => each.item)))
+
 /** The queue less the reply to one item. */
 export const unqueuing = (queue: Queue, session: string, item: string) =>
   queue.filter(each => !isFor(each, session, item))
@@ -169,7 +186,7 @@ export const ticking = (
 }
 
 /** The options a queued tick keeps on its ask as it stands: those a multi-choice ask still offers, in its order; undefined for any other reply, or an ask no longer multi, which it fits no more. */
-const keptTicks = (item: Item | undefined, reply: SitrepQueued) =>
+const keptTicks = (item: Item | undefined, reply: SitrepQueuedReply) =>
   reply.verdict === 'tick' && item?.type === 'ask' && item.wants === 'multi'
     ? tickedOf(item.options ?? [], reply.ticked)
     : undefined
@@ -189,7 +206,8 @@ export const settlingTicks = (
   itemOf: (reply: SitrepQueued) => Item | undefined,
 ) =>
   queue.flatMap(reply => {
-    const kept = isCarried(flights, reply) ? undefined : keptTicks(itemOf(reply), reply)
+    const isKept = isAdded(reply) || isCarried(flights, reply)
+    const kept = isKept ? undefined : keptTicks(itemOf(reply), reply)
 
     if (kept === undefined || (kept.length === 0 && reply.note !== undefined)) {
       return [reply]
@@ -210,7 +228,7 @@ export const isCarriedBy = (
   flight.replies.some(each => isFor(repliedTo(flight, each.item), reply.session, reply.item))
 
 /** Whether a queued reply is one a send of Lee's in flight carries. */
-export const isCarried = (flights: Flights, reply: SitrepQueued) =>
+export const isCarried = (flights: Flights, reply: Pick<SitrepQueued, 'session' | 'item'>) =>
   flights.some(flight => isCarriedBy(flight, reply))
 
 /** The queue less the replies sends in flight carry: those a send can still carry, and Lee still change. */
@@ -238,7 +256,7 @@ export type HeldBack = Elsewhere | 'finished' | Barring
 export const heldBack = (
   scene: Scene,
   item: Ask | Parked,
-  reply: SitrepQueued,
+  reply: SitrepQueuedReply,
 ): HeldBack | undefined => {
   if (isCarried(scene.inFlight, reply)) {
     return undefined
@@ -264,16 +282,20 @@ export const afterSend = (queue: Queue, replies: Queue) =>
 /** The queue with replies taken from it put back, each whose item has had no other queued since. */
 export const restoring = (queue: Queue, replies: Queue) => [
   ...queue,
-  ...replies.filter(reply => queuedOn(queue, reply.session, reply.item) === undefined),
+  ...replies.filter(reply => queuedAs(queue, reply.session, reply.item) === undefined),
 ]
 
 /** The replies waiting for a session, in the order queued, as each goes from a window holding `held`. */
 export const queuedFor = (queue: Queue, held: SitrepSessionRef, session: string) =>
   queue.filter(each => goesTo(held, each).session === session)
 
+/** What waits under an id, an item's or an added comment's, if anything does. */
+export const queuedAs = (queue: Queue, session: string, item: string) =>
+  queue.find(each => isFor(each, session, item))
+
 /** The reply waiting on an item, if one is. */
 export const queuedOn = (queue: Queue, session: string, item: string) =>
-  queue.find(each => isFor(each, session, item))
+  queue.filter(isToItem).find(each => isFor(each, session, item))
 
 /** Each session these replies go to, once, in the order first queued. */
 export const destinations = (replies: readonly SitrepSessionRef[]): SitrepSessionRef[] => [
@@ -281,7 +303,7 @@ export const destinations = (replies: readonly SitrepSessionRef[]): SitrepSessio
 ]
 
 /** The ask or parked item a reply answers, as the session has it, while the reply fits it. */
-export const answered = (session: Session, reply: SitrepQueued): Ask | Parked | undefined => {
+export const answered = (session: Session, reply: SitrepQueuedReply): Ask | Parked | undefined => {
   const item = session.items.get(reply.item)
 
   return item !== undefined && fits(item, reply) ? item : undefined
@@ -311,7 +333,7 @@ export const apartFrom = (item: Ask | Parked, own: SitrepInFlight | undefined): 
 const whyLeft = (
   held: string,
   session: Session,
-  reply: SitrepQueued,
+  reply: SitrepQueuedReply,
   own?: SitrepInFlight,
 ): LeftOut | undefined => {
   const item = answered(session, reply)
@@ -331,7 +353,8 @@ export type AsRead = { folded: Folded; filedUnder: FiledUnder }
 /**
  * Why a send from the window holding `held` leaves a queued reply, its item
  * read in its own session as `folded` has it, and each session filed as
- * `filedUnder` read it: one whose session is gone has changed.
+ * `filedUnder` read it: one whose session is gone has changed. An added
+ * comment, with no item to read, is never left.
  */
 const whyLeftIn = (
   held: string,
@@ -339,6 +362,10 @@ const whyLeftIn = (
   reply: SitrepQueued,
   own?: SitrepInFlight,
 ) => {
+  if (isAdded(reply)) {
+    return undefined
+  }
+
   const session = folded.get(reply.session)
 
   if (session === undefined) {
@@ -360,7 +387,11 @@ export const unsentTo = (queue: Queue, flights: Flights, held: SitrepSessionRef,
  * way, or whose session finished, no reply reaching it, stays in Ready to
  * send, unsent: Claude has one answer to an item, the first to reach it.
  */
-export const sendable = (held: string, read: AsRead, replies: Queue) =>
+export const sendable = <Q extends SitrepQueued>(
+  held: string,
+  read: AsRead,
+  replies: readonly Q[],
+) =>
   replies.filter(reply => whyLeftIn(held, read, reply) === undefined)
 
 /** Why a send from the window holding `held` leaves each of its replies it does not carry. */
@@ -380,35 +411,63 @@ export const leftOutOnceClaimed = (read: AsRead, reply: SitrepQueued, claimed: S
 export type Around = { folded?: Folded; flights?: Flights }
 
 /**
- * The replies as lines of a message to the session `to`, each naming its
- * item as the message does (`namedIn`), with an id unlike any `to` uses,
- * nor any of the sessions `folded` holds, among them each item's own, nor
- * any the messages `flights` carry, not written down yet; a pick-up naming
- * `to` as the session it goes to, which Parked's picked up names it by.
+ * Each reply of a message to the session `to` as `body` makes it, given an
+ * id unlike any `to` uses, nor any of the sessions `folded` holds, among
+ * them each item's own, nor any the messages `flights` carry, not written
+ * down yet.
  */
-export const replyBodies = (
+const withIds = <Q, B>(
   to: Session,
-  replies: Queue,
-  { folded = new Map(), flights = [] }: Around = {},
-  draw: Random = random,
-): ReplyBody[] => {
+  replies: readonly Q[],
+  { folded = new Map(), flights = [] }: Around,
+  draw: Random,
+  body: (reply: Q, id: string) => B,
+) => {
   const taken = new Set([
     ...[to, ...folded.values()].flatMap(session => [...session.ids]),
     ...flights.flatMap(flight => flight.replies.map(each => each.id)),
   ])
 
   return replies.map(reply => {
-    const { verdict, option, ticked, note } = reply
     const id = newItemId(draw, taken)
 
     taken.add(id)
 
+    return body(reply, id)
+  })
+}
+
+/** A reply as a line of a message to the session `to`, naming its item as the message does (`namedIn`); a pick-up naming `to` as the session it goes to, which Parked's picked up names it by. */
+const replyBody =
+  (to: Session) =>
+  (reply: SitrepQueuedReply, id: string): ReplyBody => {
+    const { verdict, option, ticked, note } = reply
     const item = namedIn(to.id, reply)
     const goes = verdict === 'pickup' ? { to: to.id } : {}
 
     return { type: 'reply', id, item, verdict, option, ticked, note, ...goes }
-  })
-}
+  }
+
+/** The replies to items as lines of a message to the session `to`, or of a letter to it, each with an id of its own (`withIds`). */
+export const replyBodies = (
+  to: Session,
+  replies: readonly SitrepQueuedReply[],
+  around: Around = {},
+  draw: Random = random,
+) => withIds(to, replies, around, draw, replyBody(to))
+
+/** What a send to the held session `to` carries, as its claim keeps it: each reply as its line (`replyBody`), and each added comment, a line of no file. */
+export const carriedBodies = (
+  to: Session,
+  queued: Queue,
+  around: Around = {},
+  draw: Random = random,
+) =>
+  withIds(to, queued, around, draw, (each, id): SitrepCarried =>
+    isAdded(each)
+      ? { id, item: namedIn(to.id, each), verdict: each.verdict, note: each.note }
+      : replyBody(to)(each, id),
+  )
 
 /** Where replies went, with more sent to one of those sessions added to its entry. */
 export const withSent = (list: readonly SitrepSent[], to: SitrepSessionRef, replies: string[]) => {

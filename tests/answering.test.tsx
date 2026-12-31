@@ -1,10 +1,15 @@
+import type { On } from 'claude-code'
 import { expect, test, tier, type Engine } from './kit'
+import { rgbOf } from '../cli/panel/paint'
 import { sessionPaths, type Body } from '../core'
-import { CLEAR_AFTER_DROP_MS, DRAFT, LEFT, NOT_TAKEN, TAKEN } from '../hooks/answering'
+import { CLEAR_AFTER_DROP_MS, DRAFT, EDITING, LEFT, NOT_TAKEN, TAKEN } from '../hooks/answering'
 import { AROUND_MS } from '../hooks/around'
 import { C } from '../hooks/look'
 import { WATCH_MS } from '../hooks/window'
+import type { SitrepAnswering } from '../types'
 import {
+  addedAs,
+  adds,
   answering,
   at,
   entered,
@@ -16,10 +21,12 @@ import {
   onLedgersParked,
   OUTPUT,
 } from './answers'
-import { glyphColors, rowsOf } from './drawn'
+import { ADD } from '../hooks/draw/ready'
+import { contrast } from './contrast'
+import { CONTROLS, glyphColors, readyHeading, readyRows, rowsOf } from './drawn'
 import { CLOSES, FRAMES, GO, heldItem, LEDGER, PROJECT, ROOT, T0, W1, W2, W3 } from './data'
 import { askOf, delivered, file, finish, kindAsk, park, reply, type Line } from './lines'
-import { pane, sceneFrom } from './render'
+import { band, pane, sceneFrom } from './render'
 import { asked, BAND, CONVERSATION, DOCKED, postedId, world, type Board, type World } from './world'
 
 tier('user')
@@ -32,7 +39,7 @@ const pasted = (text: string, id = '08fd') =>
   `\n\n<pasted_content id="${id}">\n${text}\n</pasted_content id="${id}">\n`
 
 /** The board on a surface the world's own panes leave out. */
-const paneOn = (engine: Engine, surface: 'vscode' | 'mobile') =>
+const paneOn = (engine: Engine, surface: 'desktop' | 'vscode' | 'mobile') =>
   engine.ui.mount({
     plugin: 'sitrep',
     surface,
@@ -154,22 +161,110 @@ test('✎ comment has the next Enter comment on the ask', async ($, on) => {
     title: GO.title,
     surface: 'terminal',
   })
-  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter comments on /)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter comments on /)
 })
 
-test('with a draft in the prompt, ✎ is refused, and the draft is left as it is', async ($, on) => {
+/** Every press that has the next Enter write words, on what `begun` puts on the board, by its key once drawn; each verdict it queues them as. */
+const WRITES: Record<string, { begun: (w: World) => Promise<string>; queued: object }> = {
+  '✎ Answer on a words ask': {
+    begun: async w => `answer:${w.item(await asked(w, LIST))}`,
+    queued: { verdict: 'answer' },
+  },
+  '✎ comment on an ask': {
+    begun: async w => `comment:${w.item(await asked(w, GO))}`,
+    queued: { verdict: 'comment' },
+  },
+  '✎ comment on a bare yes queued': {
+    begun: async w => {
+      const id = await asked(w, GO)
+      const ui = await w.pane()
+
+      await ui.press({ key: `yes:${w.item(id)}` })
+      await ui.unmount()
+
+      return `readyrewrite:${w.item(id)}`
+    },
+    queued: { verdict: 'yes' },
+  },
+  '✎ comment on a pick-up queued': {
+    begun: async w => {
+      const id = postedId(await w.call('park', { title: EXPORT }))
+      const ui = await w.pane()
+
+      await ui.press({ key: `ppick:${w.item(id)}` })
+      await ui.press({ key: `pickup:${w.item(id)}` })
+      await ui.unmount()
+
+      return `readyrewrite:${w.item(id)}`
+    },
+    queued: { verdict: 'pickup' },
+  },
+}
+
+for (const [press, { begun, queued }] of Object.entries(WRITES)) {
+  test(`with a draft in the prompt, ${press} begins the mode, the draft left there, and the next Enter takes it`, async ($, on) => {
+    const w = world($, on)
+
+    await w.begin()
+
+    const key = await begun(w)
+    const ui = await w.pane()
+    const toasts = [...w.toasts]
+
+    w.box.text = 'Before the release'
+    await ui.press({ key })
+    expect(w.toasts, 'nothing refused').toEqual(toasts)
+    expect(w.state.answering).toMatchObject({ surface: 'terminal' })
+    expect(w.state.answering, 'the words are Lee’s, not the mode’s').not.toHaveProperty('filled')
+    expect(w.box.text).toBe('Before the release')
+
+    await entered(w, $, w.box.text)
+    expect(w.state.queue).toMatchObject([{ ...queued, note: 'Before the release' }])
+    expect(w.prompts).toEqual([])
+  })
+}
+
+test('with a draft in the prompt, a press on another item moves the mode there, the draft staying for the next Enter', async ($, on) => {
+  const w = world($, on)
+
+  await w.begin()
+
+  const list = await asked(w, LIST)
+  const go = await asked(w, GO)
+  const ui = await w.pane()
+
+  w.box.text = 'v1.2.3'
+  await ui.press({ key: `comment:${w.item(go)}` })
+  expect(w.state.answering).toMatchObject({ item: go })
+  await ui.press({ key: `pick:${w.item(list)}` })
+  await ui.press({ key: `answer:${w.item(list)}` })
+  expect(w.state.answering).toMatchObject({ item: list, as: 'answer' })
+  expect(w.box.text).toBe('v1.2.3')
+
+  await entered(w, $, w.box.text)
+  expect(w.state.queue).toEqual([{ ...at(w, list), verdict: 'answer', note: 'v1.2.3' }])
+})
+
+test('cancel on the band, and the mode ending as its ask closes, leave the draft it was entered over in the prompt, with no toast', async ($, on) => {
   const w = world($, on)
 
   await w.begin()
 
   const id = await asked(w, LIST)
   const ui = await w.pane()
+  const toasts = [...w.toasts]
 
   w.box.text = 'half a thought'
   await ui.press({ key: `answer:${w.item(id)}` })
-  expect(w.toasts).toContain(DRAFT)
-  expect(w.state.answering ?? null).toBeNull()
+  await (await w.band()).press({ key: 'band:cancel-answer' })
+  expect(w.state.answering).toBeNull()
   expect(w.box.text).toBe('half a thought')
+
+  await ui.press({ key: `answer:${w.item(id)}` })
+  await w.call('resolve', { item: id, reason: 'Ran it myself' })
+  expect(w.state.answering).toBeNull()
+  expect(w.box.text).toBe('half a thought')
+  expect(w.toasts).toEqual(toasts)
 })
 
 test('while answering, the band says only what the next Enter does, pointing at the prompt, and cancel', async ($, on) => {
@@ -178,7 +273,7 @@ test('while answering, the band says only what the next Enter does, pointing at 
   await answering(w)
 
   const { band, rows } = await bandRow(w)
-  const says = `✎ Your next Enter answers "${LIST.title}"  ↓`
+  const says = ` ✎ Your next Enter answers "${LIST.title}"  ↓`
 
   expect(rows).toEqual([`${says.padEnd(100 - 'cancel'.length)}cancel`])
   expect(await band.find({ key: 'band:asks' })).toBeUndefined()
@@ -198,8 +293,65 @@ test('the band clips a long title to keep cancel on its line', async ($, on) => 
   const { rows } = await bandRow(w)
 
   expect(rows).toHaveLength(1)
-  expect(rows[0]).toMatch(/^✎ Your next Enter answers "Run sitrep list .*…" {2}↓ +cancel$/)
+  expect(rows[0]).toMatch(/^ ✎ Your next Enter answers "Run sitrep list .*…" {2}↓ +cancel$/)
   expect([...(rows[0] ?? '')].length).toBeLessThanOrEqual(100)
+})
+
+test("the answering line is filled with the ask's orange, its words white on it, not bold, cancel outside the fill", async ($, on) => {
+  const w = world($, on)
+
+  await answering(w)
+
+  const { band } = await bandRow(w)
+  const fills = (await band.findAll({ type: 'Box' })).filter(
+    each => each.props.backgroundColor !== undefined,
+  )
+  const [fill] = fills
+
+  expect(fills).toHaveLength(1)
+  expect(fill?.props).toMatchObject({ backgroundColor: C.askFill, paddingX: 1, flexGrow: 1 })
+  expect(fill?.text).toBe(`✎ Your next Enter answers "${LIST.title}"  ↓`)
+  const words = await band.find({ type: 'Text' })
+
+  expect(words?.props.color).toBe(C.onAskFill)
+  expect(words?.props.bold).toBeUndefined()
+  expect(await band.find({ key: 'band:cancel-answer' })).toMatchObject({ text: 'cancel' })
+})
+
+test("white reads at 4.5 to 1 or more on the answering line's fill, and better than black, so no terminal that mends a low contrast draws its words black", () => {
+  const onFill = (color: string) => contrast(rgbOf(color), rgbOf(C.askFill))
+
+  expect(onFill(C.onAskFill)).toBeGreaterThanOrEqual(4.5)
+  expect(onFill(C.onAskFill)).toBeGreaterThan(onFill('#000000'))
+})
+
+test('at every width a test draws the band at, the answering line is one row to the cell: its title clipped, never the words around it, or cancel', async () => {
+  const lines: Line[] = [[T0, askOf('k1', { ...GO, title: 'Review the layout again '.repeat(8) })]]
+  const at = { project: PROJECT.key, session: heldItem('k1').split(':')[0] ?? '' }
+  const drawnAt = async (columns: number, writing: SitrepAnswering) =>
+    rowsOf(
+      await band(sceneFrom({ lines, answering: writing }), columns).find({ type: 'Box' }),
+      columns,
+    )
+
+  for (const columns of [100, 64, 63, 50, 46]) {
+    const enter = columns < 64 ? 'Enter' : 'Your next Enter'
+    const [onItem = '', ...more] = await drawnAt(columns, {
+      ...at,
+      item: 'k1',
+      as: 'comment',
+      title: 'Review the layout again '.repeat(8),
+      surface: 'terminal',
+    })
+
+    expect(more, `${columns}: one row`).toEqual([])
+    expect([...onItem], `${columns}: to the cell`).toHaveLength(columns)
+    expect(onItem).toMatch(new RegExp(`^ ✎ ${enter} comments on "Review [^"]*…" {2}↓ {2}cancel$`))
+
+    expect(
+      await drawnAt(columns, { ...at, item: '+k3f9', as: 'added', surface: 'terminal' }),
+    ).toEqual([`${` ✎ ${enter} adds a comment  ↓`.padEnd(columns - 'cancel'.length)}cancel`])
+  }
 })
 
 test('below 64 columns the band says Enter alone, so the title keeps room and cancel its line', async ($, on) => {
@@ -211,7 +363,7 @@ test('below 64 columns the band says Enter alone, so the title keeps room and ca
   const rows = rowsOf(await band.find({ type: 'Box' }), 46)
 
   expect(rows).toHaveLength(1)
-  expect(rows[0]).toMatch(/^✎ Enter answers "[^…"]{8,}…?" {2}↓ +cancel$/)
+  expect(rows[0]).toMatch(/^ ✎ Enter answers "[^…"]{8,}…?" {2}↓ +cancel$/)
   expect([...(rows[0] ?? '')].length).toBeLessThanOrEqual(46)
 })
 
@@ -505,7 +657,7 @@ test('a reload keeps the mode: the band still shows it, and the next Enter is st
 
   const { rows } = await bandRow(w)
 
-  expect(rows[0]).toMatch(/^✎ Your next Enter answers/)
+  expect(rows[0]).toMatch(/^ ✎ Your next Enter answers/)
   expect(await entered(w, $, 'v1.2.3')).toEqual({ drop: TAKEN.answer })
   expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'answer', note: 'v1.2.3' }])
 })
@@ -561,7 +713,7 @@ for (const [as, press, item] of [
     await ui.press({ key: `pick:${there}` })
     await ui.press({ key: `${press}:${there}` })
     expect(w.state.others, 'the ledger not read in full').toEqual([])
-    expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter (answers|comments on) /)
+    expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter (answers|comments on) /)
 
     await w.call('park', { title: 'The schema is drawn' })
     expect(w.state.answering, 'a redraw of the held board').toMatchObject({
@@ -651,8 +803,74 @@ test('while a survey holds the band in its place, the mode is hidden and takes n
   expect(w.prompts.map(each => each.text)).toEqual(['3'])
   expect(w.state.answering).toMatchObject({ item: id })
 
-  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter answers/)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter answers/)
   expect(await entered(w, $, 'v1.2.3')).toEqual({ drop: TAKEN.answer })
+})
+
+/** Enter in Claude's app with `text` written there: the terminal's box stays as it is, whatever it holds. */
+const sentFromApp = (engine: Engine, text: string) =>
+  engine.prompt.submit({ text, wait: false, origin: { kind: 'bridge' } })
+
+/** What Claude's app has Lee write over a draft at the terminal: the button that begins it, and the words' reply. */
+const FROM_APP = {
+  '✎ comment': { begun: async (w: World) => `comment:${w.item(await asked(w, GO))}`, as: 'comment' },
+  '✎ Answer': { begun: async (w: World) => `answer:${w.item(await asked(w, LIST))}`, as: 'answer' },
+  '+ comment': {
+    begun: async (w: World) => {
+      await (await w.pane()).press({ key: `yes:${w.item(await asked(w, GO))}` })
+
+      return ADD
+    },
+    as: 'added',
+  },
+} as const
+
+for (const [button, { begun, as }] of Object.entries(FROM_APP)) {
+  test(`${button} written and sent in Claude’s app leaves a draft in the terminal’s prompt alone`, async ($, on) => {
+    const w = world($, on)
+
+    await w.begin()
+
+    const key = await begun(w)
+    const toasts = [...w.toasts]
+
+    w.box.text = 'half a thought'
+    await (await paneOn($, 'mobile')).press({ key })
+    expect(await sentFromApp($, 'Keep the copy short')).toEqual({ drop: TAKEN[as] })
+    await w.clock.advance(CLEAR_AFTER_DROP_MS)
+    expect(w.box.text).toBe('half a thought')
+    expect(w.toasts).toEqual(toasts)
+  })
+}
+
+test('words taken from Claude’s app, put in the terminal’s prompt as they are dropped, are cleared from it', async ($, on) => {
+  const w = world($, on)
+
+  await w.begin()
+
+  const id = await asked(w, LIST)
+
+  await (await paneOn($, 'mobile')).press({ key: `answer:${w.item(id)}` })
+  await sentFromApp($, 'v1.2.3\n')
+  w.box.text = 'v1.2.3\n'
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+  expect(w.box.text).toBe('')
+})
+
+test('an Enter at the terminal leaves its prompt empty, a paste the box shows folded too', async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await answering(w)
+
+  await entered(w, $, 'v1.2.3')
+  expect(w.box.text, 'as the engine puts it back').toBe('v1.2.3')
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+  expect(w.box.text).toBe('')
+
+  await ui.press({ key: `unready:${w.item(id)}` })
+  await ui.press({ key: `answer:${w.item(id)}` })
+  await entered(w, $, pasted('Northwind'))
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+  expect(w.box.text).toBe('')
 })
 
 /** The board on the words ask, answered, then ✎ edit pressed: the prompt holds the queued words again. */
@@ -722,6 +940,101 @@ test('✎ on another ask while editing: the words the mode put in the prompt are
   expect(w.box.text).toBe('')
 })
 
+test('✎ on another ask while editing, the words changed since: refused, a toast saying whose they are, and the next Enter is still the edit', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await editing(w, $)
+  const go = await asked(w, GO)
+  const was = w.state.answering
+
+  w.box.text = 'v1.2.4'
+  await ui.press({ key: `comment:${w.item(go)}` })
+  expect(w.toasts).toContain(EDITING)
+  expect(w.state.answering).toEqual(was)
+  expect(w.box.text).toBe('v1.2.4')
+})
+
+/** A door after the writes of one of the mod's values, set up before the test first calls the engine: once `hold` is called, the next lands, then waits until `open()`, nothing that follows on it begun; `arrived` once it has landed. */
+const landingDoor = (on: On, key: 'board' | 'answering') => {
+  let isHeld = false
+  let arrive = () => {}
+  let open = () => {}
+  const arrived = new Promise<void>(resolve => {
+    arrive = resolve
+  })
+  const opened = new Promise<void>(resolve => {
+    open = resolve
+  })
+
+  on('state.set', { plugin: 'sitrep' }, async ($, e, next) => {
+    const set = await next(e)
+
+    if (isHeld && e.key === key) {
+      isHeld = false
+      arrive()
+      await opened
+    }
+
+    return set
+  })
+
+  return {
+    hold: () => {
+      isHeld = true
+    },
+    arrived,
+    open: () => open(),
+  }
+}
+
+test('a press in Claude’s app while editing at the terminal takes back the words ✎ edit put there, and is refused once Lee has changed them', async ($, on) => {
+  const w = world($, on)
+
+  await editing(w, $)
+
+  const go = await asked(w, GO)
+  const app = await paneOn($, 'mobile')
+  const was = w.state.answering
+
+  w.box.text = 'v1.2.4'
+  await app.press({ key: `comment:${w.item(go)}` })
+  expect(w.toasts).toContain(EDITING)
+  expect(w.state.answering).toEqual(was)
+  expect(w.box.text).toBe('v1.2.4')
+
+  w.box.text = 'v1.2.3'
+  await app.press({ key: `comment:${w.item(go)}` })
+  expect(w.state.answering).toMatchObject({ item: go, surface: 'mobile' })
+  expect(w.box.text).toBe('')
+})
+
+test('an Enter in Claude’s app that finds the edit at the terminal over goes to Claude, the words ✎ edit put there taken back', async ($, on) => {
+  const w = world($, on)
+  const closing = landingDoor(on, 'board')
+  const ending = landingDoor(on, 'answering')
+  const { id } = await editing(w, $)
+
+  closing.hold()
+
+  const resolving = w.call('resolve', { item: id, reason: 'Ran it myself' })
+
+  await closing.arrived
+  expect(w.state.answering, 'the board shows the ask closed, the mode not yet ended').not.toBeNull()
+  ending.hold()
+
+  const sending = sentFromApp($, 'Carry on.')
+
+  await ending.arrived
+  expect(w.state.answering, 'ended by the Enter').toBeNull()
+  ending.open()
+  await w.clock.advance(1)
+  expect(w.box.text, 'taken back by the Enter itself').toBe('')
+
+  closing.open()
+  await resolving
+  expect((await sending).drop).toBeUndefined()
+  expect(w.prompts.map(each => each.text)).toEqual(['Carry on.'])
+})
+
 test('a comment that closes an old decide is an answer everywhere: its button, the band and the transcript', async ($, on) => {
   const w = world($, on)
   const { paths } = await w.begin()
@@ -737,7 +1050,7 @@ test('a comment that closes an old decide is an answer everywhere: its button, t
 
   expect(await ui.find({ key: `comment:${w.item('o2')}`, text: '✎ answer' })).toBeDefined()
   await ui.press({ key: `comment:${w.item('o2')}` })
-  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter answers "Keep the ledger/)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter answers "Keep the ledger/)
   expect(await entered(w, $, 'Two years, then archive')).toEqual({ drop: TAKEN.answer })
   await w.clock.advance(CLEAR_AFTER_DROP_MS)
 
@@ -745,7 +1058,7 @@ test('a comment that closes an old decide is an answer everywhere: its button, t
   await ui.press({ key: `choose:${w.item('o2')}:1` })
   await ui.press({ key: `rewrite:${w.item('o2')}` })
   expect((await bandRow(w)).rows[0], 'a comment going with the choice').toMatch(
-    /^✎ Your next Enter comments on /,
+    /^ ✎ Your next Enter comments on /,
   )
   expect(await entered(w, $, 'Storage is cheap')).toEqual({ drop: TAKEN.comment })
 })
@@ -824,7 +1137,7 @@ test('✎ comment under a queued pick-up has the next Enter be its note: it says
   expect(await ui.find({ key: `pickup:${w.item(id)}` })).toBeUndefined()
 
   const { rows } = await bandRow(w)
-  const says = `✎ Your next Enter comments on "${TMUX}"  ↓`
+  const says = ` ✎ Your next Enter comments on "${TMUX}"  ↓`
 
   expect(rows).toEqual([`${says.padEnd(100 - 'cancel'.length)}cancel`])
 })
@@ -894,7 +1207,7 @@ test('a reload keeps picking up: the band still names it, and the next Enter is 
   const { id } = await pickingUp(w)
 
   await $.session.start(CONVERSATION)
-  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter comments on "A priority badge"/)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter comments on "A priority badge"/)
   expect(await entered(w, $, 'Before the release')).toEqual({ drop: TAKEN.pickup })
   expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'pickup', note: 'Before the release' }])
 })
@@ -984,7 +1297,7 @@ test('a queued pick-up with a note shows it, how many lines more, undo and ✎ e
   await ui.press({ key: `rewrite:${w.item(id)}` })
   expect(w.box.text).toBe(FOUR_LINES)
   expect(w.state.answering).toMatchObject({ item: id, as: 'pickup' })
-  expect((await bandRow(w)).rows[0]).toMatch(/^✎ Your next Enter comments on /)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter comments on /)
   expect(await entered(w, $, 'Before the release')).toEqual({ drop: TAKEN.pickup })
   expect(w.state.queue).toEqual([{ ...at(w, id), verdict: 'pickup', note: 'Before the release' }])
 })
@@ -1012,4 +1325,201 @@ test("in Claude's app ✎ comment adds a pick-up's note too, nothing offering to
   await vscode.press({ key: `pickup:${w.item(id)}` })
   expect(await vscode.find({ key: `rewrite:${w.item(id)}` })).toBeUndefined()
   expect(await vscode.find({ key: `readyrewrite:${w.item(id)}` })).toBeUndefined()
+})
+
+/** This session with an ask wanting a yes, its yes queued, so Ready to send shows: the ask's id and the board. */
+const goQueued = async (w: World, bodyRows = DOCKED.scroll.bodyRows) => {
+  await w.begin()
+
+  const id = await asked(w, GO)
+  const ui = await w.pane('terminal', { ...DOCKED, scroll: { offset: 0, bodyRows } })
+
+  await ui.press({ key: `yes:${w.item(id)}` })
+
+  return { id, ui }
+}
+
+/** What the added comments waiting in Ready to send say, in the order queued. */
+const addedIn = (w: World) =>
+  (w.state.queue ?? []).flatMap(each => (each.verdict === 'added' ? [each.note] : []))
+
+test('+ comment has the next Enter add a comment on no item: the band says so, and it waits in Ready to send as an entry of its own, nothing to Claude', async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await goQueued(w)
+
+  await ui.press({ key: ADD })
+  expect(w.state.answering).toMatchObject({ as: 'added', surface: 'terminal' })
+
+  const says = ' ✎ Your next Enter adds a comment  ↓'
+
+  expect((await bandRow(w)).rows).toEqual([`${says.padEnd(100 - 'cancel'.length)}cancel`])
+  expect(
+    await ui.find({ key: `ask:${w.item(id)}`, text: /answering in the prompt/ }),
+    'no ask is being answered',
+  ).toBeUndefined()
+
+  expect(await entered(w, $, 'Keep the copy short')).toEqual({ drop: TAKEN.added })
+  expect(TAKEN.added).toBe('Your comment waits in Ready to send.')
+  expect(w.prompts).toEqual([])
+  expect(w.state.answering).toBeNull()
+  expect(await readyRows(ui)).toEqual([
+    readyHeading(2),
+    '',
+    'to this session',
+    `${GO.title} ✕`,
+    '└ → Go ✎ comment',
+    'Your comment ✕',
+    '└ “Keep the copy short” ✎ edit',
+    ...CONTROLS,
+  ])
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+  expect(w.box.text).toBe('')
+})
+
+test('narrow, the band says Enter adds a comment, on one line with its cancel', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
+  await ui.press({ key: ADD })
+
+  const rows = rowsOf(await (await w.band('terminal', 46)).find({ type: 'Box' }), 46)
+
+  expect(rows).toEqual([`${' ✎ Enter adds a comment  ↓'.padEnd(46 - 'cancel'.length)}cancel`])
+})
+
+test('+ comment always adds another: several wait, each with an id of its own that is no item’s, a paste shown by its first line', async ($, on) => {
+  const w = world($, on)
+  // Tall enough for Ready to send to list them all.
+  const { ui } = await goQueued(w, 60)
+
+  await adds(w, $, ui, 'Keep the copy short')
+  await adds(w, $, ui, 'Keep the copy short')
+  await adds(w, $, ui, pasted(FOUR_LINES))
+
+  const ids = w.state.queue?.slice(1).map(each => each.item) ?? []
+
+  expect(new Set(ids).size).toBe(3)
+  expect(ids.every(id => /^\+[0-9a-z]{4}$/.test(id)), 'no item’s id has a +').toBe(true)
+  expect((await readyRows(ui))[0]).toBe(readyHeading(4))
+  expect((await readyRows(ui)).slice(-4)).toEqual([
+    'Your comment ✕',
+    '└ “Northwind” +3 lines ✎ edit',
+    ...CONTROLS,
+  ])
+})
+
+test('an added comment’s ✎ edit fills the prompt with its words, and the next Enter replaces that one, in its place', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
+  await adds(w, $, ui, FOUR_LINES)
+  await adds(w, $, ui, 'Then the footer')
+  await ui.press({ key: `readyrewrite:${addedAs(w, FOUR_LINES)}` })
+  expect(w.box.text).toBe(FOUR_LINES)
+  expect((await bandRow(w)).rows[0]).toMatch(/^ ✎ Your next Enter adds a comment {2}↓/)
+  expect(await entered(w, $, 'Keep the copy short')).toEqual({ drop: TAKEN.added })
+  expect(addedIn(w)).toEqual(['Keep the copy short', 'Then the footer'])
+})
+
+test('✕ takes one added comment out and leaves the rest; cancel all clears them with the replies', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
+  await adds(w, $, ui, 'Keep the copy short')
+  await adds(w, $, ui, 'Then the footer')
+  await ui.press({ key: `unready:${addedAs(w, 'Keep the copy short')}` })
+  expect(addedIn(w)).toEqual(['Then the footer'])
+
+  await ui.press({ key: 'cancel-all' })
+  expect(w.state.queue).toEqual([])
+  expect(await readyRows(ui)).toEqual([])
+})
+
+test('with a draft in the prompt, + comment begins the mode, and the next Enter adds the draft; an added comment’s ✎ edit is refused over one', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
+  w.box.text = 'Keep the copy short'
+  await ui.press({ key: ADD })
+  expect(w.state.answering).toMatchObject({ as: 'added' })
+  expect(w.box.text).toBe('Keep the copy short')
+  expect(await entered(w, $, w.box.text)).toEqual({ drop: TAKEN.added })
+  expect(addedIn(w)).toEqual(['Keep the copy short'])
+  expect(w.toasts).not.toContain(DRAFT)
+
+  await w.clock.advance(CLEAR_AFTER_DROP_MS)
+  w.box.text = 'half a thought'
+  await ui.press({ key: `readyrewrite:${addedAs(w, 'Keep the copy short')}` })
+  expect(w.toasts).toContain(DRAFT)
+  expect(w.state.answering).toBeNull()
+  expect(w.box.text).toBe('half a thought')
+})
+
+test('while adding a comment, an empty Enter is not taken; cancel on the band ends it', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
+  await ui.press({ key: ADD })
+  expect(await entered(w, $, ' \n ')).toEqual({ drop: NOT_TAKEN })
+  expect(w.state.answering).toMatchObject({ as: 'added' })
+
+  await (await w.band()).press({ key: 'band:cancel-answer' })
+  expect((await entered(w, $, 'Carry on.')).drop).toBeUndefined()
+  expect(addedIn(w)).toEqual([])
+})
+
+test('adding a comment stands whatever becomes of the asks, and ends once the window lets its session go, the words it filled in taken back', async ($, on) => {
+  const w = world($, on)
+  const { id, ui } = await goQueued(w)
+
+  await adds(w, $, ui, 'Keep the copy short')
+  await ui.press({ key: `readyrewrite:${addedAs(w, 'Keep the copy short')}` })
+  await w.call('resolve', { item: id, reason: 'Done in the chat' })
+  await w.clock.advance(AROUND_MS)
+  expect(w.state.answering).toMatchObject({ as: 'added' })
+
+  await w.call('start', { name: 'Themes', summary: 'The dark palette', project: PROJECT.name })
+  expect(w.state.answering).toBeNull()
+  expect(w.box.text).toBe('')
+})
+
+test('a send carrying the comment being written again ends the mode: its words leave the prompt, and the next Enter goes to Claude', async ($, on) => {
+  const w = world($, on)
+  const { ui } = await goQueued(w)
+
+  await adds(w, $, ui, 'Keep the copy short')
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: `readyrewrite:${addedAs(w, 'Keep the copy short')}` })
+  await ui.press({ key: 'send' })
+  expect(w.state.answering).toBeNull()
+  expect(w.box.text).toBe('')
+  expect((await entered(w, $, 'And another thing.')).drop).toBeUndefined()
+  expect(addedIn(w)).toEqual(['Keep the copy short'])
+})
+
+test("in Claude's app + comment adds one by the app's Enter, with ✕ and nothing to edit; Desktop and VS Code, which can write nothing, have no + comment", async ($, on) => {
+  const w = world($, on)
+
+  await goQueued(w)
+
+  const app = await paneOn($, 'mobile')
+
+  await app.press({ key: ADD })
+  expect(
+    (await bandOn($, 'mobile').then(band => band.find({ type: 'Text' })))?.text,
+  ).toContain('Your next Enter adds a comment')
+  expect(await entered(w, $, 'Keep the copy short', { origin: { kind: 'bridge' } })).toEqual({
+    drop: TAKEN.added,
+  })
+  expect((await readyRows(app)).slice(-4)).toEqual([
+    'Your comment ✕',
+    '└ “Keep the copy short”',
+    ...CONTROLS,
+  ])
+
+  for (const surface of ['desktop', 'vscode'] as const) {
+    expect(await readyRows(await paneOn($, surface)), surface).toContain(
+      '[ send to Claude ] [ cancel all ]',
+    )
+  }
 })

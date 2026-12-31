@@ -26,12 +26,15 @@ import {
 } from '../core'
 import type {
   SessionKey,
+  SitrepAdded,
   SitrepAnswering,
+  SitrepAnsweringItem,
   SitrepInFlight,
   SitrepItemRef,
   SitrepPane,
   SitrepPlace,
   SitrepQueued,
+  SitrepQueuedReply,
   SitrepSessionRef,
   SitrepShowing,
 } from '../types'
@@ -46,7 +49,7 @@ import { isCarriedAsShown } from './lists'
 import { changeQueue } from './media'
 import { closeBoard } from './pane'
 import { projectPlace } from './places'
-import { clearing, queuedOn, queuing, ticking, unqueuing } from './queue'
+import { addedId, clearing, queuedOn, queuing, ticking, unqueuing } from './queue'
 import { send, sendExplain } from './send'
 import { versionNow } from './version'
 import { attached, post, serially } from './window'
@@ -57,15 +60,17 @@ export type Actions = {
   /** Shows as much of a list of the board's past as asked, none being how it starts, closing an item opened among `hidden`, those it then no longer shows. */
   show: (list: string, showing: SitrepShowing | undefined, hidden: readonly string[]) => void
   /** Queues Lee's reply to an item, in place of any it had. */
-  reply: (reply: SitrepQueued<ProjectKey>) => void
+  reply: (reply: SitrepQueuedReply<ProjectKey>) => void
   /** Ticks an option of a multi-choice ask offering `offered`, or unticks it, in the tick queued on it (`ticking`). */
   tick: (at: SitrepItemRef<ProjectKey>, option: string, offered: readonly string[]) => void
   /** Takes the reply to one item out of the queue. */
   unqueue: (session: string, item: string) => void
   /** Empties the queue, but for what the sends in flight carry. */
   cancelAll: () => void
-  /** Has the next Enter in the prompt box answer an ask, comment on it, or add a comment to a pick-up; `text` fills the box first, to edit the words already queued. */
-  answer: (answering: SitrepAnswering<SessionKey>, text?: string) => void
+  /** Has the next Enter in the prompt box answer an ask, comment on it, or add a comment to a pick-up, a draft there already its words; `text` fills the box first, to edit the words already queued. */
+  answer: (answering: SitrepAnsweringItem<SessionKey>, text?: string) => void
+  /** Has the next Enter in the prompt box of `surface` add a comment on no item to Ready to send, a draft there already its words; given one waiting there, fills the box with its words, to write that one again. */
+  addComment: (surface: SitrepAnswering['surface'], waiting?: SitrepAdded) => void
   /** Takes back a send the window holds for its turn, its replies back in Ready to send among those still to send; none once it has gone. */
   takeBack: (send: SitrepInFlight) => void
   /** Has Ready to send's one row for several held sends show the one named, by the ids of the replies it carries. */
@@ -159,7 +164,7 @@ const kept = async <T extends Pressed>(host: Host, at: T, refused: string) => {
 const UNQUEUED = 'Not queued'
 
 /** Queues a reply; one to another session has that session read, for Ready to send to draw it. */
-const queue = async (host: Host, reply: SitrepQueued<ProjectKey>) => {
+const queue = async (host: Host, reply: SitrepQueuedReply<ProjectKey>) => {
   const keeping = await kept(host, reply, UNQUEUED)
 
   if (keeping !== undefined) {
@@ -296,13 +301,38 @@ export const explainNow = async (
  * full, so the mode is checked against all of it, not only its project's
  * briefs.
  */
-const answer = async (host: Host, answering: SitrepAnswering<SessionKey>, text?: string) => {
+const answer = async (host: Host, answering: SitrepAnsweringItem<SessionKey>, text?: string) => {
   const keeping = await kept(host, answering, UNQUEUED)
 
   if (keeping !== undefined) {
     await beginAnswering(host, keeping, text)
     await readIfElsewhere(host, answering)
   }
+}
+
+/**
+ * Has the next Enter add a comment on no item to Ready to send, under an id
+ * of its own, always another beside any waiting; or write `waiting` again,
+ * by the id it has. It reads no session: a comment names no item of one.
+ */
+const addComment = async (
+  host: Host,
+  surface: SitrepAnswering['surface'],
+  waiting?: SitrepAdded,
+) => {
+  const held = attached()
+
+  if (held === undefined) {
+    return
+  }
+
+  const { project, session, item } = waiting ?? {
+    project: held.project,
+    session: held.session,
+    item: addedId(await host.state.queue.read()),
+  }
+
+  await beginAnswering(host, { project, session, item, as: 'added', surface }, waiting?.note)
 }
 
 /** The board on a place, nothing opened there, at its top, and what it shows read, the sessions `fresh` names afresh; a session no folder holds, nowhere. */
@@ -472,6 +502,8 @@ export const actionsOf = (host: Host): Actions => {
       }),
     answer: (answering, text) =>
       run('answering in the prompt', () => answer(host, answering, text)),
+    addComment: (surface, waiting) =>
+      run('adding a comment', () => addComment(host, surface, waiting)),
     takeBack: send => run('taking a send back', () => takeBack(host, send)),
     showHeld: send =>
       run('stepping to the next held send', () => changePane(host, () => ({ heldShown: send }))),

@@ -3,13 +3,23 @@
  * and how ages and long lines read.
  *
  * Text drawn with no colour is white: what is clickable, and the main
- * content. Colour goes on glyphs, headings and orange waiting counts alone.
+ * content. Colour goes on glyphs, headings and orange waiting counts alone;
+ * and behind the band's line while the next Enter won't go to Claude.
  */
 import { ago } from '../core'
 
 export const C = {
   /** Claude Code's own orange, the notch's ask circle. */
   ask: '#d77757',
+  /**
+   * The fill behind the band's answering line: the ask's hue and chroma, its
+   * OKLCH lightness lowered from 0.67 to 0.56, so white is 4.9 to 1 on it and
+   * black less. On the ask's own orange white is 3.15 to 1, and rootshell drew
+   * the words black, their ✎ and ↓ still white (live, 31 December 2026).
+   */
+  askFill: '#b25636',
+  /** Words on that fill: white, Lee's choice from seeing it live. */
+  onAskFill: '#ffffff',
   /** A new ask's flash: the ask's hue and chroma, its OKLCH lightness raised from 0.67 to 0.79, the old pulse's. */
   pulse: '#ff9c7b',
   sessions: '#7aa2f7',

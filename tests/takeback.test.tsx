@@ -7,19 +7,24 @@
  * message going racing never both win, and never lose the message.
  */
 import type { SessionEndReason } from 'claude-code'
-import { expect, test, tier } from './kit'
+import { expect, test, tier, type Engine } from './kit'
 import { parsePresence, type SessionPaths } from '../core'
 import { AFTER_NOWHERE_MS, QUIET_MS, SETTLE_MS, STEP_MS } from '../hooks/deliver'
 import { WATCH_MS } from '../hooks/window'
 import type { SitrepInFlight } from '../types'
 import { AGENT, CLOSES, MIN, SENDER, W1, W2 } from './data'
+import { addedAs, adds } from './answers'
+import { CONTROLS, readyRows } from './drawn'
 import { file, reply, yesAsk } from './lines'
 import {
+  asked,
   asking,
   asksOnBand,
   CONVERSATION,
+  DOCKED,
   kindsIn,
   lost,
+  pressYes,
   PROMPT,
   sendingIn,
   slowPrompt,
@@ -1554,4 +1559,115 @@ test("a message submitted between turns that never goes in is let go 30 seconds 
 
   expect(w.state.inFlight).toBeNull()
   expect(w.state.board?.waiting).toBe(1)
+})
+
+/** Lee's message carrying a comment on no item alone. */
+const COMMENT = 'From the board:\n- Comment, on no ask in particular: “Keep the copy short”'
+
+/** A comment added on no item, alone in Ready to send, as the yes it was added beside is taken out. */
+const commentAlone = async (w: World, engine: Engine) => {
+  const at = await replying.send(w)
+
+  await adds(w, engine, at.ui, 'Keep the copy short')
+  await at.ui.press({ key: `unready:${w.item(at.id)}` })
+
+  return at
+}
+
+test('a send of an added comment alone is held for Claude’s turn, frozen, as any send; taken back it is as it was, and sent again it goes a second after the turn ends', async ($, on) => {
+  const w = world($, on)
+  const { paths, ui } = await commentAlone(w, $)
+  const queued = w.state.queue
+  const key = addedAs(w, 'Keep the copy short')
+
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+  await w.clock.advance(WATCH_MS)
+  expectHeld(w, 'send', 'held')
+  expect(await readyRows(ui)).toEqual([
+    'READY TO SEND1 reply',
+    '',
+    'on its way to this session',
+    'Your comment',
+    '└ “Keep the copy short”',
+    `${HELD} ${TAKE_BACK}`,
+  ])
+
+  await ui.press({ key: w.takeBack() })
+  expect(w.state.inFlight).toBeNull()
+  expect(w.state.queue).toEqual(queued)
+  expect(await ui.find({ key: `unready:${key}` }), 'removable').toBeDefined()
+  expect(await ui.find({ key: `readyrewrite:${key}`, text: '✎ edit' }), 'editable').toBeDefined()
+
+  await ui.press({ key: 'send' })
+  await turnSettled(w)
+  expect(w.submitted).toEqual([COMMENT])
+  expect(kindsIn(w, paths.log(W1))).toEqual(['ask'])
+  expect(w.state.queue).toEqual([])
+  expect(w.state.inFlight).toBeNull()
+})
+
+test('a send of an added comment alone, taken back as the turn’s end raced it: the turn’s end landing second submits nothing, the comment back in Ready to send', async ($, on) => {
+  const w = world($, on)
+  const going = writeDoor(on)
+  const { ui } = await commentAlone(w, $)
+  const queued = w.state.queue
+
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+  going.hold(([first]) => first?.isHeld === false)
+
+  const ended = turnSettled(w)
+
+  await going.arrived
+  await ui.press({ key: w.takeBack() })
+  going.open()
+  await ended
+  await w.clock.advance(QUIET_MS + WATCH_MS)
+
+  expect(w.submitted).toEqual([])
+  expect(w.state.inFlight).toBeNull()
+  expect(w.state.queue).toEqual(queued)
+})
+
+test('a comment added while a send waits joins none of it: it is a queue of its own, and sent, a send of its own after the first', async ($, on) => {
+  const w = world($, on)
+  const drawn = await replying.send(w)
+
+  await drawn.ui.unmount()
+
+  // Tall enough for Ready to send to list both sends whole.
+  const ui = await w.pane('terminal', { ...DOCKED, scroll: { offset: 0, bodyRows: 60 } })
+
+  await adds(w, $, ui, 'Keep the copy short')
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: 'send' })
+  // The + is on send's row, which shows only while a reply waits to be sent.
+  const other = await asked(w, { wants: 'yes', yes: 'Approve', title: 'Review the footer' })
+
+  await pressYes(ui, w.item(other))
+  await adds(w, $, ui, 'Then the footer')
+  await ui.press({ key: `unready:${w.item(other)}` })
+
+  expect((await readyRows(ui)).slice(-6)).toEqual([
+    '',
+    'to this session',
+    'Your comment ✕',
+    '└ “Then the footer” ✎ edit',
+    ...CONTROLS,
+  ])
+
+  await ui.press({ key: 'send' })
+  expect(w.flights().map(({ replies }) => replies.map(each => each.note))).toEqual([
+    [undefined, 'Keep the copy short'],
+    ['Then the footer'],
+  ])
+
+  await turnSettled(w)
+  await w.turnStarts(w.submitted[0] ?? '')
+  await turnSettled(w)
+  expect(w.submitted).toEqual([
+    `${MESSAGE}\n- Comment, on no ask in particular: “Keep the copy short”`,
+    'From the board:\n- Comment, on no ask in particular: “Then the footer”',
+  ])
 })

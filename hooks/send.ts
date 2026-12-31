@@ -3,13 +3,14 @@
  * inboxes first (letters.ts). The held session's go in as Lee's own message
  * (deliver.ts), and with them every pick-up, whichever session of the
  * project parked its item, while that session is filed under the held
- * one's project as the send reads it, their reply ids fixed as the send is
- * claimed, and only once Claude Code has taken it are they written, each
- * reply and a delivered mark together, into the session whose item each
- * answers. A send it refuses leaves every reply queued. A send carries a
- * reply only while its item takes it (`sendable`): one to an item closed,
- * or holding another answer of Lee's, or to an ask of another session
- * finished, which no reply reaches, stays in Ready to send, saying why.
+ * one's project as the send reads it, and every comment Lee added on no
+ * item, their ids fixed as the send is claimed. Only once Claude Code has
+ * taken it is each reply written, a delivered mark with it, into the session
+ * whose item it answers; a comment on no item is written nowhere. A send it
+ * refuses leaves every reply queued. A send carries a reply only while its
+ * item takes it (`sendable`): one to an item closed, or holding another
+ * answer of Lee's, or to an ask of another session finished, which no reply
+ * reaches, stays in Ready to send, saying why.
  *
  * A message sent while Claude is mid-turn the window holds until that turn
  * ends, which can take minutes, and Lee can take it back until then
@@ -25,10 +26,10 @@ import { sendLetters, type Went } from './letters'
 import { counted } from './look'
 import { changeQueue } from './media'
 import {
+  carriedBodies,
   isCarried,
   isReply,
   leftOut,
-  replyBodies,
   sendable,
   sendingOnly,
   unqueuing,
@@ -75,10 +76,10 @@ const nothingSent = (left: readonly LeftOut[]) => {
 
 /**
  * Sends the replies of `sending` in Ready to send that go to the held
- * session, its own and every pick-up, that no send in flight carries and
- * their items take now (`sendable`), a pick-up's only while the session
- * that parked its item is filed under the held session's project, `claimed`
- * running once their message is claimed.
+ * session, its own, every pick-up and every added comment, that no send in
+ * flight carries and their items take now (`sendable`), a pick-up's only
+ * while the session that parked its item is filed under the held session's
+ * project, `claimed` running once their message is claimed.
  */
 const sendHere = async (
   host: Host,
@@ -113,7 +114,7 @@ const sendHere = async (
       writer: held.writer,
       text: message.text,
       lines: message.lines,
-      replies: replyBodies(session, message.replies, { folded, flights }),
+      replies: carriedBodies(session, message.replies, { folded, flights }),
     },
     claimed,
   )

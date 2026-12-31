@@ -188,6 +188,9 @@ export const rowsOf = (element: Drawn | undefined, cells?: number) =>
 export const readyRows = async (ui: Pick<Mounted, 'find'>) =>
   rowsOf(await ui.find({ key: 'ready' })).map(row => row.trim())
 
+/** Send, cancel all and the way to add a comment, at the foot of Ready to send, the blank row over them first. */
+export const CONTROLS = ['', '[ send to Claude ] [ cancel all ] + comment']
+
 /** Ready to send's heading row, by how many replies it holds not yet with Claude. */
 export const readyHeading = (count: number) =>
   `READY TO SEND${count} ${count === 1 ? 'reply' : 'replies'}`

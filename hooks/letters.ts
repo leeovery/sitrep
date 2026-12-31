@@ -5,10 +5,18 @@
  * left the queue: sent, not yet delivered, until the window delivering for
  * that session marks it. Ready to send shows where each went meanwhile. A
  * pick-up never goes this way: it goes to this window's Claude, whichever
- * session of the project parked its item (send.ts).
+ * session of the project parked its item (send.ts), and so does a comment
+ * Lee added on no item, of which no session's files say a word.
  */
-import { append, sessionPaths, type ReplyBody, type Session, type SessionPaths } from '../core'
-import type { SitrepAttachment, SitrepQueued, SitrepSessionRef } from '../types'
+import {
+  append,
+  isToItem,
+  sessionPaths,
+  type ReplyBody,
+  type Session,
+  type SessionPaths,
+} from '../core'
+import type { SitrepAttachment, SitrepQueuedReply, SitrepSessionRef } from '../types'
 import { foldAt, lookAround } from './around'
 import { rootFor, type Host } from './host'
 import { freshenMedia } from './media'
@@ -70,11 +78,11 @@ const write = async (
 const take = async (host: Host, held: SitrepAttachment, session: Session, sending: Sending) => {
   const flights = await host.state.inFlight.read()
   const folded = new Map([[session.id, session]])
-  let taken: SitrepQueued[] = []
+  let taken: SitrepQueuedReply[] = []
   let left: LeftOut[] = []
 
   await host.state.queue.update(waiting => {
-    const replies = unsentTo(waiting, flights, held, session.id).filter(sending)
+    const replies = unsentTo(waiting, flights, held, session.id).filter(isToItem).filter(sending)
     const read = { folded, filedUnder: unfiled }
 
     taken = sendable(held.session, read, replies)
