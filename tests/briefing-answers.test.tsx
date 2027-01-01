@@ -14,6 +14,7 @@ import { AROUND_MS } from '../hooks/around'
 import { WATCH_MS } from '../hooks/window'
 import {
   CLOSES,
+  ELSEWHERE,
   LEDGER,
   MIN,
   PLUGIN_VERSION,
@@ -30,10 +31,13 @@ import {
   delivered,
   drop,
   file,
+  finish,
   markSeen,
+  moveTo,
   reply,
   resolve,
   snoozeSession,
+  type Line,
 } from './lines'
 import {
   asked,
@@ -175,7 +179,7 @@ test("Brief me pressed mid-turn is sealed as any send: held for Claude's current
     '├ see docs/load-test.md',
     '└ brief me · on its way',
   ])
-  expect(await ui.find({ key: 'block:briefings', text: 'nothing waiting' })).toBeDefined()
+  expect(await ui.find({ key: 'block:briefings', text: 'none waiting' })).toBeDefined()
   expect(await band.find({ key: 'band:briefings' }), 'counted nowhere').toBeUndefined()
 
   await turnSettled(w)
@@ -283,6 +287,7 @@ const CLOSED_FIRST: readonly [how: string, line: Body, why: string][] = [
   ['Claude closed', resolve('b1'), 'Claude closed that briefing.'],
   ['Lee marked seen elsewhere', markSeen('b1'), 'you marked that briefing seen.'],
   ['Lee ignored elsewhere', drop('b1'), 'you ignored that briefing.'],
+  ['whose session was finished', finish('claude'), 'its session is finished.'],
 ]
 
 for (const [how, line, why] of CLOSED_FIRST) {
@@ -298,6 +303,18 @@ for (const [how, line, why] of CLOSED_FIRST) {
     expect(refusals(w)).toEqual([`Not briefed: ${why}`])
   })
 }
+
+test('Brief me on a briefing whose session was moved to another project before the board read it reaches that session all the same', async ($, on) => {
+  const w = world($, on)
+  const { ledger, ui, key } = await onLedgers(w)
+
+  ledger.write(moveTo(ELSEWHERE.key))
+  await ui.press({ key: `brief:${key}` })
+
+  expect(linesIn(w, LETTERS)).toEqual([['reply', 'b1']])
+  expect(w.state.queue).toEqual([])
+  expect(refusals(w)).toEqual([])
+})
 
 test("Brief me pressed while the inbox's message is in flight claims nothing behind it: it leaves Ready to send, its buttons back, and the toast says to press again", async ($, on) => {
   const w = world($, on)
@@ -363,6 +380,70 @@ test("a Brief me taken back, while another of Lee's is on its way from the notch
   )
   expect(await ui.find({ key: 'send' })).toBeUndefined()
 })
+
+test('a Brief me held as the conversation ends for a resume is let go, back in Ready to send as a take-back leaves it, the briefing waiting still', async ($, on) => {
+  const w = world($, on)
+  const { ui, key } = await briefed(w)
+
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: `brief:${key}` })
+  await $.session.end({ reason: 'resume', sessionId: W1, resume: { id: W1 } })
+  await w.clock.advance(2 * WATCH_MS)
+
+  expect(w.state.inFlight).toBeNull()
+  expect(w.submitted).toEqual([])
+  expect(w.state.queue).toMatchObject([{ item: 'b1', verdict: 'brief' }])
+  expect(refusals(w)).toEqual([])
+})
+
+test('a Brief me held as a /clear ends the conversation goes into the next, and closes its briefing once', async ($, on) => {
+  const w = world($, on)
+  const { paths, ui, key } = await briefed(w)
+
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: `brief:${key}` })
+  await $.session.end({ reason: 'clear', sessionId: W1, resume: { id: W1 } })
+  await w.clock.settle()
+
+  expect(w.submitted).toEqual([briefMe()])
+  expect(w.state.inFlight).toBeNull()
+  expect(w.state.queue).toEqual([])
+  expect(linesIn(w, paths.log(W1))).toEqual([['reply', 'b1'], ['delivered']])
+})
+
+const SECONDS = [
+  ['a Brief me', ['brief']],
+  ['an explain', ['explain']],
+  ['an explain or a Brief me', ['explain', 'brief']],
+] as const
+
+for (const [named, verdicts] of SECONDS) {
+  test(`send, where all it holds has one like it on its way from the notch, written since the board's look, names what was left: ${named}`, async ($, on) => {
+    const w = world($, on)
+    const { paths, ui, key } = await briefed(w)
+    const id = await asked(w, REVIEW)
+    const at = { brief: key, explain: w.item(id) }
+    const letters = verdicts.map((verdict, i): Line => [
+      w.clock.now(),
+      reply(`r${i}`, { brief: 'b1', explain: id }[verdict], verdict),
+    ])
+
+    await w.turnStarts('Carry on.')
+    for (const verdict of verdicts) {
+      if (w.state.pane?.selected !== at[verdict]) {
+        await ui.press({ key: `${{ brief: 'bpick', explain: 'pick' }[verdict]}:${at[verdict]}` })
+      }
+      await ui.press({ key: `${verdict}:${at[verdict]}` })
+      await ui.press({ key: w.takeBack() })
+    }
+    w.put(paths.letters(SENDER), file(...letters))
+    await ui.press({ key: 'send' })
+
+    expect(w.toasts.filter(toast => toast.startsWith('Nothing to send'))).toEqual([
+      `Nothing to send: the items replied to have ${named} on its way already. Your replies are still on the board.`,
+    ])
+  })
+}
 
 test("a briefing Lee ignores elsewhere says so of his Brief me in Ready to send: one taken back is not sent, one in another session's inbox not delivered", async ($, on) => {
   const w = world($, on)

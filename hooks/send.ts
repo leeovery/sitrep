@@ -20,7 +20,7 @@
  */
 import { boardMessage } from '../core'
 import type { SitrepQueued } from '../types'
-import { goneWords, nowhereWords, type AtOnceReply } from './atonce'
+import { goneWords, nowhereWords, secondWords, type AtOnceReply } from './atonce'
 import { deliver, sendHeld, STILL_THERE } from './deliver'
 import type { Host } from './host'
 import { sendLetters, type Went } from './letters'
@@ -35,6 +35,7 @@ import {
   sendingOnly,
   unqueuing,
   unsentTo,
+  type Left,
   type LeftOut,
   type Sending,
 } from './queue'
@@ -56,20 +57,21 @@ type Here =
   | { is: 'claimed' }
   | { is: 'behindInbox' }
   | { is: 'heldBack' }
-  | { is: 'none'; left: readonly LeftOut[] }
+  | { is: 'none'; left: readonly Left[] }
 
 /** Why a send leaves a reply whose item takes it no more: answered, or closed by Claude, by Lee's drop or as seen. */
 const BARRED: readonly LeftOut[] = ['answered', 'resolved', 'dropped', 'seen']
 
 /** Why a send carried nothing at all, by why it left the replies it held: their items changed, or answered or closed, or holding Lee's explain or Brief me on its way already, or their sessions finished, no reply reaching them, or filed under another project, or not read, or several of these. */
-const nothingSent = (left: readonly LeftOut[]) => {
+const nothingSent = (left: readonly Left[]) => {
+  const isLeftFor = (...whys: readonly LeftOut[]) => left.some(({ why }) => whys.includes(why))
   const why = [
-    left.includes('changed') && 'have changed since',
-    left.some(each => BARRED.includes(each)) && 'are answered or closed already',
-    left.includes('onItsWay') && 'have an explain or a Brief me on its way already',
-    left.includes('finished') && 'are in finished sessions',
-    left.includes('moved') && 'are in another project now',
-    left.includes('unread') && "are in sessions that can't be read",
+    isLeftFor('changed') && 'have changed since',
+    isLeftFor(...BARRED) && 'are answered or closed already',
+    isLeftFor('onItsWay') && `have ${secondWords(left)} on its way already`,
+    isLeftFor('finished') && 'are in finished sessions',
+    isLeftFor('moved') && 'are in another project now',
+    isLeftFor('unread') && "are in sessions that can't be read",
   ].filter(Boolean)
 
   return `Nothing to send: the items replied to ${why.join(', or ')}. ${STILL_THERE}`
@@ -128,7 +130,7 @@ const sendHere = async (
 }
 
 /** What a send did: what went to each other session, what it did with the held session's replies, and why it left each reply where none went. */
-type Sent = { went: readonly Went[]; here: Here; left: readonly LeftOut[] }
+type Sent = { went: readonly Went[]; here: Here; left: readonly Left[] }
 
 /** Whether any of a send went: the held session's message claimed, or letters written. */
 const isSent = ({ went, here }: Sent) => went.length > 0 || here.is === 'claimed'
@@ -188,7 +190,7 @@ export const send = async (host: Host, claimed: () => Promise<void>) => {
 
 /** Why a send of a reply that goes at once sent nothing: the held session's message behind the inbox's, or why the send left it; one whose session could not be read, as on an item no longer there. */
 const whyNowhere = ({ here, left }: Sent) =>
-  here.is === 'behindInbox' ? 'behind' : (left[0] ?? 'changed')
+  here.is === 'behindInbox' ? 'behind' : (left[0]?.why ?? 'changed')
 
 /**
  * Takes a reply a send left out of the queue, and says whether it was there

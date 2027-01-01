@@ -20,13 +20,12 @@ import { askedIn, briefedIn, hereFirst, parkedIn, projectAt, takenOffIn } from '
 import { drawAsks } from './ask'
 import { drawBriefings } from './briefing'
 import {
-  context,
   drawRight,
   heading,
   NONE_OPEN,
   rightCells,
   spaced,
-  waitingParts,
+  waitingContext,
   waitingRight,
   type Block,
   type Drawing,
@@ -173,12 +172,13 @@ export const drawProjectView = (d: Drawing, key: ProjectKey): Block[] => {
     [
       {
         key: 'context',
-        element: context(d, summary.name, { parts: waitingParts(summary) }),
+        element: waitingContext(d, summary.name, summary),
       },
     ],
     drawSessions(d, key, hereFirst(d.scene, summary.sessions), summary.open, old),
     drawAsks(d, askedIn(d.scene, key), {
       waiting: summary.waiting,
+      briefings: summary.briefings,
       snoozed: summary.snoozed,
       isHome: key === d.scene.here,
       isNamed: true,

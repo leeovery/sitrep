@@ -8,7 +8,7 @@
  * when, and why where its finish says, and, but for this session's, its asks
  * left open offer no reply.
  */
-import { snoozedAsks, type Filed, type Session } from '../../core'
+import { snoozedAsks, waitingBriefings, type Filed, type Session } from '../../core'
 import { agoWords, C, GLYPH } from '../look'
 import { askedOf, briefedAt, parkedAt, projectPlace, takenOffIn, waitingAt } from '../places'
 import { drawAsks } from './ask'
@@ -95,6 +95,7 @@ export const drawSessionView = (d: Drawing, filed: Filed): Block[] =>
     [{ key: 'context', element: drawContext(d, filed) }],
     drawAsks(d, askedOf(d.scene, filed), {
       waiting: waitingAt(d.scene, filed.session),
+      briefings: waitingBriefings(filed.session).length,
       snoozed: snoozedAsks(filed.session).length,
       isHome: filed.session === d.scene.session,
       isNamed: false,

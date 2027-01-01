@@ -20,10 +20,9 @@ import { itemKey, type ParkedAt, type TakenAt } from '../places'
 import { queuedOn } from '../queue'
 import {
   ANSWERING,
-  drawOnItsWay,
   drawQuestion,
-  drawQueued,
   drawRow,
+  drawStandingReply,
   heading,
   HOTKEY,
   isBeingAnswered,
@@ -31,6 +30,7 @@ import {
   shown,
   type Block,
   type Drawing,
+  type Ending,
 } from './kit'
 import { drawPast } from './past'
 
@@ -41,18 +41,6 @@ const MARK = { glyph: GLYPH.parked, color: C.parked }
 const hasPickUp = (d: Drawing, { at, parked }: ParkedAt) =>
   queuedOn(d.scene.queue, at.session, parked.id) !== undefined ||
   replyOnItsWay(parked) !== undefined
-
-/** Lee's pick-up of a parked item, as the branch it hangs on: waiting to be sent, or on its way. */
-const drawPickUp = (d: Drawing, { at, parked }: ParkedAt) => {
-  const queued = queuedOn(d.scene.queue, at.session, parked.id)
-  const sent = replyOnItsWay(parked)
-
-  if (queued !== undefined) {
-    return drawQueued(d, parked, queued)
-  }
-
-  return sent === undefined ? undefined : drawOnItsWay(d, parked, sent)
-}
 
 /** A parked item's address, since a project's view lists every session's. */
 const keyOf = ({ at, parked }: ParkedAt) => itemKey(at.session, parked.id)
@@ -158,7 +146,7 @@ const drawItem = (d: Drawing, entry: ParkedAt, own: string | undefined) => {
   const { selected } = d.scene.pane
   const isDropping = selected === dropKey(key)
   const isOpen = selected === key || isDropping
-  const pickUp = drawPickUp(d, entry)
+  const pickUp = drawStandingReply(d, at, parked)
   const isAnswering = isBeingAnswered(d, at)
   const hasButtons = isOpen && pickUp === undefined && !isAnswering
 
@@ -184,14 +172,14 @@ const drawItem = (d: Drawing, entry: ParkedAt, own: string | undefined) => {
 const TAKEN_MARK = { glyph: GLYPH.closed, color: C.ok }
 
 /** How an item left Parked, by the session a pick-up went to where that is known. */
-const howTaken = ({ parked, pickedUpBy }: TakenAt) => {
+const howTaken = ({ parked, pickedUpBy }: TakenAt): Ending => {
   switch (parked.state) {
     case 'closed':
-      return 'closed by Claude'
+      return { how: 'closed by Claude' }
     case 'dropped':
-      return 'dropped by you'
+      return { how: 'dropped by you' }
     default:
-      return pickedUpBy === undefined ? 'picked up' : `picked up by ${pickedUpBy}`
+      return { how: 'picked up', by: pickedUpBy }
   }
 }
 
@@ -227,7 +215,8 @@ const drawTaken = (d: Drawing, entry: TakenAt, own: string | undefined): Block =
     element: drawRow(d, {
       key: row,
       mark: TAKEN_MARK,
-      title: titled(entry, `${parked.title} · ${howTaken(entry)}`, own),
+      title: titled(entry, parked.title, own),
+      ending: howTaken(entry),
       at: parked.closedAt ?? parked.at,
       isOpen,
       press: { key, onPress: () => d.act.select(key) },

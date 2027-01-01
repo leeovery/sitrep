@@ -11,7 +11,7 @@
 import type { Verdict } from '../core'
 import type { SitrepItemRef, SitrepQueuedReply } from '../types'
 import { addressed } from './places'
-import type { LeftOut } from './queue'
+import type { Left, LeftOut } from './queue'
 
 export type AtOnce = Extract<Verdict, 'explain' | 'brief'>
 
@@ -23,12 +23,16 @@ type Nowhere = LeftOut | 'behind'
 
 /** The words the window says of one. */
 type Words = {
+  /** What it is, in the middle of a sentence. */
+  named: string
   /** What opens the toast saying one went nowhere. */
   refused: string
   /** Why it did, after that. */
   why: Record<Nowhere, string>
   /** The toast once it is in another session's inbox, by that session's name. */
   sent: (name: string) => string
+  /** Why one in Ready to send will not go, or never went in, as its row there says it, where that is not what any other reply's says. */
+  row: Partial<Record<LeftOut, string>>
 }
 
 const ITS_SESSION = {
@@ -39,6 +43,7 @@ const ITS_SESSION = {
 
 const WORDS: Record<AtOnce, Words> = {
   explain: {
+    named: 'an explain',
     refused: 'Not explained',
     why: {
       ...ITS_SESSION,
@@ -52,8 +57,10 @@ const WORDS: Record<AtOnce, Words> = {
       onItsWay: 'an explain is on its way to it already.',
     },
     sent: name => `Explain sent to ${name}: Claude explains it in that session's window.`,
+    row: { onItsWay: 'an explain is on its way' },
   },
   brief: {
+    named: 'a Brief me',
     refused: 'Not briefed',
     why: {
       ...ITS_SESSION,
@@ -67,6 +74,7 @@ const WORDS: Record<AtOnce, Words> = {
       onItsWay: 'your Brief me is on its way to it already.',
     },
     sent: name => `Brief me sent to ${name}: Claude briefs you in that session's window.`,
+    row: { onItsWay: 'a Brief me is on its way', dropped: 'you ignored it' },
   },
 }
 
@@ -87,6 +95,17 @@ export const nowhereWords = (verdict: AtOnce, why: Nowhere) =>
 
 /** The toast of one gone into another session's inbox, by that session's name. */
 export const goneWords = (verdict: AtOnce, name: string) => WORDS[verdict].sent(name)
+
+/** What of those a send left was left for one like it on its way already, each kind named once. */
+export const secondWords = (left: readonly Left[]) => {
+  const seconds = left.filter(({ why }) => why === 'onItsWay').filter(isAtOnce)
+
+  return [...new Set(seconds.map(({ verdict }) => WORDS[verdict].named))].join(' or ')
+}
+
+/** Why a reply in Ready to send will not go, or never went in, as its row there says it, where it goes at once and has words of its own for it. */
+export const rowWords = (reply: { verdict: string }, why: LeftOut) =>
+  isAtOnce(reply) ? WORDS[reply.verdict].row[why] : undefined
 
 /**
  * The key of the press that sends one, by its item's address. The press is

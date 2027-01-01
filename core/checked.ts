@@ -8,6 +8,12 @@ import type { Item, Session } from './types'
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 
+/** How a refusal of Lee's press is worded: to follow the pane's "Not snoozed: " and the like, or as a sentence alone, as the CLI says it, and the app's banner shows it. */
+export type RefusalWording = 'after' | 'alone'
+
+/** Why Lee's press is refused, both ways. */
+export type Why = Readonly<Record<RefusalWording, string>>
+
 export type Fields = { [key: string]: unknown }
 
 /** An item of each type, as a refusal names it. */

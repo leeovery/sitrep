@@ -59,6 +59,7 @@ import {
   drawQuestion,
   drawQueued,
   drawRow,
+  drawStandingReply,
   drawWrite,
   emptyLine,
   heading,
@@ -309,17 +310,8 @@ const isTickingHere = (ask: Ask, standing: Standing) =>
   standing.isTicking && isAnswerable(ask, standing) && !isAskingWhen(standing)
 
 /** Lee's reply as the branch the ask's row keeps, opened or not: waiting to be sent, or on its way; or, just closed, with Claude. */
-const replyBranch = (d: Drawing, ask: Ask, { queued, sent, isClosed }: Standing) => {
-  if (queued !== undefined) {
-    return drawQueued(d, ask, queued)
-  }
-
-  if (sent !== undefined) {
-    return drawOnItsWay(d, ask, sent)
-  }
-
-  return isClosed && 'sent, and Claude has it'
-}
+const replyBranch = (d: Drawing, ask: Ask, { at, isClosed }: Standing) =>
+  drawStandingReply(d, at, ask) ?? (isClosed && 'sent, and Claude has it')
 
 /** When a snoozed ask wakes, worded at the board's now, and the press that wakes it now. */
 const drawAsleep = (d: Drawing, { at, key }: Standing, until: number) => {
@@ -496,8 +488,20 @@ const drawAsk = (d: Drawing, asked: AskedAt, isLast: boolean, isNamed: boolean) 
   })
 }
 
-/** What Asks lists: how many of its asks wait, and how many are snoozed, whether this session's are among them, and whether each names its session. */
-export type AsksListed = { waiting: number; snoozed: number; isHome: boolean; isNamed: boolean }
+/** What Asks lists: how many of its asks wait, and how many are snoozed, whether this session's are among them, and whether each names its session; and how many briefings wait beside them, under Asks. */
+export type AsksListed = {
+  waiting: number
+  snoozed: number
+  briefings: number
+  isHome: boolean
+  isNamed: boolean
+}
+
+/** What Asks says of none waiting, in its heading and with none listed: that nothing waits on Lee, or, while a briefing does, no more than that no ask does. */
+const noneWaiting = ({ briefings }: AsksListed) =>
+  briefings > 0
+    ? { note: 'none waiting', line: 'No asks waiting.' }
+    : { note: 'nothing waiting', line: 'Nothing waiting on you.' }
 
 /** Asks' few words: new while one of this session's asks pulses there, else how many wait, sleep, or were left open, their session finished, no reply reaching them. */
 const noteOf = (d: Drawing, listing: AsksListed, left: number) => {
@@ -508,7 +512,12 @@ const noteOf = (d: Drawing, listing: AsksListed, left: number) => {
   const { waiting, snoozed } = listing
 
   return {
-    note: countsWords(waiting, [snoozed, 'snoozed'], [left, 'left open']),
+    note: countsWords(
+      waiting,
+      noneWaiting(listing).note,
+      [snoozed, 'snoozed'],
+      [left, 'left open'],
+    ),
     color: C.grey,
   }
 }
@@ -530,7 +539,7 @@ export const drawAsks = (d: Drawing, asked: readonly AskedAt[], listing: AsksLis
       element: (
         <Box flexDirection="column">
           {heading(d, 'ASKS', C.ask, note, color)}
-          {asked.length === 0 && emptyLine(d, 'Nothing waiting on you.')}
+          {asked.length === 0 && emptyLine(d, noneWaiting(listing).line)}
           {left > 0 && (
             <Text color={C.faint} wrap="wrap">
               {FINISHED_LINE}

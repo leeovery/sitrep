@@ -26,7 +26,7 @@ import {
 } from './lines'
 import type { Neighbour } from './filing'
 import { band, pane, sceneFrom, type Desk, type Drawn } from './render'
-import { ACROSS, DOCKED } from './world'
+import { ACROSS, DOCKED, INLINE } from './world'
 
 tier('user')
 
@@ -52,6 +52,13 @@ const drawn = (
   around: Desk['around'] = [],
 ) =>
   pane(sceneFrom({ lines, around, pane: shown, now: NOW }))
+
+/** The widths of a phone's board, the last its text enlarged. */
+const PHONE = [46, 40, 34] as const
+
+/** The board drawn inline at NOW, `cells` across. */
+const onPhone = (desk: Desk, cells: number) =>
+  pane(sceneFrom({ ...desk, now: NOW }), { ...INLINE, bodyColumns: cells })
 
 /** The keys of the view's sections and entries, in the order drawn. */
 const blocks = async (ui: Drawn) =>
@@ -377,4 +384,129 @@ test('inline, the section is drawn the same', async () => {
   )
 
   expect(await rowsIn(ui, `briefing:${heldItem('b1')}`)).toContain(BUTTONS)
+})
+
+test('while a briefing waits and no ask does, Asks says only that no ask waits, and the top lines count the briefing alone; with neither, nothing waits', async () => {
+  const said = async (lines: readonly Line[], place: SitrepPlace | null) => {
+    const ui = drawn(lines, { place })
+    const text = [
+      ...(await rowsIn(ui, 'block:context')),
+      ...(await rowsIn(ui, 'block:asks')),
+    ].join('\n')
+
+    return ['nothing waiting', 'none waiting', '1 briefing'].filter(words => text.includes(words))
+  }
+  const line = async (lines: readonly Line[], place: SitrepPlace | null, text: string) =>
+    (await drawn(lines, { place }).find({ type: 'Text', text })) !== undefined
+
+  expect(await said([ONE], null)).toEqual(['none waiting'])
+  expect(await said([ONE], ON_PROJECT)).toEqual(['none waiting', '1 briefing'])
+  expect(await said([ONE], ON_ALL)).toEqual(['1 briefing'])
+  expect(await said([], null)).toEqual(['nothing waiting'])
+  expect(await said([], ON_PROJECT)).toEqual(['nothing waiting'])
+  expect(await said([], ON_ALL)).toEqual(['nothing waiting'])
+
+  for (const place of [null, ON_PROJECT]) {
+    expect(await line([ONE], place, 'No asks waiting.')).toBe(true)
+    expect(await line([ONE], place, 'Nothing waiting on you.')).toBe(false)
+    expect(await line([], place, 'Nothing waiting on you.')).toBe(true)
+  }
+})
+
+/** An ask and a briefing here, and more of both in the ledger. */
+const BUSY: Desk = {
+  lines: [[T0, yesAsk('k1', 'Review round 1')], ONE],
+  around: [ledger([T0, yesAsk('k1', 'Pick one')], ONE)],
+}
+
+for (const cells of PHONE) {
+  test(`${cells} across, the top line of every project and of one keeps both its counts whole, the title giving way`, async () => {
+    for (const place of [ON_ALL, ON_PROJECT]) {
+      const ui = onPhone({ ...BUSY, pane: { place } }, cells)
+      const rows = rowsOf(await ui.find({ key: 'block:context' }), cells)
+      const line = rows.find(row => row.includes('2 briefings')) ?? ''
+
+      expect(line).toMatch(/^\S.* · 2 waiting( on you)? · 2 briefings$/)
+      expect(line.length).toBeLessThanOrEqual(cells - 2)
+    }
+  })
+
+  test(`${cells} across, the tab row keeps every count and its close, a label giving way for its glyph alone, each tab still there to press`, async () => {
+    const ui = onPhone({ ...BUSY, pane: { place: null } }, cells)
+    const [row = ''] = rowsOf(await ui.find({ type: 'Box' }), cells)
+
+    expect(row).toMatch(/^ {2}⌂.* 1 1 {2}≡.* 2 2 +\[ ✕ close \]$/)
+    expect(row.length).toBeLessThanOrEqual(cells - 1)
+    expect(row, 'no name cut to a letter or two').not.toMatch(/⌂ \S{1,2}…/)
+    expect(await ui.find({ key: 'tab:session' })).toBeDefined()
+    expect(await ui.find({ key: 'tab:all' })).toBeDefined()
+  })
+
+  test(`${cells} across, a closed row cuts its title and keeps how it ended whole, in Resolved and in Parked; opened, it has the whole of both`, async () => {
+    const title = 'The export no longer times out on the biggest ledgers'
+    const closed: Line[] = [
+      [T0, briefing('b1', title, REF)],
+      [T0 + MIN, markSeen('b1')],
+      [T0, briefing('b2', title, REF)],
+      [T0 + MIN, resolve('b2')],
+      [T0, park('p1', title)],
+      [T0 + MIN, drop('p1')],
+    ]
+    const shownAll = {
+      [`resolved:${HELD.id}`]: 'all',
+      [`pickedup:${HELD.id}`]: 'all',
+      [`pickedup:project:${PROJECT.key}`]: 'all',
+    } as const
+    const ui = onPhone({ lines: closed, pane: { shown: shownAll } }, cells)
+    const rows = rowsOf(await ui.find({ type: 'Box' }), cells)
+
+    for (const how of ['seen', 'resolved by Claude', 'dropped by you']) {
+      expect(
+        rows.filter(row => row.includes(`… · ${how}  `)),
+        how,
+      ).toEqual([expect.stringMatching(/● T.*59m$/)])
+    }
+
+    const opened = onPhone(
+      { lines: closed, pane: { shown: shownAll, selected: `resolved:${heldItem('b1')}` } },
+      cells,
+    )
+    const whole = rowsOf(await opened.find({ type: 'Box' }), cells)
+      .join(' ')
+      .replace(/ +59m|│/g, '')
+      .replace(/ +/g, ' ')
+
+    expect(whole).toContain(`${title} · seen`)
+  })
+
+  test(`${cells} across, a section's heading stays on its row: one snoozed is counted whole`, async () => {
+    const ui = onPhone(
+      { lines: [ONE, [T0 + MIN, snoozeSession(NOW + HOUR)]], pane: { place: ON_PROJECT } },
+      cells,
+    )
+    const [, heading = ''] = rowsOf(await ui.find({ key: 'block:briefings' }), cells)
+
+    expect(heading).toMatch(/^BRIEFINGS ─+ 1 snoozed$/)
+    expect(heading.length).toBeLessThanOrEqual(cells - 2)
+  })
+}
+
+test('a parked item picked up by a session: its name is cut, then left out, before the title is', async () => {
+  const title = 'Tidy the old fixtures, every one of them'
+  const lines: Line[] = [
+    [T0, park('p1', title)],
+    [T0, reply('r1', 'p1', 'pickup', { to: HELD.id })],
+    [T0 + MIN, delivered('r1')],
+  ]
+  const shownAll = {
+    [`pickedup:${HELD.id}`]: 'all',
+    [`pickedup:project:${PROJECT.key}`]: 'all',
+  } as const
+  const row = async (cells: number) =>
+    rowsOf(await onPhone({ lines, pane: { shown: shownAll } }, cells).find({ type: 'Box' }), cells)
+      .find(each => each.includes('picked up') && each.includes('●')) ?? ''
+
+  expect(await row(100)).toContain(`${title} · picked up by Help desk redesign`)
+  expect(await row(80)).toContain(`${title} · picked up by Help desk red… `)
+  expect(await row(46)).toMatch(/Tidy the old fixtures.*… · picked up {2}/)
 })

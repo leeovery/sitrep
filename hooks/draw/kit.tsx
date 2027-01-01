@@ -13,6 +13,7 @@ import {
   ago,
   briefingsWords,
   moreLines,
+  replyOnItsWay,
   shownAdded,
   shownAnswerOf,
   wakeWords,
@@ -33,9 +34,10 @@ import type {
 } from '../../types'
 import type { Actions } from '../actions'
 import { answeringIn } from '../answering'
+import { rowWords } from '../atonce'
 import { C, clip, counted, GLYPH, wrapped } from '../look'
 import { itemKey, projectLabel, projectOf } from '../places'
-import { heldBack, isCarried, type HeldBack } from '../queue'
+import { heldBack, isCarried, queuedOn, type HeldBack } from '../queue'
 import type { Scene } from '../scene'
 
 export type Els = ElementTable
@@ -191,11 +193,28 @@ export const NONE_OPEN = 'no sessions open'
 /** What waits on Lee somewhere, as its views count it: asks, and, apart from them, briefings. */
 export type Waiting = { waiting: number; briefings: number }
 
-/** How much waits on Lee, as a view's line under the tabs says it: its asks, then its briefings where it has any. */
-export const waitingParts = ({ waiting, briefings }: Waiting) => [
-  waiting > 0 ? `${waiting} waiting on you` : 'nothing waiting on you',
-  ...(briefings > 0 ? [briefingsWords(briefings)] : []),
-]
+/** How much waits on Lee, as a view's line under the tabs says it: its asks, then its briefings, each where it has any, and nothing only where it has neither; `onYou` after what waits, where there is room for it. */
+const waitingParts = ({ waiting, briefings }: Waiting, onYou: string) => {
+  const parts = [
+    ...(waiting > 0 ? [`${waiting} waiting${onYou}`] : []),
+    ...(briefings > 0 ? [briefingsWords(briefings)] : []),
+  ]
+
+  return parts.length > 0 ? parts : [`nothing waiting${onYou}`]
+}
+
+/** The cells an aside takes after its title: its parts, each set off by a `·`, and the cell before the first. */
+const asideCells = (parts: readonly string[]) =>
+  1 + LEAD_START + parts.join(PARTS_APART).length
+
+/** The line under the header of a view of several sessions, its title and what waits on Lee there: short of room, in fewer words, then the title cut, so a count is the last thing to go. */
+export const waitingContext = (d: Drawing, title: string, waits: Waiting) => {
+  const whole = waitingParts(waits, ' on you')
+  const isRoomy = title.length + asideCells(whole) <= d.width
+  const parts = isRoomy ? whole : waitingParts(waits, '')
+
+  return context(d, clip(title, d.width - asideCells(parts)), { parts })
+}
 
 /** What a session's or a project's row says on its right, one after another. */
 export type Right = readonly Tinted[]
@@ -223,20 +242,24 @@ export const drawRight = ({ els }: Drawing, right: Right) => {
   )
 }
 
-/** What a section's heading counts: how many of its items wait on Lee, then, set aside from them, each other count it gives that is not none: `1 waiting · 2 snoozed`, `nothing waiting · 2 left open`. */
+/** What a section's heading counts: how many of its items wait on Lee, or `none` where none does, then, set aside from them, each other count it gives that is not none: `1 waiting · 2 snoozed`, `nothing waiting · 2 left open`. */
 export const countsWords = (
   waiting: number,
+  none: string,
   ...asides: readonly (readonly [count: number, what: string])[]
 ) =>
   [
-    waiting > 0 ? `${waiting} waiting` : 'nothing waiting',
+    waiting > 0 ? `${waiting} waiting` : none,
     ...asides.filter(([count]) => count > 0).map(([count, what]) => `${count} ${what}`),
   ].join(' · ')
 
 /** When what Lee snoozed wakes, as its tree says it, worded at the board's now. */
 export const asleepWords = (until: number, now: number) => `snoozed until ${wakeWords(until, now)}`
 
-/** A section's title, a rule to the edge, and its few words at the end. */
+/** The fewest cells of a heading's rule. */
+const RULE_LEAST = 2
+
+/** A section's title, a rule to the edge, and its few words at the end, cut short where the row has no room for the whole of them. */
 export const heading = (
   { els, width }: Drawing,
   label: string,
@@ -245,7 +268,9 @@ export const heading = (
   noteColor: string = C.grey,
 ) => {
   const { Box, Text } = els
-  const fill = Math.max(2, width - label.length - note.length - 2)
+  const room = width - label.length - 2
+  const words = clip(note, room - RULE_LEAST)
+  const fill = Math.max(RULE_LEAST, room - words.length)
 
   return (
     <Box flexDirection="row" gap={1}>
@@ -253,7 +278,7 @@ export const heading = (
         {label}
       </Text>
       <Text color={C.rule}>{'─'.repeat(fill)}</Text>
-      <Text color={noteColor}>{note}</Text>
+      <Text color={noteColor}>{words}</Text>
     </Box>
   )
 }
@@ -288,11 +313,38 @@ export const marked = (
 /** What a title's line gives up to the row around it: the glyph before it and the age after. */
 const TITLE_GUTTER = 8
 
-/** An item's title as the lines it is drawn on: clipped to one, or opened, the whole of it. */
-export const titleLines = (d: Drawing, title: string, isOpen: boolean) => {
+/** What a row says after its title of how its item ended, and by which session, where it says so. */
+export type Ending = { how: string; by?: string }
+
+/** The fewest cells of a session's name cut short that still tell it. */
+const BY_LEAST = 5
+
+/** An ending in `room` cells: how it ended always whole, and by which session in what that leaves, cut short, or not said where it would tell nothing. */
+const endingWords = ({ how, by = '' }: Ending, room: number) => {
+  const left = room - `${how} by `.length
+
+  return by === '' || left < Math.min(BY_LEAST, by.length) ? how : `${how} by ${clip(by, left)}`
+}
+
+/** A closed row's title and how its item ended, on one line of `width`: the title is cut to keep how it ended whole, and never for a session's name. */
+const endedLine = (title: string, ending: Ending, width: number) => {
+  const words = `${PARTS_APART}${endingWords(ending, width - title.length - PARTS_APART.length)}`
+
+  return `${clip(title, width - words.length)}${words}`
+}
+
+/** An item's title, and how it ended where its row says so, as the lines it is drawn on: cut to one, or opened, the whole of it. */
+export const titleLines = (d: Drawing, title: string, isOpen: boolean, ending?: Ending) => {
   const width = d.width - TITLE_GUTTER
 
-  return isOpen ? wrapped(title, width) : [clip(title, width)]
+  if (isOpen) {
+    return wrapped(
+      [title, ...(ending === undefined ? [] : [endingWords(ending, Infinity)])].join(PARTS_APART),
+      width,
+    )
+  }
+
+  return [ending === undefined ? clip(title, width) : endedLine(title, ending, width)]
 }
 
 /** The most characters the engine takes in a hover group's name. */
@@ -464,6 +516,8 @@ export type Row = {
   key: string
   mark: Mark
   title: string
+  /** How its item ended, where the row says so after its title. */
+  ending?: Ending
   /** When it happened, as the age on the right says. */
   at: number
   isOpen: boolean
@@ -495,10 +549,10 @@ const drawRowTitle = (d: Drawing, lines: readonly string[], press: Row['press'])
  */
 export const drawRow = (
   d: Drawing,
-  { key, mark, title, at, isOpen, press, branches, after }: Row,
+  { key, mark, title, ending, at, isOpen, press, branches, after }: Row,
 ) => {
   const { Box, Text } = d.els
-  const lines = titleLines(d, title, isOpen)
+  const lines = titleLines(d, title, isOpen, ending)
 
   return (
     <Box key={key} flexDirection="column">
@@ -761,19 +815,13 @@ export const answeredByTheHook = () => undefined
 
 /** Why a reply in Ready to send stays as a send goes: its item took another answer of Lee's first, or Claude closed it, or Lee dropped it or marked it seen, or, for one that goes at once, holds another such on its way already; or its session finished, no reply reaching it; or, for a pick-up, its session or the held one not read. */
 const NOT_SENT: Record<Exclude<HeldBack, 'moved'>, string> = {
-  answered: '· not sent: already answered',
-  onItsWay: '· not sent: an explain is on its way',
-  resolved: '· not sent: Claude closed it',
-  dropped: '· not sent: you dropped it',
-  seen: '· not sent: you marked it seen',
-  finished: '· not sent: session finished',
-  unread: "· not sent: its session can't be read",
-}
-
-/** The same of a Brief me, where a briefing's words are not an ask's or a parked item's. */
-const NOT_BRIEFED: Partial<typeof NOT_SENT> = {
-  onItsWay: '· not sent: a Brief me is on its way',
-  dropped: '· not sent: you ignored it',
+  answered: 'already answered',
+  onItsWay: 'one is on its way',
+  resolved: 'Claude closed it',
+  dropped: 'you dropped it',
+  seen: 'you marked it seen',
+  finished: 'session finished',
+  unread: "its session can't be read",
 }
 
 /** Why a reply in Ready to send stays as a send goes (`NOT_SENT`); a pick-up's, also that the session that parked its item is filed under another project than this session's, which it names. */
@@ -782,15 +830,13 @@ export const notSent = (
   barred: HeldBack,
   { session, verdict }: Pick<SitrepQueued, 'session' | 'verdict'>,
 ) => {
-  if (barred !== 'moved') {
-    return (verdict === 'brief' ? NOT_BRIEFED[barred] : undefined) ?? NOT_SENT[barred]
-  }
-
   const key = projectOf(scene, session)
+  const why =
+    barred === 'moved' && key !== undefined
+      ? `its session is in ${projectLabel(scene, key)}`
+      : (rowWords({ verdict }, barred) ?? NOT_SENT[barred === 'moved' ? 'unread' : barred])
 
-  return key === undefined
-    ? NOT_SENT.unread
-    : `· not sent: its session is in ${projectLabel(scene, key)}`
+  return `· not sent: ${why}`
 }
 
 /** Where a reply in Ready to send stands, as the branch under what it answers says it. */
@@ -836,4 +882,20 @@ export const drawQueued = (d: Drawing, item: Item, queued: SitrepQueuedReply) =>
       {!isOnItsWay && barred === undefined && drawRewrite(d, `rewrite:${key}`, item, queued)}
     </Box>,
   )
+}
+
+/** Lee's reply to an item, as the branch its row keeps, opened or not: waiting in Ready to send, or on its way to Claude; undefined where neither is. */
+export const drawStandingReply = (
+  d: Drawing,
+  at: Pick<SitrepItemRef, 'session' | 'item'>,
+  item: Item,
+) => {
+  const queued = queuedOn(d.scene.queue, at.session, at.item)
+  const sent = replyOnItsWay(item)
+
+  if (queued !== undefined) {
+    return drawQueued(d, item, queued)
+  }
+
+  return sent === undefined ? undefined : drawOnItsWay(d, item, sent)
 }

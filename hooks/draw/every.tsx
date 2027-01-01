@@ -12,13 +12,12 @@ import {
 import { C, clip, counted, GLYPH } from '../look'
 import { everyProject, hereFirst, projectPlace } from '../places'
 import {
-  context,
   drawRight,
   heading,
   NONE_OPEN,
   rightCells,
   spaced,
-  waitingParts,
+  waitingContext,
   waitingRight,
   type Block,
   type Drawing,
@@ -154,13 +153,13 @@ const drawFolded = (d: Drawing, folded: readonly Summary[]): Block[] => {
 /** The view's sections, a blank row between each and the next. */
 export const drawAllView = (d: Drawing): Block[] => {
   const { projects, folded } = everyProject(d.scene)
-  const parts = waitingParts({
+  const waits = {
     waiting: total(projects, project => project.waiting),
     briefings: total(projects, project => project.briefings),
-  })
+  }
 
   return spaced(
-    [{ key: 'context', element: context(d, 'All projects', { parts }) }],
+    [{ key: 'context', element: waitingContext(d, 'All projects', waits) }],
     drawProjects(d, projects),
     drawFolded(d, folded),
   )

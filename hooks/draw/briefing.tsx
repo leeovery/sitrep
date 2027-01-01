@@ -10,19 +10,17 @@
  * back. One snoozed with its session comes after those waiting, quieted,
  * and hangs when it wakes, its buttons there all the same.
  */
-import { replyOnItsWay, waitsOnLee, type ProjectKey } from '../../core'
+import { waitsOnLee, type ProjectKey } from '../../core'
 import type { SitrepItemRef } from '../../types'
 import { atOnceKey } from '../atonce'
 import { C, GLYPH } from '../look'
 import { itemKey, type BriefedAt } from '../places'
-import { queuedOn } from '../queue'
 import {
   answeredByTheHook,
   asleepWords,
   countsWords,
-  drawOnItsWay,
-  drawQueued,
   drawRow,
+  drawStandingReply,
   heading,
   HOTKEY,
   numbered,
@@ -46,18 +44,6 @@ const refOf = ({ at, briefing }: BriefedAt): SitrepItemRef<ProjectKey> => ({
   ...at,
   item: briefing.id,
 })
-
-/** Lee's Brief me, as the branch it hangs on: in Ready to send, frozen in a send or taken back, or on its way elsewhere; none while he has given none. */
-const drawBriefMe = (d: Drawing, { at, briefing }: BriefedAt) => {
-  const queued = queuedOn(d.scene.queue, at.session, briefing.id)
-  const sent = replyOnItsWay(briefing)
-
-  if (queued !== undefined) {
-    return drawQueued(d, briefing, queued)
-  }
-
-  return sent === undefined ? undefined : drawOnItsWay(d, briefing, sent)
-}
 
 /** An opened briefing's three buttons, at its title's column, a blank row after them unless it is the last. */
 const drawButtons = (d: Drawing, entry: BriefedAt, isLast: boolean) => {
@@ -103,7 +89,7 @@ const drawBriefing = (d: Drawing, entry: BriefedAt, isLast: boolean, isNamed: bo
   const isOpen = d.scene.pane.selected === key
   const isAsleep = snoozedUntil !== undefined
   const mark = isAsleep ? SNOOZED : MARK
-  const briefMe = drawBriefMe(d, entry)
+  const briefMe = drawStandingReply(d, refOf(entry), briefing)
 
   return drawRow(d, {
     key: `briefing:${key}`,
@@ -121,12 +107,15 @@ const drawBriefing = (d: Drawing, entry: BriefedAt, isLast: boolean, isNamed: bo
   })
 }
 
-/** How many of the briefings listed wait on Lee, and how many are snoozed. */
+/** How many of the briefings listed wait on Lee, and how many are snoozed; where all that do are snoozed, that alone. */
 const noteOf = (briefed: readonly BriefedAt[]) => {
-  const waiting = briefed.filter(({ briefing }) => waitsOnLee(briefing))
-  const snoozed = waiting.filter(({ snoozedUntil }) => snoozedUntil !== undefined)
+  const open = briefed.filter(({ briefing }) => waitsOnLee(briefing))
+  const snoozed = open.filter(({ snoozedUntil }) => snoozedUntil !== undefined).length
+  const waiting = open.length - snoozed
 
-  return countsWords(waiting.length - snoozed.length, [snoozed.length, 'snoozed'])
+  return waiting === 0 && snoozed > 0
+    ? `${snoozed} snoozed`
+    : countsWords(waiting, 'none waiting', [snoozed, 'snoozed'])
 }
 
 /** Briefings' heading, then each briefing, naming its session where `isNamed`; none while none is open. */

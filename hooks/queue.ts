@@ -319,6 +319,9 @@ export const answered = (session: Session, reply: SitrepQueuedReply): Item | und
 /** Why a send leaves a queued reply in Ready to send: its item changed past it, or is gone; or, as Ready to send says it (`HeldBack`), a pick-up's session filed under another project, its session finished, no reply reaching it, or the item holding another answer of Lee's, or closed. */
 export type LeftOut = 'changed' | HeldBack
 
+/** A reply a send left in Ready to send: what it says, and why it was left. */
+export type Left = { verdict: SitrepQueued['verdict']; why: LeftOut }
+
 /** Whether Lee's answer on its way to an item is one `own`, a message claimed with a reply to it, carries: its writer's, by its id. */
 const isOwnAnswer = (item: Item, own: SitrepInFlight) => {
   const ahead = item.answerOnItsWay
@@ -401,9 +404,13 @@ export const sendable = <Q extends SitrepQueued>(
 ) =>
   replies.filter(reply => whyLeftIn(held, read, reply) === undefined)
 
-/** Why a send from the window holding `held` leaves each of its replies it does not carry. */
-export const leftOut = (held: string, read: AsRead, replies: Queue): LeftOut[] =>
-  replies.flatMap(reply => whyLeftIn(held, read, reply) ?? [])
+/** Each of its replies a send from the window holding `held` does not carry, and why. */
+export const leftOut = (held: string, read: AsRead, replies: Queue): Left[] =>
+  replies.flatMap(reply => {
+    const why = whyLeftIn(held, read, reply)
+
+    return why === undefined ? [] : [{ verdict: reply.verdict, why }]
+  })
 
 /**
  * Why a message claimed with a reply leaves it out, its item read again in
