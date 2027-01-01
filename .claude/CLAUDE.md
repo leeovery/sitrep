@@ -14,6 +14,10 @@ The design record is kept with Ledger, in `.ledger/`.
 - `ledger agent` prints how to keep it; the session-start hook prints the same at each start and after each compaction.
 - Only `ledger add` writes the record. Never edit `.ledger/record.jsonl`.
 
+## Tasks in Tick
+
+This repo keeps a task list with Tick, in `.tick/`. Before reading or changing it, run `tick agent`.
+
 ## The live plugin
 
 Lee's Mac runs SitRep from the Homebrew cask, at `/Applications/SitRep.app`,
