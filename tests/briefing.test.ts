@@ -298,6 +298,25 @@ test('an edit gives a briefing a title or a ref, neither of them empty, and noth
   })
 })
 
+test('an edit of a briefing closed is refused, saying how it closed; one a Brief me is on its way to still takes it', () => {
+  const fields = { item: 'b1', title: 'Both landed' }
+  const ways: [session: Session, how: string][] = [
+    [briefed([[AT, markSeen('b1')]]), 'the user marked it seen already'],
+    [briefed([[AT, drop('b1')]]), 'the user ignored it already'],
+    [briefed([BRIEF_ME, [AT, delivered('r1')]]), 'the user asked for it already'],
+    [briefed([[AT, resolve('b1')]]), 'Claude closed it already'],
+  ]
+
+  for (const [session, how] of ways) {
+    expect(checkEdit(session, fields), how).toEqual({
+      ok: false,
+      error: `b1 is a closed briefing, so new words on it would go unread: ${how}. Post further news as a new briefing.`,
+    })
+  }
+
+  expect(checkEdit(briefed([], [BRIEF_ME]), fields).ok).toBe(true)
+})
+
 test("another session's Claude can't act on a briefing, as it can't on an ask", () => {
   expect(checkParkedIn(briefed(), { item: 'b1' })).toMatchObject({
     ok: false,
@@ -464,7 +483,7 @@ test("Claude's finish is refused while a briefing is open, naming each, one a Br
   expect(checkFinish(session, 'claude', { reason: 'Shipped' })).toEqual({
     ok: false,
     error:
-      "The user has yet to take up “Load test results landed” and “Import dry run landed”. Leave the session open until then, since a finished session's briefings show nowhere. Only where the user asked for this finish, give asked as true.",
+      "The user has yet to take up “Load test results landed” and “Import dry run landed”. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if the user asked for this finish, give asked as true.",
   })
   expect(checkFinish(session, 'claude', { reason: 'Shipped', asked: true })).toEqual({
     ok: true,

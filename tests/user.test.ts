@@ -281,6 +281,7 @@ test("every refusal core's checks give names no person and guesses at no pronoun
     checkEdit(SESSION, { item: 'k1', text: 'One', title: 'Two' }),
     checkEdit(SESSION, { item: 'p1', yes: 'Go' }),
     checkEdit(SESSION, { item: 'k1', title: ' ' }),
+    checkEdit(SESSION, { item: 'b3', title: 'Both landed' }),
     checkFinish(FINISHED, 'claude'),
     checkAnswer(FINISHED, { ask: 'k1', answer: 'Approve' }),
     checkAnswer(OLD, { ask: 'k1', answer: 'Approve' }, '9.9.9'),

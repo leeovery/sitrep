@@ -29,6 +29,7 @@ import {
   closedByLee,
   droppedRecommendation,
   noLongerRecommended,
+  openBriefings,
   editSpokenTo,
   folderKey,
   handsBack,
@@ -129,7 +130,12 @@ const WHERE = text(
   `Where ${USER.name} should look, in words: In Paper: the dashboard file, page "round 1", frames 1–6.`,
 )
 const REF = text('Where your own record of it is: a file, a section, a link.')
-const LANDED = text(`One line in plain words naming what landed, not explaining it; ${NO_CODES}`)
+const NEWS = text(
+  `One line in plain words naming the news, not explaining it: "Load test results landed", "The main branch can't build"; ${NO_CODES}`,
+)
+const REWORDED = text(
+  `One line in plain words: an ask's or a parked item's starts with the verb, a briefing's names its news; ${NO_CODES}`,
+)
 const DETAIL = text('Where its detail is written down: a file, a section, a link.')
 const ASKED = {
   type: 'boolean',
@@ -466,6 +472,20 @@ const editedText = (body: EditBody, before: Session | undefined) => {
   return said.filter(each => each !== undefined).join(' ')
 }
 
+/** What a finish says it did: where the user's asking took it through with briefings still open, which it leaves untold, for Claude to say. */
+const finishedText = (before: Session | undefined) => {
+  const untold = before === undefined ? [] : openBriefings(before).map(briefing => briefing.title)
+  const said = [
+    'Finished.',
+    untold.length === 0
+      ? ''
+      : `It leaves untold ${quotedAnd(untold)}: say so to ${USER.name} in a line.`,
+    'This window stays attached; joining the session again reopens it.',
+  ]
+
+  return said.filter(isFilled).join(' ')
+}
+
 /** How Lee closed an item, as a resolve of it after him says it: a drop ignores a briefing. */
 const closedAs = (item: Item) => {
   switch (item.closedBy) {
@@ -754,8 +774,8 @@ const TOOLS = [
   posting(
     spec(
       'brief',
-      `Post a briefing: something ${USER.name} asked for, or would be surprised not to have been told, has landed, such as "Load test results landed". Work going to plan is none: a merge, a passing test run, docs brought up to date. Something for ${USER.name} to do, such as a fix ready to try, is an ask. Post it even when the chat has said the same, since you can't know ${USER.name} read it. Keep to one a subject: for more on one still waiting, reword that with edit. Write the detail down first, and say where in ref: another Claude may be the one to give it. ${USER.opening} may ask for it from the board, which arrives as a message saying what to do and closes it; if ${USER.name} takes it up in the chat instead, resolve it yourself. One gone that you didn't close was seen or ignored, so leave it, and reopen it or post it again only at ${USER.possessive} word. Its title speaks to ${USER.name}, as an ask does: Claude is "Claude", never "I", "me", "my" or "mine".`,
-      { title: LANDED, ref: DETAIL },
+      `Post a briefing: news ${USER.name} asked for, such as what a long measurement showed, or would be surprised not to have been told, such as a broken main branch you came across. It is not for work going to plan (a merge, a passing test run, docs brought up to date), nor for your answer to what ${USER.name} has just asked. News that needs ${USER.name} to do or decide something, such as a fix ready to try, goes in an ask alone, never in both. Post it even when the chat has said the same, since you can't know ${USER.name} read it. Keep to one waiting a subject: for more on it, reword it with edit; for something new once it has gone, post a new one. Write the detail down first, and say where in ref: another Claude may be the one to give it. ${USER.opening} may ask for it from the board, which arrives as a message saying what to do and closes it; if ${USER.name} takes it up in the chat instead, resolve it yourself, and not before. One gone that you didn't close was seen or ignored: reopen it, or post the same news again, only at ${USER.possessive} word. Its title speaks to ${USER.name}, as an ask does: Claude is "Claude", never "I", "me", "my" or "mine".`,
+      { title: NEWS, ref: DETAIL },
       ['title', 'ref'],
     ),
     (session, input) => withId(spokenTo(checkBriefing(input)), session, random),
@@ -796,19 +816,19 @@ const TOOLS = [
   onItem(
     spec(
       'edit',
-      `Correct an item, an ask, a briefing or a parked item, by its id, giving only the fields to change; a parked item another session of this project parked, with that session's id. An item's one line is its title or its text alike, whichever it is; a briefing's names what landed. An ask changed to want a yes needs yes; one changed to want a single or multi choice needs options. Its recommended options stay while they are among the options, a single choice keeping one. Editing an ask ${USER.name} commented on, yours to act on, hands it back: it waits on ${USER.name} again; resolve it instead once acted on. Never edit a condition into an ask, such as "once the fix merges": resolve one that waits on other work, saying why, and post it again once it can be done. The words it gives speak to ${USER.name}, as an ask's do.`,
+      `Correct an item, an ask, a briefing or a parked item, by its id, giving only the fields to change; a parked item another session of this project parked, with that session's id. An item's one line is its title or its text alike, whichever it is. A closed briefing takes no edit. An ask changed to want a yes needs yes; one changed to want a single or multi choice needs options. Its recommended options stay while they are among the options, a single choice keeping one. Editing an ask ${USER.name} commented on, yours to act on, hands it back: it waits on ${USER.name} again; resolve it instead once acted on. Never edit a condition into an ask, such as "once the fix merges": resolve one that waits on other work, saying why, and post it again once it can be done. The words it gives speak to ${USER.name}, as an ask's do.`,
       {
         item: ITEM,
         session: PARKED_BY,
         wants: WANTS_BACK,
         yes: YES,
-        title: text(LINE),
+        title: REWORDED,
         where: WHERE,
         options: OPTIONS,
         recommended: textOrLines(`${LEANING} "" clears it.`),
         needs: text(`${NEEDS.description} "" clears it.`),
         ref: REF,
-        text: text(LINE),
+        text: REWORDED,
         reason: REASON,
       },
       ['item'],
@@ -823,7 +843,7 @@ const TOOLS = [
       { reason: REASON, asked: ASKED },
     ),
     (session, input) => checkFinish(session, 'claude', input),
-    () => 'Finished. This window stays attached; joining the session again reopens it.',
+    (_, before) => finishedText(before),
     session => session.status.name,
   ),
   project,

@@ -61,8 +61,22 @@ export const finishHeldBack = (session: Session) => {
 
   return open.length === 0
     ? undefined
-    : `${USER.opening} has yet to take up ${quotedAnd(open)}. Leave the session open until then, since a finished session's briefings show nowhere. Only where ${USER.name} asked for this finish, give asked as true.`
+    : `${USER.opening} has yet to take up ${quotedAnd(open)}. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if ${USER.name} asked for this finish, give asked as true.`
 }
+
+/** How a closed briefing closed, as Claude's edit of it is refused. */
+const CLOSED_TO_EDIT: Record<Exclude<BriefingState, 'waiting'>, string> = {
+  briefed: `${USER.name} asked for it already`,
+  seen: `${USER.name} marked it seen already`,
+  ignored: `${USER.name} ignored it already`,
+  closed: 'Claude closed it already',
+}
+
+/** Why Claude's edit of a briefing is refused once it is closed, where its new words would show to no one; undefined while it waits, a Brief me on its way to it or not. */
+export const editTooLate = ({ id, state }: Briefing) =>
+  state === 'waiting'
+    ? undefined
+    : `${id} is a closed briefing, so new words on it would go unread: ${CLOSED_TO_EDIT[state]}. Post further news as a new briefing.`
 
 /** A briefing as Claude posts one: what landed, and where its detail is written down, so none is lost with the Claude that posted it. */
 export const checkBriefing = (input: unknown): Checked<Omit<BriefingBody, 'id'>> => {
