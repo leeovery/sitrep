@@ -44,7 +44,7 @@ import {
   type Where,
 } from '../core'
 
-/** The JSON's version, by command; why each stands where it does is DESIGN.md's ("One engine, two front ends"). */
+/** The JSON's version, by command; why each stands where it does is DESIGN.md's ("One engine, two front ends"), and why `watch` is at 4 `.ledger/specs/briefings.md`'s ("Rows, and what `watch` prints"). */
 const OUTPUT = { list: 2, board: 4, watch: 4 } as const
 
 /** How many of a session's latest status changes its board carries. */
@@ -177,13 +177,14 @@ const askJson = (session: SessionSummary, ask: Ask) => ({
   ...snoozedJson(snoozedUntilIn(session, ask)),
 })
 
-/** A briefing of a session, as `board --json` and `watch` list it: its snooze its session's, since it takes none of its own. */
+/** A briefing of a session, as `board --json` and `watch` list it: posted `at`, and `openedAt` as posted or last reopened, which its row's line counts from; its snooze its session's, since it takes none of its own. */
 const briefingJson = (session: SessionSummary, briefing: Briefing) => ({
   id: briefing.id,
   title: briefing.title,
   ref: briefing.ref,
   state: briefing.state,
   at: briefing.at,
+  openedAt: briefing.openedAt,
   reply: replyJson(briefing),
   ...snoozedJson(snoozedUntilIn(session, briefing)),
 })

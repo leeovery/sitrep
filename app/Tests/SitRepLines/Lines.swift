@@ -59,10 +59,11 @@ public enum Lines {
     public static let newest = printed("watch-newest.jsonl").trimmingCharacters(in: .newlines)
 
     /// Three lines over a board of 1 January 2027 at noon, with a briefing everywhere one sits: Northwind's Help desk
-    /// redesign, an ask waiting and a briefing beside it; Contoso's Shift schedules, its window working, two briefings;
-    /// Tailspin's Onboarding flow, at Lee's turn, one; Fabrikam's Invoice ledger, away, one; Woodgrove's Mobile app, at
-    /// Lee's turn with none; and Litware's Data import, away, its one briefing asleep with its session until 13:00. Then
-    /// a briefing posted into Woodgrove's session; then Tailspin's Brief me on its way, back on Your turn.
+    /// redesign, an ask waiting and a briefing beside it, posted at 11:20, seen, and brought back at 11:45; Contoso's
+    /// Shift schedules, its window working, two briefings; Tailspin's Onboarding flow, at Lee's turn, one; Fabrikam's
+    /// Invoice ledger, away, one; Woodgrove's Mobile app, at Lee's turn with none; and Litware's Data import, away, its
+    /// one briefing asleep with its session until 13:00. Then a briefing posted into Woodgrove's session; then
+    /// Tailspin's Brief me on its way, back on Your turn.
     public static let briefings = printed("watch-briefings.jsonl").split(separator: "\n").map(String.init)
 
     private static func printed(_ name: String) -> String {

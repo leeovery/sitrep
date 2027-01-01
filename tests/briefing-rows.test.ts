@@ -154,10 +154,18 @@ test("a row of briefings at Lee's turn carries when the turn ended and what Clau
   expect(away?.turn).toBeUndefined()
 })
 
-test("a briefing changes nothing of a session's state, nor when that began; the feed lists it among the session's briefings", () => {
-  for (const state of [working, yourTurn, stopped, undefined]) {
-    const session = sessionOf([LEFT, LOAD_TEST], state)
-    const without = sessionOf([LEFT, [T0 + MIN, status(['Pick the palette'])]], state)
+test("a briefing changes nothing of a session's state, nor when that began, its turn asleep or not; the feed lists it among the session's briefings", () => {
+  const asleep: Line[] = [REVIEW, [T0 + 20 * MIN, snooze('k1', WAKES)]]
+
+  for (const [state, lines] of [
+    [working, []],
+    [yourTurn, []],
+    [yourTurn, asleep],
+    [stopped, []],
+    [undefined, []],
+  ] as const) {
+    const session = sessionOf([LEFT, LOAD_TEST, ...lines], state)
+    const without = sessionOf([LEFT, [T0 + MIN, status(['Pick the palette'])], ...lines], state)
     const [listed] = feedAt(session).projects[0]?.sessions ?? []
     const [plain] = feedAt(without).projects[0]?.sessions ?? []
 
@@ -170,6 +178,33 @@ test("a briefing changes nothing of a session's state, nor when that began; the 
       briefingItems: [{ id: 'b1', ref: 'docs/load-test.md' }],
     })
   }
+})
+
+test("the feed's briefings of a session are in the order of its row's lines, the newest opened first, and say when each was, though an ask has the row", () => {
+  const broughtBack: Line[] = [
+    LOAD_TEST,
+    DRY_RUN,
+    [T0 + 3 * MIN, briefing('b3', 'Palette study landed')],
+    [T0 + 20 * MIN, markSeen('b1')],
+    [T0 + 50 * MIN, reopen('b1')],
+  ]
+  const listed = (lines: readonly Line[]) =>
+    feedAt(sessionOf(lines)).projects[0]?.sessions[0]?.briefingItems.map(({ id, at, openedAt }) => ({
+      id,
+      at,
+      openedAt,
+    }))
+  const newestFirst = [
+    { id: 'b1', at: T0 + MIN, openedAt: T0 + 50 * MIN },
+    { id: 'b3', at: T0 + 3 * MIN, openedAt: T0 + 3 * MIN },
+    { id: 'b2', at: T0 + 2 * MIN, openedAt: T0 + 2 * MIN },
+  ]
+
+  expect(listed(broughtBack)).toEqual(newestFirst)
+  expect(listed([...broughtBack, REVIEW])).toEqual(newestFirst)
+  expect(rowFor(sessionOf(broughtBack))?.lines.map(line => [line.briefing, line.since])).toEqual(
+    newestFirst.map(({ id, openedAt }) => [id, openedAt]),
+  )
 })
 
 test('the rows in order: asks, then briefings, then turns, then working, the away ones of each after those held, each the newest first', () => {

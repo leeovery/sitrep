@@ -290,22 +290,24 @@ extension WatchLine {
     }
 
     /// An open briefing, as `board --json` lists it: waiting, its session not snoozed, with Lee's Brief me where it is on
-    /// its way.
+    /// its way. It was last opened as it was posted, unless given.
     public struct Briefing: Encodable, Sendable {
         public var id: String
         public var title: String
         public var ref: String
         public var at: Int
+        public var openedAt: Int?
         public var reply: Ask.Reply?
 
         public init(
             id: String = "b1", title: String = "Load test results landed", ref: String = "docs/load-test.md",
-            at: Int = 1_792_440_000_000, reply: Ask.Reply? = nil
+            at: Int = 1_792_440_000_000, openedAt: Int? = nil, reply: Ask.Reply? = nil
         ) {
             self.id = id
             self.title = title
             self.ref = ref
             self.at = at
+            self.openedAt = openedAt
             self.reply = reply
         }
 
@@ -322,13 +324,14 @@ extension WatchLine {
             try briefing.encode(ref, forKey: .ref)
             try briefing.encode(Ask.State.waiting, forKey: .state)
             try briefing.encode(at, forKey: .at)
+            try briefing.encode(openedAt ?? at, forKey: .openedAt)
             try briefing.encode(reply, forKey: .reply)
             try briefing.encodeNil(forKey: .snoozedUntil)
             try briefing.encode(false, forKey: .untilItMoves)
         }
 
         private enum Key: String, CodingKey {
-            case id, title, ref, state, at, reply, snoozedUntil, untilItMoves
+            case id, title, ref, state, at, openedAt, reply, snoozedUntil, untilItMoves
         }
     }
 

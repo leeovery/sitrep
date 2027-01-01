@@ -5,8 +5,8 @@ import SitRepTestSupport
 import Testing
 
 /// What `watch` says of the sessions' briefings, from what the real CLI printed (`Lines.briefings`): a count beside an
-/// ask's lines, else a row of them carrying its session's turn; asleep with their session in Snoozed; counted apart in
-/// the head; and never new.
+/// ask's lines, else a row of them carrying its session's turn; each whole, with its session; asleep with it in Snoozed;
+/// counted apart in the head; and never new.
 @Suite(.backstop)
 struct BriefingRowsTests {
     private static func line(_ place: Int) throws -> Board {
@@ -68,6 +68,44 @@ struct BriefingRowsTests {
         #expect(away.isAway && away.turn == nil)
     }
 
+    @Test func aSessionsBriefingsComeAsTheLinesOfItsRowDo() throws {
+        let briefings = try Self.line(0).briefings(of: "sr-ct0001")
+        let lines = try Self.row(of: "sr-ct0001").lines
+
+        #expect(briefings.map(\.id) == ["b2", "b1"])
+        #expect(briefings.map(\.title) == ["Import dry run landed", "Load test results landed"])
+        #expect(briefings.map(\.ref) == ["PR #82", "docs/load-test.md"])
+        #expect(briefings.map(\.openedAt) == lines.map(\.since))
+        expectEvery(briefings, "no Brief me on its way") { $0.reply == nil && $0.waitsOnLee }
+    }
+
+    /// Northwind's row is its ask's, whose lines say nothing of its briefing: posted 40 minutes ago, and brought back 15
+    /// minutes ago.
+    @Test func aBriefingBesideAnAskSaysWhenItWasLastOpened() throws {
+        let board = try Self.line(0)
+
+        #expect(board.briefings(of: "sr-nw0001").map(\.openedAt) == [Self.ago(15)])
+        #expect(board.briefings(of: "sr-wg0001").isEmpty)
+        #expect(board.briefings(of: "sr-zzzzzz").isEmpty, "a session off the board")
+    }
+
+    /// One that does not read is left out, and the rest, and the session's asks, are kept.
+    @Test func aBriefingThatDoesNotReadIsLeftOutTheRestKept() throws {
+        let briefings = [
+            WatchLine.Briefing(id: "b2", ref: "PR #82", at: 1_792_400_000_000, openedAt: 1_792_440_000_000),
+            WatchLine.Briefing(id: "b1"),
+        ]
+        let session = WatchLine.Session(asks: [WatchLine.Ask(id: "k1")], briefingItems: briefings)
+        let line = WatchLine(projects: [WatchLine.Project(sessions: [session])]).text
+        let board = try Board.read(line.replacingOccurrences(of: #""ref":"PR #82""#, with: #""ref":82"#))
+
+        #expect(try Board.read(line).briefings(of: session.id).map(\.openedAt) == [
+            at(1_792_440_000_000), at(1_792_440_000_000),
+        ])
+        #expect(board.briefings(of: session.id).map(\.id) == ["b1"])
+        #expect(board.asks(of: session.id).map(\.id) == ["k1"])
+    }
+
     @Test func aSessionAsleepWithBriefingsAloneIsInSnoozedByThemAndInNoCount() throws {
         let board = try Self.line(0)
         let asleep = try #require(board.snoozed.first)
@@ -97,5 +135,7 @@ struct BriefingRowsTests {
         #expect(row.session == "sr-ts0001" && row.section == .yourTurn)
         #expect(row.briefings == 0 && row.turn == nil)
         #expect(board.head.briefings == 5)
+        #expect(board.briefings(of: "sr-ts0001").map(\.reply?.kind) == [.onItsWay])
+        expectEvery(board.briefings(of: "sr-ts0001"), "waiting on Lee no more") { !$0.waitsOnLee }
     }
 }

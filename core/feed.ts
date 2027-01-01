@@ -26,7 +26,7 @@
  *   a snooze running out, changes no file; and when a session's fold does,
  *   for a window's look around, which keeps each session's (reading.ts).
  */
-import { openBriefings } from './briefings'
+import { newestOpened, openBriefings } from './briefings'
 import { isLive, STALE_MS } from './presence'
 import type { Project } from './project'
 import { needsReload } from './release'
@@ -78,13 +78,13 @@ export type ProjectRead = { project: Project; sessions: readonly Session[] }
 
 export type FeedSession = SessionSummary & {
   state: SessionState
-  /** When its state began: its row's oldest line's, as Needs you's first line came, or on a row of briefings its turn's; with neither, its latest line's. */
+  /** When its state began: its row's oldest line's, as Needs you's first line came; with no row, its latest line's. Its briefings aside, as they change no state. */
   since: number
   /** What it is doing, as the line under its name says it. */
   doing: Doing
   /** Its open asks, oldest first: waiting, on Lee or on a reply of Lee's going in, or replied, Claude's to act on. */
   asks: Ask[]
-  /** Its open briefings, oldest first: waiting, on Lee or on his Brief me going in. */
+  /** Its open briefings, the newest opened first, as a row's lines: waiting, on Lee or on his Brief me going in. */
   briefingItems: Briefing[]
   /** What it parked, oldest first. */
   parkedItems: Parked[]
@@ -133,13 +133,11 @@ const placesOf = (rows: readonly Row[]): Places =>
 
 const placeOf = (places: Places, id: string | undefined) => places.get(id ?? '')?.place ?? NO_ROW
 
-/** When a session's state began: its row's oldest line, as a row's own time is its newest's, or its turn on a row of briefings, which change no state; with neither, its latest line. */
-const sinceOf = (row: Row | undefined, session: Session) => {
-  if (row === undefined) {
-    return session.updatedAt
-  }
+/** When a session's state began: the oldest line of the row it has without its briefings, which change no state, as a row's own time is its newest's; with no such row, its latest line. */
+const sinceOf = (project: Project, session: Session, now: number) => {
+  const row = rowOf(project, { ...session, briefings: [] }, now)
 
-  return row.section === 'briefing' ? (row.turn?.since ?? session.updatedAt) : oldestOf(row)
+  return row === undefined ? session.updatedAt : oldestOf(row)
 }
 
 /** A project's current sessions as the feed holds them, where their rows sit, those with none after, the latest updated first, an away one with its last window, read against every session on the `board`; and what is parked in it, from every session. */
@@ -155,10 +153,10 @@ const feedProject = (
     .map(({ session, summary }): FeedSession => ({
       ...summary,
       state: sessionState(session, now),
-      since: sinceOf(places.get(session.id)?.row, session),
+      since: sinceOf(project, session, now),
       doing: doingOf(project, session, now),
       asks: openAsks(session),
-      briefingItems: openBriefings(session),
+      briefingItems: openBriefings(session).sort(newestOpened),
       parkedItems: session.parked,
       lastWindow: lastWindowOf(session, board, now),
     }))
@@ -264,10 +262,11 @@ export type Shown = ReadonlyMap<string, Seen>
  * What is new on the board at `at`, the watch's own time: the keys of its
  * lines needing Lee that the watch has not shown, or not since FORGET_MS
  * before, a new ask or a window's new stop, in the rows' order, and never a
- * briefing; and what it has shown with this board. Nothing is new on the first board, before which
- * nothing was shown. A line shown asleep is new only once its snooze's time
- * wakes it, as its line says (`woke`): woken by Lee, it comes as shown. One
- * gone from Snoozed, as when Lee replies to it, is gone as any line is.
+ * briefing; and what it has shown with this board. Nothing is new on the
+ * first board, before which nothing was shown. A line shown asleep is new
+ * only once its snooze's time wakes it, as its line says (`woke`): woken by
+ * Lee, it comes as shown. One gone from Snoozed, as when Lee replies to it,
+ * is gone as any line is.
  */
 export const newRows = (shown: Shown | undefined, feed: Feed, at: number) => {
   const lines = feed.rows.filter(needsYou).flatMap(row => row.lines)

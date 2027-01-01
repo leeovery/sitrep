@@ -796,6 +796,7 @@ test('a briefing posted is a line, its session a row of it with its turn beside 
     ref: 'docs/load-test.md',
     state: 'waiting',
     at: posted,
+    openedAt: posted,
     reply: null,
     snoozedUntil: null,
     untilItMoves: false,

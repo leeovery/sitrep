@@ -32,6 +32,8 @@ public struct Board: Versioned, Sendable, Equatable {
     /// Each session's open asks, by its id, in the line's order; read as the names are, an ask that does not read left
     /// out.
     let asks: [String: [Ask]]
+    /// Each session's open briefings, by its id, in the line's order; read as the asks are.
+    let briefings: [String: [Briefing]]
     /// Whether the line's projects read, its asks with them: a line whose projects do not read holds none to tell
     /// which asks left.
     let readsAsks: Bool
@@ -62,13 +64,14 @@ public struct Board: Versioned, Sendable, Equatable {
         named = sessions.reduce(into: [:]) { $0[$1.id] = $1.name }
         lastWindows = sessions.reduce(into: [:]) { $0[$1.id] = $1.lastWindow }
         asks = sessions.reduce(into: [:]) { $0[$1.id] = $1.asks }
+        briefings = sessions.reduce(into: [:]) { $0[$1.id] = $1.briefings }
     }
 
     private enum CodingKeys: String, CodingKey {
         case at, version, head, rows, snoozed, windows, new, projects
     }
 
-    /// A project, for the names of its sessions, the windows its away ones were last in, and their asks.
+    /// A project, for the names of its sessions, the windows its away ones were last in, and their asks and briefings.
     private struct Project: Decodable {
         struct Session: Decodable {
             let id: String
@@ -76,6 +79,7 @@ public struct Board: Versioned, Sendable, Equatable {
             /// None from a CLI from before the watch carried it (12 November 2026), or in a shape that does not read.
             let lastWindow: LastWindow?
             let asks: [Ask]
+            let briefings: [Briefing]
 
             init(from decoder: any Decoder) throws {
                 let given = try decoder.container(keyedBy: CodingKeys.self)
@@ -83,11 +87,12 @@ public struct Board: Versioned, Sendable, Equatable {
                 id = try given.decode(String.self, forKey: .id)
                 name = try given.decode(String.self, forKey: .name)
                 lastWindow = try? given.decodeIfPresent(LastWindow.self, forKey: .lastWindow)
-                asks = (try? given.decodeIfPresent([Readable<Ask>].self, forKey: .asks))?.compactMap(\.value) ?? []
+                asks = given.readable(Ask.self, forKey: .asks)
+                briefings = given.readable(Briefing.self, forKey: .briefings)
             }
 
             private enum CodingKeys: String, CodingKey {
-                case id, name, lastWindow, asks
+                case id, name, lastWindow, asks, briefings = "briefingItems"
             }
         }
 
@@ -159,6 +164,21 @@ public struct Board: Versioned, Sendable, Equatable {
         private enum CodingKeys: String, CodingKey {
             case id, wants, yes, title, options, recommended, reply, state
         }
+    }
+
+    /// An open briefing of a session: what landed, where its detail is written down, the instant its time counts from,
+    /// as its row's line does, its posting or last reopening, and where Lee's Brief me stands. Only what the app reads
+    /// is read, as of an ask.
+    public struct Briefing: Decodable, Sendable, Equatable {
+        public let id: String
+        public let title: String
+        public let ref: String
+        public let openedAt: Date
+        /// None where Lee has sent none.
+        public let reply: Ask.Reply?
+
+        /// With no Brief me of Lee's on its way, as core's `waitsOnLee` has it.
+        public var waitsOnLee: Bool { reply?.kind != .onItsWay }
     }
 
     /// The window an away session was last in, by its heartbeat last seen: its writer, the Claude Code session it ran,
@@ -300,12 +320,12 @@ public struct Board: Versioned, Sendable, Equatable {
     }
 
     /// A session's row in Snoozed: its asks Lee snoozed, or with none its briefings, a line each, and its turn, the
-    /// soonest to wake first, then the oldest; and when the soonest wakes, nil for a turn snoozed until it moves. Its
-    /// session, project and names as a Needs you row's.
+    /// soonest to wake first, then the oldest; and when the soonest wakes, nil where every line is snoozed until it
+    /// moves. Its session, project and names as a Needs you row's.
     public struct SnoozedRow: Decodable, Sendable, Equatable, Identifiable {
         /// One of its lines: its key, the one it has in Needs you, or in Your turn for a turn; what it is; the ask or
         /// the briefing by its id, nil for any other; its words; the instant its time counts from; and when it wakes,
-        /// nil for a turn snoozed until it moves.
+        /// nil for one snoozed until it moves.
         public struct Line: Decodable, Sendable, Equatable, Identifiable {
             public enum Kind: String, Decodable, Sendable, AddedValue {
                 case ask, briefing, yourTurn
@@ -336,7 +356,7 @@ public struct Board: Versioned, Sendable, Equatable {
         public let projectName: String
         public let lines: [Line]
         public let second: String
-        /// When its soonest line wakes; nil for a turn snoozed until it moves.
+        /// When its soonest line wakes; nil where every line is snoozed until it moves.
         public let wakesAt: Date?
 
         /// Its session's turn, not its asks.
@@ -503,6 +523,12 @@ public struct Board: Versioned, Sendable, Equatable {
         asks[session] ?? []
     }
 
+    /// The session's open briefings, the newest opened first, as a row's lines of them are, one his Brief me is on its
+    /// way to among them; none for a session not on the board.
+    public func briefings(of session: String) -> [Briefing] {
+        briefings[session] ?? []
+    }
+
     /// Every open ask on the board waiting on Lee, by its session; nil from a line whose projects do not read, which
     /// says nothing of its asks.
     var waitingOnLee: Set<AskOf>? {
@@ -527,6 +553,13 @@ public struct Board: Versioned, Sendable, Equatable {
             ?? snoozed.first { $0.session == session }?.name
             ?? windows.first { $0.session == session }?.name
             ?? named[session]
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// The values of a list that read, in its order; none from a list missing or in a shape that does not read.
+    fileprivate func readable<Value: Decodable>(_: Value.Type, forKey key: Key) -> [Value] {
+        (try? decodeIfPresent([Readable<Value>].self, forKey: key))?.compactMap(\.value) ?? []
     }
 }
 

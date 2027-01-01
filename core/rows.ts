@@ -27,7 +27,7 @@
  * in Needs you; a session working is in Working, what it has asleep in
  * Snoozed beside it.
  */
-import { snoozedBriefings, waitingBriefings } from './briefings'
+import { newestOpened, snoozedBriefings, waitingBriefings } from './briefings'
 import { isFilled } from './entries'
 import { isLive } from './presence'
 import { directoryOf, type Project } from './project'
@@ -143,7 +143,7 @@ export type SnoozedLine = {
   first: RowLine
   /** An ask's or a briefing's posting or reopening, as among the rows; a turn's end, as a turn's row counts from. */
   since: number
-  /** None on a turn an old line snoozed until it moves. */
+  /** None on one snoozed until it moves. */
   wakesAt?: number
 }
 
@@ -357,12 +357,9 @@ const askLine = (session: Session, ask: Ask): Line => ({
   ...(ask.wokeAt === undefined ? {} : { woke: ask.wokeAt }),
 })
 
-/** A briefing's key, the same in its own section and in Snoozed. */
-const briefingKey = (session: Session, briefing: Briefing) =>
-  `briefing:${session.id}:${briefing.id}`
-
-const briefingLine = (session: Session, briefing: Briefing): Line => ({
-  key: briefingKey(session, briefing),
+/** A briefing's line, the same in its own section and, but for its wake, in Snoozed. */
+const briefingLine = (session: Session, briefing: Briefing): Line & { is: 'briefing' } => ({
+  key: `briefing:${session.id}:${briefing.id}`,
   is: 'briefing',
   briefing: briefing.id,
   first: { lead: briefing.title },
@@ -415,8 +412,8 @@ export const rowOf = (project: Project, session: Session, now: number): Row | un
       .map(each => windowLine(`stop:${session.id}:${each.writer}:${each.state.since}`, each)),
   ].sort(byRecency)
   const landed = waitingBriefings(session)
+    .sort(newestOpened)
     .map(briefing => briefingLine(session, briefing))
-    .sort(byRecency)
   const [newest] = needs
   const [latestLanded] = landed
 
@@ -475,11 +472,7 @@ const snoozedAskLine = (session: Session, ask: SnoozedAsk): SnoozedLine => ({
 })
 
 const snoozedBriefingLine = (session: Session, briefing: SnoozedBriefing): SnoozedLine => ({
-  key: briefingKey(session, briefing),
-  is: 'briefing',
-  briefing: briefing.id,
-  first: { lead: briefing.title },
-  since: briefing.openedAt,
+  ...briefingLine(session, briefing),
   ...wakingAt(briefing.snoozedUntil),
 })
 
@@ -681,8 +674,8 @@ const byWake = (a: Row, b: Row) =>
 
 /**
  * Needs you's rows newest first, by their newest lines, and the briefings'
- * and your turn's; on its own work's soonest to wake first, then oldest first; working's the
- * longest running first.
+ * and your turn's; on its own work's soonest to wake first, then oldest
+ * first; working's the longest running first.
  */
 const bySince = (a: Row, b: Row) => {
   if (a.section !== 'working') {
