@@ -298,6 +298,63 @@ test('an edit gives a briefing a title or a ref, neither of them empty, and noth
   })
 })
 
+test("a briefing's title stops at what landed: a colon, a semicolon or a spaced dash running on is refused, posted or edited; one inside a word or a time is no break", () => {
+  const breaks = [
+    'Import timings landed: linear',
+    'Import timings landed; linear',
+    'Import timings landed – linear',
+    'Import timings landed — linear',
+    'Import timings landed - linear',
+    'Import timings landed -- linear',
+  ]
+  const whole = [
+    'The 10:30 import run landed',
+    'core:main can\'t build',
+    'Re-run load-test results landed',
+    'Timings for 2–4 workers landed',
+    'Import timings landed, both runs',
+  ]
+  const isTaken = (title: string) => [
+    checkBriefing({ title, ref: REF }).ok,
+    checkEdit(briefed(), { item: 'b1', title }).ok,
+  ]
+
+  for (const title of breaks) {
+    expect(isTaken(title), title).toEqual([false, false])
+  }
+
+  for (const title of whole) {
+    expect(isTaken(title), title).toEqual([true, true])
+  }
+})
+
+test("a line already written keeps its title, run on or not, and its ref can still be edited", () => {
+  const title = 'Import timings landed: linear'
+  const session = briefed([[AT, briefing('b2', title)]])
+
+  expect(session.briefings.map(each => each.title)).toContain(title)
+  expect(checkEdit(session, { item: 'b2', ref: 'docs/both.md' }).ok).toBe(true)
+})
+
+test('an edit of a briefing closed is refused, saying how it closed; one a Brief me is on its way to still takes it', () => {
+  const fields = { item: 'b1', title: 'Both landed' }
+  const ways: [session: Session, how: string][] = [
+    [briefed([[AT, markSeen('b1')]]), 'the user marked it seen already'],
+    [briefed([[AT, drop('b1')]]), 'the user ignored it already'],
+    [briefed([BRIEF_ME, [AT, delivered('r1')]]), 'the user took it up already'],
+    [briefed([[AT, resolve('b1')]]), 'Claude closed it already'],
+  ]
+
+  for (const [session, how] of ways) {
+    expect(checkEdit(session, fields), how).toEqual({
+      ok: false,
+      error: `b1 is a closed briefing, so new words on it would go unread: ${how}. Post further news as a new briefing.`,
+    })
+  }
+
+  expect(checkEdit(briefed([], [BRIEF_ME]), fields).ok).toBe(true)
+})
+
 test("another session's Claude can't act on a briefing, as it can't on an ask", () => {
   expect(checkParkedIn(briefed(), { item: 'b1' })).toMatchObject({
     ok: false,
@@ -464,7 +521,7 @@ test("Claude's finish is refused while a briefing is open, naming each, one a Br
   expect(checkFinish(session, 'claude', { reason: 'Shipped' })).toEqual({
     ok: false,
     error:
-      "The user has yet to take up “Load test results landed” and “Import dry run landed”. Leave the session open until then, since a finished session's briefings show nowhere. Only where the user asked for this finish, give asked as true.",
+      "The user has yet to take up “Load test results landed” and “Import dry run landed”. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if the user has asked for this finish since what waits was posted, give asked as true.",
   })
   expect(checkFinish(session, 'claude', { reason: 'Shipped', asked: true })).toEqual({
     ok: true,

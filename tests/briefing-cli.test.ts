@@ -80,7 +80,7 @@ test("brief posts a briefing in the CLI's own file, a line of its title and its 
   ])
 })
 
-test('brief with no ref, an empty one, or no title, posts nothing and says what it needs', async () => {
+test('brief with no ref, an empty one, no title, or a title that runs on, posts nothing and says what it needs', async () => {
   const t = terminal()
   const paths = t.seed(META)
   const refused = async (...words: string[]) => {
@@ -96,6 +96,9 @@ test('brief with no ref, an empty one, or no title, posts nothing and says what 
   expect(await refused('Load test results landed', '--ref', ' ')).toBe(NO_REF)
   expect(await refused('--ref', 'docs/load-test.md')).toBe(
     'sitrep: A briefing needs a title: one line naming what landed.\n',
+  )
+  expect(await refused('Load test results landed: linear', '--ref', 'docs/load-test.md')).toBe(
+    "sitrep: A briefing's title names what landed or was found and stops there, with no colon, semicolon or dash to run on from: “Load test results landed: linear” says more. Keep the rest for the chat and the ref.\n",
   )
   expect(t.files.has(paths.log(WRITER))).toBe(false)
 })

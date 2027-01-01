@@ -13,6 +13,7 @@
 import type { ToolSpec } from 'claude-code'
 import {
   checkAsk,
+  checkBriefingIn,
   checkEdit,
   checkFinish,
   checkJoin,
@@ -28,6 +29,7 @@ import {
   closedByLee,
   droppedRecommendation,
   noLongerRecommended,
+  openBriefings,
   editSpokenTo,
   folderKey,
   handsBack,
@@ -98,8 +100,8 @@ const NOT_ATTACHED =
 const UNREADABLE =
   "The attached session's session.json is missing or torn, so its board cannot be read."
 
-const LINE =
-  'One line in plain words, starting with the verb; no internal codes such as P- or D-numbers.'
+const NO_CODES = 'no internal codes such as P- or D-numbers.'
+const LINE = `One line in plain words, starting with the verb; ${NO_CODES}`
 
 const text = (description: string) => ({ type: 'string', description })
 
@@ -128,6 +130,20 @@ const WHERE = text(
   `Where ${USER.name} should look, in words: In Paper: the dashboard file, page "round 1", frames 1–6.`,
 )
 const REF = text('Where your own record of it is: a file, a section, a link.')
+const NEWS = text(
+  `One line in plain words naming what landed or was found, and no more: "Import timings landed", "The main branch can't build"; ${NO_CODES}`,
+)
+const REWORDED = text(
+  `One line in plain words: an ask's or a parked item's starts with the verb, a briefing's names what landed or was found, and no more; ${NO_CODES}`,
+)
+const DETAIL = text('Where its detail is written down: a file, a section, a link.')
+const REF_OF_ANY = text(
+  'Where your own record of it is or, for a briefing, where its detail is written down: a file, a section, a link.',
+)
+const ASKED = {
+  type: 'boolean',
+  description: `True only when ${USER.name} has asked for this finish since the briefing waiting was posted: it then goes through with that untold.`,
+}
 const WANTS_BACK = {
   type: 'string',
   enum: WANTS,
@@ -459,13 +475,30 @@ const editedText = (body: EditBody, before: Session | undefined) => {
   return said.filter(each => each !== undefined).join(' ')
 }
 
+/** What a finish says it did: where the user's asking took it through with briefings still open, which it leaves untold, for Claude to say. */
+const finishedText = (before: Session | undefined) => {
+  const untold = before === undefined ? [] : openBriefings(before).map(briefing => briefing.title)
+  const said = [
+    'Finished.',
+    untold.length === 0
+      ? ''
+      : `It leaves untold ${quotedAnd(untold)}: say so to ${USER.name} in a line.`,
+    'This window stays attached; joining the session again reopens it.',
+  ]
+
+  return said.filter(isFilled).join(' ')
+}
+
 /** How Lee closed an item, as a resolve of it after him says it: a drop ignores a briefing. */
 const closedAs = (item: Item) => {
-  if (item.closedBy !== 'drop') {
-    return 'closed'
+  switch (item.closedBy) {
+    case 'seen':
+      return 'marked seen'
+    case 'drop':
+      return item.type === 'briefing' ? 'ignored' : 'dropped'
+    default:
+      return 'closed'
   }
-
-  return item.type === 'briefing' ? 'ignored' : 'dropped'
 }
 
 /** A resolve of an item Lee closed already, an ask he answered or ignored, a parked item he picked up or dropped, a briefing he was given, marked seen or ignored: nothing to write, and nothing refused. */
@@ -662,7 +695,7 @@ const movedText = (session: Session, destination: Destination, landed: Filed | u
 const move: Tool<'move'> = {
   spec: spec(
     'move',
-    `Move the attached session to another project, when ${USER.name} asks for it to go there: the whole session goes, with its asks, parked items, status and history, and every window holding it follows; never start a new session for this. Name the project as the board names it when it is one there; a name no project has makes a new project.`,
+    `Move the attached session to another project, when ${USER.name} asks for it to go there: the whole session goes, with its asks, briefings, parked items, status and history, and every window holding it follows; never start a new session for this. Name the project as the board names it when it is one there; a name no project has makes a new project.`,
     { project: PROJECT, directory: DIRECTORY },
     ['project'],
   ),
@@ -700,7 +733,7 @@ const move: Tool<'move'> = {
 const board: Tool<'board'> = {
   spec: spec(
     'board',
-    "Read the board back: the status, open asks and the project's parked items, with their ids, to check against what you know and repair.",
+    "Read the board back: the status, open asks and briefings, and the project's parked items, with their ids, to check against what you know and repair.",
   ),
   answer: onSession(async (host, session) => ({ result: await markSeen(host, session) })),
 }
@@ -743,6 +776,16 @@ const TOOLS = [
   ),
   posting(
     spec(
+      'brief',
+      `Post a briefing: news ${USER.name} asked for, such as what a long measurement showed, or would be surprised not to have been told, such as a broken main branch you came across. It is not for work going to plan (a merge, a passing test run, docs brought up to date), nor for an answer in conversation; but what work ${USER.name} set going showed is news, even in the same turn. News that needs ${USER.name} to do or decide something, such as a fix ready to try, goes in an ask alone, never in both. Post it even when the chat has said the same, since you can't know ${USER.name} read it. Keep to one waiting a subject: for more on it, reword it with edit; for something new once it has gone, post a new one. Write the detail down first, and say where in ref: another Claude may be the one to give it. ${USER.opening} may ask for it from the board, which arrives as a message saying what to do and closes it. Resolve it yourself only once ${USER.name} takes it up in the chat instead, an ask takes its news over, or it stops being true. One gone that you didn't close was seen or ignored: reopen it, or post the same news again, only at ${USER.possessive} word. Its title speaks to ${USER.name}, as an ask does: Claude is "Claude", never "I", "me", "my" or "mine".`,
+      { title: NEWS, ref: DETAIL },
+      ['title', 'ref'],
+    ),
+    (session, input) => withId(spokenTo(checkBriefingIn(session, input)), session, random),
+    ({ id }) => `Posted briefing ${id}.`,
+  ),
+  posting(
+    spec(
       'park',
       `Park something raised and put off, to come back to, on the attached session's project: any session of it sees it. A parked item may be dropped by ${USER.name} from the board: one gone that you didn't close was dropped, so leave it, and park it again or reopen it only at ${USER.possessive} word. Its words speak to ${USER.name}, as an ask's do: Claude is "Claude", never "I", "me", "my" or "mine".`,
       { title: text(LINE), where: WHERE, ref: REF },
@@ -755,7 +798,7 @@ const TOOLS = [
   onItem(
     spec(
       'resolve',
-      "Close an item on the board, an ask or a parked item, by its id; a parked item another session of this project parked, with that session's id.",
+      "Close an item on the board, an ask, a briefing or a parked item, by its id; a parked item another session of this project parked, with that session's id.",
       { item: ITEM, session: PARKED_BY, reason: REASON },
       ['item'],
     ),
@@ -766,7 +809,7 @@ const TOOLS = [
   onItem(
     spec(
       'reopen',
-      "Reopen a closed item by its id; a parked item another session of this project parked, with that session's id.",
+      "Reopen a closed item, an ask, a briefing or a parked item, by its id; a parked item another session of this project parked, with that session's id.",
       { item: ITEM, session: PARKED_BY, reason: REASON },
       ['item'],
     ),
@@ -776,19 +819,19 @@ const TOOLS = [
   onItem(
     spec(
       'edit',
-      `Correct an item by its id, giving only the fields to change; a parked item another session of this project parked, with that session's id. An item's one line is its title or its text alike, an ask's or a parked item's. An ask changed to want a yes needs yes; one changed to want a single or multi choice needs options. Its recommended options stay while they are among the options, a single choice keeping one. Editing an ask ${USER.name} commented on, yours to act on, hands it back: it waits on ${USER.name} again; resolve it instead once acted on. Never edit a condition into an ask, such as "once the fix merges": resolve one that waits on other work, saying why, and post it again once it can be done. The words it gives speak to ${USER.name}, as an ask's do.`,
+      `Correct an item, an ask, a briefing or a parked item, by its id, giving only the fields to change; a parked item another session of this project parked, with that session's id. An item's one line is its title or its text alike, whichever it is. A closed briefing takes no edit. An ask changed to want a yes needs yes; one changed to want a single or multi choice needs options. Its recommended options stay while they are among the options, a single choice keeping one. Editing an ask ${USER.name} commented on, yours to act on, hands it back: it waits on ${USER.name} again; resolve it instead once acted on. Never edit a condition into an ask, such as "once the fix merges": resolve one that waits on other work, saying why, and post it again once it can be done. The words it gives speak to ${USER.name}, as an ask's do.`,
       {
         item: ITEM,
         session: PARKED_BY,
         wants: WANTS_BACK,
         yes: YES,
-        title: text(LINE),
+        title: REWORDED,
         where: WHERE,
         options: OPTIONS,
         recommended: textOrLines(`${LEANING} "" clears it.`),
         needs: text(`${NEEDS.description} "" clears it.`),
-        ref: REF,
-        text: text(LINE),
+        ref: REF_OF_ANY,
+        text: REWORDED,
         reason: REASON,
       },
       ['item'],
@@ -799,11 +842,11 @@ const TOOLS = [
   posting(
     spec(
       'finish',
-      "Finish the attached session, when it is complete and nothing is left on it; what it parked stays its project's, and holds no finish back. It leaves the board's views, and its open asks stop counting.",
-      { reason: REASON },
+      `Finish the attached session, when it is complete and nothing is left on it; what it parked stays its project's, and holds no finish back. It leaves the board's views, and its open asks and briefings stop counting. News ${USER.name} asked for or should know, and hasn't taken up, goes in a briefing first, even where ${USER.name} asked for this finish beforehand: it holds the finish back until it is taken up, or ${USER.name} asks again.`,
+      { reason: REASON, asked: ASKED },
     ),
     (session, input) => checkFinish(session, 'claude', input),
-    () => 'Finished. This window stays attached; joining the session again reopens it.',
+    (_, before) => finishedText(before),
     session => session.status.name,
   ),
   project,
