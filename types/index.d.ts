@@ -412,6 +412,8 @@ export type SitrepSummary = {
 export type SitrepBrief = SitrepSummary & {
   parkedItems: SitrepParked[]
   asks: SitrepAsk[]
+  /** None from a load before the pane drew briefings. */
+  briefingItems?: SitrepBriefing[]
 }
 
 /** A parked item of a project's, and the session that parked it, by its id and its name: core's `ProjectParked`. */

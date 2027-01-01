@@ -5,10 +5,11 @@
  */
 import {
   checkDrop,
+  checkBringBack,
   checkFinish,
+  checkPutAway,
   checkSnoozeAsk,
   checkWakeAsk,
-  explainOnItsWay,
   heldSnooze,
   isDeliveredByOld,
   isSessionAsleepAt,
@@ -20,6 +21,7 @@ import {
   type Body,
   type Checked,
   type ProjectKey,
+  type PutAway,
   type Session,
   type SnoozeChoice,
   type WakeSessionBody,
@@ -39,6 +41,7 @@ import type {
   SitrepShowing,
 } from '../types'
 import { beginAnswering, settleAnswering } from './answering'
+import { atOnceAt, refusedWords, type AtOnceReply } from './atonce'
 import { foldAt, lookAround } from './around'
 import { fromTheTop } from './clip'
 import { takeBack } from './deliver'
@@ -49,8 +52,16 @@ import { isCarriedAsShown } from './lists'
 import { changeQueue } from './media'
 import { closeBoard } from './pane'
 import { projectPlace } from './places'
-import { addedId, clearing, queuedOn, queuing, ticking, unqueuing } from './queue'
-import { send, sendExplain } from './send'
+import {
+  addedId,
+  atOnceOnItsWay,
+  clearing,
+  queuedOn,
+  queuing,
+  ticking,
+  unqueuing,
+} from './queue'
+import { send, sendAtOnce } from './send'
 import { versionNow } from './version'
 import { attached, post, serially } from './window'
 
@@ -87,6 +98,10 @@ export type Actions = {
   wake: (at: SitrepItemRef<ProjectKey>) => void
   /** Drops a parked item, as Lee confirmed on its row: off Parked, with nothing sent to Claude. */
   drop: (at: SitrepItemRef<ProjectKey>) => void
+  /** Puts a briefing away, seen or ignored: closed at once, with nothing sent to Claude. */
+  putAway: (at: SitrepItemRef<ProjectKey>, as: PutAway) => void
+  /** Brings back a briefing Lee marked seen or ignored, waiting on him as before. */
+  bringBack: (at: SitrepItemRef<ProjectKey>) => void
 }
 
 /** What a send of Lee's does once claimed: the prompt's mode ends, before its Enter, where the board now reads its item as taking its reply no more (`settleAnswering`), and a board drawn inline closes, as on a phone. */
@@ -226,16 +241,16 @@ const tick = async (
 }
 
 /**
- * Why a press of explain on an ask goes no further, its session read
- * afresh: a reply of Lee's on its way there, his explain among them; or, for
- * another session's ask, the window delivering its inbox runs an older
- * sitrep, which would drop the explain (`isDeliveredOld`).
+ * Why a press of what goes at once (atonce.ts) goes no further, its session
+ * read afresh: a reply of Lee's on its way to the item, one just like it
+ * among them; or, for another session's item, the window delivering its
+ * inbox runs an older sitrep, which would drop it (`isDeliveredOld`).
  */
-const unexplainable = async (host: Host, at: SitrepQueued) => {
+const whyNotAtOnce = async (host: Host, at: AtOnceReply) => {
   const session = await foldedNow(host, at)
   const item = session?.items.get(at.item)
 
-  if (item?.type === 'ask' && (replyOnItsWay(item) ?? explainOnItsWay(item)) !== undefined) {
+  if (item !== undefined && (replyOnItsWay(item) ?? atOnceOnItsWay(item)) !== undefined) {
     return 'onItsWay'
   }
 
@@ -243,55 +258,51 @@ const unexplainable = async (host: Host, at: SitrepQueued) => {
 }
 
 /**
- * Queues an explain where no reply to its ask is queued, in one change, so
- * a reply Lee queued meanwhile is never put out of its place; whether it
- * did. One to another session has that session read, for Ready to send to
- * draw it.
+ * Queues a reply where none to its item is queued, in one change, so one
+ * Lee queued meanwhile is never put out of its place; whether it did. One
+ * to another session has that session read, for Ready to send to draw it.
  */
-const queueExplain = async (host: Host, explain: SitrepQueued) => {
+const queueIfNone = async (host: Host, reply: SitrepQueued) => {
   let isQueued = false
 
   await changeQueue(host, replies => {
-    isQueued = queuedOn(replies, explain.session, explain.item) === undefined
+    isQueued = queuedOn(replies, reply.session, reply.item) === undefined
 
-    return isQueued ? [...replies, explain] : replies
+    return isQueued ? [...replies, reply] : replies
   })
 
   if (isQueued) {
-    await readIfElsewhere(host, explain)
+    await readIfElsewhere(host, reply)
   }
 
   return isQueued
 }
 
 /**
- * Lee's explain of an ask, by its session's id, from the `ui.press` hook,
- * inside his press, as a send is: queued, then sent at once on its own, the
- * rest of Ready to send left queued for his next send (`sendExplain`).
- * Nothing where he has a reply on the ask already, queued or on its way, his
- * explain among them: a second press, or one on a frame drawn before the
- * first went; a toast where the window that would deliver it runs an older
- * sitrep.
+ * Lee's press of what goes at once, his explain of an ask or his Brief me to
+ * a briefing, by its button's key, from the `ui.press` hook, inside his
+ * press, as a send is: queued, then sent on its own, the rest of Ready to
+ * send left queued for his next send (`sendAtOnce`). Nothing where he has a
+ * reply on the item already, queued or on its way, one just like it among
+ * them: a second press, or one on a frame drawn before the first went; a
+ * toast where the window that would deliver it runs an older sitrep.
  */
-export const explainNow = async (
-  host: Host,
-  isDock: boolean,
-  at: Pick<SitrepItemRef, 'session' | 'item'>,
-) => {
-  const explain = await kept(host, { ...at, verdict: 'explain' as const }, 'Not explained')
+export const pressAtOnce = async (host: Host, isDock: boolean, key: string) => {
+  const at = atOnceAt(key)
+  const reply = at && (await kept(host, at, refusedWords(at.verdict)))
 
-  if (explain === undefined) {
+  if (reply === undefined) {
     return
   }
 
-  const why = await unexplainable(host, explain)
+  const why = await whyNotAtOnce(host, reply)
 
   if (why === 'old') {
-    host.ui.toast(`Not explained: ${OLD_WINDOW.after}`)
+    host.ui.toast(`${refusedWords(reply.verdict)}: ${OLD_WINDOW.after}`)
   }
 
-  if (why === undefined && (await queueExplain(host, explain))) {
-    await sendExplain(host, onClaim(host, isDock), explain)
+  if (why === undefined && (await queueIfNone(host, reply))) {
+    await sendAtOnce(host, onClaim(host, isDock), reply)
   }
 }
 
@@ -452,6 +463,21 @@ const drop = async (host: Host, at: SitrepItemRef<ProjectKey>) => {
   await writeLee(host, at, 'Not dropped', session => checkDrop(session, at.item))
 }
 
+/** What opens the toast where a briefing was not put away, by how Lee would have. */
+const NOT_PUT_AWAY: Record<PutAway, string> = { seen: 'Not marked seen', ignore: 'Not ignored' }
+
+/** Lee's Seen it or Ignore of a briefing, checked and written as his drop of a parked item is, with no question first, as he can bring it back. */
+const putAway = async (host: Host, at: SitrepItemRef<ProjectKey>, as: PutAway) => {
+  await changePane(host, () => ({ selected: null }))
+  await writeLee(host, at, NOT_PUT_AWAY[as], session => checkPutAway(session, at.item, as))
+}
+
+/** Lee's bringing back of a briefing he put away, closed in Resolved as it goes, checked and written as his drop is. */
+const bringBack = async (host: Host, at: SitrepItemRef<ProjectKey>) => {
+  await changePane(host, () => ({ selected: null }))
+  await writeLee(host, at, 'Not brought back', session => checkBringBack(session, at.item))
+}
+
 const WAKE: WakeSessionBody = { type: 'wakeSession' }
 
 /**
@@ -513,5 +539,7 @@ export const actionsOf = (host: Host): Actions => {
     snooze: (at, when) => run('snoozing an ask', () => snooze(host, at, when)),
     wake: at => run('waking an ask', () => wake(host, at)),
     drop: at => run('dropping a parked item', () => drop(host, at)),
+    putAway: (at, as) => run('putting a briefing away', () => putAway(host, at, as)),
+    bringBack: at => run('bringing a briefing back', () => bringBack(host, at)),
   }
 }

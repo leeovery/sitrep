@@ -11,9 +11,11 @@
 import type { ElementTable, RenderElement, RenderSurface } from 'claude-code'
 import {
   ago,
+  briefingsWords,
   moreLines,
   shownAdded,
   shownAnswerOf,
+  wakeWords,
   type Item,
   type ReplyFields,
   type Verdict,
@@ -186,9 +188,53 @@ export const context = (d: Drawing, title: string, aside: Aside, summary?: strin
 /** A project none of whose sessions is open, as All projects says it, and its view where it lists none. */
 export const NONE_OPEN = 'no sessions open'
 
-/** How much waits on Lee, as a view's line under the tabs says it. */
-export const waitingWords = (count: number) =>
-  count > 0 ? `${count} waiting on you` : 'nothing waiting on you'
+/** What waits on Lee somewhere, as its views count it: asks, and, apart from them, briefings. */
+export type Waiting = { waiting: number; briefings: number }
+
+/** How much waits on Lee, as a view's line under the tabs says it: its asks, then its briefings where it has any. */
+export const waitingParts = ({ waiting, briefings }: Waiting) => [
+  waiting > 0 ? `${waiting} waiting on you` : 'nothing waiting on you',
+  ...(briefings > 0 ? [briefingsWords(briefings)] : []),
+]
+
+/** What a session's or a project's row says on its right, one after another. */
+export type Right = readonly Tinted[]
+
+/** How much waits on Lee at a row, for its right: its asks in their orange, then its briefings in their colour, each only where there are any. */
+export const waitingRight = ({ waiting, briefings }: Waiting): Right => [
+  ...(waiting > 0 ? [{ text: `${waiting} waiting`, color: C.ask }] : []),
+  ...(briefings > 0 ? [{ text: briefingsWords(briefings), color: C.briefing }] : []),
+]
+
+/** The cells a row's right takes, each of its words a cell after what comes before it. */
+export const rightCells = (right: Right) =>
+  right.reduce((sum, { text }) => sum + 1 + text.length, 0)
+
+/** A row's right, its words a cell apart; none where it says nothing. */
+export const drawRight = ({ els }: Drawing, right: Right) => {
+  const { Box, Text } = els
+
+  return right.length === 0 ? undefined : (
+    <Box flexDirection="row" gap={1} flexShrink={0}>
+      {right.map(({ text, color }) => (
+        <Text color={color}>{text}</Text>
+      ))}
+    </Box>
+  )
+}
+
+/** What a section's heading counts: how many of its items wait on Lee, then, set aside from them, each other count it gives that is not none: `1 waiting · 2 snoozed`, `nothing waiting · 2 left open`. */
+export const countsWords = (
+  waiting: number,
+  ...asides: readonly (readonly [count: number, what: string])[]
+) =>
+  [
+    waiting > 0 ? `${waiting} waiting` : 'nothing waiting',
+    ...asides.filter(([count]) => count > 0).map(([count, what]) => `${count} ${what}`),
+  ].join(' · ')
+
+/** When what Lee snoozed wakes, as its tree says it, worded at the board's now. */
+export const asleepWords = (until: number, now: number) => `snoozed until ${wakeWords(until, now)}`
 
 /** A section's title, a rule to the edge, and its few words at the end. */
 export const heading = (
@@ -319,7 +365,7 @@ export const drawMark = (
   )
 }
 
-/** A line on a tree in a colour of its own, rather than soft. */
+/** Words in a colour of their own: a line on a tree, rather than soft, or a part of a row's right. */
 export type Tinted = { text: string; color: string }
 
 /** A line on a tree opening with a label in a colour of its own, the text after it soft. */
@@ -713,10 +759,10 @@ export const drawRewriteAdded = (d: Drawing, key: string, added: SitrepAdded) =>
 /** A press answered by the `ui.press` hook, inside the press itself, where its calls carry Lee's press; the button's own closure does nothing. */
 export const answeredByTheHook = () => undefined
 
-/** Why a reply in Ready to send stays as a send goes: its item took another answer of Lee's first, or Claude closed it, or Lee dropped it or marked it seen, or, for an explain, holds one on its way already; or its session finished, no reply reaching it; or, for a pick-up, its session or the held one not read. */
+/** Why a reply in Ready to send stays as a send goes: its item took another answer of Lee's first, or Claude closed it, or Lee dropped it or marked it seen, or, for one that goes at once, holds another such on its way already; or its session finished, no reply reaching it; or, for a pick-up, its session or the held one not read. */
 const NOT_SENT: Record<Exclude<HeldBack, 'moved'>, string> = {
   answered: '· not sent: already answered',
-  explaining: '· not sent: an explain is on its way',
+  onItsWay: '· not sent: an explain is on its way',
   resolved: '· not sent: Claude closed it',
   dropped: '· not sent: you dropped it',
   seen: '· not sent: you marked it seen',
@@ -724,14 +770,20 @@ const NOT_SENT: Record<Exclude<HeldBack, 'moved'>, string> = {
   unread: "· not sent: its session can't be read",
 }
 
+/** The same of a Brief me, where a briefing's words are not an ask's or a parked item's. */
+const NOT_BRIEFED: Partial<typeof NOT_SENT> = {
+  onItsWay: '· not sent: a Brief me is on its way',
+  dropped: '· not sent: you ignored it',
+}
+
 /** Why a reply in Ready to send stays as a send goes (`NOT_SENT`); a pick-up's, also that the session that parked its item is filed under another project than this session's, which it names. */
 export const notSent = (
   scene: Scene,
   barred: HeldBack,
-  { session }: Pick<SitrepQueued, 'session'>,
+  { session, verdict }: Pick<SitrepQueued, 'session' | 'verdict'>,
 ) => {
   if (barred !== 'moved') {
-    return NOT_SENT[barred]
+    return (verdict === 'brief' ? NOT_BRIEFED[barred] : undefined) ?? NOT_SENT[barred]
   }
 
   const key = projectOf(scene, session)

@@ -24,6 +24,7 @@ export const C = {
   pulse: '#ff9c7b',
   sessions: '#7aa2f7',
   parked: '#bb9af7',
+  briefing: '#e17eb9',
   ok: '#9ece6a',
   now: '#73daca',
   /** Lines describing the item above them. */
@@ -46,6 +47,7 @@ export const GLYPH = {
   ask: '●',
   /** Filled, as an ask's: on the notch a hollow circle means away. */
   parked: '●',
+  briefing: '●',
   now: '●',
   next: '●',
   home: '⌂',

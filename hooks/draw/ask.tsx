@@ -37,7 +37,6 @@ import {
   standingComment,
   VERDICTS,
   waitsOnLee,
-  wakeWords,
   yesOf,
   type Ask,
   type ProjectKey,
@@ -45,14 +44,17 @@ import {
   type Verdict,
 } from '../../core'
 import type { SitrepItemRef, SitrepQueuedReply } from '../../types'
+import { atOnceKey } from '../atonce'
 import { C, GLYPH } from '../look'
-import { addressed, canReach, itemKey, type AskedAt } from '../places'
+import { canReach, itemKey, type AskedAt } from '../places'
 import { isCarried, queuedOn } from '../queue'
 import { askMark, isPulsing } from '../scene'
 import {
   ANSWERING,
   answeredByTheHook,
   answeringOf,
+  asleepWords,
+  countsWords,
   drawOnItsWay,
   drawQuestion,
   drawQueued,
@@ -96,17 +98,6 @@ const SNOOZE_WORDS: Record<SnoozeChoice, string> = {
 
 /** What opens an ask's question of when to snooze it, in place of its buttons: this, then its address. */
 const snoozeKey = (key: string) => `snooze:${key}`
-
-/**
- * What opens the key of an ask's `? explain`, its address after it. Its
- * press is answered by the `ui.press` hook, inside the press itself, so its
- * submit carries it, as send's does.
- */
-export const EXPLAIN = 'explain:'
-
-/** The ask a press of `? explain` names, by the button's key; none for any other key. */
-export const explainedAt = (element: string) =>
-  element.startsWith(EXPLAIN) ? addressed(element.slice(EXPLAIN.length)) : undefined
 
 /** The ask as the item a reply answers. */
 const refOf = ({ at, ask }: AskedAt): SitrepItemRef<ProjectKey> => ({ ...at, item: ask.id })
@@ -238,7 +229,7 @@ const buttonsFor = (d: Drawing, ask: Ask, standing: Standing, verdict: Verdict, 
       return waitsOnLee(ask) && explainOnItsWay(ask) === undefined
         ? [
             <Button
-              key={`${EXPLAIN}${key}`}
+              key={atOnceKey('explain', key)}
               dimColor
               label="? explain"
               onPress={answeredByTheHook}
@@ -336,7 +327,7 @@ const drawAsleep = (d: Drawing, { at, key }: Standing, until: number) => {
 
   return (
     <Box flexDirection="row" columnGap={1}>
-      <Text color={C.grey}>{`snoozed until ${wakeWords(until, d.scene.now)}`}</Text>
+      <Text color={C.grey}>{asleepWords(until, d.scene.now)}</Text>
       <Button key={`wake:${key}`} plain dimColor label="wake now" onPress={() => d.act.wake(at)} />
     </Box>
   )
@@ -508,24 +499,18 @@ const drawAsk = (d: Drawing, asked: AskedAt, isLast: boolean, isNamed: boolean) 
 /** What Asks lists: how many of its asks wait, and how many are snoozed, whether this session's are among them, and whether each names its session. */
 export type AsksListed = { waiting: number; snoozed: number; isHome: boolean; isNamed: boolean }
 
-/** How many asks wait, how many are snoozed where any are, and how many were left open, their session finished, no reply reaching them: `1 waiting · 2 snoozed`, `nothing waiting · 2 left open`. */
-const countsOf = ({ waiting, snoozed }: AsksListed, left: number) => {
-  const words = waiting > 0 ? `${waiting} waiting` : 'nothing waiting'
-  const asides = [
-    ...(snoozed > 0 ? [`${snoozed} snoozed`] : []),
-    ...(left > 0 ? [`${left} left open`] : []),
-  ]
-
-  return [words, ...asides].join(' · ')
-}
-
-/** Asks' few words: new while one of this session's asks pulses there, else how many wait, sleep, or were left open. */
+/** Asks' few words: new while one of this session's asks pulses there, else how many wait, sleep, or were left open, their session finished, no reply reaching them. */
 const noteOf = (d: Drawing, listing: AsksListed, left: number) => {
   if (listing.isHome && isPulsing(d.scene)) {
     return { note: '✦ new', color: askMark(d.scene).color }
   }
 
-  return { note: countsOf(listing, left), color: C.grey }
+  const { waiting, snoozed } = listing
+
+  return {
+    note: countsWords(waiting, [snoozed, 'snoozed'], [left, 'left open']),
+    color: C.grey,
+  }
 }
 
 /** How many of the asks listed were left open, their session finished, no reply reaching them (`canReach`). */

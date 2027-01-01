@@ -29,6 +29,7 @@ import {
   type Filed,
   type Item,
   type Reply,
+  type Verdict,
   type Voided,
 } from '../../core'
 import type { SitrepAdded, SitrepInFlight, SitrepQueued, SitrepQueuedReply } from '../../types'
@@ -86,6 +87,12 @@ const NOT_DELIVERED: Record<Voided, string> = {
   seen: '· not delivered: you marked it seen',
   finished: '· not delivered: the session was finished',
 }
+
+/** Why a sent reply never went in (`NOT_DELIVERED`); a Brief me's briefing, which he ignores rather than drops, in a briefing's words. */
+const notDelivered = (verdict: Verdict, voided: Voided) =>
+  verdict === 'brief' && voided === 'dropped'
+    ? '· not delivered: you ignored it'
+    : NOT_DELIVERED[voided]
 
 /**
  * What a sent reply Claude has that settled nothing says after when it went
@@ -579,7 +586,7 @@ const drawQueuedEntry = (d: Drawing, entry: Queued) => {
 /** Whether Claude has a sent reply, and since when; one that settled nothing says why. */
 const sentWords = (now: number, sent: Reply) => {
   if (sent.deliveredAt === undefined) {
-    return sent.voided === undefined ? '· on its way' : NOT_DELIVERED[sent.voided]
+    return sent.voided === undefined ? '· on its way' : notDelivered(sent.verdict, sent.voided)
   }
 
   const unsettled = sent.voided === undefined ? '' : UNSETTLED[sent.voided]

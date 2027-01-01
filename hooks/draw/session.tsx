@@ -1,16 +1,18 @@
 /**
  * A session's view: the session's name and summary, its project's a press
- * to its view, what waits on Lee, where it stands and how that changed, what
- * its project put off, its own first, and the asks done with. This
- * session's is the board's home; another's draws the same, its asks
- * answered the same way, and with no window on it, a way to finish it. A
- * finished one says so, and when, and why where its finish says, and, but
- * for this session's, its asks left open offer no reply.
+ * to its view, what waits on Lee, its asks and then its briefings, where it
+ * stands and how that changed, what its project put off, its own first, and
+ * the asks and briefings done with. This session's is the board's home;
+ * another's draws the same, its asks and briefings answered the same way,
+ * and with no window on it, a way to finish it. A finished one says so, and
+ * when, and why where its finish says, and, but for this session's, its asks
+ * left open offer no reply.
  */
 import { snoozedAsks, type Filed, type Session } from '../../core'
 import { agoWords, C, GLYPH } from '../look'
-import { askedOf, parkedAt, projectPlace, takenOffIn, waitingAt } from '../places'
+import { askedOf, briefedAt, parkedAt, projectPlace, takenOffIn, waitingAt } from '../places'
 import { drawAsks } from './ask'
+import { drawBriefings } from './briefing'
 import { drawResolved } from './earlier'
 import { drawFinish } from './finish'
 import { drawHistory } from './history'
@@ -97,6 +99,7 @@ export const drawSessionView = (d: Drawing, filed: Filed): Block[] =>
       isHome: filed.session === d.scene.session,
       isNamed: false,
     }),
+    drawBriefings(d, briefedAt(filed), false),
     [{ key: 'status', element: drawStatus(d, filed) }, ...drawHistory(d, filed.session)],
     drawParked(
       d,

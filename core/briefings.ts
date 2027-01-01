@@ -79,15 +79,15 @@ export const checkBriefing = (input: unknown): Checked<Omit<BriefingBody, 'id'>>
     : ok({ type: 'briefing', title, ref })
 }
 
-/** What an answer of Lee's to a briefing writes: his Brief me, a reply; Seen it; or Ignore, the drop a parked item takes. */
-type BriefingAnswered = Omit<ReplyBody, 'id'> | SeenBody | DropBody
-
-/** The line each of Lee's answers to a briefing writes, by the field that gives it. */
-const ANSWERS: Record<'brief' | 'seen' | 'ignore', (item: string) => BriefingAnswered> = {
-  brief: item => ({ type: 'reply', item, verdict: 'brief' }),
-  seen: item => ({ type: 'seen', item }),
-  ignore: item => ({ type: 'drop', item }),
+/** The line each of Lee's answers to a briefing writes, by the field that gives it: his Brief me, a reply; Seen it; or Ignore, the drop a parked item takes. */
+const ANSWERS = {
+  brief: (item: string): Omit<ReplyBody, 'id'> => ({ type: 'reply', item, verdict: 'brief' }),
+  seen: (item: string): SeenBody => ({ type: 'seen', item }),
+  ignore: (item: string): DropBody => ({ type: 'drop', item }),
 }
+
+/** What an answer of Lee's to a briefing writes. */
+type BriefingAnswered = ReturnType<(typeof ANSWERS)[keyof typeof ANSWERS]>
 
 type Answer = keyof typeof ANSWERS
 
@@ -95,6 +95,9 @@ type Answer = keyof typeof ANSWERS
 const AN_ASKS = ['answer', 'tick', 'explain', 'wants']
 
 const FINISHED = 'This session is finished: its briefings wait on you no more.'
+
+/** Why no briefing of a finished session takes a press on the board, worded to follow "Not brought back: ". */
+const ITS_SESSION_FINISHED = 'its session is finished.'
 
 /** Why a briefing closed takes no answer, by how it closed. */
 const CLOSED: Record<Exclude<BriefingState, 'waiting'>, string> = {
@@ -177,6 +180,47 @@ export const checkBriefingAnswer = (
     : refuse('Your Brief me for that briefing is on its way to Claude already.')
 }
 
+/** Lee's two ways to put a briefing away with no word to Claude: seen, and ignored. */
+export type PutAway = 'seen' | 'ignore'
+
+/** Why a briefing closed is not Lee's to put away from the board, by how it closed, worded to follow "Not marked seen: ". */
+const PUT_AWAY_LATE: Record<Exclude<BriefingState, 'waiting'>, string> = {
+  briefed: 'Claude has your Brief me for it already.',
+  seen: 'you marked it seen already.',
+  ignored: 'you ignored it already.',
+  closed: 'Claude closed it already.',
+}
+
+/**
+ * Lee's Seen it or Ignore of a briefing, from its press on the board, under
+ * the CLI's rules (`checkBriefingAnswer`): none in a finished session, on a
+ * briefing closed, or while his Brief me is on its way to it. Each refusal
+ * is worded as `checkDrop`'s are.
+ */
+export const checkPutAway = (
+  session: Session,
+  id: string,
+  as: PutAway,
+): Checked<SeenBody | DropBody> => {
+  const briefing = session.items.get(id)
+
+  if (briefing?.type !== 'briefing') {
+    return refuse(OFF_THE_BOARD)
+  }
+
+  if (session.finished !== undefined) {
+    return refuse(ITS_SESSION_FINISHED)
+  }
+
+  if (briefing.state !== 'waiting') {
+    return refuse(PUT_AWAY_LATE[briefing.state])
+  }
+
+  return briefing.answerOnItsWay === undefined
+    ? ok(ANSWERS[as](id))
+    : refuse('your Brief me for it is on its way to Claude.')
+}
+
 /** Why a briefing Lee put away neither as seen nor as ignored is not his to bring back, worded to follow "Not brought back: ". */
 const NOT_PUT_AWAY: Record<Exclude<BriefingState, 'seen' | 'ignored'>, string> = {
   waiting: 'it is waiting already.',
@@ -198,7 +242,7 @@ export const checkBringBack = (session: Session, id: string): Checked<ReopenBody
   }
 
   if (session.finished !== undefined) {
-    return refuse('its session is finished.')
+    return refuse(ITS_SESSION_FINISHED)
   }
 
   return briefing.state === 'seen' || briefing.state === 'ignored'

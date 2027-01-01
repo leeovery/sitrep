@@ -1,6 +1,7 @@
 /**
- * The band: one line above the prompt, counts alone, kept to the right,
- * each a way into the board, and the board's own show or hide. Below 64
+ * The band: one line above the prompt, counts alone, kept to the right, this
+ * session's asks, every other's, and every session's briefings, each a way
+ * into the board, and the board's own show or hide. Below 64
  * columns the words drop and the counts stay, and the answering line says
  * Enter alone, to leave the title room. Where the board said it sits
  * inline the hide is a bracketed `✕ close`, wide enough to tap where the
@@ -20,11 +21,12 @@
  * drawing stacked what it found beneath it.
  */
 import type { RenderElement, RenderPropsOf, RenderSurface } from 'claude-code'
+import { briefingsWords } from '../../core'
 import type { SitrepPane } from '../../types'
 import { answeringIn, writtenAs, type Answering, type AnsweringItem } from '../answering'
 import { C, clip, CLOSE, counted, GLYPH } from '../look'
 import { BAND, placementOn } from '../pane'
-import { waitingElsewhere, waitingHere } from '../places'
+import { briefingsEverywhere, waitingElsewhere, waitingHere } from '../places'
 import { queuedOn } from '../queue'
 import { countMark, type Scene } from '../scene'
 import { answeredByTheHook, type Els } from './kit'
@@ -114,6 +116,7 @@ const drawCounts = (els: Els, surface: RenderSurface, width: number, scene: Scen
   const isNarrow = width < NARROW
   const waiting = waitingHere(scene)
   const elsewhere = waitingElsewhere(scene)
+  const briefings = briefingsEverywhere(scene)
   const mark = countMark(scene, waiting)
 
   return (
@@ -144,6 +147,17 @@ const drawCounts = (els: Els, surface: RenderSurface, width: number, scene: Scen
           label={isNarrow ? `+${elsewhere}` : `${elsewhere} elsewhere`}
           onPress={answeredByTheHook}
         />
+      )}
+      {briefings > 0 && (
+        <Box flexDirection="row" gap={1}>
+          <Text color={C.briefing}>{GLYPH.briefing}</Text>
+          <Button
+            key={BAND.briefings}
+            plain
+            label={isNarrow ? `${briefings}` : briefingsWords(briefings)}
+            onPress={answeredByTheHook}
+          />
+        </Box>
       )}
       <Button key={BAND.board} {...boardButton(pane, surface)} onPress={answeredByTheHook} />
     </Box>

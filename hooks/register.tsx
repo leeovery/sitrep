@@ -33,9 +33,10 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, HookFailure, Register } from 'claude-code'
 import { SNOOZE_DEFAULTS } from '../core'
-import { actionsOf, explainNow, sendReady, wakeByLeesPrompt, wakeByTurnEnd } from './actions'
+import { actionsOf, pressAtOnce, sendReady, wakeByLeesPrompt, wakeByTurnEnd } from './actions'
 import { captured, heardSurvey } from './answering'
 import { lookAround, lookEvery } from './around'
+import { AT_ONCE_KEYS } from './atonce'
 import { keptHeld, keptOthers, keptProjects } from './board'
 import { clipOf, heardRows, revealFocus, scrollList } from './clip'
 import {
@@ -69,7 +70,6 @@ import {
   throughCall,
 } from './doing'
 import { BAND_ROWS, bandLast, besideBand, drawBand } from './draw/band'
-import { EXPLAIN, explainedAt } from './draw/ask'
 import { drawPane } from './draw/board'
 import { SEND, SEND_NOW } from './draw/ready'
 import { drawToolResult, drawToolRow, toolLine } from './draw/tool-row'
@@ -671,13 +671,10 @@ export const register: Register = on => {
     return { element: e.element }
   }).catch(pressFailed)
 
-  on('ui.press', { plugin: 'sitrep', element: new RegExp(`^${EXPLAIN}`) }, async ($, e) => {
+  on('ui.press', { plugin: 'sitrep', element: AT_ONCE_KEYS }, async ($, e) => {
     const { host, isDock } = await pressedOn($, e.surface)
-    const at = explainedAt(e.element)
 
-    if (at !== undefined) {
-      await explainNow(host, isDock, at).catch(logFailure(host, 'explaining an ask'))
-    }
+    await pressAtOnce(host, isDock, e.element).catch(logFailure(host, 'sending at once'))
 
     return { element: e.element }
   }).catch(pressFailed)

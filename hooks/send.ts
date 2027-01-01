@@ -20,6 +20,7 @@
  */
 import { boardMessage } from '../core'
 import type { SitrepQueued } from '../types'
+import { goneWords, nowhereWords, type AtOnceReply } from './atonce'
 import { deliver, sendHeld, STILL_THERE } from './deliver'
 import type { Host } from './host'
 import { sendLetters, type Went } from './letters'
@@ -60,12 +61,12 @@ type Here =
 /** Why a send leaves a reply whose item takes it no more: answered, or closed by Claude, by Lee's drop or as seen. */
 const BARRED: readonly LeftOut[] = ['answered', 'resolved', 'dropped', 'seen']
 
-/** Why a send carried nothing at all, by why it left the replies it held: their items changed, or answered or closed, or holding Lee's explain on its way already, or their sessions finished, no reply reaching them, or filed under another project, or not read, or several of these. */
+/** Why a send carried nothing at all, by why it left the replies it held: their items changed, or answered or closed, or holding Lee's explain or Brief me on its way already, or their sessions finished, no reply reaching them, or filed under another project, or not read, or several of these. */
 const nothingSent = (left: readonly LeftOut[]) => {
   const why = [
     left.includes('changed') && 'have changed since',
     left.some(each => BARRED.includes(each)) && 'are answered or closed already',
-    left.includes('explaining') && 'have an explain on its way already',
+    left.includes('onItsWay') && 'have an explain or a Brief me on its way already',
     left.includes('finished') && 'are in finished sessions',
     left.includes('moved') && 'are in another project now',
     left.includes('unread') && "are in sessions that can't be read",
@@ -185,72 +186,53 @@ export const send = async (host: Host, claimed: () => Promise<void>) => {
   }
 }
 
-/** Why an explain went nowhere, after "Not explained: ": the held session's message behind the inbox's, or why the send left it. */
-const UNEXPLAINED: Record<LeftOut | 'behind', string> = {
-  behind: 'replies from another session are going in first. Press explain again once they are in.',
-  changed: 'that ask is no longer on the board.',
-  answered: 'that ask is answered already.',
-  resolved: 'Claude closed that ask.',
-  dropped: 'that ask is closed.',
-  seen: 'that ask is closed.',
-  explaining: 'an explain is on its way to it already.',
-  finished: 'its session is finished.',
-  moved: 'its session is in another project now.',
-  unread: "its session can't be read.",
-}
-
-/** Why a send of an explain alone sent nothing (`UNEXPLAINED`); a session that could not be read, as an ask no longer there. */
-const unexplained = ({ here, left }: Sent) =>
+/** Why a send of a reply that goes at once sent nothing: the held session's message behind the inbox's, or why the send left it; one whose session could not be read, as on an item no longer there. */
+const whyNowhere = ({ here, left }: Sent) =>
   here.is === 'behindInbox' ? 'behind' : (left[0] ?? 'changed')
 
 /**
- * Takes an explain a send left out of the queue, and says whether it was
- * there to take: not where a send in flight carries it, a press racing this
- * one sent it already, or another reply to its ask took its place.
+ * Takes a reply a send left out of the queue, and says whether it was there
+ * to take: not where a send in flight carries it, a press racing this one
+ * sent it already, or another reply to its item took its place.
  */
-const unqueueLeft = async (host: Host, explain: SitrepQueued) => {
+const unqueueLeft = async (host: Host, reply: SitrepQueued) => {
   const flights = await host.state.inFlight.read()
   let isLeft = false
 
   await changeQueue(host, replies => {
-    isLeft =
-      replies.some(queued => isReply(queued, explain)) && !isCarried(flights, explain)
+    isLeft = replies.some(queued => isReply(queued, reply)) && !isCarried(flights, reply)
 
-    return isLeft ? unqueuing(replies, explain.session, explain.item) : replies
+    return isLeft ? unqueuing(replies, reply.session, reply.item) : replies
   })
 
   return isLeft
 }
 
 /**
- * Sends Lee's explain, queued, at once and on its own, the rest of Ready to
- * send left queued; one into another session's inbox pushes nothing this
- * window holds. One that went nowhere leaves the queue too, a toast
- * saying why: an explain is pressed again, never left to wait in Ready to
- * send. Behind the inbox's message it claims nothing, as any send.
+ * Sends a reply of Lee's that goes at once (atonce.ts), queued, on its own,
+ * the rest of Ready to send left queued; one into another session's inbox
+ * pushes nothing this window holds. One that went nowhere leaves the queue
+ * too, a toast saying why: it is pressed again, never left to wait in Ready
+ * to send. Behind the inbox's message it claims nothing, as any send.
  */
-export const sendExplain = async (
+export const sendAtOnce = async (
   host: Host,
   claimed: () => Promise<void>,
-  explain: SitrepQueued,
+  reply: AtOnceReply,
 ) => {
-  const sent = await sendPicked(
-    host,
-    claimed,
-    sendingOnly(explain),
-    explain.session === attached()?.session,
-  )
+  const isForHeld = reply.session === attached()?.session
+  const sent = await sendPicked(host, claimed, sendingOnly(reply), isForHeld)
   const [went] = sent.went
 
   if (went !== undefined) {
-    host.ui.toast(`Explain sent to ${went.name}: Claude explains it in that session's window.`)
+    host.ui.toast(goneWords(reply.verdict, went.name))
   }
 
   if (isSent(sent)) {
     return
   }
 
-  if (await unqueueLeft(host, explain)) {
-    host.ui.toast(`Not explained: ${UNEXPLAINED[unexplained(sent)]}`)
+  if (await unqueueLeft(host, reply)) {
+    host.ui.toast(nowhereWords(reply.verdict, whyNowhere(sent)))
   }
 }
