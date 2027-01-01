@@ -22,6 +22,7 @@ import { drawBriefings } from './briefing'
 import {
   drawRight,
   heading,
+  HOME_CELLS,
   NONE_OPEN,
   rightCells,
   spaced,
@@ -48,9 +49,6 @@ type SessionRow = { key: string; isClosed: boolean; right: Right }
 
 /** The fewest cells a session's name leaves for what follows it on its row: the home mark, and an old session's `finished 1d`. */
 const ROW_LEAST = 14
-
-/** The cells of the home mark after a session's name, and the one before it. */
-const HOME_CELLS = 2
 
 /** A session's name, cut short to leave the home mark and the row's right their cells. */
 const nameOf = (d: Drawing, { name }: SessionSummary, right: Right) =>

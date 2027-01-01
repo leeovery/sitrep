@@ -19,7 +19,7 @@ import { resolvedList } from '../lists'
 import { C, GLYPH } from '../look'
 import { itemKey } from '../places'
 import { resolvedEarlier } from '../scene'
-import { drawRow, heading, seeRef, shown, type Block, type Drawing, type Ending } from './kit'
+import { drawRow, heading, seeRef, shown, type Block, type Drawing } from './kit'
 import { drawPast } from './past'
 
 const MARK = { glyph: GLYPH.closed, color: C.ok }
@@ -53,8 +53,8 @@ const BRIEFED: Record<Exclude<BriefingState, 'waiting'>, string> = {
 }
 
 /** What a closed item's row says after its title: how a briefing closed; of an ask, nothing. */
-const endingOf = (item: Closed): Ending | undefined =>
-  item.type === 'briefing' && item.state !== 'waiting' ? { how: BRIEFED[item.state] } : undefined
+const endingOf = (item: Closed): string | undefined =>
+  item.type === 'briefing' && item.state !== 'waiting' ? BRIEFED[item.state] : undefined
 
 /** What a closed item opens to: how an ask closed; Claude's reason for closing a briefing, and where its detail is written down. */
 const detailOf = (item: Closed) =>

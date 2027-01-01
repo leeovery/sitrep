@@ -207,14 +207,22 @@ const waitingParts = ({ waiting, briefings }: Waiting, onYou: string) => {
 const asideCells = (parts: readonly string[]) =>
   1 + LEAD_START + parts.join(PARTS_APART).length
 
-/** The line under the header of a view of several sessions, its title and what waits on Lee there: short of room, in fewer words, then the title cut, so a count is the last thing to go. */
+/** The line under the header of a view of several sessions, its title and what waits on Lee there: short of room for its counts, in fewer words, then the title cut, so a count is the last thing to go; with nothing to count, cut as any aside is. */
 export const waitingContext = (d: Drawing, title: string, waits: Waiting) => {
   const whole = waitingParts(waits, ' on you')
   const isRoomy = title.length + asideCells(whole) <= d.width
-  const parts = isRoomy ? whole : waitingParts(waits, '')
+
+  if (isRoomy || waits.waiting + waits.briefings === 0) {
+    return context(d, title, { parts: whole })
+  }
+
+  const parts = waitingParts(waits, '')
 
   return context(d, clip(title, d.width - asideCells(parts)), { parts })
 }
+
+/** The cells of the home mark after a session's name, and the one before it. */
+export const HOME_CELLS = 1 + GLYPH.home.length
 
 /** What a session's or a project's row says on its right, one after another. */
 export type Right = readonly Tinted[]
@@ -256,10 +264,7 @@ export const countsWords = (
 /** When what Lee snoozed wakes, as its tree says it, worded at the board's now. */
 export const asleepWords = (until: number, now: number) => `snoozed until ${wakeWords(until, now)}`
 
-/** The fewest cells of a heading's rule. */
-const RULE_LEAST = 2
-
-/** A section's title, a rule to the edge, and its few words at the end, cut short where the row has no room for the whole of them. */
+/** A section's title, a rule to the edge, and its few words at the end: short of room, with no rule, and only then the words cut short. */
 export const heading = (
   { els, width }: Drawing,
   label: string,
@@ -268,16 +273,16 @@ export const heading = (
   noteColor: string = C.grey,
 ) => {
   const { Box, Text } = els
-  const room = width - label.length - 2
-  const words = clip(note, room - RULE_LEAST)
-  const fill = Math.max(RULE_LEAST, room - words.length)
+  const words = clip(note, width - label.length - 1)
+  // A cell each side of the rule.
+  const fill = width - label.length - words.length - 2
 
   return (
     <Box flexDirection="row" gap={1}>
       <Text color={color} bold>
         {label}
       </Text>
-      <Text color={C.rule}>{'─'.repeat(fill)}</Text>
+      {fill > 0 && <Text color={C.rule}>{'─'.repeat(fill)}</Text>}
       <Text color={noteColor}>{words}</Text>
     </Box>
   )
@@ -313,35 +318,19 @@ export const marked = (
 /** What a title's line gives up to the row around it: the glyph before it and the age after. */
 const TITLE_GUTTER = 8
 
-/** What a row says after its title of how its item ended, and by which session, where it says so. */
-export type Ending = { how: string; by?: string }
-
-/** The fewest cells of a session's name cut short that still tell it. */
-const BY_LEAST = 5
-
-/** An ending in `room` cells: how it ended always whole, and by which session in what that leaves, cut short, or not said where it would tell nothing. */
-const endingWords = ({ how, by = '' }: Ending, room: number) => {
-  const left = room - `${how} by `.length
-
-  return by === '' || left < Math.min(BY_LEAST, by.length) ? how : `${how} by ${clip(by, left)}`
-}
-
-/** A closed row's title and how its item ended, on one line of `width`: the title is cut to keep how it ended whole, and never for a session's name. */
-const endedLine = (title: string, ending: Ending, width: number) => {
-  const words = `${PARTS_APART}${endingWords(ending, width - title.length - PARTS_APART.length)}`
+/** A closed row's title and how its item ended, on one line of `width`: the title is cut to keep how it ended whole. */
+const endedLine = (title: string, ending: string, width: number) => {
+  const words = `${PARTS_APART}${ending}`
 
   return `${clip(title, width - words.length)}${words}`
 }
 
 /** An item's title, and how it ended where its row says so, as the lines it is drawn on: cut to one, or opened, the whole of it. */
-export const titleLines = (d: Drawing, title: string, isOpen: boolean, ending?: Ending) => {
+export const titleLines = (d: Drawing, title: string, isOpen: boolean, ending?: string) => {
   const width = d.width - TITLE_GUTTER
 
   if (isOpen) {
-    return wrapped(
-      [title, ...(ending === undefined ? [] : [endingWords(ending, Infinity)])].join(PARTS_APART),
-      width,
-    )
+    return wrapped(ending === undefined ? title : `${title}${PARTS_APART}${ending}`, width)
   }
 
   return [ending === undefined ? clip(title, width) : endedLine(title, ending, width)]
@@ -517,7 +506,7 @@ export type Row = {
   mark: Mark
   title: string
   /** How its item ended, where the row says so after its title. */
-  ending?: Ending
+  ending?: string
   /** When it happened, as the age on the right says. */
   at: number
   isOpen: boolean

@@ -9,7 +9,7 @@ import { expect, test, tier } from './kit'
 import { keptProjects, type KeptProject } from '../hooks/board'
 import { C } from '../hooks/look'
 import { projectPlace } from '../hooks/places'
-import { ELSEWHERE, HELD, heldItem, HOUR, LEDGER, MIN, PROJECT, SHIFTS, T0 } from './data'
+import { ELSEWHERE, HELD, heldItem, HOUR, keyed, LEDGER, MIN, PROJECT, SHIFTS, T0 } from './data'
 import { glyphColors, rowsOf } from './drawn'
 import {
   briefing,
@@ -20,6 +20,7 @@ import {
   park,
   reply,
   resolve,
+  snooze,
   snoozeSession,
   yesAsk,
   type Line,
@@ -300,6 +301,48 @@ test("the band has one count of briefings over every session, this one's among t
   expect(await bandRow({}, 100), 'none waiting').toEqual(['● 0 asks  hide board'])
 })
 
+/** What the band's row takes of its width, by how the board's own button reads: every count at two digits, and replies come in. */
+const BANDS = {
+  '▸ show board': { isOpen: false },
+  'hide board': { isOpen: true },
+  '[ ✕ close ]': { isOpen: true, placement: { terminal: 'inline' } },
+} as const
+
+/** `count` asks or briefings, each its own line. */
+const several = (count: number, line: (id: string) => Line[1]) =>
+  Array.from({ length: count }, (_, i): Line => [T0, line(`m${i}`)])
+
+for (const [button, shownAs] of Object.entries(BANDS)) {
+  for (const count of [1, 12]) {
+    test(`the band keeps to its row from 50 to 100 across, ${button} at its end, ${count} of everything and ${count} come in: its words where they fit, else each count alone`, async () => {
+      const desk: Desk = {
+        lines: [
+          ...several(count, id => yesAsk(id, 'Review it')),
+          ...several(count, id => briefing(`b${id}`, LANDED)),
+        ],
+        around: [ledger(...several(count, id => yesAsk(id, 'Pick one')))],
+        flash: count,
+        pane: shownAs,
+      }
+      const [words = ''] = await bandRow(desk, 100)
+      const some = count === 1 ? ['reply', 'ask', 'briefing'] : ['replies', 'asks', 'briefings']
+      const [reply, ask, landed] = some
+
+      expect(words).toBe(
+        `✦ ${count} ${reply} from the board  ● ${count} ${ask}  ${count} elsewhere  ● ${count} ${landed}  ${button}`,
+      )
+
+      for (let columns = 50; columns <= 100; columns += 1) {
+        expect(await bandRow(desk, columns), `${columns} across`).toEqual([
+          columns >= words.length
+            ? words
+            : `✦ ${count}  ● ${count}  +${count}  ● ${count}  ${button}`,
+        ])
+      }
+    })
+  }
+}
+
 test('Resolved lists closed briefings with the closed asks, the newest closed first, each saying how it closed', async () => {
   const closing = (at: number, id: string, title: string, ...lines: Line[1][]): Line[] => [
     [T0, briefing(id, title, REF)],
@@ -442,25 +485,19 @@ for (const cells of PHONE) {
     expect(await ui.find({ key: 'tab:all' })).toBeDefined()
   })
 
-  test(`${cells} across, a closed row cuts its title and keeps how it ended whole, in Resolved and in Parked; opened, it has the whole of both`, async () => {
+  test(`${cells} across, a closed row cuts its title and keeps how it ended whole, in Resolved; opened, it has the whole of both`, async () => {
     const title = 'The export no longer times out on the biggest ledgers'
     const closed: Line[] = [
       [T0, briefing('b1', title, REF)],
       [T0 + MIN, markSeen('b1')],
       [T0, briefing('b2', title, REF)],
       [T0 + MIN, resolve('b2')],
-      [T0, park('p1', title)],
-      [T0 + MIN, drop('p1')],
     ]
-    const shownAll = {
-      [`resolved:${HELD.id}`]: 'all',
-      [`pickedup:${HELD.id}`]: 'all',
-      [`pickedup:project:${PROJECT.key}`]: 'all',
-    } as const
+    const shownAll = { [`resolved:${HELD.id}`]: 'all' } as const
     const ui = onPhone({ lines: closed, pane: { shown: shownAll } }, cells)
     const rows = rowsOf(await ui.find({ type: 'Box' }), cells)
 
-    for (const how of ['seen', 'resolved by Claude', 'dropped by you']) {
+    for (const how of ['seen', 'resolved by Claude']) {
       expect(
         rows.filter(row => row.includes(`… · ${how}  `)),
         how,
@@ -491,22 +528,54 @@ for (const cells of PHONE) {
   })
 }
 
-test('a parked item picked up by a session: its name is cut, then left out, before the title is', async () => {
-  const title = 'Tidy the old fixtures, every one of them'
-  const lines: Line[] = [
-    [T0, park('p1', title)],
-    [T0, reply('r1', 'p1', 'pickup', { to: HELD.id })],
-    [T0 + MIN, delivered('r1')],
-  ]
-  const shownAll = {
-    [`pickedup:${HELD.id}`]: 'all',
-    [`pickedup:project:${PROJECT.key}`]: 'all',
-  } as const
+test('with no briefing anywhere the tabs are drawn as they were: every label kept, however short this session’s is cut', async () => {
   const row = async (cells: number) =>
-    rowsOf(await onPhone({ lines, pane: { shown: shownAll } }, cells).find({ type: 'Box' }), cells)
-      .find(each => each.includes('picked up') && each.includes('●')) ?? ''
+    rowsOf(
+      await onPhone({ lines: [[T0, yesAsk('k1', 'Review round 1')]] }, cells).find({ type: 'Box' }),
+      cells,
+    )[0]
 
-  expect(await row(100)).toContain(`${title} · picked up by Help desk redesign`)
-  expect(await row(80)).toContain(`${title} · picked up by Help desk red… `)
-  expect(await row(46)).toMatch(/Tidy the old fixtures.*… · picked up {2}/)
+  expect(await row(46)).toBe('  ⌂ Help des… 1  ≡ All projects 1 [ ✕ close ]')
+  expect(await row(40)).toBe('  ⌂ He… 1  ≡ All projects 1 [ ✕ close ]')
+})
+
+test('a top line with nothing to count keeps the whole of its title, its words cut short; one with asks alone keeps their count', async () => {
+  const winter = keyed('shift-schedules-for-winter')
+  const line = async (waiting: number) => {
+    const ui = onPhone(
+      {
+        around: [
+          {
+            meta: { ...SHIFTS, id: 'sr-0w1nt3', project: winter },
+            project: winter,
+            lines: several(waiting, id => yesAsk(id, 'Sign the rota')),
+            seenAt: NOW,
+          },
+        ],
+        pane: { place: projectPlace(winter) },
+      },
+      34,
+    )
+
+    return rowsOf(await ui.find({ key: 'block:context' }), 34)
+  }
+
+  expect(await line(0)).toContain('Shift-schedules-for-winter · no…')
+  expect(await line(12)).toContain('Shift-schedules-fo… · 12 waiting')
+})
+
+test('a heading short of room gives up its rule before its words', async () => {
+  const note = async (cells: number) => {
+    const lines: Line[] = [
+      [T0, yesAsk('k1', 'Review round 1')],
+      [T0, snooze('k1', NOW + HOUR)],
+    ]
+    const ui = onPhone({ lines }, cells)
+
+    return rowsOf(await ui.find({ key: 'block:asks' }), cells)[1]
+  }
+
+  expect(await note(37)).toBe('ASKS ── nothing waiting · 1 snoozed')
+  expect(await note(36)).toBe('ASKS ─ nothing waiting · 1 snoozed')
+  expect(await note(34)).toBe('ASKS nothing waiting · 1 snoozed')
 })

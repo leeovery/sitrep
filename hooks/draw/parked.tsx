@@ -30,7 +30,6 @@ import {
   shown,
   type Block,
   type Drawing,
-  type Ending,
 } from './kit'
 import { drawPast } from './past'
 
@@ -172,14 +171,14 @@ const drawItem = (d: Drawing, entry: ParkedAt, own: string | undefined) => {
 const TAKEN_MARK = { glyph: GLYPH.closed, color: C.ok }
 
 /** How an item left Parked, by the session a pick-up went to where that is known. */
-const howTaken = ({ parked, pickedUpBy }: TakenAt): Ending => {
+const howTaken = ({ parked, pickedUpBy }: TakenAt) => {
   switch (parked.state) {
     case 'closed':
-      return { how: 'closed by Claude' }
+      return 'closed by Claude'
     case 'dropped':
-      return { how: 'dropped by you' }
+      return 'dropped by you'
     default:
-      return { how: 'picked up', by: pickedUpBy }
+      return pickedUpBy === undefined ? 'picked up' : `picked up by ${pickedUpBy}`
   }
 }
 
@@ -215,8 +214,7 @@ const drawTaken = (d: Drawing, entry: TakenAt, own: string | undefined): Block =
     element: drawRow(d, {
       key: row,
       mark: TAKEN_MARK,
-      title: titled(entry, parked.title, own),
-      ending: howTaken(entry),
+      title: titled(entry, `${parked.title} · ${howTaken(entry)}`, own),
       at: parked.closedAt ?? parked.at,
       isOpen,
       press: { key, onPress: () => d.act.select(key) },

@@ -14,6 +14,7 @@ import { everyProject, hereFirst, projectPlace } from '../places'
 import {
   drawRight,
   heading,
+  HOME_CELLS,
   NONE_OPEN,
   rightCells,
   spaced,
@@ -35,7 +36,7 @@ const drawSession = (d: Drawing, project: ProjectKey, session: SessionSummary) =
   const { Box, Text, Button } = d.els
   const isHere = session.id === d.scene.session.id
   const right = waitingRight(session)
-  const room = d.width - TREE_CELLS - rightCells(right) - (isHere ? 1 + GLYPH.home.length : 0)
+  const room = d.width - TREE_CELLS - rightCells(right) - (isHere ? HOME_CELLS : 0)
 
   return (
     <Box key={`allsess:${session.id}`} flexDirection="row" gap={1}>

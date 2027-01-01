@@ -366,14 +366,14 @@ test("the project's view shown names each item's session, picked up by the sessi
   }
 })
 
-test('at the narrowest width a test draws, a row of the past keeps to its line, its title cut short before how it ended and its age', async () => {
+test('at the narrowest width a test draws, a row of the past keeps to its line, its words cut short before its age', async () => {
   const ui = projectDrawn({ shown: { [PICKED_UP]: 'latest' } }, { ...DOCKED, bodyColumns: 42 })
   const rows = (prefix: string) => rowsUnder(ui, prefix, 40)
 
   expect(await rows('taken:')).toEqual([
-    ['● Themes: Pick the ac… · picked up   52m'],
-    ['● Invoice ledger: Exp… · picked up   53m'],
-    ['● Help desk redesign:… · picked up   55m'],
+    ['● Themes: Pick the accent · picke…   52m'],
+    ['● Invoice ledger: Export as CSV ·…   53m'],
+    ['● Help desk redesign: Tidy the fi…   55m'],
   ])
 })
 

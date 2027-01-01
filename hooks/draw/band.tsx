@@ -1,9 +1,9 @@
 /**
  * The band: one line above the prompt, counts alone, kept to the right, this
  * session's asks, every other's, and every session's briefings, each a way
- * into the board, and the board's own show or hide. Below 64
- * columns the words drop and the counts stay, and the answering line says
- * Enter alone, to leave the title room. Where the board said it sits
+ * into the board, and the board's own show or hide. Below 64 columns, or
+ * where the row has no room for them, the words drop and the counts stay;
+ * and below 64 the answering line says Enter alone, to leave the title room. Where the board said it sits
  * inline the hide is a bracketed `✕ close`, wide enough to tap where the
  * frame's own ✕ is one cell. For a few seconds after the window takes in
  * replies sent from another session's board, it says so.
@@ -34,7 +34,7 @@ import { answeredByTheHook, type Els } from './kit'
 /** The band's own rows: one line. */
 export const BAND_ROWS = 1
 
-/** Narrower than this, the band keeps its counts and drops their words, and the answering line its "Your next". */
+/** Narrower than this, the band keeps its counts and drops their words, as it does wherever they would run past its edge, and the answering line its "Your next". */
 const NARROW = 64
 
 /** What the next Enter does, by what Lee is writing: an answer where it closes the ask. */
@@ -109,24 +109,66 @@ const drawAnswering = (els: Els, width: number, standing: Answering, scene: Scen
   )
 }
 
+/** What the band counts. */
+type Counts = { flash: number; waiting: number; elsewhere: number; briefings: number }
+
+/** What the band says of each count, in words, or narrow, its number alone; nothing of one it leaves out, having none. */
+const labelsOf = ({ flash, waiting, elsewhere, briefings }: Counts, isNarrow: boolean) => ({
+  flash:
+    flash > 0
+      ? isNarrow
+        ? `${flash}`
+        : `${counted(flash, 'reply', 'replies')} from the board`
+      : undefined,
+  asks: isNarrow ? `${waiting}` : counted(waiting, 'ask', 'asks'),
+  elsewhere: elsewhere > 0 ? (isNarrow ? `+${elsewhere}` : `${elsewhere} elsewhere`) : undefined,
+  briefings: briefings > 0 ? (isNarrow ? `${briefings}` : briefingsWords(briefings)) : undefined,
+})
+
+type Labels = ReturnType<typeof labelsOf>
+
+type BoardButton = ReturnType<typeof boardButton>
+
+/** The cells between one part of the band and the next. */
+const PARTS_GAP = 2
+
+/** The cells a mark takes before its count, and the one after it. */
+const MARK_CELLS = 2
+
+/** The cells the band's row takes: its counts, each but elsewhere's after its mark, and the board's own button, bracketed where it is not plain. */
+const rowCells = ({ flash, asks, elsewhere, briefings }: Labels, button: BoardButton) => {
+  const marked = [flash, asks, briefings].map(label => label && MARK_CELLS + label.length)
+  const parts = [
+    ...marked,
+    elsewhere?.length,
+    'plain' in button ? button.label.length : `[ ${button.label} ]`.length,
+  ].filter(cells => typeof cells === 'number')
+
+  return parts.reduce((sum, cells) => sum + cells, PARTS_GAP * (parts.length - 1))
+}
+
 /** The counts, each a way into the board, and the board's own show or hide. */
 const drawCounts = (els: Els, surface: RenderSurface, width: number, scene: Scene) => {
   const { Box, Text, Button } = els
-  const { pane, flash } = scene
-  const isNarrow = width < NARROW
   const waiting = waitingHere(scene)
-  const elsewhere = waitingElsewhere(scene)
-  const briefings = briefingsEverywhere(scene)
+  const counts = {
+    flash: scene.flash,
+    waiting,
+    elsewhere: waitingElsewhere(scene),
+    briefings: briefingsEverywhere(scene),
+  }
+  const button = boardButton(scene.pane, surface)
+  const words = labelsOf(counts, false)
+  const isNarrow = width < NARROW || rowCells(words, button) > width
+  const labels = isNarrow ? labelsOf(counts, true) : words
   const mark = countMark(scene, waiting)
 
   return (
-    <Box flexDirection="row" justifyContent="flex-end" columnGap={2} width={width}>
-      {flash > 0 && (
+    <Box flexDirection="row" justifyContent="flex-end" columnGap={PARTS_GAP} width={width}>
+      {labels.flash !== undefined && (
         <Box flexDirection="row" gap={1}>
           <Text color={C.ok}>{GLYPH.news}</Text>
-          <Text>
-            {isNarrow ? `${flash}` : `${counted(flash, 'reply', 'replies')} from the board`}
-          </Text>
+          <Text>{labels.flash}</Text>
         </Box>
       )}
       <Box flexDirection="row" gap={1}>
@@ -135,31 +177,31 @@ const drawCounts = (els: Els, surface: RenderSurface, width: number, scene: Scen
           key={BAND.asks}
           plain
           dimColor={waiting === 0}
-          label={isNarrow ? `${waiting}` : counted(waiting, 'ask', 'asks')}
+          label={labels.asks}
           onPress={answeredByTheHook}
         />
       </Box>
-      {elsewhere > 0 && (
+      {labels.elsewhere !== undefined && (
         <Button
           key={BAND.elsewhere}
           plain
           dimColor
-          label={isNarrow ? `+${elsewhere}` : `${elsewhere} elsewhere`}
+          label={labels.elsewhere}
           onPress={answeredByTheHook}
         />
       )}
-      {briefings > 0 && (
+      {labels.briefings !== undefined && (
         <Box flexDirection="row" gap={1}>
           <Text color={C.briefing}>{GLYPH.briefing}</Text>
           <Button
             key={BAND.briefings}
             plain
-            label={isNarrow ? `${briefings}` : briefingsWords(briefings)}
+            label={labels.briefings}
             onPress={answeredByTheHook}
           />
         </Box>
       )}
-      <Button key={BAND.board} {...boardButton(pane, surface)} onPress={answeredByTheHook} />
+      <Button key={BAND.board} {...button} onPress={answeredByTheHook} />
     </Box>
   )
 }

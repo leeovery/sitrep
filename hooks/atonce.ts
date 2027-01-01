@@ -8,7 +8,7 @@
  * rests there. This file says which go so, how their presses are keyed, and
  * the words of each; what each does to its item is core's to say.
  */
-import type { Verdict } from '../core'
+import { BRIEFING_TAKES_NONE, type Verdict } from '../core'
 import type { SitrepItemRef, SitrepQueuedReply } from '../types'
 import { addressed } from './places'
 import type { Left, LeftOut } from './queue'
@@ -67,14 +67,18 @@ const WORDS: Record<AtOnce, Words> = {
       behind:
         'replies from another session are going in first. Press Brief me again once they are in.',
       changed: 'that briefing is no longer on the board.',
-      answered: 'Claude has your Brief me for it already.',
-      resolved: 'Claude closed that briefing.',
-      dropped: 'you ignored that briefing.',
-      seen: 'you marked that briefing seen.',
-      onItsWay: 'your Brief me is on its way to it already.',
+      answered: BRIEFING_TAKES_NONE.briefed.after,
+      resolved: BRIEFING_TAKES_NONE.closed.after,
+      dropped: BRIEFING_TAKES_NONE.ignored.after,
+      seen: BRIEFING_TAKES_NONE.seen.after,
+      onItsWay: BRIEFING_TAKES_NONE.onItsWay.after,
     },
     sent: name => `Brief me sent to ${name}: Claude briefs you in that session's window.`,
-    row: { onItsWay: 'a Brief me is on its way', dropped: 'you ignored it' },
+    row: {
+      answered: 'Claude has one already',
+      onItsWay: 'a Brief me is on its way',
+      dropped: 'you ignored it',
+    },
   },
 }
 

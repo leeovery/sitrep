@@ -146,7 +146,7 @@ type Answer = keyof typeof ANSWERS
 const AN_ASKS = ['answer', 'tick', 'explain', 'wants']
 
 /** Why a briefing takes none of Lee's answers: its session finished, how it closed, or his Brief me on its way to it, since Claude would give what he had put away. */
-const TAKES_NONE: Record<'finished' | 'onItsWay' | Exclude<BriefingState, 'waiting'>, Why> = {
+export const BRIEFING_TAKES_NONE: Record<'finished' | 'onItsWay' | Exclude<BriefingState, 'waiting'>, Why> = {
   finished: {
     after: 'its session is finished.',
     alone: 'This session is finished: its briefings wait on you no more.',
@@ -167,17 +167,17 @@ const TAKES_NONE: Record<'finished' | 'onItsWay' | Exclude<BriefingState, 'waiti
   },
 }
 
-/** Why a briefing of the session takes none of Lee's answers as it stands (`TAKES_NONE`), whichever he gives; undefined while it takes any. */
+/** Why a briefing of the session takes none of Lee's answers as it stands (`BRIEFING_TAKES_NONE`), whichever he gives; undefined while it takes any. */
 const whyNone = (session: Session, { state, answerOnItsWay }: Briefing): Why | undefined => {
   if (session.finished !== undefined) {
-    return TAKES_NONE.finished
+    return BRIEFING_TAKES_NONE.finished
   }
 
   if (state !== 'waiting') {
-    return TAKES_NONE[state]
+    return BRIEFING_TAKES_NONE[state]
   }
 
-  return answerOnItsWay === undefined ? undefined : TAKES_NONE.onItsWay
+  return answerOnItsWay === undefined ? undefined : BRIEFING_TAKES_NONE.onItsWay
 }
 
 /** The one answer given to a briefing; undefined with none, with several, or beside what only an ask takes. */
@@ -273,7 +273,7 @@ export const checkBriefingAnswer = (
 /** Why a briefing Lee put away neither as seen nor as ignored is not his to bring back, worded to follow "Not brought back: ". */
 const NOT_PUT_AWAY: Record<Exclude<BriefingState, 'seen' | 'ignored'>, string> = {
   waiting: 'it is waiting already.',
-  briefed: TAKES_NONE.briefed.after,
+  briefed: BRIEFING_TAKES_NONE.briefed.after,
   closed: 'Claude closed it.',
 }
 
@@ -291,7 +291,7 @@ export const checkBringBack = (session: Session, id: string): Checked<ReopenBody
   }
 
   if (session.finished !== undefined) {
-    return refuse(TAKES_NONE.finished.after)
+    return refuse(BRIEFING_TAKES_NONE.finished.after)
   }
 
   return briefing.state === 'seen' || briefing.state === 'ignored'

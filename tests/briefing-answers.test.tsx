@@ -284,9 +284,9 @@ test("Brief me is refused, in Explain's words, while the window that would deliv
 })
 
 const CLOSED_FIRST: readonly [how: string, line: Body, why: string][] = [
-  ['Claude closed', resolve('b1'), 'Claude closed that briefing.'],
-  ['Lee marked seen elsewhere', markSeen('b1'), 'you marked that briefing seen.'],
-  ['Lee ignored elsewhere', drop('b1'), 'you ignored that briefing.'],
+  ['Claude closed', resolve('b1'), 'Claude closed it already.'],
+  ['Lee marked seen elsewhere', markSeen('b1'), 'you marked it seen already.'],
+  ['Lee ignored elsewhere', drop('b1'), 'you ignored it already.'],
   ['whose session was finished', finish('claude'), 'its session is finished.'],
 ]
 
@@ -444,6 +444,19 @@ for (const [named, verdicts] of SECONDS) {
     ])
   })
 }
+
+test("a Brief me taken back, its briefing given Claude by another of Lee's since, says so of a briefing in Ready to send, not of an ask", async ($, on) => {
+  const w = world($, on)
+  const { write, ui, key } = await briefed(w)
+
+  await w.turnStarts('Carry on.')
+  await ui.press({ key: `brief:${key}` })
+  await ui.press({ key: w.takeBack() })
+  write(reply('r1', 'b1', 'brief'), delivered('r1'))
+  await w.clock.advance(2 * WATCH_MS)
+
+  expect(await readyRows(ui)).toContain('└ brief me · not sent: Claude has one already')
+})
 
 test("a briefing Lee ignores elsewhere says so of his Brief me in Ready to send: one taken back is not sent, one in another session's inbox not delivered", async ($, on) => {
   const w = world($, on)

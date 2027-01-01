@@ -120,6 +120,10 @@ const layTab = (scene: Scene, tab: Tab, label?: string): LaidTab => {
 /** The cells the board's close takes at the end of the tab row: inline only. */
 const closeCells = (d: Drawing) => (d.isDock ? 0 : `[ ${CLOSE.label} ]`.length)
 
+/** The cells the tabs and the close leave of the row. */
+const cellsLeft = (d: Drawing, laid: readonly LaidTab[]) =>
+  laid.reduce((left, { cells }) => left - cells, d.width - closeCells(d))
+
 /** The fewest cells of a label cut short that still say what it is: below them its glyph alone says as much. */
 const LABEL_LEAST = 5
 
@@ -131,34 +135,39 @@ const LABELLED: readonly ((tab: Tab) => boolean)[] = [
   () => false,
 ]
 
-/** The tabs with the labels `isLabelled` keeps, the fitted one's cut short to the room the rest of the row and the close leave it; undefined where the row has no room for them, or too little for that label to say anything. */
-const laidWith = (d: Drawing, isLabelled: (tab: Tab) => boolean): LaidTab[] | undefined => {
+/** The tabs with the labels `isLabelled` keeps, the fitted one's cut short to the room the rest of the row and the close leave it. */
+const laidWith = (d: Drawing, isLabelled: (tab: Tab) => boolean): LaidTab[] => {
   const { scene } = d
   const laid = TABS.map(tab =>
     layTab(scene, tab, isLabelled(tab) && !tab.isFitted ? tab.label(scene) : undefined),
   )
-  const left = laid.reduce((room, { cells }) => room - cells, d.width - closeCells(d))
-  const fitted = TABS.find(tab => tab.isFitted && isLabelled(tab))
-
-  if (fitted === undefined) {
-    return left < 0 ? undefined : laid
-  }
-
-  const whole = fitted.label(scene)
   // A cell apart from its glyph.
-  const room = left - 1
+  const room = cellsLeft(d, laid) - 1
 
-  return room < Math.min(LABEL_LEAST, whole.length)
-    ? undefined
-    : laid.map(each =>
-        each.tab === fitted ? layTab(scene, fitted, clipText(whole, room)) : each,
-      )
+  return laid.map(each =>
+    each.tab.isFitted && isLabelled(each.tab)
+      ? layTab(scene, each.tab, clipText(each.tab.label(scene), room))
+      : each,
+  )
 }
 
-/** The tabs across the board, as many of their labels kept as the row has room for (`LABELLED`), their counts and the close always. */
-const layTabs = (d: Drawing): LaidTab[] =>
-  LABELLED.map(isLabelled => laidWith(d, isLabelled)).find(laid => laid !== undefined) ??
-  TABS.map(tab => layTab(d.scene, tab))
+/** Whether the tabs leave the close its room, and no label is cut too short to say anything. */
+const isLegible = (d: Drawing, laid: readonly LaidTab[]) =>
+  cellsLeft(d, laid) >= 0 &&
+  laid.every(
+    ({ tab, label }) =>
+      label === undefined || label.length >= Math.min(LABEL_LEAST, tab.label(d.scene).length),
+  )
+
+/** The tabs across the board: with a count of briefings to show, as many of their labels kept as the row has room for (`LABELLED`), the counts and the close always; with none, every label. */
+const layTabs = (d: Drawing): LaidTab[] => {
+  const labelled = laidWith(d, () => true)
+
+  return labelled.some(({ count }) => count.briefings > 0)
+    ? (LABELLED.map(isLabelled => laidWith(d, isLabelled)).find(laid => isLegible(d, laid)) ??
+        laidWith(d, () => false))
+    : labelled
+}
 
 /** What waits at a tab: its asks' count, grey where it is not lit, then its briefings', always in their colour, which alone tells it from the asks'. */
 const drawTabCounts = (d: Drawing, { count: { waiting, briefings }, isOn }: LaidTab) => {
