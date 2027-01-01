@@ -4,13 +4,25 @@
  * its detail is and its three buttons; their counts beside the asks', in
  * their own colour; and those closed in Resolved.
  */
-import type { SitrepPane, SitrepPlace, SitrepProject } from '../types'
+import type { SitrepPane, SitrepPlace, SitrepProject, SitrepQueuedReply } from '../types'
 import { expect, test, tier } from './kit'
 import { keptProjects, type KeptProject } from '../hooks/board'
-import { C } from '../hooks/look'
+import { C, clip } from '../hooks/look'
 import { projectPlace } from '../hooks/places'
-import { ELSEWHERE, HELD, heldItem, HOUR, keyed, LEDGER, MIN, PROJECT, SHIFTS, T0 } from './data'
-import { glyphColors, rowsOf } from './drawn'
+import {
+  ELSEWHERE,
+  HELD,
+  heldItem,
+  HOUR,
+  keyed,
+  LEDGER,
+  MIN,
+  PROJECT,
+  SHIFTS,
+  T0,
+  THEMES,
+} from './data'
+import { CONTROLS, glyphColors, readyRows, rowsOf } from './drawn'
 import {
   briefing,
   delivered,
@@ -276,6 +288,17 @@ test("a session's name is cut to leave the whole of its counts their room", asyn
   }
 })
 
+test("with nothing on its row's right, a session's name has the row, this window's less its home mark", async () => {
+  const long = 'Invoice ledger for every customer since 2019, closed months among them'
+  const around: Neighbour[] = [{ meta: { ...LEDGER, name: long }, lines: [], seenAt: NOW }]
+  const renamed: Line = [T0, { type: 'status', name: long, summary: 'Renamed', now: [] }]
+  const ui = drawn([renamed], { place: ON_PROJECT }, around)
+  const row = async (id: string) => (await rowsIn(ui, `sess:${id}`))[0]?.trimEnd()
+
+  expect(await row(LEDGER.id)).toBe(clip(long, ACROSS))
+  expect(await row(HELD.id)).toBe(`${clip(long, ACROSS - 2)} ⌂`)
+})
+
 /** The band's rows over a scene, `columns` across. */
 const bandRow = async (desk: Desk, columns: number) =>
   rowsOf(await band(sceneFrom({ now: NOW, ...desk }), columns).find({ type: 'Box' }))
@@ -393,6 +416,43 @@ test('opened in Resolved, one seen or ignored has the press that brings it back;
   expect(await offersBack(resolve('b1'))).toBe(false)
   expect(await offersBack(reply('r1', 'b1', 'brief'), delivered('r1'))).toBe(false)
   expect(await offersBack(markSeen('b1'), finish('lee'))).toBe(false)
+})
+
+test("a Brief me taken back is held back in Ready to send once its session is finished, this window's own among them, and sends nothing", async () => {
+  const queue: SitrepQueuedReply[] = [
+    { project: PROJECT.key, session: HELD.id, item: 'b1', verdict: 'brief' },
+  ]
+  const ready = (lines: readonly Line[]) => readyRows(pane(sceneFrom({ lines, queue, now: NOW })))
+
+  expect(await ready([ONE])).toContain(CONTROLS.at(-1))
+
+  const finished = await ready([ONE, [T0 + MIN, finish('claude')]])
+
+  expect(finished).toContain('└ brief me · not sent: session finished')
+  expect(finished).not.toContain(CONTROLS.at(-1))
+})
+
+test('the question before a finish says briefings stop counting where the session has any open, a Brief me on its way to one or not, and only asks where it has none', async () => {
+  const asked = async (...lines: Line[]) => {
+    const ui = drawn(
+      [],
+      {
+        place: { level: 'session', project: PROJECT.key, session: THEMES.id },
+        selected: `finish:${THEMES.id}`,
+      },
+      [{ meta: THEMES, lines: [[T0, yesAsk('k1', 'Pick the dark palette')], ...lines] }],
+    )
+
+    return (await ui.find({ type: 'Text', text: /^Finish / }))?.text
+  }
+  const both = 'Finish Themes? Its open asks and briefings stop counting.'
+
+  expect(await asked(ONE)).toBe(both)
+  expect(await asked(ONE, [T0 + MIN, reply('r1', 'b1', 'brief')])).toBe(both)
+  expect(await asked()).toBe('Finish Themes? Its open asks stop counting.')
+  expect(await asked(ONE, [T0 + MIN, markSeen('b1')])).toBe(
+    'Finish Themes? Its open asks stop counting.',
+  )
 })
 
 /** A project as a load that drew no briefings kept it in `$.state`: none of its sessions listing theirs. */

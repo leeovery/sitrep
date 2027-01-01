@@ -26,7 +26,7 @@ import {
 } from './checked'
 import { newestClosed } from './closed'
 import { isDeliveredByOld, OLD_WINDOW } from './release'
-import { isSnoozed, waitsOnLee } from './replies'
+import { isSnoozed, reaches, waitsOnLee } from './replies'
 import { quotedAnd } from './text'
 import type {
   Briefing,
@@ -75,8 +75,19 @@ export const finishHeldBack = (session: Session) => {
     : `${USER.opening} has yet to take up ${quotedAnd(open)}. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if ${USER.name} has asked for this finish since what waits was posted, give asked as true.`
 }
 
+/** How a briefing stands once closed. */
+type ClosedState = Exclude<BriefingState, 'waiting'>
+
+/** How a closed briefing closed, in the words its row among those done with says it, on any front end. */
+export const BRIEFING_CLOSED: Record<ClosedState, string> = {
+  briefed: 'briefed',
+  seen: 'seen',
+  ignored: 'ignored',
+  closed: 'resolved by Claude',
+}
+
 /** How a closed briefing closed, as Claude's edit of it is refused. */
-const CLOSED_TO_EDIT: Record<Exclude<BriefingState, 'waiting'>, string> = {
+const CLOSED_TO_EDIT: Record<ClosedState, string> = {
   briefed: `${USER.name} took it up already`,
   seen: `${USER.name} marked it seen already`,
   ignored: `${USER.name} ignored it already`,
@@ -146,7 +157,7 @@ type Answer = keyof typeof ANSWERS
 const AN_ASKS = ['answer', 'tick', 'explain', 'wants']
 
 /** Why a briefing takes none of Lee's answers: its session finished, how it closed, or his Brief me on its way to it, since Claude would give what he had put away. */
-export const BRIEFING_TAKES_NONE: Record<'finished' | 'onItsWay' | Exclude<BriefingState, 'waiting'>, Why> = {
+export const BRIEFING_TAKES_NONE: Record<'finished' | 'onItsWay' | ClosedState, Why> = {
   finished: {
     after: 'its session is finished.',
     alone: 'This session is finished: its briefings wait on you no more.',
@@ -168,8 +179,11 @@ export const BRIEFING_TAKES_NONE: Record<'finished' | 'onItsWay' | Exclude<Brief
 }
 
 /** Why a briefing of the session takes none of Lee's answers as it stands (`BRIEFING_TAKES_NONE`), whichever he gives; undefined while it takes any. */
-const whyNone = (session: Session, { state, answerOnItsWay }: Briefing): Why | undefined => {
-  if (session.finished !== undefined) {
+const whyNone = (session: Session, briefing: Briefing): Why | undefined => {
+  const { state, answerOnItsWay } = briefing
+  const at = { id: session.id, isFinished: session.finished !== undefined }
+
+  if (!reaches(undefined, at, briefing)) {
     return BRIEFING_TAKES_NONE.finished
   }
 

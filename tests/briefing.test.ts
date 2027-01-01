@@ -228,6 +228,20 @@ test('a briefing reopened waits on Lee as before, however it closed, the Brief m
   }
 })
 
+test("a Brief me closes a briefing with no reason of Claude's left on it from an edit or a reopen before", () => {
+  const ways: Line[][] = [
+    [[AT, { type: 'edit', item: 'b1', changes: { ref: 'PR #82' }, reason: 'Moved' }]],
+    [[AT, markSeen('b1')], [AT, reopen('b1', 'Asked again')]],
+  ]
+
+  for (const before of ways) {
+    expect(only(briefed(before)).reason).toBeDefined()
+    expect(
+      only(briefed([...before, [AT + 1, reply('r1', 'b1', 'brief')], [AT + 2, delivered('r1')]])),
+    ).toMatchObject({ state: 'briefed', closedBy: 'answer', reason: undefined })
+  }
+})
+
 test("every line about a briefing moves its session's time, its drop and its Seen it among them; a parked item's drop still doesn't", () => {
   const updated = (...lines: Line[]) => briefed(lines).updatedAt
   const later = T0 + 5 * MIN

@@ -269,14 +269,17 @@ export const waitsOnLee = (item: Ask | Briefing) =>
  * files: a parked item's pick-up always, since it goes to the window's own
  * Claude; an ask's where its session is not finished, its inbox letting the
  * reply in, or is the one held, finished or not, where a reply goes in that
- * window's own message, to the Claude right there. The one rule every
- * reply goes by: the board's presses, its sends and the fold's.
+ * window's own message, to the Claude right there; a briefing's only where
+ * its session is not finished, held or not, since none waits in one that is.
+ * The one rule every reply goes by: the board's presses, its sends and the
+ * fold's.
  */
 export const reaches = (
   held: string | undefined,
   session: { id: string; isFinished: boolean },
   item: Item,
-) => item.type === 'park' || session.id === held || !session.isFinished
+) =>
+  item.type === 'park' || !session.isFinished || (item.type === 'ask' && session.id === held)
 
 /** What is snoozed, and when it wakes. */
 type Snoozed<T> = T & { snoozedUntil: number }
@@ -574,7 +577,7 @@ const explainAsked = (isWaiting: boolean) =>
   `  ${USER.opening} wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to ${USER.name} again there. The ask stays on the board${isWaiting ? `, waiting on ${USER.name}` : ''}: don't post it again; reword it with edit if its words were the trouble. If it no longer stands, resolve it and say so in a line.`
 
 /** What Claude is asked under Lee's Brief me: to give the briefing in the chat, where Lee is, from where its detail is written down; the briefing is done with. */
-const briefAsked = ({ ref }: Briefing) =>
+const briefingAsked = ({ ref }: Briefing) =>
   `  ${USER.opening} is here and wants this briefing now: give it in the chat from what its ref names (${ref}), its point first, ready to discuss. This closes the briefing: nothing more to do with it on the board.`
 
 /** A reply a message carries, the item it answers, that item's address, and the reply's line. */
@@ -629,7 +632,7 @@ const askLinesUnder = (ask: Ask, place: Placed, reply: ReplyFields, at: number) 
 /** The lines under the line of a reply, at `at` in a message: an ask's as `askLinesUnder` has them; under a Brief me, what Claude is asked; none under a pick-up's, which says it all. */
 const linesUnder = (item: Item, place: Placed | undefined, reply: ReplyFields, at: number) => {
   if (item.type === 'briefing') {
-    return [briefAsked(item)]
+    return [briefingAsked(item)]
   }
 
   return item.type === 'ask' && place !== undefined ? askLinesUnder(item, place, reply, at) : []

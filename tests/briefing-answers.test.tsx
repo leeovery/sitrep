@@ -243,7 +243,7 @@ test("Brief me on another session's briefing goes into its inbox at once, a toas
   expect(w.submitted, "nothing for this session's Claude").toEqual([])
   expect(w.state.queue).toEqual([])
   expect(w.toasts).toEqual([
-    "Brief me sent to Invoice ledger: Claude briefs you in that session's window.",
+    "Brief me sent to Invoice ledger: Claude will brief you in that session's chat.",
   ])
   expect((await rowsAt(ui, key)).slice(1)).toEqual([
     '├ see docs/load-test.md',

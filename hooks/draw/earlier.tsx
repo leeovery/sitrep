@@ -6,13 +6,13 @@
  * back. It shows the latest few, and a press opens it to every one.
  */
 import {
+  BRIEFING_CLOSED,
   checkBringBack,
   closingReply,
   listingOf,
   shownAnswerOf,
   type Ask,
   type Briefing,
-  type BriefingState,
   type Filed,
 } from '../../core'
 import { resolvedList } from '../lists'
@@ -44,17 +44,9 @@ const howClosed = (ask: Ask) => {
   return ask.reason === undefined ? 'resolved by Claude' : `resolved by Claude: ${ask.reason}`
 }
 
-/** How a briefing closed, as its row says it. */
-const BRIEFED: Record<Exclude<BriefingState, 'waiting'>, string> = {
-  briefed: 'briefed',
-  seen: 'seen',
-  ignored: 'ignored',
-  closed: 'resolved by Claude',
-}
-
 /** What a closed item's row says after its title: how a briefing closed; of an ask, nothing. */
 const endingOf = (item: Closed): string | undefined =>
-  item.type === 'briefing' && item.state !== 'waiting' ? BRIEFED[item.state] : undefined
+  item.type === 'briefing' && item.state !== 'waiting' ? BRIEFING_CLOSED[item.state] : undefined
 
 /** What a closed item opens to: how an ask closed; Claude's reason for closing a briefing, and where its detail is written down. */
 const detailOf = (item: Closed) =>

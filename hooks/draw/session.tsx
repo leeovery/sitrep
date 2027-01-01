@@ -10,7 +10,7 @@
  */
 import { snoozedAsks, waitingBriefings, type Filed, type Session } from '../../core'
 import { agoWords, C, GLYPH } from '../look'
-import { askedOf, briefedAt, parkedAt, projectPlace, takenOffIn, waitingAt } from '../places'
+import { askedOf, briefingsOf, parkedAt, projectPlace, takenOffIn, waitingAt } from '../places'
 import { drawAsks } from './ask'
 import { drawBriefings } from './briefing'
 import { drawResolved } from './earlier'
@@ -100,7 +100,7 @@ export const drawSessionView = (d: Drawing, filed: Filed): Block[] =>
       isHome: filed.session === d.scene.session,
       isNamed: false,
     }),
-    drawBriefings(d, briefedAt(filed), false),
+    drawBriefings(d, briefingsOf(filed), false),
     [{ key: 'status', element: drawStatus(d, filed) }, ...drawHistory(d, filed.session)],
     drawParked(
       d,
