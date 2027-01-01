@@ -391,7 +391,6 @@ test('board --json: the session as list gives it, its open asks and briefings, w
     ],
     resolved: [
       {
-        type: 'ask',
         id: 'k2',
         wants: 'yes',
         yes: 'Done',
@@ -410,6 +409,7 @@ test('board --json: the session as list gives it, its open asks and briefings, w
         reason: null,
       },
     ],
+    resolvedBriefings: [],
   })
 })
 

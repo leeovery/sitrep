@@ -8,7 +8,7 @@ import { expect, test, tier } from './kit'
 import { parseEntries } from '../core'
 import { WATCH_MS } from '../hooks/window'
 import { MIN, W1 } from './data'
-import { briefing, delivered, file, markSeen, reply } from './lines'
+import { briefing, delivered, drop, file, markSeen, reply } from './lines'
 import { DOCKED, PROMPT, world, type World } from './world'
 
 tier('user')
@@ -66,6 +66,19 @@ test("a briefing Lee marks seen starts no turn: Claude reads it among those seen
 
   expect(next).toContain(`Briefings the user has seen, the latest first:\n- ${LANDED}`)
   expect(next).not.toContain('b1')
+})
+
+test("Claude's resolve of a briefing Lee ignored passes quietly, saying it was ignored", async ($, on) => {
+  const w = world($, on)
+  const paths = await briefed(w)
+
+  w.put(paths.log('cli'), file([w.clock.now(), drop('b1')]))
+  await w.clock.advance(TAKE_IN)
+
+  expect((await w.call('resolve', { item: 'b1', reason: 'Done' })).result).toBe(
+    'b1 was ignored already by the user: nothing to resolve.',
+  )
+  expect(w.written, 'nothing written').not.toContain(paths.log(W1))
 })
 
 test('a briefing waiting draws nothing on the board, and nothing there counts it as an ask', async ($, on) => {

@@ -200,9 +200,6 @@ const BARRED_BY: Record<ClosedBy, Barred> = {
   seen: 'seen',
 }
 
-/** Items closed in order, the newest closed first. */
-export const newestClosed = (a: Item, b: Item) => (b.closedAt ?? b.at) - (a.closedAt ?? a.at)
-
 /** Why a closed item takes no reply: `answered` where Lee's answer or ignore closed it, `resolved` where Claude did, `dropped` where Lee dropped it, `seen` where he marked it so. */
 export const closedReason = (item: Pick<Item, 'closedBy'>): Barred =>
   BARRED_BY[item.closedBy ?? 'answer']

@@ -31,13 +31,13 @@ import type {
   SitrepNamed,
   SitrepOther,
   SitrepPane,
-  SitrepProject,
   SitrepPulse,
   SitrepQueued,
   SitrepScroll,
   SitrepSent,
   SitrepSnooze,
 } from '../types'
+import type { KeptProject } from './board'
 
 /** One of the mod's values in `$.state`. */
 export type Slot<T> = {
@@ -134,7 +134,7 @@ export type Host = {
     attachment: Slot<SitrepAttachment | null>
     board: Slot<SitrepBoard | null>
     seen: Slot<string | null>
-    projects: Slot<SitrepProject[]>
+    projects: Slot<KeptProject[]>
     others: Slot<SitrepOther[]>
     queue: Slot<SitrepQueued[]>
     sent: Slot<SitrepSent[]>

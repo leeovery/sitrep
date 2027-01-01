@@ -17,7 +17,7 @@ import {
   wakeSession,
   type Asleep,
 } from './asleep'
-import { parseEntries } from './entries'
+import { isFilled, parseEntries } from './entries'
 import { parseMeta } from './meta'
 import { unpaused, type Pause } from './pauses'
 import { deliverer, isLive, parsePresence } from './presence'
@@ -445,16 +445,27 @@ const reopen = (fold: Fold, item: Item, at: number) => {
   item.closedBy = undefined
   item.alsoResolvedAt = undefined
   item.answer = undefined
-  item.openedAt = at
 
   if (item.type === 'ask') {
     waitAfresh(fold, item, at)
-  } else if (item.type === 'park') {
+
+    return
+  }
+
+  item.openedAt = at
+
+  if (item.type === 'park') {
     item.state = 'parked'
   } else {
     item.state = 'waiting'
   }
 }
+
+/** The fields an edit changes of an item: of a briefing none left empty, since it needs each of its own. */
+const givenTo = (item: Item, changes: EditBody['changes']) =>
+  EDITABLE[item.type].filter(key =>
+    item.type === 'briefing' ? isFilled(changes[key]) : changes[key] !== undefined,
+  )
 
 /** An item Lee takes off the board with no word to Claude, as of his line: closed as `closedBy` says, and what is on its way to it void. The first close stands. */
 const putAway = <T extends Parked | Briefing>(
@@ -583,10 +594,14 @@ const HANDLERS: { [T in Body['type']]: Handler<T> } = {
       return
     }
 
-    for (const key of EDITABLE[item.type]) {
-      if (changes[key] !== undefined) {
-        Object.assign(item, { [key]: changes[key] })
-      }
+    const given = givenTo(item, changes)
+
+    if (item.type === 'briefing' && given.length === 0) {
+      return
+    }
+
+    for (const key of given) {
+      Object.assign(item, { [key]: changes[key] })
     }
 
     if (item.type === 'ask') {

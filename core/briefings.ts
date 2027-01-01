@@ -8,12 +8,14 @@
  * Lee can act on.
  *
  * Nothing is held up by one left waiting, so it counts apart from the asks,
- * wakes no snooze, and waits quietly while its session's holds. It keeps its
- * session on the board, and holds Claude's finish of it back.
+ * and posting it wakes no snooze: it waits quietly while its session's holds,
+ * which his Brief me ends. It keeps its session on the board, and holds
+ * Claude's finish of it back.
  */
 import { fieldsOf, line, NOUNS, OFF_THE_BOARD, ok, refuse, target, type Checked } from './checked'
+import { newestClosed } from './closed'
 import { isDeliveredByOld, OLD_WINDOW } from './release'
-import { isSnoozed, newestClosed, waitsOnLee } from './replies'
+import { isSnoozed, waitsOnLee } from './replies'
 import { quotedAnd } from './text'
 import type {
   Briefing,

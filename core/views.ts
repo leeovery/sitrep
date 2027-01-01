@@ -12,8 +12,9 @@
  * a project with something parked shows though none of its sessions does.
  */
 import { closedBriefings, openBriefings, waitingBriefings } from './briefings'
+import { newestClosed } from './closed'
 import { nearestFirst, type Project } from './project'
-import { isOpen, newestClosed, snoozedAsks } from './replies'
+import { isOpen, snoozedAsks } from './replies'
 import { compareText } from './text'
 import type { Ask, Briefing, Item, Parked, Session } from './types'
 
@@ -294,14 +295,11 @@ export const projectParked = (parked: readonly ProjectParked[]): ProjectParked[]
 /** Whether an item was parked and taken off Parked since: picked up by Lee, or closed by Claude. */
 const isTakenOff = (item: Item): item is Parked => item.type === 'park' && item.state !== 'parked'
 
-/** When an item taken off Parked was taken off. */
-const takenAt = (parked: Parked) => parked.closedAt ?? parked.at
-
 /** What was taken off a session's Parked, the newest taken off first. */
 export const takenOff = (session: Pick<Session, 'items'>): Parked[] =>
   [...session.items.values()]
     .filter(isTakenOff)
-    .sort((a, b) => takenAt(b) - takenAt(a) || compareText(a.id, b.id))
+    .sort((a, b) => newestClosed(a, b) || compareText(a.id, b.id))
 
 /** What was taken off a session's Parked, each item naming the session by its id and its name. */
 export const takenOffBy = (session: Pick<Session, 'id' | 'status' | 'items'>): ProjectParked[] =>
@@ -309,7 +307,7 @@ export const takenOffBy = (session: Pick<Session, 'id' | 'status' | 'items'>): P
 
 /** What was taken off a project's Parked, from whichever of its sessions parked each, the newest taken off first. */
 export const projectTakenOff = (taken: readonly ProjectParked[]): ProjectParked[] =>
-  [...taken].sort((a, b) => takenAt(b) - takenAt(a) || compareText(a.session, b.session))
+  [...taken].sort((a, b) => newestClosed(a, b) || compareText(a.session, b.session))
 
 /** How many entries a list of the board's past shows until it is shown in full. */
 export const LATEST_SHOWN = 3

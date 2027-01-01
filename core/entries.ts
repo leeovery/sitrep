@@ -137,7 +137,7 @@ const SHAPES: { [T in Body['type']]: Record<string, Check> } = {
   },
   note: { id: isText },
   park: { id: isText, title: isText, where: maybe(isText), ref: maybe(isText) },
-  briefing: { id: isText, title: isText, ref: isText },
+  briefing: { id: isText, title: isFilled, ref: isFilled },
   resolve: { item: isText, reason: maybe(isText) },
   reopen: { item: isText, reason: maybe(isText) },
   edit: { item: isText, changes: isChanges, reason: maybe(isText) },

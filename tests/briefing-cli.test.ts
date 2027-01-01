@@ -41,7 +41,8 @@ type Board = {
   session: { waiting: number; briefings: number }
   asks: { id: string }[]
   briefings: object[]
-  resolved: { type: string; id: string; state: string }[]
+  resolved: { id: string; state: string }[]
+  resolvedBriefings: { id: string; state: string }[]
 }
 
 const boardOf = async (t: Terminal) =>
@@ -136,9 +137,10 @@ test("--seen and --ignore each close a briefing at once, a line in the CLI's own
   expect(await boardOf(t)).toMatchObject({
     session: { waiting: 1, briefings: 0 },
     briefings: [],
-    resolved: [
-      { type: 'briefing', id: 'b1', state: 'seen' },
-      { type: 'briefing', id: 'b2', state: 'ignored' },
+    resolved: [],
+    resolvedBriefings: [
+      { id: 'b1', state: 'seen' },
+      { id: 'b2', state: 'ignored' },
     ],
   })
 })
@@ -241,7 +243,7 @@ test('board lists the briefings waiting, and board --json the whole of each besi
   expect(finished.briefings).toHaveLength(2)
 })
 
-test('resolved on board --json says which of its items is an ask and which a briefing, and a briefing closed is whole there', async () => {
+test("board --json's resolved stays its asks, in the shape it had; the briefings closed are in a field of their own, each whole, the newest closed first, saying how it closed", async () => {
   const t = terminal()
 
   t.seed(META, {
@@ -249,18 +251,29 @@ test('resolved on board --json says which of its items is an ask and which a bri
       ...POSTED,
       [T0 + 1, { type: 'resolve', item: 'k1', reason: 'Shipped' }],
       [T0 + 2, markSeen('b1')],
+      [T0 + 3, { type: 'resolve', item: 'b2', reason: 'Given in the chat' }],
     ],
   })
 
-  expect((await boardOf(t)).resolved).toMatchObject([
+  const { resolved, resolvedBriefings } = await boardOf(t)
+
+  expect(resolved).toMatchObject([
+    { id: 'k1', state: 'closed', closedAt: T0 + 1, reason: 'Shipped' },
+  ])
+  expect(resolved[0]).not.toHaveProperty('type')
+  expect(resolvedBriefings).toEqual([
+    {
+      ...shown('b2', 'Import dry run landed', 'PR #82'),
+      state: 'closed',
+      closedAt: T0 + 3,
+      reason: 'Given in the chat',
+    },
     {
       ...shown('b1', 'Load test results landed', 'docs/load-test.md'),
-      type: 'briefing',
       state: 'seen',
       closedAt: T0 + 2,
       reason: null,
     },
-    { type: 'ask', id: 'k1', state: 'closed', closedAt: T0 + 1, reason: 'Shipped' },
   ])
 })
 
@@ -279,6 +292,20 @@ test('a session with only briefings snoozes from the CLI, saying so on each, and
   expect(await snoozed()).toEqual([0, [true, true]])
   expect(await t.run('wake', ...SESSION)).toEqual(DONE)
   expect(await snoozed()).toEqual([2, [false, false]])
+})
+
+test("--brief wakes a snoozed session, as --explain on an ask it holds does; snooze's help says so", async () => {
+  const t = terminal()
+
+  t.seed(META, { lines: POSTED })
+  await t.run('snooze', 'k1', ...SESSION)
+  expect((await boardOf(t)).session).toMatchObject({ waiting: 0, snoozed: 1, briefings: 0 })
+
+  expect(await answer(t, 'b1', '--brief')).toEqual(DONE)
+  expect((await boardOf(t)).session).toMatchObject({ waiting: 1, snoozed: 0, briefings: 1 })
+  expect((await t.run('snooze', '--help')).out).toContain(
+    "until a new ask, the user's reply to an ask it holds, a Brief me on one of its briefings, or a prompt typed in its window wakes it.",
+  )
 })
 
 test("brief's help gives its ref as needed, and answer's says what each of a briefing's answers does", async () => {

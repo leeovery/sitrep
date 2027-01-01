@@ -6,7 +6,8 @@
  * writes it, the turn standing as the last was written sleeping with those
  * while they hold every ask waiting on Lee; and an old line's snooze of a
  * turn, read as it always was. A briefing takes no snooze of its own: it
- * sleeps while the session does, whenever it was posted.
+ * sleeps while the session does, whenever it was posted, and Lee's Brief me
+ * on it wakes the session, since he is there.
  */
 import { waitsOnLee } from './replies'
 import type { Ask, Briefing, Item, SessionSnooze, TurnSnooze, TurnWithAsks } from './types'
@@ -59,9 +60,9 @@ export const newNeed = (asleep: Asleep, at: number) => {
   asleep.turn = undefined
 }
 
-/** Lee's reply at `at` to an item: one to an ask the session's snooze holds wakes it; any ends an old line's snooze of the turn. */
+/** Lee's reply at `at` to an item: one to an ask the session's snooze holds wakes it, as does one to a briefing, which sleeps with the session unnamed; any ends an old line's snooze of the turn. */
 export const replied = (asleep: Asleep, item: Item, at: number) => {
-  if (asleep.session?.asks.includes(item.id) === true) {
+  if (item.type === 'briefing' || asleep.session?.asks.includes(item.id) === true) {
     wakeEarly(asleep, at)
   }
 

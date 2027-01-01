@@ -346,7 +346,7 @@ export const answer: SessionCommand = {
 
 export const snooze: SessionCommand = {
   name: 'snooze',
-  about: `Snooze a session until a time, as ${USER.name} does from its row: everything it has for ${USER.name}, its asks, its briefings and its turn, counts nowhere until it comes, or until a new ask, ${USER.possessive} reply to one it holds, or a prompt typed in its window wakes it. Its turn ending alone does not; with no time, it holds until it moves, as its next turn ends. With --ask, that ask alone, until a time, as ${USER.name} snoozes one from the pane: the session's other asks stay waiting. One line in the CLI's own file, none in the inbox. Snoozed already, it is snoozed again, to the new time. Prints nothing.`,
+  about: `Snooze a session until a time, as ${USER.name} does from its row: everything it has for ${USER.name}, its asks, its briefings and its turn, counts nowhere until it comes, or until a new ask, ${USER.possessive} reply to an ask it holds, a Brief me on one of its briefings, or a prompt typed in its window wakes it. Its turn ending alone does not; with no time, it holds until it moves, as its next turn ends. With --ask, that ask alone, until a time, as ${USER.name} snoozes one from the pane: the session's other asks stay waiting. One line in the CLI's own file, none in the inbox. Snoozed already, it is snoozed again, to the new time. Prints nothing.`,
   grammar: {
     args: [ASKS_SHOWN],
     flags: {

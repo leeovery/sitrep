@@ -12,13 +12,14 @@ import {
   answerOf,
   brief,
   briefingsWords,
+  closedBriefings,
   isSameName,
   listedProjects,
   openBriefings,
   pickFirst,
   projectAround,
   replyState,
-  resolvedItems,
+  resolvedAsks,
   snoozedUntilIn,
   UNTIL_IT_MOVES,
   type Ask,
@@ -125,7 +126,7 @@ const sessionJson = (session: SessionSummary) => ({
   updatedAt: session.updatedAt,
 })
 
-/** A session in brief as `list` and a board give it: its briefings waiting on Lee counted, as no session on a `watch` line says yet. */
+/** A session in brief as `list` and a session's board give it, a followed one's on a `watch` line among them: its briefings waiting on Lee counted, as the sessions under that line's projects don't say yet. */
 const countedJson = (session: SessionSummary) => ({
   ...sessionJson(session),
   briefings: session.briefings,
@@ -199,12 +200,22 @@ const snoozedJson = (until: number | undefined) => ({
   untilItMoves: until === UNTIL_IT_MOVES,
 })
 
-/** A resolved ask or briefing, which its `type` says: as an open one is, its `state` how a briefing closed, with when it closed, and Claude's reason, where Claude gave one as it resolved it. */
-const resolvedJson = (session: SessionSummary, item: Ask | Briefing) => ({
-  type: item.type,
-  ...(item.type === 'ask' ? askJson(session, item) : briefingJson(session, item)),
+/** When an item closed, and Claude's reason, where Claude gave one as it resolved it. */
+const closeJson = (item: Ask | Briefing) => ({
   closedAt: item.closedAt ?? null,
   reason: item.reason ?? null,
+})
+
+/** A resolved ask: as an open one is, with its close. */
+const resolvedJson = (session: SessionSummary, ask: Ask) => ({
+  ...askJson(session, ask),
+  ...closeJson(ask),
+})
+
+/** A closed briefing: as an open one is, its `state` how it closed, with its close. */
+const closedBriefingJson = (session: SessionSummary, briefing: Briefing) => ({
+  ...briefingJson(session, briefing),
+  ...closeJson(briefing),
 })
 
 const parkedJson = (parked: Parked) => ({
@@ -222,7 +233,7 @@ const statusJson = (line: StatusLine) => ({
   at: line.at,
 })
 
-/** A session's board, as `board --json` prints it and `watch` carries it: the session in brief, as `list` gives it, with its open asks and briefings, what it parked, its latest status changes, the newest first, and its asks and briefings resolved, the newest closed first. */
+/** A session's board, as `board --json` prints it and `watch` carries it: the session in brief, as `list` gives it, with its open asks and briefings, what it parked, its latest status changes, the newest first, and its resolved asks, then its closed briefings, each the newest closed first. */
 export const boardFields = (project: string, session: Session) => {
   const { parkedItems, asks, ...summary } = brief(session)
 
@@ -234,7 +245,10 @@ export const boardFields = (project: string, session: Session) => {
     briefings: openBriefings(session).map(briefing => briefingJson(summary, briefing)),
     parked: parkedItems.map(parkedJson),
     history: session.history.slice(0, HISTORY_LINES).map(statusJson),
-    resolved: resolvedItems(session).map(item => resolvedJson(summary, item)),
+    resolved: resolvedAsks(session).map(ask => resolvedJson(summary, ask)),
+    resolvedBriefings: closedBriefings(session).map(briefing =>
+      closedBriefingJson(summary, briefing),
+    ),
   }
 }
 

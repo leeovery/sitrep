@@ -191,6 +191,20 @@ test("Claude's edit rewords a briefing and where its detail is, and leaves Lee's
   expect('where' in edited).toBe(false)
 })
 
+test('an empty title or ref in a line changes nothing: an edit keeps the words it would blank, giving what else it does, and a briefing posted without one is none', () => {
+  const before = only(briefed())
+  const blanked = only(briefed([[AT, edit({ title: '', ref: '' })]]))
+  const half = only(briefed([[AT, edit({ title: '', ref: 'docs/both.md' })]]))
+  const posted = briefed([
+    [AT, briefing('b2', '')],
+    [AT, briefing('b3', 'Import dry run landed', '')],
+  ])
+
+  expect(blanked).toEqual(before)
+  expect(half).toMatchObject({ title: LANDED, ref: 'docs/both.md' })
+  expect(posted.briefings.map(each => each.id)).toEqual(['b1'])
+})
+
 test('a briefing reopened waits on Lee as before, however it closed, the Brief me that closed it history', () => {
   const ways: Line[][] = [
     [[AT, markSeen('b1')]],

@@ -49,6 +49,7 @@ import {
   type Checked,
   type EditBody,
   type Filed,
+  type Item,
   type Project,
   type ProjectKey,
   type Session,
@@ -458,15 +459,23 @@ const editedText = (body: EditBody, before: Session | undefined) => {
   return said.filter(each => each !== undefined).join(' ')
 }
 
-/** A resolve of an item Lee closed already, an ask he answered or ignored, a parked item he picked up or dropped: nothing to write, and nothing refused. */
+/** How Lee closed an item, as a resolve of it after him says it: a drop ignores a briefing. */
+const closedAs = (item: Item) => {
+  if (item.closedBy !== 'drop') {
+    return 'closed'
+  }
+
+  return item.type === 'briefing' ? 'ignored' : 'dropped'
+}
+
+/** A resolve of an item Lee closed already, an ask he answered or ignored, a parked item he picked up or dropped, a briefing he was given, marked seen or ignored: nothing to write, and nothing refused. */
 const resolvedByLee: Unchanged = (session, input) => {
   const item = closedByLee(session, input)
-  const how = item?.closedBy === 'drop' ? 'dropped' : 'closed'
 
   return item === undefined
     ? undefined
     : {
-        result: `${item.id} was ${how} already by ${USER.name}: nothing to resolve.`,
+        result: `${item.id} was ${closedAs(item)} already by ${USER.name}: nothing to resolve.`,
         names: itemTitle(session, item.id),
       }
 }

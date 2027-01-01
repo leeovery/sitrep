@@ -187,9 +187,9 @@ export type MoveBody = { type: 'move'; project: string }
  * Lee's snooze of the session: everything it needs of Lee, the asks waiting
  * on him as it is written, by their ids (`asks`), and its turn, put off until
  * `until`, in place of any snooze before; with none, until it moves, as its
- * next turn ends. A new ask, Lee's reply to one it holds, or his own prompt
- * in its window wakes it sooner; its turn ending alone wakes only one until
- * it moves.
+ * next turn ends. A new ask, Lee's reply to one it holds, his Brief me on a
+ * briefing of the session, or his own prompt in its window wakes it sooner;
+ * its turn ending alone wakes only one until it moves.
  */
 export type SnoozeSessionBody = { type: 'snoozeSession'; until?: number; asks: string[] }
 

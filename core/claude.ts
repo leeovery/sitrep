@@ -16,13 +16,14 @@ import {
   type Briefing,
   type Finished,
   type Finisher,
+  type Item,
   type Parked,
   type Session,
 } from './types'
 import { USER } from './user'
 import { summarise, type ProjectParked, type ProjectSummary, type SessionSummary } from './views'
 
-/** Where an open ask stands, as Claude reads it. */
+/** Where an open item stands, as Claude reads it. */
 const STANDING: Record<'waiting' | 'replied' | 'finished', string> = {
   waiting: `waiting on ${USER.name}`,
   replied: `${USER.name} replied, yours to act on, then resolve, or reword with edit to hand it back`,
@@ -58,6 +59,14 @@ const wantsWords = (ask: Ask) => {
   }
 }
 
+/** Whether no reply reaches an item of the session, read where a window holds it or none does, as `isHeld` says: an ask's or a briefing's once the session is finished and no window holds it. */
+const isBeyondReach = (item: Item, session: Session, isHeld: boolean) =>
+  !reaches(
+    isHeld ? session.id : undefined,
+    { id: session.id, isFinished: session.finished !== undefined },
+    item,
+  )
+
 /**
  * Where an open ask stands for Claude, read where a window holds the session
  * or none does, as `isHeld` says: replied, with the user's reply; in a finished
@@ -69,9 +78,7 @@ const standingOf = (ask: Ask, session: Session, isHeld: boolean) => {
     return `${STANDING.replied} (${answerOf(ask, ask.answer)})`
   }
 
-  const held = isHeld ? session.id : undefined
-
-  if (!reaches(held, { id: session.id, isFinished: session.finished !== undefined }, ask)) {
+  if (isBeyondReach(ask, session, isHeld)) {
     return STANDING.finished
   }
 
@@ -99,7 +106,13 @@ const askLine = (ask: Ask, session: Session, isHeld: boolean) => {
   return `${ask.id} wants ${wantsWords(ask)}, ${standingOf(ask, session, isHeld)}: ${text}`
 }
 
-const briefingLine = ({ id, title, ref }: Briefing) => `${id}: ${withExtras(title, { ref })}`
+/** An open briefing's line, marked as an ask's is where no answer reaches it. */
+const briefingLine = (briefing: Briefing, session: Session, isHeld: boolean) => {
+  const { id, title, ref } = briefing
+  const mark = isBeyondReach(briefing, session, isHeld) ? `, ${STANDING.finished}` : ''
+
+  return `${id}${mark}: ${withExtras(title, { ref })}`
+}
 
 const parkedText = (parked: Parked) =>
   withExtras(parked.title, { where: parked.where, ref: parked.ref })
@@ -118,8 +131,8 @@ const parkedElsewhereLine = (parked: ProjectParked) =>
  * news. Parked lists what the session parked, then what the project's other
  * sessions parked, of `projectParked`, the project's.
  * `isHeld` says whether a window holds the session, where a reply to a
- * finished session's ask still goes in: so the window that reads it does,
- * and the CLI reads whether a live one is attached.
+ * finished session's ask or briefing still goes in: so the window that reads
+ * it does, and the CLI reads whether a live one is attached.
  */
 export const boardText = (
   session: Session,
@@ -138,7 +151,10 @@ export const boardText = (
       'Open asks',
       session.asks.filter(isOpen).map(ask => askLine(ask, session, isHeld)),
     ),
-    ...sectionIfAny(`Briefings for ${USER.name}`, openBriefings(session).map(briefingLine)),
+    ...sectionIfAny(
+      `Briefings for ${USER.name}`,
+      openBriefings(session).map(briefing => briefingLine(briefing, session, isHeld)),
+    ),
     ...sectionIfAny(
       `Briefings ${USER.name} has seen, the latest first`,
       latestSeen(session).map(briefing => briefing.title),

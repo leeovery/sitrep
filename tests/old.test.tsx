@@ -1,9 +1,11 @@
-import type { SitrepPane, SitrepProject } from '../types'
+import type { SitrepPane, SitrepProject, SitrepSummary } from '../types'
 import { expect, test, tier } from './kit'
+import { keptProjects, type KeptProject } from '../hooks/board'
 import { C } from '../hooks/look'
 import { projectPlace } from '../hooks/places'
+import type { Scene } from '../hooks/scene'
 import { rowsOf } from './drawn'
-import { DAY, HELD, HOUR, LEDGER, meta, PROJECT, T0, W3 } from './data'
+import { DAY, ELSEWHERE, HELD, HOUR, LEDGER, meta, PROJECT, SHIFTS, T0, W3 } from './data'
 import type { Neighbour } from './filing'
 import { finish, park, status, type Line } from './lines'
 import { pane, sceneFrom, type Drawn } from './render'
@@ -177,7 +179,7 @@ test("a look from before the window took up its session, which read that session
 
 test("what a build from before 17 November 2026 carried draws without throwing: the project's view without old sessions, its history left undrawn, and a session's view its project's Parked without a picked up", async () => {
   const lines: Line[] = [[T0, park('p1', 'A priority badge')]]
-  const older = (project: SitrepProject) => {
+  const older = (project: KeptProject) => {
     const { old: _old, takenOff: _takenOff, ...kept } = project
 
     return { ...kept, history: { entries: [], count: 12 } }
@@ -203,6 +205,58 @@ test("what a build from before 17 November 2026 carried draws without throwing: 
   expect(await home.drawn()).toBeDefined()
   expect(await home.find({ type: 'Text', text: '2 to come back to' })).toBeDefined()
   expect(await home.find({ key: `pickedup:project:${PROJECT.key}` })).toBeUndefined()
+})
+
+/** A project as a load from before briefings kept it in `$.state`: no session of it, old ones among them, counting its briefings. */
+const uncounted = ({ old, ...project }: KeptProject): SitrepProject => {
+  const bare = <T extends SitrepSummary>({ briefings: _b, unbriefed: _u, ...session }: T) => session
+
+  return {
+    ...project,
+    sessions: project.sessions.map(bare),
+    ...(old === undefined ? {} : { old: { ...old, entries: old.entries.map(bare) } }),
+  }
+}
+
+test('projects a load from before briefings kept, as a /reload-plugins leaves them, count none: a quiet project stays in the folded line; a list counting them is read as kept', async () => {
+  const scene = await sceneFrom({
+    now: NOW,
+    around: [
+      ...AROUND,
+      {
+        meta: SHIFTS,
+        project: ELSEWHERE.key,
+        lines: [[NOW - HOUR, status(['Drafting next week'], SHIFTS)]],
+      },
+    ],
+    pane: { place: { level: 'all' } },
+  })
+  const now = [...(scene?.projects ?? [])]
+  const kept = keptProjects(now.map(uncounted))
+  const foldedIn = (projects: Scene['projects']) =>
+    pane(scene && { ...scene, projects }).find({
+      type: 'Text',
+      text: '1 more, with nothing going on: Contoso',
+    })
+
+  expect(await foldedIn(now)).toBeDefined()
+  expect(await foldedIn(kept)).toBeDefined()
+  expect(kept).toEqual(now)
+
+  const project = await sceneFrom({
+    now: NOW,
+    around: AROUND,
+    pane: { place: projectPlace(PROJECT.key), shown: { [OLD]: 'all' } },
+  })
+  const old = [...(project?.projects ?? [])]
+
+  expect(old.flatMap(each => each.old?.entries ?? [])).toHaveLength(4)
+  expect(keptProjects(old.map(uncounted)), 'its old sessions too').toEqual(old)
+
+  const ended = old.map(each => ({ ...each, sessions: [] }))
+
+  expect(keptProjects(ended.map(uncounted)), 'with none of them current').toEqual(ended)
+  expect(keptProjects(old)).toBe(old)
 })
 
 /** Finished sessions of Northwind's, four of them, each finished as it was written. */

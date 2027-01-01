@@ -28,6 +28,7 @@ import { META, MIN, SENDER, T0, W1 } from './data'
 import {
   beat,
   briefing,
+  delivered,
   drop,
   file,
   finish,
@@ -132,6 +133,37 @@ test('posting or reopening a briefing wakes no snooze, and it waits quietly with
   })
 })
 
+test('a Brief me wakes its session, the snooze with a time or until it moves: the asks it held and the other briefings count again, and it stays woken once Claude has it', () => {
+  const given: Line = [T0 + 3 * MIN, reply('r1', 'b1', 'brief')]
+
+  for (const until of [WAKES, undefined]) {
+    const held: Line[] = [
+      ...TWO,
+      [T0, yesAsk('k1', 'Review round 1')],
+      [T0 + MIN, snoozeSession(until, 'k1')],
+    ]
+    const woken = { waiting: 1, snoozed: 0, asked: 1 }
+
+    expect(counted(sessionOf(held))).toMatchObject({ waiting: 0, snoozed: 1, briefings: 0 })
+    expect(counted(sessionOf(held, [given]))).toEqual({ ...woken, briefings: 1, unbriefed: 2 })
+    expect(counted(sessionOf([...held, given, [T0 + 4 * MIN, delivered('r1')]]))).toEqual({
+      ...woken,
+      briefings: 1,
+      unbriefed: 1,
+    })
+    expect(sessionOf(held, [given]).snooze).toBeUndefined()
+  }
+})
+
+test('a Seen it and an Ignore wake nothing: the session sleeps on, and what else it holds with it', () => {
+  for (const line of [markSeen('b1'), drop('b1')]) {
+    const session = asleep(NOW, [T0 + 2 * MIN, line])
+
+    expect(counted(session)).toEqual({ ...NO_ASKS, briefings: 0, unbriefed: 1 })
+    expect(session.snooze).toMatchObject({ until: WAKES })
+  }
+})
+
 test('a briefing waiting keeps its session current past the seven days, snoozed or not, as an ask does; once it closes the session goes', () => {
   const late = T0 + CURRENT_MS + 60 * MIN
   const longAsleep = sessionOf([...TWO, [T0 + MIN, snoozeSession(undefined)]], [], late)
@@ -222,6 +254,25 @@ test("the board text reads the same with the user's Brief me on its way, and thr
   expect(boardText(ANSWERED)).toBe(plain)
   expect(boardText(asleep())).toBe(plain)
   expect(boardText(asleep(WAKES))).toBe(plain)
+})
+
+test("in a finished session no window holds, the board text marks each briefing as it does each ask, as one that can't be answered; where a window holds it, neither is", () => {
+  const finished = sessionOf([
+    ...TWO.slice(0, 1),
+    [T0, yesAsk('k1', 'Run it', 'Done')],
+    [T0 + MIN, finish('lee')],
+  ])
+
+  expect(boardText(finished, [], false)).toContain(
+    "- k1 wants a yes (Done), can't be answered (the session is finished): Run it",
+  )
+  expect(boardText(finished, [], false)).toContain(
+    "- b1, can't be answered (the session is finished): Load test results landed; ref: docs/load-test.md",
+  )
+  expect(boardText(finished)).toContain('- b1: Load test results landed; ref: docs/load-test.md')
+  expect(boardText(sessionOf(TWO), [], false), 'a session not finished, as held').toBe(
+    boardText(sessionOf(TWO)),
+  )
 })
 
 test('a board with no briefing waiting or seen reads as it did before there were any, so no Claude is told of a change that is none', () => {

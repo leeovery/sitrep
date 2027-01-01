@@ -400,8 +400,9 @@ export type SitrepSummary = {
   waiting: number
   snoozed: number
   asked: number
-  briefings: number
-  unbriefed: number
+  /** Briefings waiting on Lee, and those waiting as posted; neither from a load before briefings. */
+  briefings?: number
+  unbriefed?: number
   parked: number
   created: number
   updatedAt: number
