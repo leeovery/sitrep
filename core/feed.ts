@@ -125,13 +125,13 @@ export type Feed = {
 /** The place of a session with no row: after every one that has. */
 const NO_ROW = Number.MAX_SAFE_INTEGER
 
-/** Each session's row, and where it sits among the rows, by the session's id. */
-type Places = ReadonlyMap<string, { place: number; row: Row }>
+/** Where each session's row sits among the rows, by the session's id. */
+type Places = ReadonlyMap<string, number>
 
 const placesOf = (rows: readonly Row[]): Places =>
-  new Map(rows.map((row, place) => [row.session, { place, row }]))
+  new Map(rows.map((row, place) => [row.session, place]))
 
-const placeOf = (places: Places, id: string | undefined) => places.get(id ?? '')?.place ?? NO_ROW
+const placeOf = (places: Places, id: string | undefined) => places.get(id ?? '') ?? NO_ROW
 
 /** When a session's state began: the oldest line of the row it has without its briefings, which change no state, as a row's own time is its newest's; with no such row, its latest line. */
 const sinceOf = (project: Project, session: Session, now: number) => {
