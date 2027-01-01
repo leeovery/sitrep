@@ -38,6 +38,7 @@ const VERDICTS: readonly Verdict[] = [
   'ignore',
   'pickup',
   'explain',
+  'brief',
 ]
 
 const FINISHERS: readonly Finisher[] = ['lee', 'claude']
@@ -136,6 +137,7 @@ const SHAPES: { [T in Body['type']]: Record<string, Check> } = {
   },
   note: { id: isText },
   park: { id: isText, title: isText, where: maybe(isText), ref: maybe(isText) },
+  briefing: { id: isText, title: isText, ref: isText },
   resolve: { item: isText, reason: maybe(isText) },
   reopen: { item: isText, reason: maybe(isText) },
   edit: { item: isText, changes: isChanges, reason: maybe(isText) },
@@ -150,6 +152,7 @@ const SHAPES: { [T in Body['type']]: Record<string, Check> } = {
   },
   delivered: { replies: isTexts },
   drop: { item: isText },
+  seen: { item: isText },
   finish: { who: isFinisher, reason: maybe(isText) },
   unfinish: {},
   move: { project: isKey },

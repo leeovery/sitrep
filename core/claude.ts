@@ -7,11 +7,13 @@
  * on its way still waits on the user here, or stays snoozed. A snoozed ask says
  * until when, whole and local, so the words change only as the snooze does.
  */
+import { briefingsWords, latestSeen, openBriefings } from './briefings'
 import { answerOf, isOpen, reaches, yesOf } from './replies'
 import { wholeTime } from './snooze'
 import {
   UNTIL_IT_MOVES,
   type Ask,
+  type Briefing,
   type Finished,
   type Finisher,
   type Parked,
@@ -30,6 +32,10 @@ const STANDING: Record<'waiting' | 'replied' | 'finished', string> = {
 /** A heading, and its lines as a list; `none` when it has none. */
 const section = (heading: string, lines: readonly string[]) =>
   [`${heading}:`, ...(lines.length === 0 ? ['none'] : lines).map(line => `- ${line}`)].join('\n')
+
+/** A section, where it has lines: one left out while empty reads as the board did before it could hold any, so no Claude is told of a change that is none. */
+const sectionIfAny = (heading: string, lines: readonly string[]) =>
+  lines.length === 0 ? [] : [section(heading, lines)]
 
 /** A line's head, then each extra it has, labelled. */
 const withExtras = (head: string, extras: Record<string, string | undefined>) =>
@@ -93,6 +99,8 @@ const askLine = (ask: Ask, session: Session, isHeld: boolean) => {
   return `${ask.id} wants ${wantsWords(ask)}, ${standingOf(ask, session, isHeld)}: ${text}`
 }
 
+const briefingLine = ({ id, title, ref }: Briefing) => `${id}: ${withExtras(title, { ref })}`
+
 const parkedText = (parked: Parked) =>
   withExtras(parked.title, { where: parked.where, ref: parked.ref })
 
@@ -104,8 +112,11 @@ const parkedElsewhereLine = (parked: ProjectParked) =>
 
 /**
  * A session's open items with their ids, for Claude to check against what
- * it knows and repair. Parked lists what the session parked, then what the
- * project's other sessions parked, of `projectParked`, the project's.
+ * it knows and repair. A briefing waiting reads the same while the session
+ * is snoozed, or Lee's Brief me is on its way to it; those he marked seen
+ * latest follow, by their titles, since Claude can take him to have their
+ * news. Parked lists what the session parked, then what the project's other
+ * sessions parked, of `projectParked`, the project's.
  * `isHeld` says whether a window holds the session, where a reply to a
  * finished session's ask still goes in: so the window that reads it does,
  * and the CLI reads whether a live one is attached.
@@ -127,31 +138,45 @@ export const boardText = (
       'Open asks',
       session.asks.filter(isOpen).map(ask => askLine(ask, session, isHeld)),
     ),
+    ...sectionIfAny(`Briefings for ${USER.name}`, openBriefings(session).map(briefingLine)),
+    ...sectionIfAny(
+      `Briefings ${USER.name} has seen, the latest first`,
+      latestSeen(session).map(briefing => briefing.title),
+    ),
     section('Parked', [...session.parked.map(parkedLine), ...elsewhere.map(parkedElsewhereLine)]),
   ].join('\n')
 }
 
+/** How many of these Lee's snooze holds, his reply on its way to one or not. */
+const asleepAmong = (items: readonly (Ask | Briefing)[]) =>
+  items.filter(item => item.snoozedUntil !== undefined).length
+
 /**
  * A session in brief as Claude knows it, for the first message's listing:
- * its asks waiting as posted count, a reply of the user's on its way to one or
- * not, as its board text lists them, since Claude has not been told that
- * reply; those snoozed apart from the rest.
+ * its asks and its briefings waiting as posted count, a reply of the user's
+ * on its way to one or not, as its board text lists them, since Claude has
+ * not been told that reply; the asks snoozed apart from the rest, and no
+ * briefing while the session is.
  */
 export const toldSummary = (session: Session): SessionSummary => {
   const summary = summarise(session)
-  const snoozed =
-    session.finished === undefined
-      ? session.asks.filter(ask => ask.snoozedUntil !== undefined).length
-      : 0
+  const snoozed = session.finished === undefined ? asleepAmong(session.asks) : 0
+  const quiet = session.finished === undefined ? asleepAmong(session.briefings) : 0
 
-  return { ...summary, waiting: summary.asked - snoozed, snoozed }
+  return {
+    ...summary,
+    waiting: summary.asked - snoozed,
+    snoozed,
+    briefings: summary.unbriefed - quiet,
+  }
 }
 
-/** What waits on the user in a session, as the listing says it: those waiting, then those snoozed. */
-const waitingWords = ({ waiting, snoozed }: SessionSummary) =>
+/** What waits on the user in a session, as the listing says it: the asks waiting, those snoozed, then the briefings. */
+const waitingWords = ({ waiting, snoozed, briefings }: SessionSummary) =>
   [
     ...(waiting === 0 ? [] : [`, ${waiting} waiting on ${USER.name}`]),
     ...(snoozed === 0 ? [] : [`, ${snoozed} snoozed by ${USER.name}`]),
+    ...(briefings === 0 ? [] : [`, ${briefingsWords(briefings)} for ${USER.name}`]),
   ].join('')
 
 /** A session's line on the board: its project, its id and name, and what waits on the user. */

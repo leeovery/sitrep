@@ -118,6 +118,14 @@ export const park = (
   extra: { where?: string; ref?: string } = {},
 ): Body => ({ type: 'park', id, title, ...extra })
 
+/** A briefing, its detail written down in `ref`. */
+export const briefing = (id: string, title: string, ref = 'docs/load-test.md'): Body => ({
+  type: 'briefing',
+  id,
+  title,
+  ref,
+})
+
 export const reply = (
   id: string,
   item: string,
@@ -131,8 +139,11 @@ export const resolve = (item: string, reason?: string): Body => ({ type: 'resolv
 
 export const reopen = (item: string, reason?: string): Body => ({ type: 'reopen', item, reason })
 
-/** Lee's drop of a parked item, from the board. */
+/** Lee's drop of a parked item, or his ignore of a briefing, from the board. */
 export const drop = (item: string): Body => ({ type: 'drop', item })
+
+/** Lee's marking a briefing seen, from the board. */
+export const markSeen = (item: string): Body => ({ type: 'seen', item })
 
 export const finish = (who: Finisher, reason?: string): Body => ({ type: 'finish', who, reason })
 

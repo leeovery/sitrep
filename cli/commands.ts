@@ -3,15 +3,18 @@
  * session or of the projects; and the board watched, which runs until it is
  * told to end. A command on a session hands back the lines it posts, and what to
  * print: a post's item id, so a script can keep it. Its lines are the CLI's
- * own, a snooze's and a wake's among them, but an answer's, which go into
+ * own, a snooze's and a wake's among them, but a reply's, which goes into
  * the session's inbox as the CLI's letters, for the session's window to
- * deliver as it delivers any reply. Each is pure: the files are read before
- * it acts.
+ * deliver as it delivers any reply (acts.ts). Each is pure: the files are
+ * read before it acts.
  */
 import {
+  answersBriefing,
   boardText,
   checkAnswer,
   checkAsk,
+  checkBriefing,
+  checkBriefingAnswer,
   checkExplain,
   checkFinish,
   checkMove,
@@ -60,8 +63,6 @@ type About = { name: string; about: string; grammar: Grammar }
 
 export type SessionCommand = About & {
   on: 'session'
-  /** Where its lines go: the CLI's own file in the session, unless they are an answer, for the session's inbox. */
-  into?: 'inbox'
   /** Whether it reads every project too: for what every session filed under the session's project parked, and the projects a move names. */
   readsBoard?: true
   act: (filed: Filed, input: Fields, given: Given) => Checked<Outcome>
@@ -178,6 +179,29 @@ const ask: SessionCommand = {
   act: ({ session }, input, { random }) => posted(withId(checkAsk(input), session, random), idOf),
 }
 
+const brief: SessionCommand = {
+  name: 'brief',
+  about: `Post a briefing: something ${USER.name} asked for or should know has landed, which Claude gives in the chat once ${USER.name} says so. It counts apart from the asks, and wakes no snooze. Prints its id.`,
+  grammar: {
+    args: [
+      { field: 'title', about: 'one line naming what landed, such as Load test results landed' },
+    ],
+    flags: {
+      ref: {
+        field: 'ref',
+        form: 'one',
+        value: '<ref>',
+        about: 'where its detail is written down, for whichever Claude gives it',
+        isNeeded: true,
+      },
+      ...SESSION,
+    },
+  },
+  on: 'session',
+  act: ({ session }, input, { random }) =>
+    posted(withId(checkBriefing(input), session, random), idOf),
+}
+
 const park: SessionCommand = {
   name: 'park',
   about: 'Park something raised and put off, to come back to. Prints its id.',
@@ -213,7 +237,7 @@ const status: SessionCommand = {
 const board: SessionCommand = {
   name: 'board',
   about:
-    "Print the board: its status, open asks and the project's parked items, with their ids. With --json, the session alone: its open asks, the items it parked itself, its latest status changes and its resolved asks.",
+    "Print the board: its status, open asks, briefings and the project's parked items, with their ids. With --json, the session alone: its open asks and briefings, the items it parked itself, its latest status changes, and its asks and briefings resolved.",
   grammar: { args: [], flags: { ...JSON_OUT, ...SESSION } },
   on: 'session',
   readsBoard: true,
@@ -243,16 +267,31 @@ const explained = (
     : posted(withId({ ok: true, value }, session, random), () => '')
 }
 
+/** An answer to a briefing as it comes out: a Brief me a reply, with an id of its own; a Seen it or an Ignore its line alone. */
+const briefingAnswered = (session: Session, input: Fields, { random, version }: Given) => {
+  const checked = checkBriefingAnswer(session, input, version)
+
+  if (!checked.ok) {
+    return checked
+  }
+
+  const { value } = checked
+
+  return quietly(
+    value.type === 'reply' ? withId({ ok: true, value }, session, random) : { ok: true, value },
+  )
+}
+
 export const answer: SessionCommand = {
   name: 'answer',
-  about: `Answer a yes, a single or multi-choice, or a words ask, or ignore any ask, as ${USER.name} does on the board: into the session's inbox, which its window gives Claude as ${USER.possessive} own message, now or once a window takes the session up. Words keep to one line. With --explain, Claude explains the ask in the chat, or resolves it if it no longer stands: no answer, so the ask still waits on ${USER.name}; with an explain on its way to it already, it writes nothing. A comment and a permission prompt need Claude Code's prompt. Prints nothing.`,
+  about: `Answer a yes, a single or multi-choice, or a words ask, or ignore any ask, as ${USER.name} does on the board: into the session's inbox, which its window gives Claude as ${USER.possessive} own message, now or once a window takes the session up. Words keep to one line. With --explain, Claude explains the ask in the chat, or resolves it if it no longer stands: no answer, so the ask still waits on ${USER.name}; with an explain on its way to it already, it writes nothing. A comment and a permission prompt need Claude Code's prompt. A briefing takes --brief, --seen or --ignore alone: --brief goes into the inbox as an answer does, and has Claude give it in the chat; the other two close it at once, a line in the CLI's own file, and start no turn of Claude's. Prints nothing.`,
   grammar: {
     args: [
-      { field: 'ask', about: "the ask's id, as the board lists it" },
+      { field: 'ask', about: "the ask's id, or the briefing's, as the board lists it" },
       {
         field: 'answer',
         about: "a yes ask's yes, one of a single-choice ask's options, or a words ask's words",
-        or: ['tick', 'ignore', 'explain'],
+        or: ['tick', 'ignore', 'explain', 'brief', 'seen'],
       },
     ],
     flags: {
@@ -265,12 +304,22 @@ export const answer: SessionCommand = {
       ignore: {
         field: 'ignore',
         form: 'switch',
-        about: `in place of an answer: ${USER.name} has seen it and won't act on it`,
+        about: `in place of an answer: ${USER.name} has seen it and won't act on it, or needs no detail of a briefing`,
       },
       explain: {
         field: 'explain',
         form: 'switch',
         about: `in place of an answer: Claude explains it in the chat, or resolves it if it no longer stands; it still waits on ${USER.name}`,
+      },
+      brief: {
+        field: 'brief',
+        form: 'switch',
+        about: `on a briefing: ${USER.name} is here, and Claude gives it in the chat, now or once a window takes the session up`,
+      },
+      seen: {
+        field: 'seen',
+        form: 'switch',
+        about: `on a briefing: ${USER.name} has its news already, which Claude reads at its next turn`,
       },
       wants: {
         field: 'wants',
@@ -282,16 +331,22 @@ export const answer: SessionCommand = {
     },
   },
   on: 'session',
-  into: 'inbox',
-  act: ({ session }, input, { random, version }) =>
-    input.explain === true
+  act: ({ session }, input, given) => {
+    const { random, version } = given
+
+    if (answersBriefing(session, input)) {
+      return briefingAnswered(session, input, given)
+    }
+
+    return input.explain === true
       ? explained(checkExplain(session, input, version), session, random)
-      : posted(withId(checkAnswer(session, input, version), session, random), () => ''),
+      : quietly(withId(checkAnswer(session, input, version), session, random))
+  },
 }
 
 export const snooze: SessionCommand = {
   name: 'snooze',
-  about: `Snooze a session until a time, as ${USER.name} does from its row: everything it needs of ${USER.name}, its asks and its turn, counts nowhere until it comes, or until a new ask, ${USER.possessive} reply to one it holds, or a prompt typed in its window wakes it. Its turn ending alone does not; with no time, it holds until it moves, as its next turn ends. With --ask, that ask alone, until a time, as ${USER.name} snoozes one from the pane: the session's other asks stay waiting. One line in the CLI's own file, none in the inbox. Snoozed already, it is snoozed again, to the new time. Prints nothing.`,
+  about: `Snooze a session until a time, as ${USER.name} does from its row: everything it has for ${USER.name}, its asks, its briefings and its turn, counts nowhere until it comes, or until a new ask, ${USER.possessive} reply to one it holds, or a prompt typed in its window wakes it. Its turn ending alone does not; with no time, it holds until it moves, as its next turn ends. With --ask, that ask alone, until a time, as ${USER.name} snoozes one from the pane: the session's other asks stay waiting. One line in the CLI's own file, none in the inbox. Snoozed already, it is snoozed again, to the new time. Prints nothing.`,
   grammar: {
     args: [ASKS_SHOWN],
     flags: {
@@ -330,7 +385,7 @@ export const wake: SessionCommand = {
 
 const finish: SessionCommand = {
   name: 'finish',
-  about: `Finish a session no window holds, as ${USER.name} does on the board: its open asks stop counting. One a window holds is finished there, by telling Claude. Prints nothing.`,
+  about: `Finish a session no window holds, as ${USER.name} does on the board: its open asks and briefings stop counting. One a window holds is finished there, by telling Claude. Prints nothing.`,
   grammar: { args: [], flags: { ...SESSION } },
   on: 'session',
   act: ({ session }) => {
@@ -411,6 +466,7 @@ const watch: FeedCommand = {
 /** Every command, in the order the help lists them. */
 export const COMMANDS: readonly Command[] = [
   ask,
+  brief,
   park,
   status,
   answer,

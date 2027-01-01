@@ -14,8 +14,7 @@ import {
   moreLines,
   shownAdded,
   shownAnswerOf,
-  type Ask,
-  type Parked,
+  type Item,
   type ReplyFields,
   type Verdict,
 } from '../../core'
@@ -508,7 +507,7 @@ const drawSaid = (
 /** A reply on one row, as the board shows it under its item and in Ready to send. */
 export const drawReplyRow = (
   d: Drawing,
-  item: Ask | Parked,
+  item: Item,
   reply: ReplyFields,
   after?: After,
 ) => drawSaid(d, shownAnswerOf(item, reply), reply, after)
@@ -518,7 +517,7 @@ export const drawAddedRow = (d: Drawing, added: SitrepAdded, after?: After) =>
   drawSaid(d, shownAdded(added), added, after)
 
 /** A reply sent but not delivered yet, as a branch under what it answers. */
-export const drawOnItsWay = (d: Drawing, item: Ask | Parked, reply: ReplyFields) => {
+export const drawOnItsWay = (d: Drawing, item: Item, reply: ReplyFields) => {
   const { Text } = d.els
 
   return drawReplyRow(d, item, reply, <Text color={C.grey}>· on its way</Text>)
@@ -580,7 +579,7 @@ export const drawQuestion = (
 export const answeringOf = <K extends SessionKey>(
   d: Drawing,
   at: SitrepItemRef<K>,
-  item: Pick<Ask | Parked, 'title'>,
+  item: Pick<Item, 'title'>,
   as: SitrepAnsweringItem['as'],
 ): SitrepAnsweringItem<K> | undefined => {
   const writing = WRITING[d.surface]
@@ -630,7 +629,7 @@ export const drawWrite = (
       ]
 }
 
-/** What a queued reply's words are written again as: an answer, a pick-up's note, else a comment, alone or with a yes, a choice or a tick; nothing for an ignore or an explain. */
+/** What a queued reply's words are written again as: an answer, a pick-up's note, else a comment, alone or with a yes, a choice or a tick; nothing for an ignore, an explain or a Brief me. */
 const REWRITTEN_AS: Record<Verdict, SitrepAnsweringItem['as'] | undefined> = {
   yes: 'comment',
   choose: 'comment',
@@ -640,6 +639,7 @@ const REWRITTEN_AS: Record<Verdict, SitrepAnsweringItem['as'] | undefined> = {
   ignore: undefined,
   pickup: 'pickup',
   explain: undefined,
+  brief: undefined,
 }
 
 /** The words of the button writing again what waits in Ready to send. */
@@ -654,7 +654,7 @@ const EDIT = '✎ edit'
 export const drawRewrite = (
   d: Drawing,
   key: string,
-  item: Ask | Parked,
+  item: Item,
   queued: SitrepQueuedReply,
 ) => {
   const { Button } = d.els
@@ -713,12 +713,13 @@ export const drawRewriteAdded = (d: Drawing, key: string, added: SitrepAdded) =>
 /** A press answered by the `ui.press` hook, inside the press itself, where its calls carry Lee's press; the button's own closure does nothing. */
 export const answeredByTheHook = () => undefined
 
-/** Why a reply in Ready to send stays as a send goes: its item took another answer of Lee's first, or Claude closed it, or Lee dropped it, or, for an explain, holds one on its way already; or its session finished, no reply reaching it; or, for a pick-up, its session or the held one not read. */
+/** Why a reply in Ready to send stays as a send goes: its item took another answer of Lee's first, or Claude closed it, or Lee dropped it or marked it seen, or, for an explain, holds one on its way already; or its session finished, no reply reaching it; or, for a pick-up, its session or the held one not read. */
 const NOT_SENT: Record<Exclude<HeldBack, 'moved'>, string> = {
   answered: '· not sent: already answered',
   explaining: '· not sent: an explain is on its way',
   resolved: '· not sent: Claude closed it',
   dropped: '· not sent: you dropped it',
+  seen: '· not sent: you marked it seen',
   finished: '· not sent: session finished',
   unread: "· not sent: its session can't be read",
 }
@@ -759,7 +760,7 @@ const queuedWords = (
  * there until a send carries it, its words written again from there while
  * its item takes it and a reply reaches it.
  */
-export const drawQueued = (d: Drawing, item: Ask | Parked, queued: SitrepQueuedReply) => {
+export const drawQueued = (d: Drawing, item: Item, queued: SitrepQueuedReply) => {
   const { Box, Text, Button } = d.els
   const isOnItsWay = isCarried(d.scene.inFlight, queued)
   const barred = heldBack(d.scene, item, queued)

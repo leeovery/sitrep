@@ -11,15 +11,18 @@
 import {
   answerOf,
   brief,
+  briefingsWords,
   isSameName,
   listedProjects,
+  openBriefings,
   pickFirst,
   projectAround,
   replyState,
-  resolvedAsks,
+  resolvedItems,
   snoozedUntilIn,
   UNTIL_IT_MOVES,
   type Ask,
+  type Briefing,
   type Feed,
   type FeedProject,
   type FeedSession,
@@ -77,11 +80,12 @@ export const listing = (
   return { here, projects: listedProjects(chosen, cwd, now, keys) }
 }
 
-/** What a session holds that `list` tells: whether a window has it, and what waits, is snoozed and is parked. */
+/** What a session holds that `list` tells: whether a window has it, and what waits, is snoozed, is to be briefed and is parked. */
 const factsOf = (session: SessionSummary) => [
   ...(session.isOpen ? ['open'] : []),
   ...(session.waiting > 0 ? [`${session.waiting} waiting`] : []),
   ...(session.snoozed > 0 ? [`${session.snoozed} snoozed`] : []),
+  ...(session.briefings > 0 ? [briefingsWords(session.briefings)] : []),
   ...(session.parked > 0 ? [`${session.parked} parked`] : []),
 ]
 
@@ -106,6 +110,7 @@ export const listText = (projects: readonly ProjectSummary[]) =>
     ? 'No current sessions on the board.'
     : projects.flatMap(projectLines).join('\n')
 
+/** A session in brief, as every output gives it. */
 const sessionJson = (session: SessionSummary) => ({
   id: session.id,
   name: session.name,
@@ -120,31 +125,38 @@ const sessionJson = (session: SessionSummary) => ({
   updatedAt: session.updatedAt,
 })
 
+/** A session in brief as `list` and a board give it: its briefings waiting on Lee counted, as no session on a `watch` line says yet. */
+const countedJson = (session: SessionSummary) => ({
+  ...sessionJson(session),
+  briefings: session.briefings,
+})
+
 const projectJson = (project: ProjectSummary) => ({
   key: project.key,
   name: project.name,
   open: project.open,
   waiting: project.waiting,
   snoozed: project.snoozed,
+  briefings: project.briefings,
   parked: project.parked,
   updatedAt: project.updatedAt,
-  sessions: project.sessions.map(sessionJson),
+  sessions: project.sessions.map(countedJson),
 })
 
 /** `list --json`: the project the CLI runs in, by its key, else null, and the projects as `listing` gives them. */
 export const listJson = ({ here, projects }: Listing) =>
   json({ v: OUTPUT.list, here: here?.key ?? null, projects: projects.map(projectJson) })
 
-/** Where Lee's reply to an ask stands, whether it is Lee's answer, which bars another, and its words as the board shows them on one row; null where `replyState` gives none. */
-const replyJson = (ask: Ask) => {
-  const state = replyState(ask)
+/** Where Lee's reply to an ask or a briefing stands, whether it is Lee's answer, which bars another, and its words as the board shows them on one row; null where `replyState` gives none. */
+const replyJson = (item: Ask | Briefing) => {
+  const state = replyState(item)
 
   return state === undefined
     ? null
     : {
         is: state.is,
         isAnswer: state.isAnswer,
-        words: answerOf(ask, state.reply),
+        words: answerOf(item, state.reply),
         since: state.since,
       }
 }
@@ -170,17 +182,29 @@ const askJson = (session: SessionSummary, ask: Ask) => ({
   ...snoozedJson(snoozedUntilIn(session, ask)),
 })
 
-/** When an ask's snooze wakes, null while it is not snoozed, and null too for one until it moves, which says so. */
+/** A briefing of a session, as `board --json` lists it: its snooze its session's, since it takes none of its own. */
+const briefingJson = (session: SessionSummary, briefing: Briefing) => ({
+  id: briefing.id,
+  title: briefing.title,
+  ref: briefing.ref,
+  state: briefing.state,
+  at: briefing.at,
+  reply: replyJson(briefing),
+  ...snoozedJson(snoozedUntilIn(session, briefing)),
+})
+
+/** When a snooze wakes, null while none holds, and null too for one until it moves, which says so. */
 const snoozedJson = (until: number | undefined) => ({
   snoozedUntil: until === undefined || until === UNTIL_IT_MOVES ? null : until,
   untilItMoves: until === UNTIL_IT_MOVES,
 })
 
-/** A resolved ask: as an open one is, with when it closed, and Claude's reason, where Claude gave one as it resolved the ask. */
-const resolvedJson = (session: SessionSummary, ask: Ask) => ({
-  ...askJson(session, ask),
-  closedAt: ask.closedAt ?? null,
-  reason: ask.reason ?? null,
+/** A resolved ask or briefing, which its `type` says: as an open one is, its `state` how a briefing closed, with when it closed, and Claude's reason, where Claude gave one as it resolved it. */
+const resolvedJson = (session: SessionSummary, item: Ask | Briefing) => ({
+  type: item.type,
+  ...(item.type === 'ask' ? askJson(session, item) : briefingJson(session, item)),
+  closedAt: item.closedAt ?? null,
+  reason: item.reason ?? null,
 })
 
 const parkedJson = (parked: Parked) => ({
@@ -198,18 +222,19 @@ const statusJson = (line: StatusLine) => ({
   at: line.at,
 })
 
-/** A session's board, as `board --json` prints it and `watch` carries it: the session in brief, as `list` gives it, with its open asks, what it parked, its latest status changes, the newest first, and its resolved asks, the newest closed first. */
+/** A session's board, as `board --json` prints it and `watch` carries it: the session in brief, as `list` gives it, with its open asks and briefings, what it parked, its latest status changes, the newest first, and its asks and briefings resolved, the newest closed first. */
 export const boardFields = (project: string, session: Session) => {
   const { parkedItems, asks, ...summary } = brief(session)
 
   return {
     v: OUTPUT.board,
     project: { key: project, name: session.project },
-    session: sessionJson(summary),
+    session: countedJson(summary),
     asks: asks.map(ask => askJson(summary, ask)),
+    briefings: openBriefings(session).map(briefing => briefingJson(summary, briefing)),
     parked: parkedItems.map(parkedJson),
     history: session.history.slice(0, HISTORY_LINES).map(statusJson),
-    resolved: resolvedAsks(session).map(ask => resolvedJson(summary, ask)),
+    resolved: resolvedItems(session).map(item => resolvedJson(summary, item)),
   }
 }
 

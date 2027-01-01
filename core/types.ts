@@ -15,8 +15,9 @@ export type AskKind = 'review' | 'decide' | 'try' | 'do'
 
 /**
  * Lee's answer: a yes, an option, the options he ticked, words answering an
- * ask that wants them, a comment, an ignore, or a pick-up of a parked item;
- * or his explain of an ask, which answers nothing.
+ * ask that wants them, a comment, an ignore, a pick-up of a parked item, or
+ * his Brief me to a briefing; or his explain of an ask, which answers
+ * nothing.
  */
 export type Verdict =
   | 'yes'
@@ -27,6 +28,7 @@ export type Verdict =
   | 'ignore'
   | 'pickup'
   | 'explain'
+  | 'brief'
 
 /**
  * Where a reply stands: Claude has it; it goes in when its session's window
@@ -38,9 +40,10 @@ export type Delivery = 'delivered' | 'waiting' | 'closed' | 'void'
 /**
  * What keeps an item from taking a reply of Lee's: `answered`, Lee's
  * answer, on its way to it or delivered; `resolved`, Claude's closing it;
- * `dropped`, Lee's dropping a parked item.
+ * `dropped`, Lee's dropping a parked item or ignoring a briefing; `seen`,
+ * his marking a briefing seen.
  */
-export type Barred = 'answered' | 'resolved' | 'dropped'
+export type Barred = 'answered' | 'resolved' | 'dropped' | 'seen'
 
 /**
  * Why a reply settles nothing: its item took it no more, as `Barred` says;
@@ -49,8 +52,8 @@ export type Barred = 'answered' | 'resolved' | 'dropped'
  */
 export type Voided = 'changed' | 'finished' | Barred
 
-/** Who closed an item, and how: Lee's answer, Lee's ignore, Claude's resolve, or Lee's drop of a parked item. */
-export type ClosedBy = 'answer' | 'ignore' | 'claude' | 'drop'
+/** Who closed an item, and how: Lee's answer, Lee's ignore of an ask, Claude's resolve, Lee's drop of a parked item, which is how he ignores a briefing too, or his marking a briefing seen. */
+export type ClosedBy = 'answer' | 'ignore' | 'claude' | 'drop' | 'seen'
 
 export type StatusBody = {
   type: 'status'
@@ -95,6 +98,9 @@ export type ParkBody = {
   ref?: string
 }
 
+/** A briefing: a line naming what landed that Lee asked for or should know, and where its detail is written down. */
+export type BriefingBody = { type: 'briefing'; id: string; title: string; ref: string }
+
 /** The fields an edit may change; which of them apply depends on the item's type. */
 export type Changes = {
   wants?: Wants
@@ -110,12 +116,13 @@ export type Changes = {
 }
 
 /** Every type of item a session holds. */
-export const ITEM_TYPES: readonly Item['type'][] = ['ask', 'park']
+export const ITEM_TYPES: readonly Item['type'][] = ['ask', 'park', 'briefing']
 
 /** The fields an edit changes, by the type of item. */
 export const EDITABLE: Record<Item['type'], readonly (keyof Changes)[]> = {
   ask: ['wants', 'yes', 'title', 'where', 'options', 'recommended', 'needs', 'ref'],
   park: ['title', 'where', 'ref'],
+  briefing: ['title', 'ref'],
 }
 
 export type ResolveBody = { type: 'resolve'; item: string; reason?: string }
@@ -152,11 +159,14 @@ export type AddedComment = { item: string; verdict: 'added'; note: string }
 export type DeliveredBody = { type: 'delivered'; replies: string[] }
 
 /**
- * Lee's drop of a parked item, from the board: off Parked, with nothing
- * sent to Claude, who reads it gone from the board. Written in the session
- * that parked it, in the writer's own file there.
+ * Lee's drop of a parked item, or his ignore of a briefing, from the board:
+ * off it, with nothing sent to Claude, who reads it gone from the board.
+ * Written in the session that posted it, in the writer's own file there.
  */
 export type DropBody = { type: 'drop'; item: string }
+
+/** Lee's marking a briefing seen: off the board, as a drop takes it, and Claude told at its next turn, as of any change to the board, that Lee has its news. */
+export type SeenBody = { type: 'seen'; item: string }
 
 /** A reply a message in flight carries, its id fixed as the message was claimed: the fields its line will hold. */
 export type SentReply = Omit<ReplyBody, 'type'>
@@ -216,12 +226,14 @@ export type Body =
   | KindAskBody
   | NoteBody
   | ParkBody
+  | BriefingBody
   | ResolveBody
   | ReopenBody
   | EditBody
   | ReplyBody
   | DeliveredBody
   | DropBody
+  | SeenBody
   | FinishBody
   | UnfinishBody
   | MoveBody
@@ -276,7 +288,7 @@ type Posted = {
   closedAt?: number
   /** Who closed it, as the event that closed it says; none while it is open. */
   closedBy?: ClosedBy
-  /** When Claude resolved it after Lee's answer, ignore or drop closed it, that first close standing: the comments still on its way then go void by it. None till then, and cleared by a reopen. */
+  /** When Claude resolved it after Lee had closed it, that first close standing: the comments still on its way then go void by it. None till then, and cleared by a reopen. */
   alsoResolvedAt?: number
   editedAt?: number
   reason?: string
@@ -328,7 +340,28 @@ export type Parked = Posted & {
   replies: Reply[]
 }
 
-export type Item = Ask | Parked
+/**
+ * `waiting` on Lee; `briefed`, his Brief me delivered, for Claude to give it
+ * in the chat; `seen` or `ignored`, closed by him with nothing to give; or
+ * `closed` by Claude.
+ */
+export type BriefingState = 'waiting' | 'briefed' | 'seen' | 'ignored' | 'closed'
+
+export type Briefing = Posted & {
+  type: 'briefing'
+  title: string
+  /** Where its detail is written down, for whichever Claude gives it. */
+  ref: string
+  state: BriefingState
+  answer?: Reply
+  /** Lee's Brief me on its way to it, its answer, as an ask's is. */
+  answerOnItsWay?: Reply
+  replies: Reply[]
+  /** When Lee's snooze of its session wakes, while that is still to come at the fold's moment, `UNTIL_IT_MOVES` for one with no time; only on one waiting. It takes no snooze of its own. */
+  snoozedUntil?: number
+}
+
+export type Item = Ask | Parked | Briefing
 
 /** A change of a session's status, as the board noticed it, comparing a status with the one before: who changed it when, its headline, and the detail it opens to. */
 export type StatusLine = {
@@ -469,6 +502,8 @@ export type Session = {
   asks: Ask[]
   /** What is still parked, oldest first. */
   parked: Parked[]
+  /** Every briefing, oldest first. */
+  briefings: Briefing[]
   items: ReadonlyMap<string, Item>
   /** Every reply that fitted its item as it was written, oldest first. */
   replies: Reply[]

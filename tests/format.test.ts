@@ -44,6 +44,12 @@ const EVERY_KIND: Body[] = [
     title: 'A priority badge across all tabs',
     where: 'DESIGN.md, Later',
   },
+  {
+    type: 'briefing',
+    id: 'b2r5',
+    title: 'Load test results landed',
+    ref: 'docs/load-test.md',
+  },
   { type: 'resolve', item: 'k3f9', reason: 'Decided in the chat' },
   { type: 'reopen', item: 'k3f9', reason: 'Asked again' },
   {
@@ -60,7 +66,10 @@ const EVERY_KIND: Body[] = [
     option: 'Forever',
     note: 'Storage is cheap',
   },
+  { type: 'reply', id: 'r2b5', item: 'b2r5', verdict: 'brief' },
   { type: 'delivered', replies: ['r7x2'] },
+  { type: 'drop', item: 'p1q2' },
+  { type: 'seen', item: 'b2r5' },
   { type: 'ask', id: 'g0g0', wants: 'yes', yes: 'Go', title: 'Give the ok for phase 3' },
   {
     type: 'ask',

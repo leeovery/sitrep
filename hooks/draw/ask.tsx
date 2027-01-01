@@ -246,6 +246,7 @@ const buttonsFor = (d: Drawing, ask: Ask, standing: Standing, verdict: Verdict, 
           ]
         : []
     case 'pickup':
+    case 'brief':
       return []
   }
 }

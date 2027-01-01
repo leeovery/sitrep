@@ -31,10 +31,11 @@ export const boardOf = (session: Session): SitrepBoard => ({
 /** Whether an item is of a type today's board knows: a board an older load saved can hold notes, gone since (17 November 2026). */
 const isKnown = (item: SitrepItem) => (ITEM_TYPES as readonly string[]).includes(item.type)
 
-/** The session a board holds, its map of items and set of ids rebuilt, and its history, which a board an older load saved lacks: what drawing reads. */
+/** The session a board holds, its map of items and set of ids rebuilt, and its history and its briefings, which a board an older load saved lacks: what drawing reads. */
 export const sessionOf = ({ log, filedUnder, ...held }: SitrepBoard): Session => ({
   ...held,
   history: held.history ?? [],
+  briefings: held.briefings ?? [],
   items: new Map(held.items.filter(isKnown).map(item => [item.id, item])),
   ids: new Set(held.ids),
 })

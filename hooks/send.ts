@@ -57,8 +57,8 @@ type Here =
   | { is: 'heldBack' }
   | { is: 'none'; left: readonly LeftOut[] }
 
-/** Why a send leaves a reply whose item takes it no more: answered, or closed by Claude or by Lee's drop. */
-const BARRED: readonly LeftOut[] = ['answered', 'resolved', 'dropped']
+/** Why a send leaves a reply whose item takes it no more: answered, or closed by Claude, by Lee's drop or as seen. */
+const BARRED: readonly LeftOut[] = ['answered', 'resolved', 'dropped', 'seen']
 
 /** Why a send carried nothing at all, by why it left the replies it held: their items changed, or answered or closed, or holding Lee's explain on its way already, or their sessions finished, no reply reaching them, or filed under another project, or not read, or several of these. */
 const nothingSent = (left: readonly LeftOut[]) => {
@@ -192,6 +192,7 @@ const UNEXPLAINED: Record<LeftOut | 'behind', string> = {
   answered: 'that ask is answered already.',
   resolved: 'Claude closed that ask.',
   dropped: 'that ask is closed.',
+  seen: 'that ask is closed.',
   explaining: 'an explain is on its way to it already.',
   finished: 'its session is finished.',
   moved: 'its session is in another project now.',

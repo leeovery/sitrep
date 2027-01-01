@@ -277,6 +277,8 @@ const feedSessionOf = ({ session, name, projectName, since }: Row, asks: readonl
   waiting: asks.length,
   snoozed: 0,
   asked: asks.length,
+  briefings: 0,
+  unbriefed: 0,
   parked: 0,
   created: since,
   updatedAt: since,
@@ -296,6 +298,8 @@ const projectOf = (row: Row, asks: readonly Ask[]): FeedProject => ({
   waiting: asks.length,
   snoozed: 0,
   asked: asks.length,
+  briefings: 0,
+  unbriefed: 0,
   parked: 0,
   updatedAt: row.since,
 })

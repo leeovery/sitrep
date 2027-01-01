@@ -5,10 +5,11 @@
  * card writes it; his snooze of one ask, each its own time, as the pane
  * writes it, the turn standing as the last was written sleeping with those
  * while they hold every ask waiting on Lee; and an old line's snooze of a
- * turn, read as it always was.
+ * turn, read as it always was. A briefing takes no snooze of its own: it
+ * sleeps while the session does, whenever it was posted.
  */
 import { waitsOnLee } from './replies'
-import type { Ask, Item, SessionSnooze, TurnSnooze, TurnWithAsks } from './types'
+import type { Ask, Briefing, Item, SessionSnooze, TurnSnooze, TurnWithAsks } from './types'
 
 export type Asleep = {
   /** Lee's latest snooze of the session, until a line wakes it. */
@@ -176,15 +177,37 @@ const turnWithAsksOf = (
     : undefined
 }
 
+/** Each briefing waiting asleep while his snooze of the session holds at `now`, one posted since it was written among them. */
+const sleepWith = (
+  session: SessionSnooze | undefined,
+  briefings: readonly Briefing[],
+  now: number,
+) => {
+  if (session === undefined || now >= session.until) {
+    return
+  }
+
+  for (const briefing of briefings.filter(each => each.state === 'waiting')) {
+    briefing.snoozedUntil = session.until
+  }
+}
+
 /**
  * What Lee's snoozes hold at `now`, once every line is read: each ask they
  * hold is snoozed while its time is to come, `snoozedUntil`, and woken at
- * it once it has, `wokeAt`; with what the session carries of them, and when
- * his snooze of the session set aside meanwhile runs out. The wall clock's
- * instant, not a heartbeat's age: no pause holds it back.
+ * it once it has, `wokeAt`, and each briefing waiting snoozed with the
+ * session; with what the session carries of them, and when his snooze of
+ * the session set aside meanwhile runs out. The wall clock's instant, not a
+ * heartbeat's age: no pause holds it back.
  */
-export const standAsleep = (asleep: Asleep, asks: readonly Ask[], now: number) => {
+export const standAsleep = (
+  asleep: Asleep,
+  { asks, briefings }: { asks: readonly Ask[]; briefings: readonly Briefing[] },
+  now: number,
+) => {
   const session = sessionAt(asleep, asks, now)
+
+  sleepWith(session, briefings, now)
 
   for (const ask of asks) {
     const until = untilOf(asleep, session, ask)

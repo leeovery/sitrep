@@ -305,6 +305,8 @@ const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => (
       waiting: asks.length,
       snoozed: 0,
       asked: asks.length,
+      briefings: 0,
+      unbriefed: 0,
       parked: 0,
       created: T0,
       updatedAt: T0,
@@ -319,6 +321,8 @@ const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => (
   waiting: asks.length,
   snoozed: 0,
   asked: asks.length,
+  briefings: 0,
+  unbriefed: 0,
   parked: 0,
   updatedAt: T0,
 })

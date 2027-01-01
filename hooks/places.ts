@@ -21,6 +21,7 @@ import {
   waitsOnLee,
   type Ask,
   type Filed,
+  type Item,
   type Listing,
   type Parked,
   type Parking,
@@ -155,7 +156,7 @@ const isFinishedAt = (scene: Scene, session: string) => {
 }
 
 /** Whether a reply can reach an item of `session` from this window, the session as the board reads it: core's rule (`reaches`), bound to the scene. */
-export const canReach = (scene: Scene, session: string, item: Ask | Parked) =>
+export const canReach = (scene: Scene, session: string, item: Item) =>
   reaches(scene.session.id, { id: session, isFinished: isFinishedAt(scene, session) }, item)
 
 /**
