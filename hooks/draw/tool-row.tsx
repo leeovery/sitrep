@@ -38,6 +38,7 @@ const SAID: Record<ToolName, (input: Input, name: string | undefined) => string>
   join: (_, name) => (name === undefined ? 'joined a session' : `joined: ${name}`),
   status: () => '● status set',
   ask: input => `asked: ${text(input.title)}`,
+  brief: input => `briefing: ${text(input.title)}`,
   park: input => `parked: ${text(input.title)}`,
   resolve: (_, name = 'an item') => `resolved: ${name}`,
   reopen: (_, name = 'an item') => `reopened: ${name}`,
@@ -51,6 +52,7 @@ const SAID: Record<ToolName, (input: Input, name: string | undefined) => string>
 /** The calls whose rows open with the mark the board gives what they posted, in its colour. */
 const MARKS: Partial<Record<ToolName, Mark>> = {
   ask: { glyph: GLYPH.ask, color: C.ask },
+  brief: { glyph: GLYPH.briefing, color: C.briefing },
   park: { glyph: GLYPH.parked, color: C.parked },
 }
 

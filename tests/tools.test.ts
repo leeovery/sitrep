@@ -41,6 +41,7 @@ const TOOLS = [
   'join',
   'status',
   'ask',
+  'brief',
   'park',
   'resolve',
   'reopen',
@@ -108,8 +109,10 @@ test("every tool's answer and refusal names the user, and guesses at no pronoun"
   await say('reopen', { item: ask })
   await say('resolve', { item: parked })
   await say('reopen', { item: parked })
+  await say('brief', { title: 'Load test results landed', ref: 'docs/load-test.md' })
   await say('board')
   await say('finish', { reason: 'Shipped' })
+  await say('finish', { reason: 'Shipped', asked: true })
   await say('finish')
   await say('start', { name: 'Board', summary: 'The board', project: 'SitRep' })
   await say('project', { name: 'north wind' })
