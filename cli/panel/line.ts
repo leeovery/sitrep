@@ -5,8 +5,10 @@
  * what this fits.
  *
  * - The words: a row of asks, and any row in Snoozed, says the session's
- *   name, then its count where more than one line waits; any other, its
- *   status line. The count is never cut.
+ *   name; any other, its status line, a row of briefings the newest's title.
+ *   Then its counts: its lines', where more than one waits, and after it its
+ *   briefings', `●2`, which the mark before it tells from the first. The
+ *   counts are never cut.
  * - The project ends 2 columns before the time's lane, so a section's
  *   projects stand right-aligned in a column, 2 columns after the words at
  *   the least.
@@ -18,7 +20,7 @@
  *   time, so a section's times keep one lane; its projects go with its
  *   times, so none comes back in the room the times leave.
  */
-import { cut, widthOf } from './cells'
+import { cut, widthOf, type Tagged } from './cells'
 import type { PanelRow } from './view'
 
 /** The column of a row's words, and of an expanded row's lines. */
@@ -48,24 +50,28 @@ type Stage = { times: Exclude<Times, 'none'>; least: number }
 /** A section's times as they stand at a width: the lane they take, none once they've gone, each row's, and whether its projects still show. */
 export type Lane = { cells: number; timeOf: (row: PanelRow) => string; hasProjects: boolean }
 
-/** What a row on one line shows, each part fitted: the words, then the count after them uncut, the project and the column it ends at, exclusive, and the time. */
-export type Fitted = { words: string; count: string; project: string; projectEnd: number; time: string }
+/** What a count after a row's words is: its lines', grey; the same beside a count of briefings, in the asks' colour; or its briefings', in theirs. */
+export type CountTag = 'meta' | 'asks' | 'briefings'
+
+/** What a row on one line shows, each part fitted: the words, then the counts after them uncut, the project and the column it ends at, exclusive, and the time. */
+export type Fitted = { words: string; counts: Tagged<CountTag>[]; project: string; projectEnd: number; time: string }
 
 /** A Snoozed wake without its clock, `tomorrow` for `tomorrow 09:00`; none for a bare clock. */
 export const withoutClock = (time: string) => /^(.+) \d{1,2}:\d{2}$/.exec(time)?.[1]
 
-/** The count a row of several lines shows after its name, ` 3`; none for one. */
-export const countOf = (row: PanelRow) => (row.count !== undefined && row.count > 1 ? ` ${row.count}` : '')
+/** The counts after a row's words: its lines', `3`, in the asks' colour where its briefings' stands beside it; then its briefings', `●2`. All are grey in Snoozed, where nothing lights. */
+export const countsOf = ({ count, briefings, isSnoozed }: PanelRow): Tagged<CountTag>[] => [
+  ...(count === undefined ? [] : [{ text: String(count), tag: briefings === undefined || isSnoozed ? 'meta' : 'asks' } as const]),
+  ...(briefings === undefined ? [] : [{ text: `●${briefings}`, tag: isSnoozed ? 'meta' : 'briefings' } as const]),
+]
 
-/** The row's words, and the count after them that is never cut: its name and count, a row of asks or one in Snoozed; else its status line. */
-const sayingOf = (row: PanelRow) =>
-  row.isSnoozed || row.mark === 'ask' ? { text: row.name, count: countOf(row) } : { text: row.status.text, count: '' }
+/** The cells the counts take, a space before each. */
+const countsWidth = (row: PanelRow) => countsOf(row).reduce((sum, { text }) => sum + 1 + widthOf(text), 0)
 
-const naturalOf = (row: PanelRow) => {
-  const { text, count } = sayingOf(row)
+/** The row's words: its session's name, a row of asks or one in Snoozed; else its status line. */
+const sayingOf = (row: PanelRow) => (row.isSnoozed || row.mark === 'ask' ? row.name : row.status.text)
 
-  return widthOf(text) + widthOf(count)
-}
+const naturalOf = (row: PanelRow) => widthOf(sayingOf(row)) + countsWidth(row)
 
 const timeIn = (row: PanelRow, times: Times) => {
   if (times === 'none') {
@@ -119,13 +125,12 @@ const projectIn = (project: string, room: number) => {
   return room >= PROJECT_LEAST ? cut(project, room) : ''
 }
 
-/** The row on one line at the layout's width, in its section's lane. */
-export const fittedOf = (row: PanelRow, width: number, lane: Lane): Fitted => {
-  const { text, count } = sayingOf(row)
+/** The row on one line at the layout's width, in its section's lane, saying `text`, its own words unless given. */
+export const fittedOf = (row: PanelRow, width: number, lane: Lane, text = sayingOf(row)): Fitted => {
   const projectEnd = projectEndOf(width, lane.cells)
   const room = projectEnd - NAME - GAP
-  const project = lane.hasProjects ? projectIn(row.project, room - Math.min(naturalOf(row), WORDS_LEAST)) : ''
+  const project = lane.hasProjects ? projectIn(row.project, room - Math.min(widthOf(text) + countsWidth(row), WORDS_LEAST)) : ''
   const wordsRoom = project === '' ? projectEnd - NAME : room - widthOf(project)
 
-  return { words: cut(text, wordsRoom - widthOf(count)), count, project, projectEnd, time: lane.timeOf(row) }
+  return { words: cut(text, wordsRoom - countsWidth(row)), counts: countsOf(row), project, projectEnd, time: lane.timeOf(row) }
 }

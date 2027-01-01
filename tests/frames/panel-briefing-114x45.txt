@@ -1,0 +1,45 @@
+
+ NEEDS YOU ●3 ●4 ●1 ─────────────────────────────────────────────────────────────────────────────────────────── ▿
+ ● Help desk redesign 2 ●1                                                                         Northwind   4m
+ ● Shift schedules                                                                                   Contoso  26m
+ ● Search index ●2                                                                                              ▿
+   Wingtip
+   Load test results landed
+   Landed 9m ago                                                                                             ━━ ━
+   see docs/load-test.md, under 500 users
+   1 Brief me
+   2 Seen it
+   x Ignore  o Open
+ ○ Rates for April checked                                                                           Litware  50m
+ ● Drafted the 2.4 release notes                                                                    Tailspin  31m
+
+ WORKING 1 ──────────────────────────────────────────────────────────────────────────────────────────────────── ▿
+ ✻ Running npm test                                                                                Woodgrove   6m
+
+ SNOOZED 1 ●1 ───────────────────────────────────────────────────────────────────────────────────────────────── ▹
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ 1–2 answer  ←→ page  esc close

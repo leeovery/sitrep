@@ -51,7 +51,8 @@
  * - An explain, `e` on the asks, is written at once as `sitrep answer
  *   --explain` writes it, in the panel's own process, then its session is
  *   picked as `o` picks it, a refusal said in the answer and the pick going
- *   all the same; refused too, the pick says why after it.
+ *   all the same; refused too, the pick says why after it. A briefing's
+ *   Brief me goes the same way, as `sitrep answer --brief` writes it.
  * - The writes go one after another, each reading what the last left, so a
  *   second explain pressed quickly sees the first on its way and writes
  *   nothing. A pick waits on the writes asked for before it, so whichever
@@ -221,7 +222,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
    * a SIGSTOP stops such a group, and nothing takes its terminal meanwhile.
    */
   let isWaking = false
-  /** A pick is under way, from `o` or `e` until it is answered or the program it ran ends. */
+  /** A pick is under way, from `o`, `e` or Brief me until it is answered or the program it ran ends. */
   let isPicking = false
   /** A program has the terminal. */
   let isHanded = false
@@ -523,7 +524,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     }
   }
 
-  /** The session `o` or `e` asks to open, if any, while no other pick is under way and the panel is open; a refusal said after `before`, the refusal of the write before it. */
+  /** The session `o`, `e` or Brief me asks to open, if any, while no other pick is under way and the panel is open; a refusal said after `before`, the refusal of the write before it. */
   const pick = (session: string | undefined, before?: string) => {
     const { feed } = state
 
@@ -537,7 +538,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     }, fail)
   }
 
-  /** The line the snooze menu, `z`, `e` or an answer going asks for, written after those before it as the command writes it (writes.ts); a refusal, or a failure the files threw, said in words, an answer's ask back, and given back. The board shows a write done at the next look. */
+  /** The line the snooze menu, `z`, `e`, Brief me or an answer going asks for, written after those before it as the command writes it (writes.ts); a refusal, or a failure the files threw, said in words, an answer's ask back, and given back. The board shows a write done at the next look. */
   const writing = async (write: Write | undefined): Promise<string | undefined> => {
     if (write === undefined) {
       return undefined

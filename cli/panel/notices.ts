@@ -1,9 +1,9 @@
 /**
  * The terminal notifications the panel posts, as the app's banners go
  * (Notices.swift's `newAsks` and `newAsk`): one for each ask new on the
- * board, never a permission prompt, a question or a stop, the oldest first,
- * a tie in board order. Its title is the ask's words, its body the row's
- * `Project · Session`, an away row's too.
+ * board, never a permission prompt, a question, a stop or a briefing, which
+ * lands silently, the oldest first, a tie in board order. Its title is the
+ * ask's words, its body the row's `Project · Session`, an away row's too.
  *
  * - The sequence is OSC 777, `ESC ] 777 ; notify ; <title> ; <body> BEL`.
  * - Both fields are cleaned as the board's words are, so no control

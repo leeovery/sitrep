@@ -93,8 +93,8 @@ test("a light background by COLORFGBG draws in the terminal's 16; a dark one kee
   expect(levelOf({ NO_COLOR: '1', COLORFGBG: '0;15' })).toBe('none')
 })
 
-test("the palette at 256 colours is the nearest of xterm's to each ink, Claude's pick 147 and its tag 111", () => {
-  expect(Object.values(PALETTE).map(nearest256)).toEqual([173, 111, 146, 103, 60, 147, 111])
+test("the palette at 256 colours is the nearest of xterm's to each ink, a briefing's 175, Claude's pick 147 and its tag 111", () => {
+  expect(Object.values(PALETTE).map(nearest256)).toEqual([173, 175, 111, 146, 103, 60, 147, 111])
 })
 
 /** The step a quarter of the way toward #3E4A5B makes on #212121, the step every dark ground's band stands off by. */

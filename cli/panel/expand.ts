@@ -4,7 +4,7 @@
  * column, where its one line cuts them. Layout counts its lines; draw.ts
  * draws them.
  *
- * - The first line: the name, then its count, the time kept at the right
+ * - The first line: the name, then its counts, the time kept at the right
  *   as its folded row fits it, in its section's lane; the name wraps on
  *   under it.
  * - Then, for a row of one line, its project and ` · `, its status line and
@@ -14,11 +14,11 @@
  *   line of its own, each wrapped.
  */
 import { widthOf, wordsOf, wrapTagged, type Tagged } from './cells'
-import { countOf, NAME, type Lane } from './line'
+import { countsOf, NAME, type CountTag, type Lane } from './line'
 import type { PanelRow, StatusWords } from './view'
 
-/** What a word of an expanded row is: the name's, drawn as the name is; the grey of a project, a count or `+2`; or a status line's. */
-export type Tag = 'name' | 'meta' | 'status'
+/** What a word of an expanded row is: the name's, drawn as the name is; the grey of a project, a count or `+2`; a count in its need's colour; or a status line's. */
+export type Tag = 'name' | 'status' | CountTag
 
 export type Expanded = { time: string; lines: Tagged<Tag>[][] }
 
@@ -48,11 +48,9 @@ const detailsOf = (row: PanelRow, cells: number): Tagged<Tag>[][] => {
   return wrapped([...projectWords(row.project, hasStatus), ...(hasStatus ? statusWords(row.status) : [])])
 }
 
-/** The row's name and count, wrapped from the names' column, the first line `first` cells wide at most and each after it `cells`. */
+/** The row's name and counts, wrapped from the names' column, the first line `first` cells wide at most and each after it `cells`. */
 export const nameLines = (row: PanelRow, first: number, cells: number): Tagged<Tag>[][] => {
-  const count = countOf(row)
-  const counted: Tagged<Tag>[] = count === '' ? [] : [{ text: count.trim(), tag: 'meta' }]
-  const name = wrapTagged([...wordsOf(row.name, 'name' as const), ...counted], first, cells)
+  const name = wrapTagged<Tag>([...wordsOf(row.name, 'name' as const), ...countsOf(row)], first, cells)
 
   return name.length === 0 ? [[]] : name
 }

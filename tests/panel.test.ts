@@ -12,7 +12,7 @@ import { RING_MS, SEND_MS } from '../cli/panel/view'
 import { written } from '../cli/panel/writes'
 import { append, clockOf, HERE_STALE_MS, hereFile, projectsDir, wakeWords, type Body, type SessionMeta, type Where } from '../core'
 import { HOME, META, PLUGIN_VERSION, PROJECT, REPO, ROOT, T0, W1 } from './data'
-import { beat, choiceAsk, file, multiAsk, reply, snoozeSession, yesAsk, type Line } from './lines'
+import { beat, briefing, choiceAsk, file, multiAsk, reply, snoozeSession, yesAsk, type Line } from './lines'
 import { defaultsOf } from './plist'
 import { WHERE } from './world'
 import { ENV, HANDED, NO_PROCESS, NOW, STOPPED, terminal, tty } from './terminal'
@@ -1801,6 +1801,87 @@ test("an explain refused and its pick refused too say both, the explain's words 
     ' ! Your reply to that ask is on its way to Claude. Help desk',
     "   redesign can't be opened here: its terminal has no tmux or zmx.",
   ])
+  await run.type('q')
+})
+
+/** A briefing of the session's, as its window posted it at T0. */
+const BRIEFED: Line[] = [[T0, briefing('b1', 'Load test results landed')]]
+
+/** The panel with the session's one briefing open. */
+const reading = (given: Opened = {}) => explaining({ lines: BRIEFED, ...given })
+
+test('1 writes Brief me at once, the very text sitrep answer --brief writes, then hands the terminal to the resume command as e does; taken back, the briefing is on its way and gone from the board', async () => {
+  const run = await reading()
+
+  expect(rowsOf(run.screen.writes).filter(row => /^   [12x] /.test(row))).toEqual(['   1 Brief me', '   2 Seen it', '   x Ignore  o Open'])
+  await run.type('1')
+
+  expect(lettersText(run)).toBe(await asTheCommandAnswers(BRIEFED, NOW, ['answer', 'b1', '--brief', '--session', META.id]))
+  expect(JSON.parse(lettersText(run))).toMatchObject({ type: 'reply', item: 'b1', verdict: 'brief' })
+  expect(run.screen.handed()).toEqual([OWN_LINE])
+  run.screen.end(0)
+  await run.passing(POLL_MS)
+
+  expect(rowsOf(run.screen.writes).some(row => row.includes('Load test results landed') || row.startsWith(' !'))).toBe(false)
+  await run.type('q')
+})
+
+test("Brief me on a session no window can be reached for is taken all the same, the view saying why nothing opened, as it says it of an explain", async () => {
+  const run = await reading({ where: WHERE })
+
+  await run.type('1')
+
+  expect(JSON.parse(lettersText(run))).toMatchObject({ item: 'b1', verdict: 'brief' })
+  expect(run.screen.handed()).toEqual([])
+  expect(rowsOf(run.screen.writes).filter(row => row.startsWith(' !'))).toEqual([" ! Help desk redesign can't be opened here: its terminal has no tmux"])
+  await run.type('q')
+})
+
+test("Brief me the command refuses, a window there on an older sitrep, writes nothing and says why, the briefing back to answer", async () => {
+  const run = await reading({ where: WHERE, version: '0.1.0' })
+
+  await run.type('1')
+
+  expect(lettersText(run)).toBe('')
+  expect(rowsOf(run.screen.writes).find(row => row.startsWith(' !'))).toContain('older sitrep')
+  expect(rowsOf(run.screen.writes).some(row => row.includes('Load test results landed'))).toBe(true)
+  await run.type('q')
+})
+
+test("2 and x each close the briefing once their two seconds are out, as sitrep answer --seen and --ignore do, in the CLI's own file and with nothing in the inbox; taken back by u, nothing is written", async () => {
+  for (const [key, body] of [['2', { type: 'seen', item: 'b1' }], ['x', { type: 'drop', item: 'b1' }]] as const) {
+    const run = await reading()
+    const logged = () => run.t.files.get(run.paths.log('cli'))?.text ?? ''
+
+    await run.type(key)
+    await run.passing(SEND_MS - 1)
+    await run.type('u')
+    await run.passing(SEND_MS)
+
+    expect([logged(), lettersText(run)], `${key}, taken back`).toEqual(['', ''])
+    await run.type(key)
+    await run.passing(SEND_MS + POLL_MS)
+
+    expect(JSON.parse(logged()), key).toMatchObject(body)
+    expect([lettersText(run), run.screen.handed()], key).toEqual(['', []])
+    expect(rowsOf(run.screen.writes).some(row => row.includes('Load test results landed')), key).toBe(false)
+    await run.type('q')
+  }
+})
+
+test('a briefing landing draws its row and its count and posts nothing: no notification, no bell', async () => {
+  const run = opened({ lines: [] })
+
+  await run.passing(0)
+
+  const writes = run.writesFrom()
+
+  windowPosts(run, { type: 'briefing', id: 'b1', title: 'Load test results landed', ref: 'docs/load-test.md' })
+  await run.passing(POLL_MS)
+
+  expect(rowWith(run, 'NEEDS YOU')).toContain('●1')
+  expect(rowWith(run, 'Load test results')).toBeDefined()
+  expect(writes().filter(write => write.includes('\x07') || write.includes('777'))).toEqual([])
   await run.type('q')
 })
 

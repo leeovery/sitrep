@@ -74,7 +74,8 @@ const rowsOf = (random: Random, count: number, marks: readonly PanelRow['mark'][
       isSnoozed,
       isNew: !isSnoozed && mark === 'ask' && random(5) === 0,
       name: pick(random, NAMES),
-      ...(random(3) === 0 ? { count: 2 + random(30) } : {}),
+      ...(mark !== 'briefing' && random(3) === 0 ? { count: 2 + random(30) } : {}),
+      ...((mark === 'ask' || mark === 'briefing') && random(3) === 0 ? { briefings: 1 + random(12) } : {}),
       project: pick(random, PROJECTS),
       status: { text: pick(random, STATUSES), ...more },
       time: isSnoozed ? pick(random, WAKES) : pick(random, ['now', '12m', '3d']),
@@ -88,7 +89,7 @@ const boardOf = (random: Random, id: { next: number }): PanelView => {
   const [needs, working, snoozed] = [random(6), random(7), random(4)]
 
   if (needs > 0) {
-    sections.push({ kind: 'needsYou', rows: rowsOf(random, needs, ['ask', 'turn'], false, id), counts: [{ value: needs, need: 'ask' }], isOpen: true })
+    sections.push({ kind: 'needsYou', rows: rowsOf(random, needs, ['ask', 'briefing', 'turn'], false, id), counts: [{ value: needs, need: 'ask' }, { value: 1 + random(12), need: 'briefing' }], isOpen: true })
   }
 
   if (working > 0) {
@@ -96,7 +97,7 @@ const boardOf = (random: Random, id: { next: number }): PanelView => {
   }
 
   if (snoozed > 0) {
-    sections.push({ kind: 'snoozed', rows: rowsOf(random, snoozed, ['ask', 'turn'], true, id), counts: [{ value: snoozed }], isOpen: random(2) === 0 })
+    sections.push({ kind: 'snoozed', rows: rowsOf(random, snoozed, ['ask', 'briefing', 'turn'], true, id), counts: [{ value: snoozed }, { value: 1 + random(12), need: 'briefing' }], isOpen: random(2) === 0 })
   }
 
   const answer = pick(random, ANSWERS)

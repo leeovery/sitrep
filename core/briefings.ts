@@ -161,7 +161,8 @@ const ANSWERS = {
 /** What an answer of Lee's to a briefing writes. */
 type BriefingAnswered = ReturnType<(typeof ANSWERS)[keyof typeof ANSWERS]>
 
-type Answer = keyof typeof ANSWERS
+/** An answer of Lee's to a briefing, by the field that gives it. */
+export type BriefingAnswer = keyof typeof ANSWERS
 
 /** The fields an ask's answer is given by, none of which a briefing takes. */
 const AN_ASKS = ['answer', 'tick', 'explain', 'wants']
@@ -205,8 +206,8 @@ const whyNone = (session: Session, briefing: Briefing): Why | undefined => {
 }
 
 /** The one answer given to a briefing; undefined with none, with several, or beside what only an ask takes. */
-const answerIn = (fields: { [key: string]: unknown }): Answer | undefined => {
-  const [given, ...more] = (Object.keys(ANSWERS) as Answer[]).filter(key => fields[key] === true)
+const answerIn = (fields: { [key: string]: unknown }): BriefingAnswer | undefined => {
+  const [given, ...more] = (Object.keys(ANSWERS) as BriefingAnswer[]).filter(key => fields[key] === true)
 
   return more.length > 0 || AN_ASKS.some(key => fields[key] !== undefined) ? undefined : given
 }
@@ -232,7 +233,7 @@ export const answersBriefing = (session: Session, input: unknown) => {
 }
 
 /** Lee's two ways to put a briefing away with no word to Claude: seen, and ignored. */
-export type PutAway = Exclude<Answer, 'brief'>
+export type PutAway = Exclude<BriefingAnswer, 'brief'>
 
 const BRIEFING_GONE: Why = {
   after: OFF_THE_BOARD,

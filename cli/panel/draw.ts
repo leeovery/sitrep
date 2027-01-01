@@ -5,18 +5,21 @@
  * - Every line starts at column 1, and the layout's last column is a margin
  *   too.
  * - A section's heading: its words in grey capitals, its counts, a rule and
- *   the chevron. Without colour an ask's count is bold and a turn's regular,
- *   as their names are, since the two share `●`.
+ *   the chevron. Without colour an ask's count is bold, a turn's regular, as
+ *   their names are, and a briefing's faint, its `●` with it, as its row's
+ *   mark is, since the three share `●`. Snoozed's are grey, as its names
+ *   are: nothing there waits on you.
  * - A row is a session on one line, as the notch draws it: its mark, its
  *   words, its project in grey and its time in its section's lane; what
  *   each part shows, and how each gives way, is line.ts's.
  * - The chosen row expanded cuts nothing: its words wrap over the lines the
  *   layout gives it (expand.ts), the band over them all.
- * - On the chosen row, where the view answers one of its asks, `▹` stands
- *   in the time's place, expanded or not, in the terminal's ink, bold,
- *   dimmed with an away row's words; `▿` while its asks are open under it
- *   (asks.ts), the band over every line of the row and its asks, so they
- *   read as one card.
+ * - On the chosen row, where the view answers an ask or a briefing of it,
+ *   `▹` stands in the time's place, expanded or not, in the terminal's ink,
+ *   bold, dimmed with an away row's words; `▿` while they are open under it,
+ *   a page each (page.ts), the band over every line of the row and its page,
+ *   so they read as one card. The page shown's dot, and the ring of its
+ *   answer sending, are orange on an ask and pink on a briefing.
  * - An answer sending is ink on white, the background's colour on the
  *   terminal's ink, from its number's column to W−2, `✓` at W−2, the band
  *   not under it (round 5); the sending line stands in the foot's place,
@@ -35,7 +38,7 @@
  *   the first nine after its number, the band on the choice picked rather
  *   than on the row.
  * - The key line drops whole hints from the right, `q quit` last, or in the
- *   menu `esc cancel`, or with a row's asks open `esc close`.
+ *   menu `esc cancel`, or with a row's pages open `esc close`.
  * - There is no title: row 0 is blank, and gives way first, short of room
  *   (Lee, 20 November 2026). Nothing is drawn on it.
  * - A board gone stale says when it was read, at the key line's right end;
@@ -43,33 +46,32 @@
  * - Below 24 columns or 8 rows it draws only `Too small`, on row 1 while
  *   there is one.
  */
-import {
-  ANSWER,
-  askingIn,
-  asksLinesOf,
-  BOX,
-  CHECK,
-  FOCUS,
-  hintColumns,
-  hintsWidth,
-  OPTION,
-  sendingColumns,
-  UNDO,
-  type AnswerTag,
-  type Asking,
-  type AsksLine,
-  type Hint,
-  type Option,
-  type SendingLine,
-  type SendLine,
-} from './asks'
+import { BOX, FOCUS, OPTION } from './asks'
 import { cellsOf, cut, graphemesOf, widthOf, wrapIn, type Size, type Tagged } from './cells'
 import { expandedOf, type Tag } from './expand'
 import { DIGITS } from './keys'
 import { isTooSmall, layoutOf, LEFT, topRowOf, type Layout, type Placed, type Section } from './layout'
 import { fittedOf, NAME, type Lane } from './line'
+import { openedIn, openedLines } from './opened'
+import {
+  ANSWER,
+  CHECK,
+  hintColumns,
+  hintsWidth,
+  sendingColumns,
+  UNDO,
+  type AnswerLine,
+  type AnswerTag,
+  type Hint,
+  type Opened,
+  type Option,
+  type PageLine,
+  type SeeTag,
+  type SendingLine,
+  type SendLine,
+} from './page'
 import { pensOf, sgr, type Ink, type Level, type Paint, type Pen, type Pens, type Style } from './paint'
-import { rowKey, type PanelRow, type PanelView } from './view'
+import { isBriefing, pagesOf, rowKey, type PanelPage, type PanelRow, type PanelView } from './view'
 
 export type Run = { text: string; pen: Pen }
 export type Line = Run[]
@@ -84,22 +86,24 @@ const STYLE = {
   meta: { tone: 'grey', isMeta: true },
   status: { tone: 'soft' },
   answer: { tone: 'ink' },
+  askCount: { tone: 'orange', isMeta: true },
+  briefingCount: { tone: 'briefing', isMeta: true },
+  see: { tone: 'briefing' },
   arriving: { tone: 'orange', bold: true },
   pick: { tone: 'pick' },
   pickTag: { tone: 'pickTag', isMeta: true },
-  shownDot: { tone: 'orange', bold: true },
   otherDot: { tone: 'rule', isMeta: true },
-  ring: { tone: 'orange' },
   box: { tone: 'grey', isMeta: true },
   chooseAny: { tone: 'rule', isMeta: true },
   send: { tone: 'ink' },
 } satisfies Record<string, Style>
 
-/** On the chosen row, where the view answers one of its asks: its asks to open, or open. */
+/** On the chosen row, where the view answers an ask or a briefing of it: its pages to open, or open. */
 const ARROW = { folded: '▹', open: '▿' }
 
 const MARKS: Record<PanelRow['mark'], { here: string; away: string; style: Style; name: Style }> = {
   ask: { here: '●', away: '○', style: { tone: 'orange' }, name: { tone: 'ink', bold: true } },
+  briefing: { here: '●', away: '○', style: { tone: 'briefing', isMeta: true }, name: { tone: 'ink' } },
   turn: { here: '●', away: '○', style: { tone: 'blue' }, name: { tone: 'ink' } },
   working: { here: '✻', away: '✻', style: { tone: 'soft' }, name: { tone: 'soft' } },
   onItsWork: { here: '◌', away: '◌', style: { tone: 'grey' }, name: { tone: 'soft' } },
@@ -107,7 +111,11 @@ const MARKS: Record<PanelRow['mark'], { here: string; away: string; style: Style
 
 const ARRIVING = '◉'
 
-const NEEDS = { ask: 'orange', turn: 'blue' } as const
+/** What each need is counted in. */
+const NEEDS = { ask: MARKS.ask.style, briefing: MARKS.briefing.style, turn: MARKS.turn.style }
+
+/** The colour of what the page shown is of. */
+const toneOf = (page: PanelPage) => (isBriefing(page) ? 'briefing' : 'orange')
 
 const HEADINGS: Record<Section['kind'], string> = {
   needsYou: 'NEEDS YOU',
@@ -232,18 +240,21 @@ type Frame = { grid: Grid; layout: Layout; pens: Pens }
 
 /** A section's counts from column `x`, a space between each two; gives the column after them. */
 const counts = ({ grid, pens }: Frame, x: number, y: number, section: Section) =>
-  section.counts.reduce((at, count, index) => {
+  section.counts.reduce((at, { need, value }, index) => {
     const from = index === 0 ? at : at + 1
 
-    if (count.need === undefined) {
-      return put(grid, from, y, String(count.value), pens.of(STYLE.meta))
+    if (need === undefined) {
+      return put(grid, from, y, String(value), pens.of(STYLE.meta))
     }
 
-    const tone = NEEDS[count.need]
-    const after = put(grid, from, y, '●', pens.of({ tone }))
-    const bold = pens.isColoured || count.need === 'ask'
+    if (section.kind === 'snoozed') {
+      return put(grid, from, y, `●${value}`, pens.of(STYLE.meta))
+    }
 
-    return put(grid, after, y, String(count.value), pens.of({ tone, bold }))
+    const after = put(grid, from, y, '●', pens.of(NEEDS[need]))
+    const bold = pens.isColoured || need === 'ask'
+
+    return put(grid, after, y, String(value), pens.of({ ...NEEDS[need], bold }))
   }, x)
 
 const heading = (frame: Frame, y: number, section: Section) => {
@@ -268,19 +279,29 @@ type Inking = (style: Style) => Pen
 const nameStyle = (row: PanelRow): Style =>
   row.isSnoozed ? { tone: 'grey', bold: row.mark === 'ask', isMeta: true } : MARKS[row.mark].name
 
-/** A row on its one line: its words from the names' column, then its count in grey; its project in grey, right-aligned in its section's column; and its time in the section's lane, or an arrow in its place. */
-const oneLine = ({ grid, layout }: Frame, y: number, row: PanelRow, lane: Lane, ink: Inking, arrow?: string) => {
-  const fitted = fittedOf(row, layout.width, lane)
-  const after = put(grid, NAME, y, fitted.words, ink(nameStyle(row)))
+/** The styles of the words a row's own lines hold. */
+const rowStyles = (row: PanelRow): Record<Tag, Style> => ({
+  name: nameStyle(row),
+  meta: STYLE.meta,
+  asks: STYLE.askCount,
+  briefings: STYLE.briefingCount,
+  status: STYLE.status,
+})
 
-  put(grid, after, y, fitted.count, ink(STYLE.meta))
+/** A row on its one line: its words from the names' column, `text` where given, then its counts; its project in grey, right-aligned in its section's column; and its time in the section's lane, or an arrow in its place. */
+const oneLine = ({ grid, layout }: Frame, y: number, row: PanelRow, lane: Lane, ink: Inking, arrow?: string, text?: string) => {
+  const fitted = fittedOf(row, layout.width, lane, text)
+  const styles = rowStyles(row)
+  const after = put(grid, NAME, y, fitted.words, ink(styles.name))
+
+  fitted.counts.reduce((x, count) => put(grid, x, y, ` ${count.text}`, ink(styles[count.tag])), after)
   putRight(grid, fitted.projectEnd, y, fitted.project, ink(STYLE.meta))
   putRight(grid, layout.width - 1, y, arrow ?? fitted.time, ink(arrow === undefined ? STYLE.meta : STYLE.strong))
 }
 
-/** The words of a line of an expanded row from the names' column, a space between each two, each in its tag's style, the space before it among them. */
-const words = (grid: Grid, y: number, line: readonly Tagged<Tag>[], styles: Record<Tag, Pen>) =>
-  line.reduce((x, word, at) => put(grid, x, y, at === 0 ? word.text : ` ${word.text}`, styles[word.tag]), NAME)
+/** The words of a line from the names' column, a space between each two, each in its tag's style, the space before it among them. */
+const words = <T extends string>(grid: Grid, y: number, line: readonly Tagged<T>[], styles: Record<T, Style>, ink: Inking) =>
+  line.reduce((x, word, at) => put(grid, x, y, at === 0 ? word.text : ` ${word.text}`, ink(styles[word.tag])), NAME)
 
 /**
  * The chosen row expanded, in the two lines or more the layout gives it (in a
@@ -290,15 +311,14 @@ const words = (grid: Grid, y: number, line: readonly Tagged<Tag>[], styles: Reco
  */
 const expandedLines = ({ grid, layout }: Frame, y: number, height: number, row: PanelRow, lane: Lane, ink: Inking, arrow?: string) => {
   const { time, lines } = expandedOf(row, layout.width, lane)
-  const styles: Record<Tag, Pen> = { name: ink(nameStyle(row)), meta: ink(STYLE.meta), status: ink(STYLE.status) }
   const isCut = lines.length > height
 
   lines.slice(0, height).forEach((line, at) => {
     const isLast = isCut && at === height - 1
 
-    words(grid, y + at, isLast ? [{ text: '…', tag: 'meta' }] : line, styles)
+    words(grid, y + at, isLast ? [{ text: '…', tag: 'meta' }] : line, rowStyles(row), ink)
   })
-  putRight(grid, layout.width - 1, y, arrow ?? time, arrow === undefined ? styles.meta : ink(STYLE.strong))
+  putRight(grid, layout.width - 1, y, arrow ?? time, ink(arrow === undefined ? STYLE.meta : STYLE.strong))
 }
 
 /** Hints from column `x`, each key bold in the terminal's ink and its word grey, two spaces between each two. */
@@ -330,7 +350,7 @@ const box = ({ grid, pens }: Frame, y: number, { isTicked }: Option, isHeld: boo
   put(grid, ANSWER, y, isTicked ? BOX.ticked : BOX.empty, isHeld ? pens.held : pens.of(isTicked ? STYLE.pick : STYLE.box))
 
 /** An answer's line: its number in grey on its first, for the first nine, a multi-choice's box and focus with it, then its words; held, all in ink on white, the check at its first line's right. */
-const answerLine = (frame: Frame, y: number, line: Extract<AsksLine, { part: 'answer' }>) => {
+const answerLine = (frame: Frame, y: number, line: AnswerLine) => {
   const { grid, layout, pens } = frame
   const { option } = line
   const number = line.isFirst && line.index < DIGITS ? String(line.index + 1) : ''
@@ -356,33 +376,37 @@ const sendLine = (frame: Frame, y: number, line: SendLine) => {
   put(frame.grid, NAME, y, line.text, frame.pens.of(line.isReady ? STYLE.send : STYLE.chooseAny))
 }
 
-/** The sending line: `Sending` in grey and the answer's words in the ink, or `Ignoring`, then the ring in orange and `u undo`. */
-const sendingLine = ({ grid, pens }: Frame, y: number, line: SendingLine) => {
+/** The sending line: `Sending` in grey and the answer's words in the ink, or `Ignoring`, then the ring in its page's colour and `u undo`. */
+const sendingLine = ({ grid, pens }: Frame, y: number, line: SendingLine, page: PanelPage) => {
   const at = sendingColumns(line)
 
   put(grid, NAME, y, line.lead, pens.of(STYLE.meta))
   put(grid, at.words, y, line.words, pens.of(STYLE.answer))
-  put(grid, at.ring, y, line.ring, pens.of(STYLE.ring))
+  put(grid, at.ring, y, line.ring, pens.of({ tone: toneOf(page) }))
   hinted(grid, pens, at.undo, y, [UNDO])
 }
 
-/** A line of the opened row: the head's in the row's own looks, dimmed as the row is; the ask's in its own. */
-const asksLine = (frame: Frame, y: number, line: AsksLine, asking: Asking, lane: Lane, ink: Inking) => {
+/** Where a briefing's detail is: `see` in its colour, as the pane has it, then where. */
+const SEE_STYLES: Record<SeeTag, Style> = { see: STYLE.see, where: STYLE.status }
+
+/** A line of the opened row: the head's in the row's own looks, dimmed as the row is; the page's in its own. */
+const pageLine = (frame: Frame, y: number, line: PageLine, { row, page }: Opened, lane: Lane, ink: Inking) => {
   const { grid, pens } = frame
-  const styles: Record<Tag, Pen> = { name: ink(nameStyle(asking.row)), meta: ink(STYLE.meta), status: ink(STYLE.status) }
 
   switch (line.part) {
     case 'head':
     case 'project':
-      return words(grid, y, line.words, styles)
+      return words(grid, y, line.words, rowStyles(row), ink)
     case 'folded':
-      return oneLine(frame, y, asking.row, lane, ink, ARROW.open)
+      return oneLine(frame, y, row, lane, ink, ARROW.open, row.name)
     case 'title':
       return put(grid, NAME, y, line.text, pens.of(STYLE.strong))
-    case 'asked':
+    case 'age':
       put(grid, NAME, y, line.text, pens.of(STYLE.meta))
 
-      return line.dots.forEach(dot => put(grid, dot.x, y, dot.text, pens.of(dot.isShown ? STYLE.shownDot : STYLE.otherDot)))
+      return line.dots.forEach(dot => put(grid, dot.x, y, dot.text, pens.of(dot.isShown ? { tone: toneOf(page), bold: true } : STYLE.otherDot)))
+    case 'see':
+      return words(grid, y, line.words, SEE_STYLES, pens.of)
     case 'answer':
       return answerLine(frame, y, line)
     case 'send':
@@ -390,28 +414,28 @@ const asksLine = (frame: Frame, y: number, line: AsksLine, asking: Asking, lane:
     case 'foot':
       return hinted(grid, pens, NAME, y, line.hints)
     case 'sending':
-      return sendingLine(frame, y, line)
+      return sendingLine(frame, y, line, page)
   }
 }
 
-const isHeldLine = (line: AsksLine) => line.part === 'answer' && line.isHeld
+const isHeldLine = (line: PageLine) => line.part === 'answer' && line.isHeld
 
 /**
- * The row with its asks open under it, in the lines the layout gives it:
- * its head, `▿` at its first line's right, then the ask shown, an answer
+ * The row with its pages open under it, in the lines the layout gives it:
+ * its head, `▿` at its first line's right, then the page shown, an answer
  * sending ink on white from its number's column. Gives the lines the row's
  * ground lies over: every one but the answer sending's.
  */
-const askingLines = (frame: Frame, y: number, height: number, asking: Asking, lane: Lane, ink: Inking): number[] => {
+const pageLines = (frame: Frame, y: number, height: number, opened: Opened, lane: Lane, ink: Inking): number[] => {
   const { grid, layout, pens } = frame
-  const lines = asksLinesOf(asking, layout.width, lane, height)
+  const lines = openedLines(opened, layout.width, lane, height)
 
   lines.forEach((line, at) => {
     if (isHeldLine(line)) {
       lay(grid, y + at, NAME, layout.width - 1, pens.held)
     }
 
-    asksLine(frame, y + at, line, asking, lane, ink)
+    pageLine(frame, y + at, line, opened, lane, ink)
   })
 
   if (lines[0]?.part === 'head') {
@@ -493,12 +517,12 @@ const rowAt = (frame: Frame, placed: Extract<Placed, { kind: 'row' }>, view: Pan
   const ink: Inking = style => (isDimmed ? dimmed(style) : pens.of(style))
   const mark = markOf(frame, row, dimmed)
   const ground = isBand ? pens.band : row.isNew ? pens.wash : undefined
-  const asking = askingIn(view, row)
-  const arrow = isBand && row.answerable !== undefined ? ARROW.folded : undefined
+  const opened = openedIn(view, row)
+  const arrow = isBand && pagesOf(row).length > 0 ? ARROW.folded : undefined
 
   put(grid, LEFT, y, mark.glyph, mark.pen)
 
-  const grounded = asking === undefined ? restingLines(frame, placed, view, ink, arrow) : askingLines(frame, y, height, asking, lane, ink)
+  const grounded = opened === undefined ? restingLines(frame, placed, view, ink, arrow) : pageLines(frame, y, height, opened, lane, ink)
 
   grounded.forEach(at => ground !== undefined && lay(grid, y + at, LEFT, layout.width - 1, ground))
 
@@ -586,10 +610,14 @@ const snoozeHint = (row: PanelRow | undefined): Hint[] => {
   return row?.asks === undefined ? [] : [['z', 'snooze']]
 }
 
-/** What `⏎` does to the band's row: opens its asks, where the view answers one; else expands it, or folds it again. */
+/** What `⏎` does to the band's row: opens its asks, where the view answers one, else its briefings; else expands it, or folds it again. */
 const lookCloser = (row: PanelRow | undefined, view: PanelView) => {
   if (row?.answerable !== undefined) {
     return 'asks'
+  }
+
+  if (row?.landed !== undefined) {
+    return 'briefings'
   }
 
   return view.expanded === undefined ? 'expand' : 'fold'
@@ -604,17 +632,17 @@ const bandHints = (view: PanelView): Hint[] => {
   return view.band === undefined ? [] : [['⏎', lookCloser(row, view)], ['o', 'open'], ...snoozeHint(row)]
 }
 
-/** The keys a row's asks take, open: while an answer sends, `u undo`; else the digits of the ask's answers, `1–3`, or `1` for one, which tick a multi-choice's; `←→` where the row has more than one ask. */
-const askingHints = ({ ask, asks }: Asking, view: PanelView): Hint[] => {
+/** The keys a row's pages take, open: while an answer sends, `u undo`; else the digits of the page's answers, `1–3`, or `1` for one, which tick a multi-choice's; `←→` where the row has more than one page, named for what they turn: asks, or pages where a briefing is among them. */
+const pageHints = ({ page, pages }: Opened, view: PanelView): Hint[] => {
   if (view.sending !== undefined) {
     return [UNDO]
   }
 
-  const answers = Math.min(ask.answers.length, DIGITS)
-  const word = ask.wants === 'multi' ? 'tick' : 'answer'
+  const answers = Math.min(page.answers.length, DIGITS)
+  const word = !isBriefing(page) && page.wants === 'multi' ? 'tick' : 'answer'
   const digits: Hint[] = answers === 0 ? [] : [[answers === 1 ? '1' : `1–${answers}`, word]]
 
-  return [...digits, ...(asks.length > 1 ? [['←→', 'ask'] satisfies Hint] : [])]
+  return [...digits, ...(pages.length > 1 ? [['←→', pages.some(isBriefing) ? 'page' : 'ask'] satisfies Hint] : [])]
 }
 
 /** `u undo` while an answer sends, which `u` takes back from anywhere. */
@@ -634,10 +662,10 @@ const hintsOf = (view: PanelView, layout: Layout): { hints: Hint[]; last: Hint }
   }
 
   const row = bandRowOf(view)
-  const asking = row === undefined ? undefined : askingIn(view, row)
+  const opened = row === undefined ? undefined : openedIn(view, row)
 
-  if (asking !== undefined) {
-    return { hints: askingHints(asking, view), last: CLOSE }
+  if (opened !== undefined) {
+    return { hints: pageHints(opened, view), last: CLOSE }
   }
 
   const arrows: Hint[] = layout.rows.length === 0 ? [] : [['↑↓', view.band === undefined ? 'pick' : 'move']]
