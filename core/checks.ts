@@ -6,13 +6,26 @@
  * refusal says what to fix, in words Claude can act on. Lee's answer to an
  * ask from outside Claude Code, or his explain of one, as the CLI gives it,
  * is checked here too, and Lee's snooze and waking of a session or of one
- * ask, and his drop of a parked item.
+ * ask, and his drop of a parked item. What posts and answers a briefing is
+ * checked in briefings.ts.
  */
+import { finishHeldBack } from './briefings'
+import {
+  fieldsOf,
+  line,
+  NOUNS,
+  OFF_THE_BOARD,
+  ok,
+  refuse,
+  target,
+  type Checked,
+  type Fields,
+} from './checked'
 import { isTime } from './entries'
 import { isSessionId, newItemId, type Random } from './ids'
 import { directoryOf, isNameable, type Project } from './project'
 import { offeredAs, readOptions, unmarked } from './recommended'
-import { needsReload } from './release'
+import { isDeliveredByOld, OLD_WINDOW } from './release'
 import {
   explainOnItsWay,
   isHandedBack,
@@ -25,11 +38,12 @@ import {
 import { turnEndOf } from './rows'
 import { kindShape, offersOptions, wantsIn, WANTS, type Offering } from './shapes'
 import type { StatusFields } from './status'
-import { capitalised, inWords, oneLine } from './text'
+import { capitalised, inWords, oneLine, quotedAnd } from './text'
 import {
   EDITABLE,
   type Ask,
   type AskBody,
+  type BriefingBody,
   type Changes,
   type DropBody,
   type EditBody,
@@ -53,9 +67,7 @@ import {
 import { USER } from './user'
 import { firstPerson } from './voice'
 
-export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
-
-type Fields = { [key: string]: unknown }
+export type { Checked } from './checked'
 
 /** The fewest options a single or multi-choice offers. */
 const LEAST_OPTIONS = 2
@@ -64,18 +76,6 @@ const LEAST_OPTIONS = 2
 const YES_MOST = 20
 
 const STATUS_FIELDS = ['name', 'summary', 'now', 'next'] as const
-
-const NOUNS: Record<Item['type'], string> = { ask: 'an ask', park: 'a parked item' }
-
-const ok = <T>(value: T): Checked<T> => ({ ok: true, value })
-const refuse = (error: string): { ok: false; error: string } => ({ ok: false, error })
-
-const fieldsOf = (input: unknown): Fields =>
-  typeof input === 'object' && input !== null ? (input as Fields) : {}
-
-/** A text as one line; undefined when it is not text or comes to nothing. */
-const line = (value: unknown) =>
-  typeof value === 'string' ? oneLine(value) || undefined : undefined
 
 /** A list of lines (one text counts as a list of one), each one line, the empty and repeated dropped; undefined when not text. */
 const lines = (value: unknown) => {
@@ -101,9 +101,6 @@ const quotedOr = (answers: readonly string[], recommended: readonly string[] = [
     answers.map(each => (recommended.includes(each) ? `“${each}” (recommended)` : `“${each}”`)),
     'or',
   )
-
-/** Each quoted, in plain words: `“a” and “b”`. */
-export const quotedAnd = (texts: readonly string[]) => inWords(texts.map(each => `“${each}”`))
 
 const TWO_MARKED =
   'Recommend one option: more than one is marked recommended. Give the one you lean toward as recommended, and leave the word out of the options.'
@@ -502,21 +499,9 @@ export const withParkId = <T>(
   random: Random,
 ) => withId(checked, { ids: new Set([...session.ids, ...around.map(parked => parked.id)]) }, random)
 
-/** The item `fields.item` names on the board, or a refusal. */
-const target = (session: Session, fields: Fields): Checked<Item> => {
-  const id = line(fields.item)
-  const item = id === undefined ? undefined : session.items.get(id)
-
-  if (id === undefined) {
-    return refuse('Name the item by its id, as the board lists it.')
-  }
-
-  return item === undefined ? refuse(`There is no item ${id} on this board.`) : ok(item)
-}
-
 const isClosed = (item: Item) => item.state === 'closed' || item.state === 'ignored'
 
-/** Whether an item is open as it was posted: an ask waiting on Lee, an item still parked. */
+/** Whether an item is open as it was posted: an ask or a briefing waiting on Lee, an item still parked. */
 const isFresh = (item: Item) => item.state === 'waiting' || item.state === 'parked'
 
 /** What resolve and reopen refuse: an item already where either would leave it. */
@@ -565,14 +550,15 @@ export const checkResolve = (session: Session, input: unknown): Checked<ResolveB
 
 /**
  * The item a resolve names where Lee closed it already: an ask by his yes,
- * choice, words or ignore, a parked item by his pick-up or his drop.
+ * choice, words or ignore, a parked item by his pick-up or his drop, a
+ * briefing by his Brief me, or as seen or ignored.
  * Resolving it changes nothing, and passes quietly rather than refused,
  * since the message carrying his reply may have read to Claude as leaving
  * it open, and a resolve written would put Claude's reason over Lee's
  * reply.
  * Undefined for any other resolve, which `checkResolve` decides.
  */
-export const closedByLee = (session: Session, input: unknown): Ask | Parked | undefined => {
+export const closedByLee = (session: Session, input: unknown): Item | undefined => {
   const item = target(session, fieldsOf(input))
 
   return item.ok && item.value.closedBy !== undefined && item.value.closedBy !== 'claude'
@@ -916,12 +902,14 @@ const inClaudesVoice = (type: Item['type'], lines: readonly SpokenLine[]) => {
 }
 
 /**
- * A checked ask or park whose words speak to the user, Claude named
- * "Claude"; refused where any line holds Claude's own "I" or "me". Only the
- * mod's tools hold Claude to it: the CLI's ask and park, which scripts post,
- * take what they are given.
+ * A checked ask, park or briefing whose words speak to the user, Claude
+ * named "Claude"; refused where any line holds Claude's own "I" or "me".
+ * Only the mod's tools hold Claude to it: the CLI's ask, park and brief,
+ * which scripts post, take what they are given.
  */
-export const spokenTo = <B extends Omit<AskBody, 'id'> | Omit<ParkBody, 'id'>>(
+export const spokenTo = <
+  B extends Omit<AskBody, 'id'> | Omit<ParkBody, 'id'> | Omit<BriefingBody, 'id'>,
+>(
   checked: Checked<B>,
 ): Checked<B> => {
   const voiced = checked.ok
@@ -947,18 +935,26 @@ export const editSpokenTo = (
   return voiced === undefined ? checked : refuse(voiced)
 }
 
-/** Finishes the session, by Lee or by Claude, with Claude's reason; refused once it is. */
+/**
+ * Finishes the session, by Lee or by Claude, with Claude's reason; refused
+ * once it is. Claude's is refused too while a briefing waits
+ * (`finishHeldBack`), unless Lee asked for it, as Claude says with `asked`:
+ * telling Claude is how he finishes a session a window holds.
+ */
 export const checkFinish = (
   session: Session,
   who: Finisher,
   input?: unknown,
-): Checked<FinishBody> =>
-  session.finished === undefined
-    ? ok({ type: 'finish', who, reason: line(fieldsOf(input).reason) })
-    : refuse('This session is already finished.')
+): Checked<FinishBody> => {
+  if (session.finished !== undefined) {
+    return refuse('This session is already finished.')
+  }
 
-/** Why Lee's press on an item is refused, the item gone from the board. */
-const OFF_THE_BOARD = 'it is no longer on the board.'
+  const { reason, asked } = fieldsOf(input)
+  const held = who === 'claude' && asked !== true ? finishHeldBack(session) : undefined
+
+  return held === undefined ? ok({ type: 'finish', who, reason: line(reason) }) : refuse(held)
+}
 
 /** Why Lee's drop of a parked item is refused once the item is off Parked, by how it left. */
 const OFF_PARKED: Record<Exclude<Parked['state'], 'parked'>, string> = {
@@ -1019,25 +1015,6 @@ const brokenBy = <Why>(rules: readonly AskRule<Why>[], asks: readonly Ask[]) => 
 }
 
 const FINISHED = 'This session is finished: its asks wait on you no more.'
-
-/** Why an answer or an explain is refused while the window delivering the session runs an older sitrep (`isDeliveredByOld`): alone, as the CLI says it, and after the pane's "Not explained: ". */
-export const OLD_WINDOW: AskWhy = {
-  alone: 'A window holding this session runs an older sitrep: run /reload-plugins in it first.',
-  after: 'a window holding this session runs an older sitrep: run /reload-plugins in it first.',
-}
-
-/**
- * Whether the window that delivers the session's inbox runs a sitrep behind
- * `version`, the CLI's or the pane's window's own, and needs
- * `/reload-plugins`, as `watch` tells it (`needsReload`): it delivers by its
- * release's rules, and one from before second answers were voided would
- * give Claude two at once, one from before explains drop them.
- */
-export const isDeliveredByOld = (session: Session, version: string | undefined) => {
-  const window = session.presence.find(each => each.writer === session.deliverer)
-
-  return window !== undefined && needsReload(window.version, version)
-}
 
 type Answer = Checked<Omit<ReplyBody, 'id'>>
 
@@ -1259,9 +1236,9 @@ const unshown = (session: Session, fields: Fields) => {
   return waitingOnLee(session).every(ask => ids.has(ask.id)) ? undefined : UNSEEN
 }
 
-/** Whether a session needs anything of Lee that a snooze puts off at `now`: an ask waiting on him, snoozed or not, or its turn. */
+/** Whether a session has anything for Lee that a snooze puts off at `now`: an ask or a briefing waiting on him, snoozed or not, or its turn. */
 const needsLeeAt = (session: Session, now: number) =>
-  session.asks.some(waitsOnLee) || turnEndOf(session, now) !== undefined
+  [...session.asks, ...session.briefings].some(waitsOnLee) || turnEndOf(session, now) !== undefined
 
 /** When a snooze wakes, as given: whole milliseconds since the epoch, as a number or in digits, that a `Date` holds; undefined where it is no time. */
 const timeIn = (value: unknown) => {
@@ -1274,11 +1251,12 @@ const TIME_COME = 'That time has come already: give one still to come.'
 
 /**
  * Lee's snooze of the session until a time, as the app's row menu and the
- * CLI give it: everything it needs of Lee, its asks waiting and its turn,
- * put off together. The asks named are those the row showed, so one that
- * came in since is never snoozed unseen. Refused in a finished session, and
- * in one needing nothing of Lee, a window's stops being its own; snoozed
- * already, it is snoozed again, to the new time, still to come at `now`.
+ * CLI give it: everything it has for Lee, its asks waiting, its briefings
+ * and its turn, put off together. The asks named are those the row showed,
+ * so one that came in since is never snoozed unseen. Refused in a finished
+ * session, and in one with nothing for Lee, a window's stops being its own;
+ * snoozed already, it is snoozed again, to the new time, still to come at
+ * `now`.
  * With no time it holds until it moves, as the session's next turn ends.
  * The line holds the asks waiting on Lee as it is checked, snoozed or not:
  * one whose answer is on its way then is not his to put off.

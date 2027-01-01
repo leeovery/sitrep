@@ -17,7 +17,7 @@ import {
   wakeSession,
   type Asleep,
 } from './asleep'
-import { parseEntries } from './entries'
+import { isFilled, parseEntries } from './entries'
 import { parseMeta } from './meta'
 import { unpaused, type Pause } from './pauses'
 import { deliverer, isLive, parsePresence } from './presence'
@@ -46,6 +46,8 @@ import {
   type Ask,
   type AskBody,
   type Body,
+  type Briefing,
+  type ClosedBy,
   type EditBody,
   type Entry,
   type Finished,
@@ -157,20 +159,37 @@ const settleAsk = (fold: Fold, ask: Ask, reply: Reply, at: number) => {
   }
 }
 
-/** A pick-up marks its item picked up. */
-const settleParked = (parked: Parked, reply: Reply, at: number) => {
-  if (parked.closedBy !== undefined) {
+/** A pick-up marks its item picked up; a Brief me its briefing briefed. */
+const settleTaken = <T extends Parked | Briefing>(
+  item: T,
+  state: T['state'],
+  reply: Reply,
+  at: number,
+) => {
+  if (item.closedBy !== undefined) {
     return
   }
 
-  parked.state = 'picked'
-  parked.closedAt = at
-  parked.closedBy = 'answer'
-  parked.answer = reply
+  item.state = state
+  item.closedAt = at
+  item.closedBy = 'answer'
+  item.answer = reply
+}
+
+/** What a reply's delivery makes of its item. */
+const settle = (fold: Fold, item: Item, reply: Reply, at: number) => {
+  switch (item.type) {
+    case 'ask':
+      return settleAsk(fold, item, reply, at)
+    case 'park':
+      return settleTaken(item, 'picked', reply, at)
+    case 'briefing':
+      return settleTaken(item, 'briefed', reply, at)
+  }
 }
 
 /** A reply on its way no more, delivered or void: its item's answer on its way no longer. */
-const arrived = (item: Ask | Parked, reply: Reply) => {
+const arrived = (item: Item, reply: Reply) => {
   if (item.answerOnItsWay === reply) {
     item.answerOnItsWay = undefined
   }
@@ -192,7 +211,7 @@ const isLine = (fold: Fold, reply: Reply) => !fold.carried.has(reply)
  */
 const refusedBy = (
   fold: Fold,
-  item: Ask | Parked,
+  item: Item,
   reply: ReplyFields,
   held?: string,
 ): Voided | undefined => {
@@ -208,11 +227,11 @@ const refusedBy = (
 }
 
 /** Whether a reply that fits its item answers it, and so is Lee's answer on its way there while nothing bars it. */
-const isFittingAnswer = (item: Ask | Parked, reply: ReplyFields) =>
+const isFittingAnswer = (item: Item, reply: ReplyFields) =>
   fits(item, reply) && isAnswer(item, reply.verdict)
 
 /** Why an answer is barred as it reaches its item: Lee's answer on its way there first. */
-const barredByAnswer = (item: Ask | Parked, reply: ReplyFields): Voided | undefined =>
+const barredByAnswer = (item: Item, reply: ReplyFields): Voided | undefined =>
   isFittingAnswer(item, reply) && item.answerOnItsWay !== undefined ? 'answered' : undefined
 
 /**
@@ -220,11 +239,11 @@ const barredByAnswer = (item: Ask | Parked, reply: ReplyFields): Voided | undefi
  * way. A carried reply is judged here by its place among the answers alone;
  * whether its item takes it at all, once every line is read (`judgeCarried`).
  */
-const voidedOnArrival = (fold: Fold, item: Ask | Parked, reply: Reply): Voided | undefined =>
+const voidedOnArrival = (fold: Fold, item: Item, reply: Reply): Voided | undefined =>
   (isLine(fold, reply) ? refusedBy(fold, item, reply) : undefined) ?? barredByAnswer(item, reply)
 
 /** A reply reaching its item at `at`, on its way or void as the item stands then: an answer on its way is Lee's answer on its way there. */
-const arrive = (fold: Fold, item: Ask | Parked, reply: Reply, at: number) => {
+const arrive = (fold: Fold, item: Item, reply: Reply, at: number) => {
   const voided = voidedOnArrival(fold, item, reply)
 
   if (voided !== undefined) {
@@ -251,7 +270,7 @@ const arrive = (fold: Fold, item: Ask | Parked, reply: Reply, at: number) => {
  * that answer and nothing else: a delivered answer closes its item, and a
  * reopen makes history of every reply settled as it stood closed.
  */
-const unbar = (fold: Fold, item: Ask | Parked, ahead: Reply, at: number) => {
+const unbar = (fold: Fold, item: Item, ahead: Reply, at: number) => {
   for (const reply of item.replies) {
     if (reply !== ahead && reply.voided === 'answered' && !reply.isHistory) {
       arrive(fold, item, reply, at)
@@ -260,7 +279,7 @@ const unbar = (fold: Fold, item: Ask | Parked, ahead: Reply, at: number) => {
 }
 
 /** Voids a reply not delivered; where it was Lee's answer on its way, what it barred reaches the item again, since it never goes in. */
-const voidReply = (fold: Fold, item: Ask | Parked, reply: Reply, voided: Voided, at: number) => {
+const voidReply = (fold: Fold, item: Item, reply: Reply, voided: Voided, at: number) => {
   const wasAhead = item.answerOnItsWay === reply
 
   reply.delivery = 'void'
@@ -280,7 +299,7 @@ const voidReply = (fold: Fold, item: Ask | Parked, reply: Reply, voided: Voided,
  * decide's comment once its ask wants a yes, bars nothing, and what it
  * barred reaches the item again.
  */
-const reread = (fold: Fold, item: Ask | Parked, at: number) => {
+const reread = (fold: Fold, item: Item, at: number) => {
   const ahead = item.answerOnItsWay
 
   item.answerOnItsWay = undefined
@@ -299,7 +318,7 @@ const reread = (fold: Fold, item: Ask | Parked, at: number) => {
 /** Voids the replies on their way to an item that `isVoided` picks, saying why: none of them goes in from here. */
 const voidOnItsWay = (
   fold: Fold,
-  item: Ask | Parked,
+  item: Item,
   at: number,
   voided: Voided,
   isVoided: (reply: Reply) => boolean = () => true,
@@ -342,11 +361,7 @@ const deliver = (fold: Fold, reply: Reply, at: number) => {
     return
   }
 
-  if (item.type === 'ask') {
-    settleAsk(fold, item, reply, at)
-  } else {
-    settleParked(item, reply, at)
-  }
+  settle(fold, item, reply, at)
 
   if (isAnswer(item, reply.verdict)) {
     voidOnItsWay(fold, item, at, 'answered', other => !outlivesAnswer(item, other.verdict))
@@ -354,7 +369,7 @@ const deliver = (fold: Fold, reply: Reply, at: number) => {
 }
 
 /** Voids every reply not delivered that fits its item no more, one void already among them, as an edit does. */
-const voidUnfit = (fold: Fold, item: Ask | Parked, at: number) => {
+const voidUnfit = (fold: Fold, item: Item, at: number) => {
   for (const reply of item.replies.filter(each => isLine(fold, each))) {
     if (reply.deliveredAt === undefined && reply.voided !== 'changed' && !fits(item, reply)) {
       voidReply(fold, item, reply, 'changed', at)
@@ -433,10 +448,42 @@ const reopen = (fold: Fold, item: Item, at: number) => {
 
   if (item.type === 'ask') {
     waitAfresh(fold, item, at)
-  } else {
-    item.openedAt = at
-    item.state = 'parked'
+
+    return
   }
+
+  item.openedAt = at
+
+  if (item.type === 'park') {
+    item.state = 'parked'
+  } else {
+    item.state = 'waiting'
+  }
+}
+
+/** The fields an edit changes of an item: of a briefing none left empty, since it needs each of its own. */
+const givenTo = (item: Item, changes: EditBody['changes']) =>
+  EDITABLE[item.type].filter(key =>
+    item.type === 'briefing' ? isFilled(changes[key]) : changes[key] !== undefined,
+  )
+
+/** An item Lee takes off the board with no word to Claude, as of his line: closed as `closedBy` says, and what is on its way to it void. The first close stands. */
+const putAway = <T extends Parked | Briefing>(
+  fold: Fold,
+  item: T,
+  state: T['state'],
+  closedBy: ClosedBy,
+  at: number,
+) => {
+  if (item.closedBy !== undefined) {
+    return
+  }
+
+  item.state = state
+  item.closedAt = at
+  item.closedBy = closedBy
+  item.reason = undefined
+  voidOnItsWay(fold, item, at, closedReason(item))
 }
 
 const HANDLERS: { [T in Body['type']]: Handler<T> } = {
@@ -495,6 +542,21 @@ const HANDLERS: { [T in Body['type']]: Handler<T> } = {
     })
   },
 
+  // Nothing is held up by one, so it is no new need, and wakes no snooze.
+  briefing: (fold, { id, title, ref, at, by }) => {
+    post(fold, {
+      type: 'briefing',
+      id,
+      title,
+      ref,
+      by,
+      at,
+      openedAt: at,
+      state: 'waiting',
+      replies: [],
+    })
+  },
+
   resolve: (fold, { item: id, reason, at }) => {
     const item = fold.items.get(id)
 
@@ -532,10 +594,14 @@ const HANDLERS: { [T in Body['type']]: Handler<T> } = {
       return
     }
 
-    for (const key of EDITABLE[item.type]) {
-      if (changes[key] !== undefined) {
-        Object.assign(item, { [key]: changes[key] })
-      }
+    const given = givenTo(item, changes)
+
+    if (item.type === 'briefing' && given.length === 0) {
+      return
+    }
+
+    for (const key of given) {
+      Object.assign(item, { [key]: changes[key] })
     }
 
     if (item.type === 'ask') {
@@ -603,15 +669,19 @@ const HANDLERS: { [T in Body['type']]: Handler<T> } = {
   drop: (fold, { item: id, at }) => {
     const item = fold.items.get(id)
 
-    if (item?.type !== 'park' || item.closedBy !== undefined) {
-      return
+    if (item?.type === 'park') {
+      putAway(fold, item, 'dropped', 'drop', at)
+    } else if (item?.type === 'briefing') {
+      putAway(fold, item, 'ignored', 'drop', at)
     }
+  },
 
-    item.state = 'dropped'
-    item.closedAt = at
-    item.closedBy = 'drop'
-    item.reason = undefined
-    voidOnItsWay(fold, item, at, closedReason(item))
+  seen: (fold, { item: id, at }) => {
+    const item = fold.items.get(id)
+
+    if (item?.type === 'briefing') {
+      putAway(fold, item, 'seen', 'seen', at)
+    }
   },
 
   finish: (fold, { who, reason, at, by }) => {
@@ -723,11 +793,11 @@ const carriedIn = (presence: readonly Presence[], lines: readonly Written[], now
  * read: nothing on its way to the item, and the item open, the answer that
  * barred it gone void, or delivered and its item reopened since.
  */
-const isReleased = (item: Ask | Parked, reply: Reply) =>
+const isReleased = (item: Item, reply: Reply) =>
   reply.voided === 'answered' && item.answerOnItsWay === undefined && item.closedBy === undefined
 
 /** When what refused a carried reply happened: the session's finish, the item's last edit, or its close. */
-const refusedAt = (fold: Fold, item: Ask | Parked, voided: Voided) => {
+const refusedAt = (fold: Fold, item: Item, voided: Voided) => {
   switch (voided) {
     case 'finished':
       return fold.finished?.at
@@ -750,7 +820,7 @@ const refusedAt = (fold: Fold, item: Ask | Parked, voided: Voided) => {
  * every carried reply void, barred or refused, leaves its item's replies:
  * no line of it is written yet to settle anything.
  */
-const judgeCarried = (fold: Fold, item: Ask | Parked) => {
+const judgeCarried = (fold: Fold, item: Item) => {
   for (const reply of item.replies.filter(each => !isLine(fold, each))) {
     if (isReleased(item, reply)) {
       arrive(fold, item, reply, reply.at)
@@ -776,6 +846,7 @@ const presenceOf = (files: Readonly<Record<string, string>>, pauses: readonly Pa
 
 const isAsk = (item: Item): item is Ask => item.type === 'ask'
 const isParked = (item: Item): item is Parked => item.type === 'park' && item.state === 'parked'
+const isBriefing = (item: Item): item is Briefing => item.type === 'briefing'
 
 /** Lee's snoozes and wakes of a session, an ask or a turn are never told to Claude, so they leave a session as recent as it was. */
 const UNTOLD: ReadonlySet<Body['type']> = new Set([
@@ -799,13 +870,13 @@ const isPickUp = (fold: Fold, id: string) => {
 /**
  * Whether a line is about parked items, judged by the item it names once
  * every line is read: one naming a parked item, or a mark whose every reply
- * is a pick-up; and a drop, whatever it names, since one naming anything
- * else changes nothing. Any other line naming an item or a reply the
- * session does not have is about none.
+ * is a pick-up; and a drop of anything but a briefing, since one naming an
+ * ask or no item changes nothing. Any other line naming an item or a reply
+ * the session does not have is about none.
  */
 const isAboutParked = (fold: Fold, entry: Written) => {
   if (entry.type === 'drop') {
-    return true
+    return fold.items.get(entry.item)?.type !== 'briefing'
   }
 
   if (entry.type === 'delivered') {
@@ -865,7 +936,12 @@ export const foldSession = (
   }
 
   const asks = items.filter(isAsk)
-  const { snooze, asideUntil, turnSnooze, turnWithAsks } = standAsleep(fold.asleep, asks, now)
+  const briefings = items.filter(isBriefing)
+  const { snooze, asideUntil, turnSnooze, turnWithAsks } = standAsleep(
+    fold.asleep,
+    { asks, briefings },
+    now,
+  )
 
   return {
     id: meta.id,
@@ -876,6 +952,7 @@ export const foldSession = (
     status: fold.status,
     asks,
     parked: items.filter(isParked),
+    briefings,
     items: fold.items,
     replies: [...fold.replies.values()],
     history: fold.history.toReversed(),

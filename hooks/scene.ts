@@ -21,14 +21,13 @@ import type {
   SitrepInFlight,
   SitrepPane,
   SitrepPlace,
-  SitrepProject,
   SitrepPulse,
   SitrepQueued,
   SitrepScroll,
   SitrepSent,
   SitrepSnooze,
 } from '../types'
-import { hereOf, sessionOf } from './board'
+import { hereOf, sessionOf, type KeptProject } from './board'
 import { logFailure, type Host } from './host'
 import { C, pulseOf } from './look'
 
@@ -48,7 +47,7 @@ export type Scene = {
   /** Where the board is looking: this session, unless Lee went elsewhere. */
   place: SitrepPlace
   /** The projects around the held session, as last read. */
-  projects: readonly SitrepProject[]
+  projects: readonly KeptProject[]
   /** The other sessions the board draws in full, by id. */
   others: ReadonlyMap<string, Filed>
   /** Ready to send: every session's replies, and the comments on no item, in the order queued. */

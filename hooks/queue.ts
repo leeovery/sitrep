@@ -33,10 +33,8 @@ import {
   newAddedId,
   newItemId,
   reaches,
-  type Ask,
   type Barred,
   type Item,
-  type Parked,
   type Random,
   type ProjectKey,
   type Reply,
@@ -239,7 +237,7 @@ export const unsent = (queue: Queue, flights: Flights) =>
 export type Barring = Barred | 'explaining'
 
 /** What bars a reply from its item (`Barring`), as the item stands. */
-const barring = (item: Ask | Parked, verdict: Verdict): Barring | undefined => {
+const barring = (item: Item, verdict: Verdict): Barring | undefined => {
   const barred = barredBy(item, verdict)
 
   if (barred !== undefined || verdict !== 'explain' || item.type !== 'ask') {
@@ -255,7 +253,7 @@ export type HeldBack = Elsewhere | 'finished' | Barring
 /** What holds a queued reply back from a send, as the board reads it (`pickedElsewhere`, `reaches`, `barring`); nothing for one a send in flight carries. */
 export const heldBack = (
   scene: Scene,
-  item: Ask | Parked,
+  item: Item,
   reply: SitrepQueuedReply,
 ): HeldBack | undefined => {
   if (isCarried(scene.inFlight, reply)) {
@@ -303,7 +301,7 @@ export const destinations = (replies: readonly SitrepSessionRef[]): SitrepSessio
 ]
 
 /** The ask or parked item a reply answers, as the session has it, while the reply fits it. */
-export const answered = (session: Session, reply: SitrepQueuedReply): Ask | Parked | undefined => {
+export const answered = (session: Session, reply: SitrepQueuedReply): Item | undefined => {
   const item = session.items.get(reply.item)
 
   return item !== undefined && fits(item, reply) ? item : undefined
@@ -313,14 +311,14 @@ export const answered = (session: Session, reply: SitrepQueuedReply): Ask | Park
 export type LeftOut = 'changed' | HeldBack
 
 /** Whether Lee's answer on its way to an item is one `own`, a message claimed with a reply to it, carries: its writer's, by its id. */
-const isOwnAnswer = (item: Ask | Parked, own: SitrepInFlight) => {
+const isOwnAnswer = (item: Item, own: SitrepInFlight) => {
   const ahead = item.answerOnItsWay
 
   return ahead?.by === own.writer && own.replies.some(each => each.id === ahead.id)
 }
 
 /** An item as it stands but for Lee's answer on its way there where `own`, a message claimed with a reply to it, carries that answer. */
-export const apartFrom = (item: Ask | Parked, own: SitrepInFlight | undefined): Ask | Parked =>
+export const apartFrom = (item: Item, own: SitrepInFlight | undefined): Item =>
   own !== undefined && isOwnAnswer(item, own) ? { ...item, answerOnItsWay: undefined } : item
 
 /**

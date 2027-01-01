@@ -1,7 +1,7 @@
 /**
  * What the board's views show, as data: a session in brief, a project with
- * its sessions, its old sessions, its asks, what it parked and what was
- * taken off its Parked, and every project,
+ * its sessions, its old sessions, its asks, what it resolved, what it parked
+ * and what was taken off its Parked, and every project,
  * the busiest first; and every project as the start of a conversation and
  * the CLI list them, those around the folder first.
  *
@@ -11,10 +11,12 @@
  * What a session parked is its project's: it keeps no session current, and
  * a project with something parked shows though none of its sessions does.
  */
+import { closedBriefings, openBriefings, waitingBriefings } from './briefings'
+import { newestClosed } from './closed'
 import { nearestFirst, type Project } from './project'
 import { isOpen, snoozedAsks } from './replies'
 import { compareText } from './text'
-import type { Ask, Item, Parked, Session } from './types'
+import type { Ask, Briefing, Item, Parked, Session } from './types'
 
 /** How long an idle session (no window, nothing waiting) stays in the views after its last update. */
 export const CURRENT_MS = 7 * 24 * 60 * 60_000
@@ -49,6 +51,10 @@ export type SessionSummary = {
    * reads as waiting on Lee; and those snoozed, which keep it current too.
    */
   asked: number
+  /** Briefings waiting on Lee, never among `waiting`: none while his snooze of the session holds, nor once it is finished. */
+  briefings: number
+  /** Briefings waiting as posted, none once the session is finished: one his Brief me is on its way to among them, and those quiet while the session is snoozed, each of which keeps it current as one waiting on Lee does. */
+  unbriefed: number
   parked: number
   /** When it started. */
   created: number
@@ -77,6 +83,9 @@ export type ProjectSummary<K extends string = string> = {
   snoozed: number
   /** Asks waiting as posted, as each session counts them: what keeps the project out of the folded line. */
   asked: number
+  /** Briefings waiting on Lee, and those waiting as posted, as each session counts them. */
+  briefings: number
+  unbriefed: number
   /** What is parked in the project, from every session filed under it, finished and idle ones included. */
   parked: number
   updatedAt: number
@@ -100,6 +109,7 @@ const openFirst = (a: SessionSummary, b: SessionSummary) =>
 
 const busiest = (a: ProjectSummary, b: ProjectSummary) =>
   b.waiting - a.waiting ||
+  b.briefings - a.briefings ||
   b.open - a.open ||
   b.parked - a.parked ||
   byRecency(a, b) ||
@@ -109,8 +119,9 @@ const busiest = (a: ProjectSummary, b: ProjectSummary) =>
 export const isLiveSession = (session: Pick<SessionSummary, 'isOpen' | 'isFinished'>) =>
   session.isOpen && !session.isFinished
 
-/** Whether a session or a project holds nothing that keeps it current but a window or its being recent: no ask waiting. */
-export const isIdle = (counts: Pick<SessionSummary, 'asked'>) => counts.asked === 0
+/** Whether a session or a project holds nothing that keeps it current but a window or its being recent: no ask waiting, and no briefing. */
+export const isIdle = (counts: Pick<SessionSummary, 'asked' | 'unbriefed'>) =>
+  counts.asked === 0 && counts.unbriefed === 0
 
 /** A project folded into All projects' one line: no window, idle, and nothing parked in it. */
 const isFolded = (project: ProjectSummary) =>
@@ -121,8 +132,8 @@ const total = (sessions: readonly SessionSummary[], count: (session: SessionSumm
 
 /**
  * Whether a session shows in the views: not finished, and open, with an ask
- * waiting (on Lee, snoozed or not, or on a window to deliver Lee's answer),
- * or updated within `CURRENT_MS`.
+ * or a briefing waiting (on Lee, snoozed or not, or on a window to deliver
+ * Lee's answer), or updated within `CURRENT_MS`.
  */
 export const isCurrent = (session: SessionSummary, now: number) =>
   !session.isFinished &&
@@ -144,16 +155,20 @@ export const summarise = (session: Session): SessionSummary => ({
   snoozed: snoozedAsks(session).length,
   asked:
     session.finished === undefined ? session.asks.filter(ask => ask.state === 'waiting').length : 0,
+  briefings: waitingBriefings(session).length,
+  unbriefed: session.finished === undefined ? openBriefings(session).length : 0,
   parked: session.parked.length,
   created: session.created,
   updatedAt: session.updatedAt,
 })
 
-/** The asks closed, those ignored aside, the newest closed first: what a session's Resolved lists. */
+/** The asks closed, those ignored aside, the newest closed first. */
 export const resolvedAsks = (session: Pick<Session, 'asks'>) =>
-  session.asks
-    .filter(ask => ask.state === 'closed')
-    .sort((a, b) => (b.closedAt ?? b.at) - (a.closedAt ?? a.at))
+  session.asks.filter(ask => ask.state === 'closed').sort(newestClosed)
+
+/** What a session's Resolved lists, the newest closed first: its asks closed, those ignored aside, and its briefings closed, whichever way, one Lee ignored among them, as he can bring it back. */
+export const resolvedItems = (session: Pick<Session, 'asks' | 'briefings'>): (Ask | Briefing)[] =>
+  [...resolvedAsks(session), ...closedBriefings(session)].sort(newestClosed)
 
 export const brief = (session: Session): SessionBrief => ({
   ...summarise(session),
@@ -202,6 +217,8 @@ export const summariseProject = <K extends string>(
     waiting: total(summaries, session => session.waiting),
     snoozed: total(summaries, session => session.snoozed),
     asked: total(summaries, session => session.asked),
+    briefings: total(summaries, session => session.briefings),
+    unbriefed: total(summaries, session => session.unbriefed),
     parked: parking.parked,
     updatedAt: latest?.updatedAt ?? parking.updatedAt,
   }
@@ -278,14 +295,11 @@ export const projectParked = (parked: readonly ProjectParked[]): ProjectParked[]
 /** Whether an item was parked and taken off Parked since: picked up by Lee, or closed by Claude. */
 const isTakenOff = (item: Item): item is Parked => item.type === 'park' && item.state !== 'parked'
 
-/** When an item taken off Parked was taken off. */
-const takenAt = (parked: Parked) => parked.closedAt ?? parked.at
-
 /** What was taken off a session's Parked, the newest taken off first. */
 export const takenOff = (session: Pick<Session, 'items'>): Parked[] =>
   [...session.items.values()]
     .filter(isTakenOff)
-    .sort((a, b) => takenAt(b) - takenAt(a) || compareText(a.id, b.id))
+    .sort((a, b) => newestClosed(a, b) || compareText(a.id, b.id))
 
 /** What was taken off a session's Parked, each item naming the session by its id and its name. */
 export const takenOffBy = (session: Pick<Session, 'id' | 'status' | 'items'>): ProjectParked[] =>
@@ -293,7 +307,7 @@ export const takenOffBy = (session: Pick<Session, 'id' | 'status' | 'items'>): P
 
 /** What was taken off a project's Parked, from whichever of its sessions parked each, the newest taken off first. */
 export const projectTakenOff = (taken: readonly ProjectParked[]): ProjectParked[] =>
-  [...taken].sort((a, b) => takenAt(b) - takenAt(a) || compareText(a.session, b.session))
+  [...taken].sort((a, b) => newestClosed(a, b) || compareText(a.session, b.session))
 
 /** How many entries a list of the board's past shows until it is shown in full. */
 export const LATEST_SHOWN = 3

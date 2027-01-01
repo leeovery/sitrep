@@ -54,9 +54,7 @@ import {
   isAnswer,
   reaches,
   takes,
-  type Ask,
   type Item,
-  type Parked,
   type Verdict,
 } from '../core'
 import type {
@@ -89,7 +87,7 @@ import { sceneOf, type Scene } from './scene'
 import { flightNow, readForSend, readHeld, refresh, serially } from './window'
 
 /** The mode as it stands on an item: what it writes, and the item it writes to. */
-export type AnsweringItem = { answering: SitrepAnsweringItem; item: Ask | Parked }
+export type AnsweringItem = { answering: SitrepAnsweringItem; item: Item }
 
 /** The mode as it stands: writing to an item, or a comment on none. */
 export type Answering = AnsweringItem | { answering: SitrepAdding; item?: undefined }
@@ -163,6 +161,7 @@ export const CANNOT_RIDE: Record<LeftOut, string> = {
   explaining: 'Not sent: an explain is on its way.',
   resolved: 'Not sent: Claude closed it.',
   dropped: 'Not sent: you dropped it.',
+  seen: 'Not sent: you marked it seen.',
   finished: 'Not sent: the session is finished.',
   moved: 'Not sent: its session is in another project.',
   unread: "Not sent: its session can't be read.",
@@ -199,7 +198,7 @@ const answerable = (scene: Scene, session: string, item: Item | undefined) =>
 const seenIn = (
   scene: Scene,
   { session, item }: SitrepAnsweringItem,
-): Ask | Parked | undefined | typeof UNREAD => {
+): Item | undefined | typeof UNREAD => {
   const filed = filedAt(scene, session)
 
   if (filed !== undefined) {
@@ -224,11 +223,11 @@ const seenIn = (
 }
 
 /** Whether an item is open to the mode's reply (`barredBy`), and of a shape that takes it. */
-const isOpenTo = (item: Ask | Parked, as: SitrepAnsweringItem['as']) =>
+const isOpenTo = (item: Item, as: SitrepAnsweringItem['as']) =>
   barredBy(item, VERDICT[as]) === undefined && takes(item, VERDICT[as])
 
 /** Whether the item can take the reply: open to it, and not carried by a send. */
-const canTake = (scene: Scene, { session, as }: SitrepAnsweringItem, item: Ask | Parked) => {
+const canTake = (scene: Scene, { session, as }: SitrepAnsweringItem, item: Item) => {
   const queued = queuedOn(scene.queue, session, item.id)
 
   return isOpenTo(item, as) && (queued === undefined || !isCarried(scene.inFlight, queued))

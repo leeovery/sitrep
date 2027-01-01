@@ -26,7 +26,6 @@ import type {
   SitrepInFlight,
   SitrepOther,
   SitrepPane,
-  SitrepProject,
   SitrepPulse,
   SitrepQueued,
   SitrepScroll,
@@ -34,7 +33,7 @@ import type {
 } from '../types'
 import type { Actions } from '../hooks/actions'
 import { forgetLooks, lookAround } from '../hooks/around'
-import { boardOf } from '../hooks/board'
+import { boardOf, type KeptProject } from '../hooks/board'
 import { drawBand } from '../hooks/draw/band'
 import { drawPane } from '../hooks/draw/board'
 import type { Host } from '../hooks/host'
@@ -199,7 +198,7 @@ const hostOver = (files: Map<string, File>, now: number, desk: Desk, logged: str
     state: {
       attachment: slot<SitrepAttachment | null>(ATTACHMENT),
       board: slot<SitrepBoard | null>(null),
-      projects: slot<SitrepProject[]>([]),
+      projects: slot<KeptProject[]>([]),
       others: slot<SitrepOther[]>([]),
       queue: slot([...(desk.queue ?? [])]),
       sent: slot([...(desk.sent ?? [])]),

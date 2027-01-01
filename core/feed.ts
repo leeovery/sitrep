@@ -28,7 +28,7 @@
 import { isLive, STALE_MS } from './presence'
 import type { Project } from './project'
 import { needsReload } from './release'
-import { snoozedAsks } from './replies'
+import { snoozedAsks, snoozedUntilOf } from './replies'
 import {
   doingOf,
   headOf,
@@ -301,16 +301,18 @@ const earliestAfter = (instants: readonly (number | undefined)[], now: number) =
 /**
  * When a session's part of the board next changes by time alone, after
  * `now`: the earliest one of its live heartbeats goes stale, Lee's snooze
- * of its asks or its turn runs out, or it drops out of the views, idle.
- * None changes a file. A heartbeat goes stale as the session was folded: aged only while
- * its reader ran (pauses.ts); a snooze runs out on the wall clock.
- * Undefined while none will.
+ * of its asks, its turn or the session, its briefings with it, runs out, or
+ * it drops out of the views, idle. None changes a file. A heartbeat goes
+ * stale as the session was folded: aged only while its reader ran
+ * (pauses.ts); a snooze runs out on the wall clock. Undefined while none
+ * will.
  */
 export const nextBoardChange = (session: Session, now: number) =>
   earliestAfter(
     [
       ...session.presence.filter(each => isLive(each, now)).map(each => each.seenAt + STALE_MS + 1),
       ...snoozedAsks(session).map(ask => ask.snoozedUntil),
+      snoozedUntilOf(session, now),
       snoozedTurnOf(session, now)?.wakesAt,
       isAging(session) ? session.updatedAt + CURRENT_MS + 1 : undefined,
     ],
@@ -320,16 +322,17 @@ export const nextBoardChange = (session: Session, now: number) =>
 /**
  * When a session folded at `now` is next to be folded again, no file
  * changed: as its part of the board changes, and as Lee's snooze standing
- * on its asks runs out. That counts the snoozes the board leaves out: over an
- * ask Lee's reply is on its way to, or in a finished session, an ask still
- * goes from `snoozedUntil` to `wokeAt`; and his snooze of the session set
- * aside, which stands again as it runs out. Undefined while none will.
+ * on its asks or its briefings runs out. That counts the snoozes the board
+ * leaves out: over an ask Lee's reply is on its way to, or in a finished
+ * session, an ask still goes from `snoozedUntil` to `wokeAt`, and a briefing
+ * loses its own; and his snooze of the session set aside, which stands again
+ * as it runs out. Undefined while none will.
  */
 export const nextFoldChange = (session: Session, now: number) =>
   earliestAfter(
     [
       nextBoardChange(session, now),
-      ...session.asks.map(ask => ask.snoozedUntil),
+      ...[...session.asks, ...session.briefings].map(each => each.snoozedUntil),
       session.asideUntil,
     ],
     now,

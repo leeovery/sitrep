@@ -1,0 +1,207 @@
+/**
+ * Briefings (`.ledger/specs/briefings.md`): a line on the board naming what
+ * landed that Lee asked for or should know, which he takes one of three
+ * ways. Brief me is a reply, and closes it once Claude has it, to give it in
+ * the chat. Seen it and Ignore are lines of Lee's own, and close it at once
+ * with no word to Claude. What counts of a session's briefings, which have
+ * closed and how, and what its checks take and refuse, in words Claude or
+ * Lee can act on.
+ *
+ * Nothing is held up by one left waiting, so it counts apart from the asks,
+ * and posting it wakes no snooze: it waits quietly while its session's holds,
+ * which his Brief me ends. It keeps its session on the board, and holds
+ * Claude's finish of it back.
+ */
+import { fieldsOf, line, NOUNS, OFF_THE_BOARD, ok, refuse, target, type Checked } from './checked'
+import { newestClosed } from './closed'
+import { isDeliveredByOld, OLD_WINDOW } from './release'
+import { isSnoozed, waitsOnLee } from './replies'
+import { quotedAnd } from './text'
+import type {
+  Briefing,
+  BriefingBody,
+  BriefingState,
+  DropBody,
+  ReopenBody,
+  ReplyBody,
+  SeenBody,
+  Session,
+} from './types'
+import { USER } from './user'
+
+/** How many of the briefings Lee marked seen Claude's board text names: a count, never an age, so the clock alone never changes the text. */
+const SEEN_TOLD = 10
+
+/** A session's briefings still open, the oldest first: waiting, on Lee or on a window to deliver his Brief me. */
+export const openBriefings = (session: Pick<Session, 'briefings'>): Briefing[] =>
+  session.briefings.filter(briefing => briefing.state === 'waiting')
+
+/** A session's briefings waiting on Lee, as every count of his has them, the oldest first: none while his snooze of the session holds, nor once it is finished. */
+export const waitingBriefings = (session: Pick<Session, 'briefings' | 'finished'>): Briefing[] =>
+  session.finished === undefined
+    ? session.briefings.filter(briefing => waitsOnLee(briefing) && !isSnoozed(briefing))
+    : []
+
+/** A session's briefings closed, however each was, as its state says, the newest closed first. */
+export const closedBriefings = (session: Pick<Session, 'briefings'>): Briefing[] =>
+  session.briefings.filter(briefing => briefing.state !== 'waiting').sort(newestClosed)
+
+/** The briefings of a session Lee marked seen latest, the newest first: whose news Claude can take him to have. */
+export const latestSeen = (session: Pick<Session, 'briefings'>): Briefing[] =>
+  closedBriefings(session)
+    .filter(briefing => briefing.state === 'seen')
+    .slice(0, SEEN_TOLD)
+
+/** How many briefings, in words: `1 briefing`, `2 briefings`. */
+export const briefingsWords = (count: number) => `${count} briefing${count === 1 ? '' : 's'}`
+
+/** Why Claude's finish of a session is refused, naming the briefings it would lose, one Lee's Brief me is on its way to among them; undefined with none open. */
+export const finishHeldBack = (session: Session) => {
+  const open = openBriefings(session).map(briefing => briefing.title)
+
+  return open.length === 0
+    ? undefined
+    : `${USER.opening} has yet to take up ${quotedAnd(open)}. Leave the session open until then, since a finished session's briefings show nowhere. Only where ${USER.name} asked for this finish, give asked as true.`
+}
+
+/** A briefing as Claude posts one: what landed, and where its detail is written down, so none is lost with the Claude that posted it. */
+export const checkBriefing = (input: unknown): Checked<Omit<BriefingBody, 'id'>> => {
+  const fields = fieldsOf(input)
+  const title = line(fields.title)
+  const ref = line(fields.ref)
+
+  if (title === undefined) {
+    return refuse('A briefing needs a title: one line naming what landed.')
+  }
+
+  return ref === undefined
+    ? refuse('A briefing needs a ref: where its detail is written down.')
+    : ok({ type: 'briefing', title, ref })
+}
+
+/** What an answer of Lee's to a briefing writes: his Brief me, a reply; Seen it; or Ignore, the drop a parked item takes. */
+type BriefingAnswered = Omit<ReplyBody, 'id'> | SeenBody | DropBody
+
+/** The line each of Lee's answers to a briefing writes, by the field that gives it. */
+const ANSWERS: Record<'brief' | 'seen' | 'ignore', (item: string) => BriefingAnswered> = {
+  brief: item => ({ type: 'reply', item, verdict: 'brief' }),
+  seen: item => ({ type: 'seen', item }),
+  ignore: item => ({ type: 'drop', item }),
+}
+
+type Answer = keyof typeof ANSWERS
+
+/** The fields an ask's answer is given by, none of which a briefing takes. */
+const AN_ASKS = ['answer', 'tick', 'explain', 'wants']
+
+const FINISHED = 'This session is finished: its briefings wait on you no more.'
+
+/** Why a briefing closed takes no answer, by how it closed. */
+const CLOSED: Record<Exclude<BriefingState, 'waiting'>, string> = {
+  briefed: 'Claude has your Brief me for that briefing already.',
+  seen: 'You marked that briefing seen already.',
+  ignored: 'You ignored that briefing already.',
+  closed: 'Claude closed that briefing already.',
+}
+
+/** The one answer given to a briefing; undefined with none, with several, or beside what only an ask takes. */
+const answerIn = (fields: { [key: string]: unknown }): Answer | undefined => {
+  const [given, ...more] = (Object.keys(ANSWERS) as Answer[]).filter(key => fields[key] === true)
+
+  return more.length > 0 || AN_ASKS.some(key => fields[key] !== undefined) ? undefined : given
+}
+
+/** The briefing an id names on the board, or a refusal: no id, no item, or one that is no briefing. */
+const briefingIn = (session: Session, id: unknown): Checked<Briefing> => {
+  const item = target(session, { item: id })
+
+  if (!item.ok) {
+    return item
+  }
+
+  return item.value.type === 'briefing'
+    ? ok(item.value)
+    : refuse(`${item.value.id} is ${NOUNS[item.value.type]}, not a briefing.`)
+}
+
+/** Whether what answers an item of the session, its id as `ask`, is for a briefing's check (`checkBriefingAnswer`): it names one, or gives what only a briefing takes. */
+export const answersBriefing = (session: Session, input: unknown) => {
+  const fields = fieldsOf(input)
+
+  return fields.brief === true || fields.seen === true || briefingIn(session, fields.ask).ok
+}
+
+/**
+ * Lee's answer to a briefing of the session, as the CLI gives it: `brief`,
+ * his Brief me; `seen`; or `ignore`; one of them alone. Refused in a finished
+ * session, for an item that is no briefing, for one closed, and, whichever
+ * the answer, while his Brief me is on its way to it: Claude would give what
+ * he had put away. A Brief me is refused too while the window delivering the
+ * session runs a sitrep behind `version`, which would not read it; the other
+ * two are no replies, and no window delivers them. Each refusal is a
+ * sentence alone.
+ */
+export const checkBriefingAnswer = (
+  session: Session,
+  input: unknown,
+  version?: string,
+): Checked<BriefingAnswered> => {
+  if (session.finished !== undefined) {
+    return refuse(FINISHED)
+  }
+
+  const fields = fieldsOf(input)
+  const named = briefingIn(session, fields.ask)
+
+  if (!named.ok) {
+    return named
+  }
+
+  const { id, state, answerOnItsWay } = named.value
+  const answer = answerIn(fields)
+
+  if (answer === undefined) {
+    return refuse(`${id} is a briefing: answer it with one of --brief, --seen and --ignore.`)
+  }
+
+  if (answer === 'brief' && isDeliveredByOld(session, version)) {
+    return refuse(OLD_WINDOW.alone)
+  }
+
+  if (state !== 'waiting') {
+    return refuse(CLOSED[state])
+  }
+
+  return answerOnItsWay === undefined
+    ? ok(ANSWERS[answer](id))
+    : refuse('Your Brief me for that briefing is on its way to Claude already.')
+}
+
+/** Why a briefing Lee put away neither as seen nor as ignored is not his to bring back, worded to follow "Not brought back: ". */
+const NOT_PUT_AWAY: Record<Exclude<BriefingState, 'seen' | 'ignored'>, string> = {
+  waiting: 'it is waiting already.',
+  briefed: 'Claude has your Brief me for it already.',
+  closed: 'Claude closed it.',
+}
+
+/**
+ * Lee's bringing back of a briefing he marked seen or ignored, waiting as
+ * before: a reopen, as Claude's is, in the writer's own file. Those two
+ * alone, since Claude has dealt with any other; and not in a finished
+ * session, where none waits. Each refusal is worded as `checkDrop`'s are.
+ */
+export const checkBringBack = (session: Session, id: string): Checked<ReopenBody> => {
+  const briefing = session.items.get(id)
+
+  if (briefing?.type !== 'briefing') {
+    return refuse(OFF_THE_BOARD)
+  }
+
+  if (session.finished !== undefined) {
+    return refuse('its session is finished.')
+  }
+
+  return briefing.state === 'seen' || briefing.state === 'ignored'
+    ? ok({ type: 'reopen', item: id })
+    : refuse(NOT_PUT_AWAY[briefing.state])
+}

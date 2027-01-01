@@ -1,11 +1,12 @@
 /**
  * The sitrep release a window runs, against the CLI's own: each is its
  * plugin manifest's `version`, a window's said in its heartbeat, so the menu
- * can list the windows still to `/reload-plugins` (see "Versions side by
- * side" in DESIGN.md).
+ * can list the windows still to `/reload-plugins`, and a reply one would not
+ * read is refused (see "Versions side by side" in DESIGN.md).
  */
 import { isFilled, isObject } from './entries'
 import { compareText } from './text'
+import type { Session } from './types'
 
 const NUMBER = /^\d+$/
 
@@ -45,3 +46,22 @@ const compareVersions = (a: string, b: string) => {
  */
 export const needsReload = (version: string | undefined, own: string | undefined) =>
   version === undefined || (own !== undefined && compareVersions(version, own) < 0)
+
+/** Why an answer, an explain or a Brief me is refused while the window delivering the session runs an older sitrep (`isDeliveredByOld`): alone, as the CLI says it, and after the pane's "Not explained: ". */
+export const OLD_WINDOW = {
+  alone: 'A window holding this session runs an older sitrep: run /reload-plugins in it first.',
+  after: 'a window holding this session runs an older sitrep: run /reload-plugins in it first.',
+} as const
+
+/**
+ * Whether the window that delivers the session's inbox runs a sitrep behind
+ * `version`, the CLI's or the pane's window's own, and needs
+ * `/reload-plugins`, as `watch` tells it (`needsReload`): it delivers by its
+ * release's rules, and one from before second answers were voided would
+ * give Claude two at once, one from before explains, or briefings, drop them.
+ */
+export const isDeliveredByOld = (session: Session, version: string | undefined) => {
+  const window = session.presence.find(each => each.writer === session.deliverer)
+
+  return window !== undefined && needsReload(window.version, version)
+}

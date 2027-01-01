@@ -6,7 +6,7 @@
  * given, so each writes the line the command writes.
  *
  * It writes as the writer `cli`, appending to `<session>/cli.jsonl` and
- * never rewriting it, and an answer to its letters in the session's inbox,
+ * never rewriting it, and a reply to its letters in the session's inbox,
  * `<session>/inbox/cli.jsonl`, the same way; each file's count goes on from
  * that file.
  */
@@ -63,9 +63,9 @@ const post = async (io: Io, path: string, bodies: readonly Body[], now: number) 
   }
 }
 
-/** The file a command's lines go to: the CLI's own, or its letters in the session's inbox. */
-const fileFor = ({ paths }: Found, command: SessionCommand) =>
-  command.into === 'inbox' ? paths.letters(WRITER) : paths.log(WRITER)
+/** The file a command's lines go to: a reply's its letters in the session's inbox, for the session's window to deliver; any other's the CLI's own. */
+const fileFor = ({ paths }: Found, bodies: readonly Body[]) =>
+  bodies.some(body => body.type === 'reply') ? paths.letters(WRITER) : paths.log(WRITER)
 
 /** What a command that reads the board is given of it: what every session filed under the found session's project parked, and the projects on it; none for any other. */
 const boardFor = async (io: Io, command: SessionCommand, { project }: Found, now: number) => {
@@ -105,9 +105,11 @@ export const actOn = async (io: Io, command: SessionCommand, input: Fields): Pro
     return refused(acted.error)
   }
 
-  await post(io, fileFor(found, command), acted.value.post, io.now())
+  const { post: bodies, print } = acted.value
 
-  return { ok: true, value: acted.value.print }
+  await post(io, fileFor(found, bodies), bodies, io.now())
+
+  return { ok: true, value: print }
 }
 
 /** A command on a session, on the words `sitrep` would be given after its name. */

@@ -50,7 +50,7 @@ const sessionOf = (id: string, project: string, files: Partial<SessionFiles>, cr
   return session
 }
 
-/** A project summary with these counts, the rest empty; its asks waiting as posted count those waiting on Lee, as a project's do. */
+/** A project summary with these counts, the rest empty; its asks and briefings waiting as posted count those waiting on Lee, as a project's do. */
 const project = (key: string, counts: Partial<ProjectSummary> = {}): ProjectSummary => ({
   key,
   name: key,
@@ -59,6 +59,8 @@ const project = (key: string, counts: Partial<ProjectSummary> = {}): ProjectSumm
   waiting: 0,
   snoozed: 0,
   asked: counts.waiting ?? 0,
+  briefings: 0,
+  unbriefed: counts.briefings ?? 0,
   parked: 0,
   updatedAt: T0,
   ...counts,
@@ -91,6 +93,8 @@ test('a session in brief: what it is doing, whether a window has it, what it hol
     waiting: 2,
     snoozed: 0,
     asked: 2,
+    briefings: 0,
+    unbriefed: 0,
     parked: 1,
     created: T0,
     updatedAt: T0 + 4 * MIN,

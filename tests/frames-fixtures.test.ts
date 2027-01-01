@@ -1,11 +1,12 @@
 import { expect, test } from './kit'
-import { drawn, FIXTURES, frameName, misfitsOf, viewAt } from '../cli/frames/fixtures'
+import { drawn, FIXTURES, frameName, misfitsOf, viewAt, type Fixture } from '../cli/frames/fixtures'
+import type { Size } from '../cli/panel/cells'
 import { layoutOf } from '../cli/panel/layout'
 import type { Line } from '../cli/panel/draw'
 import { rowKey, type PanelView } from '../cli/panel/view'
 
 /** The sizes the checker's sweep draws at, and a short one. */
-const SIZES = [
+const SIZES: readonly Size[] = [
   { width: 39, height: 27 },
   { width: 69, height: 46 },
   { width: 73, height: 36 },
@@ -29,13 +30,24 @@ test('lines fit a size only one a row, each no wider than its columns, a wide gl
   ])
 })
 
-test('every fixture draws to fit its size, and at every size the sweep draws at', () => {
-  const misfits = FIXTURES.flatMap(fixture =>
-    [fixture.size, ...SIZES].flatMap(size => misfitsOf(drawn(fixture, size), size).map(misfit => `${frameName(fixture)} at ${size.width}×${size.height}: ${misfit}`)),
-  )
+/** What doesn't fit of every fixture, drawn at the size `sizeOf` gives it. */
+const misfitsAt = (sizeOf: (fixture: Fixture) => Size) =>
+  FIXTURES.flatMap(fixture => {
+    const size = sizeOf(fixture)
 
-  expect(misfits).toEqual([])
+    return misfitsOf(drawn(fixture, size), size).map(misfit => `${frameName(fixture)}: ${misfit}`)
+  })
+
+test('every fixture draws to fit its size', () => {
+  expect(misfitsAt(fixture => fixture.size)).toEqual([])
 })
+
+// A test a size: together they draw for longer than one test may take on a busy Mac.
+for (const size of SIZES) {
+  test(`every fixture draws to fit ${size.width}×${size.height}, a size the sweep draws at`, () => {
+    expect(misfitsAt(() => size)).toEqual([])
+  })
+}
 
 /** The row a fixture's view keeps whole in sight: the band's, or, with none, Snoozed's last once opened. */
 const keptOf = (view: PanelView) => {

@@ -30,6 +30,7 @@ import {
 } from './data'
 import {
   beat,
+  briefing,
   choiceAsk,
   delivered,
   file,
@@ -58,6 +59,7 @@ type Board = {
   v: number
   project: { key: string; name: string }
   session: { id: string; name: string; isOpen: boolean }
+  briefings: { snoozedUntil: number | null }[]
   history: { text: string }[]
   resolved: { title: string }[]
 }
@@ -764,6 +766,30 @@ test('a snooze running out is a line the moment it does, though no file changed:
     wakes,
     null,
   ])
+})
+
+test('a snooze of a session with only briefings running out prints its board the moment it does, though no file changed, its briefing waiting again; the briefing is no row, asleep or awake, and nothing new', async () => {
+  const wakes = NOW + 2_500
+  const t = terminal()
+
+  t.project(PROJECT.key, { name: PROJECT.name, directory: REPO, created: T0, by: W1 })
+  t.seed(META, {
+    lines: [
+      [T0, briefing('b1', 'Load test results landed')],
+      [T0 + MIN, snoozeSession(wakes)],
+    ],
+  })
+  follow(t, META.id)
+
+  const { lines } = await watched(t, looks(4))
+  const briefings = lines.map(line => line.boards[META.id]?.briefings.map(each => each.snoozedUntil))
+
+  expect(lines.map(line => [line.at, keys(line), asleep(line), line.new])).toEqual([
+    [NOW, [], [], []],
+    [NOW, [], [], []],
+    [wakes, [], [], []],
+  ])
+  expect(briefings).toEqual([undefined, [wakes], [null]])
 })
 
 test('a snooze posted is a line, its ask and its turn in Snoozed and nothing new; woken by Lee, it is back in Needs you, nothing new either', async () => {
