@@ -195,7 +195,7 @@ test('a briefing Claude posts is known to it: the next prompt takes no board for
 
 test('the guide says when to post a briefing and when not, in one bullet after the asks', () => {
   expect(startText([])).toContain(
-    `the user reads an open ask as "do this now".\n- Post a briefing for news the user asked for, such as what work the user set going showed, even in the same turn, or would be surprised not to have been told, such as a broken main branch you came across, whatever the chat has said: the user may not have read it. It is not for an answer in conversation, nor for work going to plan (a merge, a passing test run, docs brought up to date). News that needs the user to act or decide goes in the ask alone. Keep to one waiting a subject; resolve it only once the user takes it up in the chat, an ask takes it over or it stops being true.\n`,
+    `the user reads an open ask as "do this now".\n- Post a briefing for news the user asked for, such as the result of work set going, even in the same turn, or would be surprised not to have been told, such as a broken main branch you came across, whatever the chat has said: it may be unread. It is not for an answer in conversation or work going to plan (a merge, a passing test run, docs brought up to date). News the user must act on or decide goes in the ask alone. One waiting a subject; resolve it only once the user takes it up in the chat, an ask carries it or it's untrue.\n`,
   )
 })
 
