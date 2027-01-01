@@ -9,6 +9,7 @@ import {
   allProjects,
   brief,
   compareText,
+  newestOpened,
   NOTHING_PARKED,
   parkedBy,
   pickedUpTo,
@@ -76,8 +77,9 @@ type Listed = AskedAt | BriefingAt
 const isAsleep = <T extends Listed>(listed: T): listed is T & { snoozedUntil: number } =>
   listed.snoozedUntil !== undefined
 
-/** When what a view lists was posted. */
-const postedAt = (listed: Listed) => ('ask' in listed ? listed.ask : listed.briefing).at
+/** The time a view orders what it lists by: an ask's posting, and a briefing's last opening, as `newestOpened` has it. */
+const listedFrom = (listed: Listed) =>
+  'ask' in listed ? listed.ask.at : listed.briefing.openedAt
 
 /** Asks or briefings as a view lists them: those not snoozed in the order given, then those snoozed, the soonest to wake first, then the newest, then by session. */
 const snoozedLast = <T extends Listed>(listed: readonly T[]): T[] => [
@@ -87,7 +89,7 @@ const snoozedLast = <T extends Listed>(listed: readonly T[]): T[] => [
     .sort(
       (a, b) =>
         a.snoozedUntil - b.snoozedUntil ||
-        postedAt(b) - postedAt(a) ||
+        listedFrom(b) - listedFrom(a) ||
         compareText(a.at.session, b.at.session),
     ),
 ]
@@ -389,7 +391,7 @@ const newestFirst = (scene: Scene) => {
   const isHere = (listed: Listed) => Number(listed.at.session === scene.session.id)
 
   return (a: Listed, b: Listed) =>
-    postedAt(b) - postedAt(a) || isHere(b) - isHere(a) || compareText(a.at.session, b.at.session)
+    listedFrom(b) - listedFrom(a) || isHere(b) - isHere(a) || compareText(a.at.session, b.at.session)
 }
 
 /** A project's Asks: every current session's asks, the newest first; then those snoozed. */
@@ -400,11 +402,11 @@ export const askedIn = (scene: Scene, key: ProjectKey): AskedAt[] =>
       .sort(newestFirst(scene)),
   )
 
-/** A session's briefings still open, the newest first: one his Brief me is on its way to among them; none once it is finished. */
+/** A session's briefings still open, the newest opened first, as its row's lines are: one his Brief me is on its way to among them; none once it is finished. */
 const briefingsListed = (project: ProjectKey, session: SessionBrief): BriefingAt[] =>
   session.isFinished
     ? []
-    : [...session.briefingItems].reverse().map(briefing => ({
+    : [...session.briefingItems].sort(newestOpened).map(briefing => ({
         at: { project, session: session.id },
         name: session.name,
         briefing,

@@ -30,6 +30,7 @@ import {
   finish,
   markSeen,
   park,
+  reopen,
   reply,
   resolve,
   snooze,
@@ -179,6 +180,27 @@ test("a project's view lists every session's briefings after its asks, the newes
   ])
   expect(await rowsIn(ui, `briefing:${heldItem('b1')}`)).toEqual([
     '● Help desk redesign: Load test results landed      1h',
+  ])
+})
+
+test("one brought back is listed from when it was, ahead of any posted since it first was, in its session's view and its project's", async () => {
+  const lines: Line[] = [
+    ONE,
+    [T0 + MIN, briefing('b2', 'The export is fixed')],
+    [T0 + 2 * MIN, briefing('b3', 'The palette is chosen')],
+    [T0 + 10 * MIN, markSeen('b1')],
+    [T0 + 20 * MIN, reopen('b1')],
+  ]
+  const beside = [ledger([T0 + 15 * MIN, briefing('b1', 'The ledger balances')])]
+  const listed = async (ui: Drawn) => (await blocks(ui)).filter(key => key.startsWith('briefing:'))
+  const [b1, b2, b3] = ['b1', 'b2', 'b3'].map(id => `briefing:${heldItem(id)}`)
+
+  expect(await listed(drawn(lines, {}, beside))).toEqual([b1, b3, b2])
+  expect(await listed(drawn(lines, { place: ON_PROJECT }, beside))).toEqual([
+    b1,
+    `briefing:${LEDGER.id}:b1`,
+    b3,
+    b2,
   ])
 })
 
@@ -474,8 +496,8 @@ test("projects kept by a load that drew no briefings, as a /reload-plugins leave
   expect(itemsIn(read).map(each => each.length)).toEqual([1, 1])
   expect(itemsIn(kept)).toEqual([[], []])
   expect((await blocks(ui)).filter(key => key.startsWith('briefing:'))).toEqual([
-    `briefing:${heldItem('b2')}`,
     `briefing:${heldItem('b1')}`,
+    `briefing:${heldItem('b2')}`,
   ])
   expect(keptProjects(read)).toBe(read)
 })
