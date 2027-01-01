@@ -95,7 +95,7 @@ const drawBriefing = (d: Drawing, entry: BriefingAt, isLast: boolean, isNamed: b
     key: `briefing:${key}`,
     mark,
     title: isNamed ? `${name}: ${briefing.title}` : briefing.title,
-    at: briefing.at,
+    at: briefing.openedAt,
     isOpen,
     press: { key: `bpick:${key}`, onPress: () => d.act.select(key), isDim: isAsleep },
     branches: shown(

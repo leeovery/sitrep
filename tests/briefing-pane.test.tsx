@@ -183,7 +183,7 @@ test("a project's view lists every session's briefings after its asks, the newes
   ])
 })
 
-test("one brought back is listed from when it was, ahead of any posted since it first was, in its session's view and its project's", async () => {
+test("one brought back is listed and dated from when it was, ahead of any posted since it first was, in its session's view and its project's", async () => {
   const lines: Line[] = [
     ONE,
     [T0 + MIN, briefing('b2', 'The export is fixed')],
@@ -195,7 +195,10 @@ test("one brought back is listed from when it was, ahead of any posted since it 
   const listed = async (ui: Drawn) => (await blocks(ui)).filter(key => key.startsWith('briefing:'))
   const [b1, b2, b3] = ['b1', 'b2', 'b3'].map(id => `briefing:${heldItem(id)}`)
 
-  expect(await listed(drawn(lines, {}, beside))).toEqual([b1, b3, b2])
+  const ui = drawn(lines, {}, beside)
+
+  expect(await listed(ui)).toEqual([b1, b3, b2])
+  expect((await rowsIn(ui, `block:${b1}`)).at(-1)).toMatch(/ 40m$/)
   expect(await listed(drawn(lines, { place: ON_PROJECT }, beside))).toEqual([
     b1,
     `briefing:${LEDGER.id}:b1`,
