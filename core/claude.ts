@@ -59,7 +59,7 @@ const wantsWords = (ask: Ask) => {
   }
 }
 
-/** Whether no reply reaches an item of the session, read where a window holds it or none does, as `isHeld` says: an ask's or a briefing's once the session is finished and no window holds it. */
+/** Whether no reply reaches an item of the session, read where a window holds it or none does, as `isHeld` says: once the session is finished, a briefing's always, and an ask's where no window holds it. */
 const isBeyondReach = (item: Item, session: Session, isHeld: boolean) =>
   !reaches(
     isHeld ? session.id : undefined,
@@ -131,8 +131,9 @@ const parkedElsewhereLine = (parked: ProjectParked) =>
  * news. Parked lists what the session parked, then what the project's other
  * sessions parked, of `projectParked`, the project's.
  * `isHeld` says whether a window holds the session, where a reply to a
- * finished session's ask or briefing still goes in: so the window that reads
- * it does, and the CLI reads whether a live one is attached.
+ * finished session's ask still goes in, though none to its briefing does: so
+ * the window that reads it does, and the CLI reads whether a live one is
+ * attached.
  */
 export const boardText = (
   session: Session,

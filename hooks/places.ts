@@ -68,10 +68,10 @@ export type AskedAt = {
  * session it is on, that session's name, and when it wakes while Lee's
  * snooze of that session holds.
  */
-export type BriefedAt = { at: DrawnRef; name: string; briefing: Briefing; snoozedUntil?: number }
+export type BriefingAt = { at: DrawnRef; name: string; briefing: Briefing; snoozedUntil?: number }
 
 /** What a view lists that may be snoozed: an ask or a briefing, each where it is. */
-type Listed = AskedAt | BriefedAt
+type Listed = AskedAt | BriefingAt
 
 const isAsleep = <T extends Listed>(listed: T): listed is T & { snoozedUntil: number } =>
   listed.snoozedUntil !== undefined
@@ -401,7 +401,7 @@ export const askedIn = (scene: Scene, key: ProjectKey): AskedAt[] =>
   )
 
 /** A session's briefings still open, the newest first: one his Brief me is on its way to among them; none once it is finished. */
-const briefedOf = (project: ProjectKey, session: SessionBrief): BriefedAt[] =>
+const briefingsListed = (project: ProjectKey, session: SessionBrief): BriefingAt[] =>
   session.isFinished
     ? []
     : [...session.briefingItems].reverse().map(briefing => ({
@@ -412,14 +412,14 @@ const briefedOf = (project: ProjectKey, session: SessionBrief): BriefedAt[] =>
       }))
 
 /** A session's Briefings: its briefings still open, the newest first; then those snoozed with it. */
-export const briefedAt = ({ project, session }: Filed): BriefedAt[] =>
-  snoozedLast(briefedOf(project, brief(session)))
+export const briefingsOf = ({ project, session }: Filed): BriefingAt[] =>
+  snoozedLast(briefingsListed(project, brief(session)))
 
 /** A project's Briefings: every current session's, the newest first; then those snoozed. */
-export const briefedIn = (scene: Scene, key: ProjectKey): BriefedAt[] =>
+export const briefingsIn = (scene: Scene, key: ProjectKey): BriefingAt[] =>
   snoozedLast(
     briefsIn(scene, key)
-      .flatMap(session => briefedOf(key, session))
+      .flatMap(session => briefingsListed(key, session))
       .sort(newestFirst(scene)),
   )
 

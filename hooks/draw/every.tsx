@@ -11,18 +11,8 @@ import {
 } from '../../core'
 import { C, clip, counted, GLYPH } from '../look'
 import { everyProject, hereFirst, projectPlace } from '../places'
-import {
-  drawRight,
-  heading,
-  HOME_CELLS,
-  NONE_OPEN,
-  rightCells,
-  spaced,
-  waitingContext,
-  waitingRight,
-  type Block,
-  type Drawing,
-} from './kit'
+import { heading, NONE_OPEN, spaced, type Block, type Drawing } from './kit'
+import { drawRight, nameBeside, rightCells, waitingContext, waitingRight } from './waiting'
 
 type Summary = ProjectSummary<ProjectKey>
 
@@ -36,7 +26,6 @@ const drawSession = (d: Drawing, project: ProjectKey, session: SessionSummary) =
   const { Box, Text, Button } = d.els
   const isHere = session.id === d.scene.session.id
   const right = waitingRight(session)
-  const room = d.width - TREE_CELLS - rightCells(right) - (isHere ? HOME_CELLS : 0)
 
   return (
     <Box key={`allsess:${session.id}`} flexDirection="row" gap={1}>
@@ -44,7 +33,7 @@ const drawSession = (d: Drawing, project: ProjectKey, session: SessionSummary) =
         <Button
           key={`go:${session.id}`}
           plain
-          label={clip(session.name, room)}
+          label={nameBeside(d, session, right, d.width - TREE_CELLS)}
           onPress={() => d.act.go({ level: 'session', project, session: session.id })}
         />
         {isHere && <Text color={C.now}>{GLYPH.home}</Text>}

@@ -30,10 +30,11 @@ import {
 } from '../places'
 import type { Scene } from '../scene'
 import { drawAllView } from './every'
-import type { Back, Block, Drawing, Els, Waiting } from './kit'
+import type { Back, Block, Drawing, Els } from './kit'
 import { drawProjectView } from './project'
 import { drawReady, readyOf, readyRows } from './ready'
 import { drawSessionView } from './session'
+import type { Waiting } from './waiting'
 
 const NO_SESSION =
   'This window holds no session. Ask Claude to start one on the sitrep board, or to join one by its id.'

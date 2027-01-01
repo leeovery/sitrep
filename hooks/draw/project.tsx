@@ -15,25 +15,14 @@ import {
   type SessionSummary,
 } from '../../core'
 import { oldList, projectScope } from '../lists'
-import { C, clip, GLYPH } from '../look'
-import { askedIn, briefedIn, hereFirst, parkedIn, projectAt, takenOffIn } from '../places'
+import { C, GLYPH } from '../look'
+import { askedIn, briefingsIn, hereFirst, parkedIn, projectAt, takenOffIn } from '../places'
 import { drawAsks } from './ask'
 import { drawBriefings } from './briefing'
-import {
-  drawRight,
-  heading,
-  HOME_CELLS,
-  NONE_OPEN,
-  rightCells,
-  spaced,
-  waitingContext,
-  waitingRight,
-  type Block,
-  type Drawing,
-  type Right,
-} from './kit'
+import { heading, NONE_OPEN, spaced, type Block, type Drawing } from './kit'
 import { drawParked } from './parked'
 import { drawPast } from './past'
+import { drawRight, nameBeside, waitingContext, waitingRight, type Right } from './waiting'
 
 /** What a session is doing, in a line: what is under way, else what is next, else what it is for. */
 const doingOf = ({ now, next, summary }: SessionSummary) => {
@@ -46,13 +35,6 @@ const doingOf = ({ now, next, summary }: SessionSummary) => {
 
 /** How a session's row is drawn: its block's key, whether it is closed, and what goes on its right. */
 type SessionRow = { key: string; isClosed: boolean; right: Right }
-
-/** The fewest cells a session's name leaves for what follows it on its row: the home mark, and an old session's `finished 1d`. */
-const ROW_LEAST = 14
-
-/** A session's name, cut short to leave the home mark and the row's right their cells. */
-const nameOf = (d: Drawing, { name }: SessionSummary, right: Right) =>
-  clip(name, d.width - Math.max(ROW_LEAST, rightCells(right) + HOME_CELLS))
 
 /** A session's row, as a block of its own: its name, the press that opens its view, dim once closed; what goes on its right; and what it is doing under it, faint once closed. */
 const drawSession = (
@@ -74,7 +56,7 @@ const drawSession = (
               key={`go:${session.id}`}
               plain
               dimColor={isClosed}
-              label={nameOf(d, session, right)}
+              label={nameBeside(d, session, right)}
               onPress={() => d.act.go({ level: 'session', project, session: session.id })}
             />
             {isHere && <Text color={C.now}>{GLYPH.home}</Text>}
@@ -181,7 +163,7 @@ export const drawProjectView = (d: Drawing, key: ProjectKey): Block[] => {
       isHome: key === d.scene.here,
       isNamed: true,
     }),
-    drawBriefings(d, briefedIn(d.scene, key), true),
+    drawBriefings(d, briefingsIn(d.scene, key), true),
     drawParked(d, key, { parked: parkedIn(d.scene, key), taken: takenOffIn(d.scene, key) }),
   )
 }

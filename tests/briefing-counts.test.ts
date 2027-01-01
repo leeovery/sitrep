@@ -256,7 +256,7 @@ test("the board text reads the same with the user's Brief me on its way, and thr
   expect(boardText(asleep(WAKES))).toBe(plain)
 })
 
-test("in a finished session no window holds, the board text marks each briefing as it does each ask, as one that can't be answered; where a window holds it, neither is", () => {
+test("in a finished session the board text marks each briefing as one that can't be answered, whether a window holds it or not; an ask only where none does", () => {
   const finished = sessionOf([
     ...TWO.slice(0, 1),
     [T0, yesAsk('k1', 'Run it', 'Done')],
@@ -266,10 +266,14 @@ test("in a finished session no window holds, the board text marks each briefing 
   expect(boardText(finished, [], false)).toContain(
     "- k1 wants a yes (Done), can't be answered (the session is finished): Run it",
   )
-  expect(boardText(finished, [], false)).toContain(
-    "- b1, can't be answered (the session is finished): Load test results landed; ref: docs/load-test.md",
-  )
-  expect(boardText(finished)).toContain('- b1: Load test results landed; ref: docs/load-test.md')
+  expect(boardText(finished)).toContain('- k1 wants a yes (Done), waiting on the user: Run it')
+
+  for (const isHeld of [true, false]) {
+    expect(boardText(finished, [], isHeld)).toContain(
+      "- b1, can't be answered (the session is finished): Load test results landed; ref: docs/load-test.md",
+    )
+  }
+
   expect(boardText(sessionOf(TWO), [], false), 'a session not finished, as held').toBe(
     boardText(sessionOf(TWO)),
   )

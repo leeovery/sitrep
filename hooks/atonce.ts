@@ -73,7 +73,7 @@ const WORDS: Record<AtOnce, Words> = {
       seen: BRIEFING_TAKES_NONE.seen.after,
       onItsWay: BRIEFING_TAKES_NONE.onItsWay.after,
     },
-    sent: name => `Brief me sent to ${name}: Claude briefs you in that session's window.`,
+    sent: name => `Brief me sent to ${name}: Claude will brief you in that session's chat.`,
     row: {
       answered: 'Claude has one already',
       onItsWay: 'a Brief me is on its way',

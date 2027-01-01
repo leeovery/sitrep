@@ -12,6 +12,7 @@
  */
 import type { ToolSpec } from 'claude-code'
 import {
+  BRIEFING_CLOSED,
   checkAsk,
   checkBriefingIn,
   checkEdit,
@@ -489,16 +490,13 @@ const finishedText = (before: Session | undefined) => {
   return said.filter(isFilled).join(' ')
 }
 
-/** How Lee closed an item, as a resolve of it after him says it: a drop ignores a briefing. */
+/** How Lee closed an item, as a resolve of it after him says it: a briefing he put away, in its row's words. */
 const closedAs = (item: Item) => {
-  switch (item.closedBy) {
-    case 'seen':
-      return 'marked seen'
-    case 'drop':
-      return item.type === 'briefing' ? 'ignored' : 'dropped'
-    default:
-      return 'closed'
+  if (item.type === 'briefing' && (item.state === 'seen' || item.state === 'ignored')) {
+    return BRIEFING_CLOSED[item.state]
   }
+
+  return item.closedBy === 'drop' ? 'dropped' : 'closed'
 }
 
 /** A resolve of an item Lee closed already, an ask he answered or ignored, a parked item he picked up or dropped, a briefing he was given, marked seen or ignored: nothing to write, and nothing refused. */
@@ -777,7 +775,7 @@ const TOOLS = [
   posting(
     spec(
       'brief',
-      `Post a briefing: news ${USER.name} asked for, such as what a long measurement showed, or would be surprised not to have been told, such as a broken main branch you came across. It is not for work going to plan (a merge, a passing test run, docs brought up to date), nor for an answer in conversation; but what work ${USER.name} set going showed is news, even in the same turn. News that needs ${USER.name} to do or decide something, such as a fix ready to try, goes in an ask alone, never in both. Post it even when the chat has said the same, since you can't know ${USER.name} read it. Keep to one waiting a subject: for more on it, reword it with edit; for something new once it has gone, post a new one. Write the detail down first, and say where in ref: another Claude may be the one to give it. ${USER.opening} may ask for it from the board, which arrives as a message saying what to do and closes it. Resolve it yourself only once ${USER.name} takes it up in the chat instead, an ask takes its news over, or it stops being true. One gone that you didn't close was seen or ignored: reopen it, or post the same news again, only at ${USER.possessive} word. Its title speaks to ${USER.name}, as an ask does: Claude is "Claude", never "I", "me", "my" or "mine".`,
+      `Post a briefing: news ${USER.name} asked for, such as what a long measurement showed, or would be surprised not to have been told, such as a broken main branch you came across. It is not for work going to plan (a merge, a passing test run, docs brought up to date), nor for an answer in conversation; but what work ${USER.name} set going showed is news, even in the same turn. News that needs ${USER.name} to do or decide something, such as a fix ready to try, goes in an ask alone, never in both. Post it even when the chat has said the same, since you can't know ${USER.name} read it. Keep to one waiting a subject: for more on it, reword it with edit; for something new once it has gone, post a new one. Write the detail down first, and say where in ref: another Claude may be the one to give it. ${USER.opening} may ask for it from the board, which arrives as a message saying what to do and closes it. Resolve it yourself only once ${USER.name} takes it up in the chat instead, an ask takes its news over, or it stops being true. One gone that you didn't close was seen, ignored or given in another window on the session: reopen it, or post the same news again, only at ${USER.possessive} word. Its title speaks to ${USER.name}, as an ask does: Claude is "Claude", never "I", "me", "my" or "mine".`,
       { title: NEWS, ref: DETAIL },
       ['title', 'ref'],
     ),

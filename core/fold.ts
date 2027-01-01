@@ -159,7 +159,7 @@ const settleAsk = (fold: Fold, ask: Ask, reply: Reply, at: number) => {
   }
 }
 
-/** A pick-up marks its item picked up; a Brief me its briefing briefed. */
+/** A pick-up marks its item picked up; a Brief me its briefing briefed; either leaves it no reason of Claude's. */
 const settleTaken = <T extends Parked | Briefing>(
   item: T,
   state: T['state'],
@@ -174,6 +174,7 @@ const settleTaken = <T extends Parked | Briefing>(
   item.closedAt = at
   item.closedBy = 'answer'
   item.answer = reply
+  item.reason = undefined
 }
 
 /** What a reply's delivery makes of its item. */
@@ -815,9 +816,9 @@ const refusedAt = (fold: Fold, item: Item, voided: Voided) => {
  * by an answer that stands no more comes back. One still on its way that
  * its item takes no more goes void, and what it barred reaches the item
  * again, as of what refused it, to be judged in its turn; a finish voids
- * none, the window carrying it holding the session (`reaches`). A close or
- * an edit the lines have since undone leaves it on its way. Then
- * every carried reply void, barred or refused, leaves its item's replies:
+ * none but a Brief me, the window carrying it holding the session
+ * (`reaches`). A close or an edit the lines have since undone leaves it on
+ * its way. Then every carried reply void, barred or refused, leaves its item's replies:
  * no line of it is written yet to settle anything.
  */
 const judgeCarried = (fold: Fold, item: Item) => {

@@ -14,7 +14,7 @@ import { waitsOnLee, type ProjectKey } from '../../core'
 import type { SitrepItemRef } from '../../types'
 import { atOnceKey } from '../atonce'
 import { C, GLYPH } from '../look'
-import { itemKey, type BriefedAt } from '../places'
+import { itemKey, type BriefingAt } from '../places'
 import {
   answeredByTheHook,
   asleepWords,
@@ -37,16 +37,16 @@ const MARK = { glyph: GLYPH.briefing, color: C.briefing }
 const SNOOZED = { glyph: GLYPH.briefing, color: C.grey }
 
 /** A briefing's address, since a project's view lists every session's. */
-const keyOf = ({ at, briefing }: BriefedAt) => itemKey(at.session, briefing.id)
+const keyOf = ({ at, briefing }: BriefingAt) => itemKey(at.session, briefing.id)
 
 /** The briefing as the item a reply answers, and a press puts away. */
-const refOf = ({ at, briefing }: BriefedAt): SitrepItemRef<ProjectKey> => ({
+const refOf = ({ at, briefing }: BriefingAt): SitrepItemRef<ProjectKey> => ({
   ...at,
   item: briefing.id,
 })
 
 /** An opened briefing's three buttons, at its title's column, a blank row after them unless it is the last. */
-const drawButtons = (d: Drawing, entry: BriefedAt, isLast: boolean) => {
+const drawButtons = (d: Drawing, entry: BriefingAt, isLast: boolean) => {
   const { Box, Button } = d.els
   const key = keyOf(entry)
 
@@ -83,7 +83,7 @@ const drawButtons = (d: Drawing, entry: BriefedAt, isLast: boolean) => {
 }
 
 /** A briefing's row, its title after its session's name where the list names them, quieted while snoozed. */
-const drawBriefing = (d: Drawing, entry: BriefedAt, isLast: boolean, isNamed: boolean) => {
+const drawBriefing = (d: Drawing, entry: BriefingAt, isLast: boolean, isNamed: boolean) => {
   const { briefing, name, snoozedUntil } = entry
   const key = keyOf(entry)
   const isOpen = d.scene.pane.selected === key
@@ -108,8 +108,8 @@ const drawBriefing = (d: Drawing, entry: BriefedAt, isLast: boolean, isNamed: bo
 }
 
 /** How many of the briefings listed wait on Lee, and how many are snoozed; where all that do are snoozed, that alone. */
-const noteOf = (briefed: readonly BriefedAt[]) => {
-  const open = briefed.filter(({ briefing }) => waitsOnLee(briefing))
+const noteOf = (briefings: readonly BriefingAt[]) => {
+  const open = briefings.filter(({ briefing }) => waitsOnLee(briefing))
   const snoozed = open.filter(({ snoozedUntil }) => snoozedUntil !== undefined).length
   const waiting = open.length - snoozed
 
@@ -121,15 +121,15 @@ const noteOf = (briefed: readonly BriefedAt[]) => {
 /** Briefings' heading, then each briefing, naming its session where `isNamed`; none while none is open. */
 export const drawBriefings = (
   d: Drawing,
-  briefed: readonly BriefedAt[],
+  briefings: readonly BriefingAt[],
   isNamed: boolean,
 ): Block[] =>
-  briefed.length === 0
+  briefings.length === 0
     ? []
     : [
-        { key: 'briefings', element: heading(d, 'BRIEFINGS', C.briefing, noteOf(briefed)) },
-        ...briefed.map((each, i) => ({
+        { key: 'briefings', element: heading(d, 'BRIEFINGS', C.briefing, noteOf(briefings)) },
+        ...briefings.map((each, i) => ({
           key: `briefing:${keyOf(each)}`,
-          element: drawBriefing(d, each, i === briefed.length - 1, isNamed),
+          element: drawBriefing(d, each, i === briefings.length - 1, isNamed),
         })),
       ]

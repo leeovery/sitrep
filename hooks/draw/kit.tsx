@@ -11,7 +11,6 @@
 import type { ElementTable, RenderElement, RenderSurface } from 'claude-code'
 import {
   ago,
-  briefingsWords,
   moreLines,
   replyOnItsWay,
   shownAdded,
@@ -112,10 +111,10 @@ export type Lead = { words: string; key: string; to: SitrepPlace<ProjectKey> }
 export type Aside = { lead?: Lead; parts: readonly string[] }
 
 /** What sets off each part of an aside after the first. */
-const PARTS_APART = ` ${ASIDE_MARK} `
+export const PARTS_APART = ` ${ASIDE_MARK} `
 
 /** Where the words of an aside's lead start, after its `· `. */
-const LEAD_START = ASIDE_MARK.length + 1
+export const LEAD_START = ASIDE_MARK.length + 1
 
 /** An aside cut to fit, whole as `cut`, and its lead, where it has one, with where in `cut` the lead's words end. */
 type CutAside = { cut: string; lead?: Lead & { end: number } }
@@ -189,66 +188,6 @@ export const context = (d: Drawing, title: string, aside: Aside, summary?: strin
 
 /** A project none of whose sessions is open, as All projects says it, and its view where it lists none. */
 export const NONE_OPEN = 'no sessions open'
-
-/** What waits on Lee somewhere, as its views count it: asks, and, apart from them, briefings. */
-export type Waiting = { waiting: number; briefings: number }
-
-/** How much waits on Lee, as a view's line under the tabs says it: its asks, then its briefings, each where it has any, and nothing only where it has neither; `onYou` after what waits, where there is room for it. */
-const waitingParts = ({ waiting, briefings }: Waiting, onYou: string) => {
-  const parts = [
-    ...(waiting > 0 ? [`${waiting} waiting${onYou}`] : []),
-    ...(briefings > 0 ? [briefingsWords(briefings)] : []),
-  ]
-
-  return parts.length > 0 ? parts : [`nothing waiting${onYou}`]
-}
-
-/** The cells an aside takes after its title: its parts, each set off by a `·`, and the cell before the first. */
-const asideCells = (parts: readonly string[]) =>
-  1 + LEAD_START + parts.join(PARTS_APART).length
-
-/** The line under the header of a view of several sessions, its title and what waits on Lee there: short of room for its counts, in fewer words, then the title cut, so a count is the last thing to go; with nothing to count, cut as any aside is. */
-export const waitingContext = (d: Drawing, title: string, waits: Waiting) => {
-  const whole = waitingParts(waits, ' on you')
-  const isRoomy = title.length + asideCells(whole) <= d.width
-
-  if (isRoomy || waits.waiting + waits.briefings === 0) {
-    return context(d, title, { parts: whole })
-  }
-
-  const parts = waitingParts(waits, '')
-
-  return context(d, clip(title, d.width - asideCells(parts)), { parts })
-}
-
-/** The cells of the home mark after a session's name, and the one before it. */
-export const HOME_CELLS = 1 + GLYPH.home.length
-
-/** What a session's or a project's row says on its right, one after another. */
-export type Right = readonly Tinted[]
-
-/** How much waits on Lee at a row, for its right: its asks in their orange, then its briefings in their colour, each only where there are any. */
-export const waitingRight = ({ waiting, briefings }: Waiting): Right => [
-  ...(waiting > 0 ? [{ text: `${waiting} waiting`, color: C.ask }] : []),
-  ...(briefings > 0 ? [{ text: briefingsWords(briefings), color: C.briefing }] : []),
-]
-
-/** The cells a row's right takes, each of its words a cell after what comes before it. */
-export const rightCells = (right: Right) =>
-  right.reduce((sum, { text }) => sum + 1 + text.length, 0)
-
-/** A row's right, its words a cell apart; none where it says nothing. */
-export const drawRight = ({ els }: Drawing, right: Right) => {
-  const { Box, Text } = els
-
-  return right.length === 0 ? undefined : (
-    <Box flexDirection="row" gap={1} flexShrink={0}>
-      {right.map(({ text, color }) => (
-        <Text color={color}>{text}</Text>
-      ))}
-    </Box>
-  )
-}
 
 /** What a section's heading counts: how many of its items wait on Lee, or `none` where none does, then, set aside from them, each other count it gives that is not none: `1 waiting · 2 snoozed`, `nothing waiting · 2 left open`. */
 export const countsWords = (

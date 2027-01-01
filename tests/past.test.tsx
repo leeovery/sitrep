@@ -22,7 +22,7 @@ import {
   W1,
   W2,
 } from './data'
-import { delivered, file, finish, park, reply, resolve, status, type Line } from './lines'
+import { delivered, file, finish, park, reopen, reply, resolve, status, type Line } from './lines'
 import { pane, sceneFrom, type Drawn } from './render'
 import { ACROSS, DOCKED, INLINE, toProject, world, type World } from './world'
 
@@ -211,6 +211,27 @@ test('two changes of the status in one millisecond are two rows, each its own ke
   expect(await ui.find({ key: `status:${changeKey(id, NOW, W1)}:1` })).toMatchObject({
     props: { label: expect.stringContaining('now drawing round 2') },
   })
+})
+
+test("an item picked up opens to Lee's note or nothing said, never to why Claude had edited or reopened it before", async () => {
+  const open = async (note?: string) => {
+    const ui = drawn(
+      [
+        [T0, park('p1', 'Tidy the fixtures')],
+        [T0 + MIN, { type: 'edit', item: 'p1', changes: { title: 'Tidy them' }, reason: 'Shorter' }],
+        [T0 + 2 * MIN, resolve('p1')],
+        [T0 + 3 * MIN, reopen('p1', 'Asked for again')],
+        [T0 + 4 * MIN, reply('r1', 'p1', 'pickup', { note, to: HELD.id })],
+        [T0 + 4 * MIN, delivered('r1')],
+      ],
+      { ...showing(`pickedup:project:${PROJECT.key}`), selected: `picked:${heldItem('p1')}` },
+    )
+
+    return (await rowsAt(ui, `taken:${heldItem('p1')}`)).at(-1)
+  }
+
+  expect(await open('Before the release')).toBe('└ Before the release')
+  expect(await open()).toBe('└ nothing more was recorded')
 })
 
 test("picked up past the latest 3 shows them under show all, and every one shown in full", async () => {

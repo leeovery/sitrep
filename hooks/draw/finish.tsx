@@ -3,7 +3,7 @@
  * finishes the session, asking first in place. A session with a window is
  * still being worked, and Lee finishes it there by telling Claude.
  */
-import type { Filed } from '../../core'
+import { openBriefings, type Filed, type Session } from '../../core'
 import { drawQuestion, type Block, type Drawing } from './kit'
 
 const LABEL = '✓ finish this session'
@@ -11,6 +11,13 @@ const LABEL = '✓ finish this session'
 /** Whether Lee can finish a session from its view: another session's, with no window and not finished already. */
 const canFinish = (d: Drawing, { session }: Filed) =>
   session.id !== d.scene.session.id && !session.isOpen && session.finished === undefined
+
+/** What the question asks, and what the finish stops counting: the session's open asks, and its briefings where any is open. */
+const questionOf = (session: Session) => {
+  const open = openBriefings(session).length > 0 ? 'open asks and briefings' : 'open asks'
+
+  return `Finish ${session.status.name}? Its ${open} stop counting.`
+}
 
 /** The press, or, once pressed, the question in its place. */
 const drawPress = (d: Drawing, { session, project }: Filed) => {
@@ -23,7 +30,7 @@ const drawPress = (d: Drawing, { session, project }: Filed) => {
 
   return drawQuestion(
     d,
-    `Finish ${session.status.name}? Its open asks stop counting.`,
+    questionOf(session),
     [
       {
         key: `finish-yes:${session.id}`,

@@ -175,7 +175,7 @@ test("Claude's resolve of a briefing the user marked seen passes quietly, saying
   w.writer(paths)(markSeen(id))
 
   expect((await w.call('resolve', { item: id })).result).toBe(
-    `${id} was marked seen already by the user: nothing to resolve.`,
+    `${id} was seen already by the user: nothing to resolve.`,
   )
   expect(w.text(paths.log(W1)), 'nothing written').toBe(before)
 })
@@ -235,7 +235,7 @@ test("the brief tool's description alone says what gets in, what stays out, and 
     'Keep to one waiting a subject: for more on it, reword it with edit; for something new once it has gone, post a new one.',
     'Write the detail down first, and say where in ref',
     'Resolve it yourself only once the user takes it up in the chat instead, an ask takes its news over, or it stops being true.',
-    "One gone that you didn't close was seen or ignored: reopen it, or post the same news again, only at the user's word.",
+    "One gone that you didn't close was seen, ignored or given in another window on the session: reopen it, or post the same news again, only at the user's word.",
     'Claude is "Claude", never "I", "me", "my" or "mine".',
   ]) {
     expect(brief?.description).toContain(rule)
