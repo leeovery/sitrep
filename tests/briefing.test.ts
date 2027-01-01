@@ -298,6 +298,44 @@ test('an edit gives a briefing a title or a ref, neither of them empty, and noth
   })
 })
 
+test("a briefing's title stops at what landed: a colon, a semicolon or a spaced dash running on is refused, posted or edited; one inside a word or a time is no break", () => {
+  const breaks = [
+    'Import timings landed: linear',
+    'Import timings landed; linear',
+    'Import timings landed – linear',
+    'Import timings landed — linear',
+    'Import timings landed - linear',
+    'Import timings landed -- linear',
+  ]
+  const whole = [
+    'The 10:30 import run landed',
+    'core:main can\'t build',
+    'Re-run load-test results landed',
+    'Timings for 2–4 workers landed',
+    'Import timings landed, both runs',
+  ]
+  const isTaken = (title: string) => [
+    checkBriefing({ title, ref: REF }).ok,
+    checkEdit(briefed(), { item: 'b1', title }).ok,
+  ]
+
+  for (const title of breaks) {
+    expect(isTaken(title), title).toEqual([false, false])
+  }
+
+  for (const title of whole) {
+    expect(isTaken(title), title).toEqual([true, true])
+  }
+})
+
+test("a line already written keeps its title, run on or not, and its ref can still be edited", () => {
+  const title = 'Import timings landed: linear'
+  const session = briefed([[AT, briefing('b2', title)]])
+
+  expect(session.briefings.map(each => each.title)).toContain(title)
+  expect(checkEdit(session, { item: 'b2', ref: 'docs/both.md' }).ok).toBe(true)
+})
+
 test('an edit of a briefing closed is refused, saying how it closed; one a Brief me is on its way to still takes it', () => {
   const fields = { item: 'b1', title: 'Both landed' }
   const ways: [session: Session, how: string][] = [

@@ -131,10 +131,10 @@ const WHERE = text(
 )
 const REF = text('Where your own record of it is: a file, a section, a link.')
 const NEWS = text(
-  `One line in plain words naming what landed or was found, its detail kept for the chat: "Import timings landed" or "The main branch can't build", not "Import timings are in: linear, 1.26 s at 50,000 rows"; ${NO_CODES}`,
+  `One line in plain words naming what landed or was found, and no more: "Import timings landed", "The main branch can't build"; ${NO_CODES}`,
 )
 const REWORDED = text(
-  `One line in plain words: an ask's or a parked item's starts with the verb, a briefing's names what landed or was found, its detail kept for the chat; ${NO_CODES}`,
+  `One line in plain words: an ask's or a parked item's starts with the verb, a briefing's names what landed or was found, and no more; ${NO_CODES}`,
 )
 const DETAIL = text('Where its detail is written down: a file, a section, a link.')
 const REF_OF_ANY = text(
@@ -842,7 +842,7 @@ const TOOLS = [
   posting(
     spec(
       'finish',
-      `Finish the attached session, when it is complete and nothing is left on it; what it parked stays its project's, and holds no finish back. It leaves the board's views, and its open asks and briefings stop counting, so a briefing waiting holds it back unless ${USER.name} has asked for this finish since it was posted.`,
+      `Finish the attached session, when it is complete and nothing is left on it; what it parked stays its project's, and holds no finish back. It leaves the board's views, and its open asks and briefings stop counting. News ${USER.name} asked for or should know, and hasn't taken up, goes in a briefing first, even where ${USER.name} asked for this finish beforehand: it holds the finish back until it is taken up, or ${USER.name} asks again.`,
       { reason: REASON, asked: ASKED },
     ),
     (session, input) => checkFinish(session, 'claude', input),

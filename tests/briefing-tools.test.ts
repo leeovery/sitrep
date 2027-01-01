@@ -67,6 +67,20 @@ test("brief refuses one with no title, no ref, or a title in Claude's own voice,
   expect(w.written).not.toContain(paths.log(W1))
 })
 
+test("brief and edit refuse a briefing's title that runs on into the news, writing nothing", async ($, on) => {
+  const w = world($, on)
+  const { paths } = await w.begin()
+  const id = await briefed(w)
+  const before = w.text(paths.log(W1))
+  const title = 'Import timings landed: linear, 1.26 s at 50,000 rows'
+  const refusal = `A briefing's title names what landed or was found and stops there, with no colon, semicolon or dash to run on from: “${title}” says more. Keep the rest for the chat and the ref.`
+
+  expect((await w.call('brief', { ...LANDED, title })).deny).toBe(refusal)
+  expect((await w.call('edit', { item: id, title })).deny).toBe(refusal)
+  expect((await w.call('edit', { item: id, text: title })).deny).toBe(refusal)
+  expect(w.text(paths.log(W1))).toBe(before)
+})
+
 test('resolve, reopen and edit take a briefing', async ($, on) => {
   const w = world($, on)
 
@@ -206,7 +220,7 @@ test("the brief tool's description alone says what gets in, what stays out, and 
     properties: {
       title: {
         description:
-          'One line in plain words naming what landed or was found, its detail kept for the chat: "Import timings landed" or "The main branch can\'t build", not "Import timings are in: linear, 1.26 s at 50,000 rows"; no internal codes such as P- or D-numbers.',
+          'One line in plain words naming what landed or was found, and no more: "Import timings landed", "The main branch can\'t build"; no internal codes such as P- or D-numbers.',
       },
       ref: { description: 'Where its detail is written down: a file, a section, a link.' },
     },
@@ -241,12 +255,12 @@ test("the other tools' descriptions say they take a briefing, and finish that on
   for (const field of ['title', 'text']) {
     expect(specOf('edit')?.inputSchema?.properties, field).toHaveProperty(
       `${field}.description`,
-      "One line in plain words: an ask's or a parked item's starts with the verb, a briefing's names what landed or was found, its detail kept for the chat; no internal codes such as P- or D-numbers.",
+      "One line in plain words: an ask's or a parked item's starts with the verb, a briefing's names what landed or was found, and no more; no internal codes such as P- or D-numbers.",
     )
   }
 
   expect(specOf('finish')?.description).toContain(
-    'a briefing waiting holds it back unless the user has asked for this finish since it was posted.',
+    "News the user asked for or should know, and hasn't taken up, goes in a briefing first, even where the user asked for this finish beforehand: it holds the finish back until it is taken up, or the user asks again.",
   )
   expect(specOf('finish')?.inputSchema?.properties).toMatchObject({
     asked: {

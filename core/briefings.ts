@@ -78,6 +78,15 @@ export const editTooLate = ({ id, state }: Briefing) =>
     ? undefined
     : `${id} is a closed briefing, so new words on it would go unread: ${CLOSED_TO_EDIT[state]}. Post further news as a new briefing.`
 
+/** Where a title runs on past what landed: a colon or a semicolon before a space, or a dash set off by spaces; so neither a time nor a hyphenated name. */
+const RUNS_ON = /[:;]\s|\s(?:[–—]|--?)\s/
+
+/** Why a briefing's title is refused where it runs on into the news itself, which is for the chat; undefined where it stops at naming it. */
+export const titleRunsOn = (title: string) =>
+  RUNS_ON.test(title)
+    ? `A briefing's title names what landed or was found and stops there, with no colon, semicolon or dash to run on from: “${title}” says more. Keep the rest for the chat and the ref.`
+    : undefined
+
 /** A briefing as Claude posts one: what landed, and where its detail is written down, so none is lost with the Claude that posted it. */
 export const checkBriefing = (input: unknown): Checked<Omit<BriefingBody, 'id'>> => {
   const fields = fieldsOf(input)
@@ -86,6 +95,12 @@ export const checkBriefing = (input: unknown): Checked<Omit<BriefingBody, 'id'>>
 
   if (title === undefined) {
     return refuse('A briefing needs a title: one line naming what landed.')
+  }
+
+  const runsOn = titleRunsOn(title)
+
+  if (runsOn !== undefined) {
+    return refuse(runsOn)
   }
 
   return ref === undefined

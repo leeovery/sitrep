@@ -311,6 +311,7 @@ test("every refusal core's checks give names no person and guesses at no pronoun
     checkDrop(DROPPED, 'p2'),
     checkBriefing({ ref: 'docs/load-test.md' }),
     checkBriefing({ title: 'Load test results landed' }),
+    checkBriefing({ title: 'Load test results landed: linear', ref: 'docs/load-test.md' }),
     checkBriefingIn(FINISHED, { title: 'Load test results landed', ref: 'docs/load-test.md' }),
     spokenTo(checkBriefing({ title: 'I landed the results', ref: 'docs/load-test.md' })),
     checkFinish(SESSION, 'claude'),
