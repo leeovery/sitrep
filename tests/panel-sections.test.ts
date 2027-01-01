@@ -144,3 +144,13 @@ test('the feed itself is left as it was', () => {
 
   expect([...feed.rows, ...feed.snoozed].some(each => each.isAway)).toBe(false)
 })
+
+test('a row of briefings is in no section and no count, nor is one in Snoozed: the view draws none of either yet', () => {
+  const landed = row('contoso', 'briefing', { lines: 2 })
+  const asleep = snoozed('woodgrove', ['briefing', 'yourTurn'])
+
+  expect(panelSections(feedOf([...BOARD, landed], [ASLEEP, asleep]), NONE)).toEqual(
+    panelSections(feedOf(BOARD, [ASLEEP]), NONE),
+  )
+  expect(panelSections(feedOf([landed], [asleep]), NONE)).toEqual([])
+})

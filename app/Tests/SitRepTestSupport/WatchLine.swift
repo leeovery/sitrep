@@ -5,13 +5,16 @@ import Foundation
 /// from the app's own reading of it, so a test cannot pass by a mistake the two share. Each part defaults to a
 /// placeholder, so a test states only what it is about.
 public struct WatchLine: Encodable, Sendable {
-    /// How many lines need Lee, away ones among them, and how many sessions the rows hold.
+    /// How many lines need Lee, away ones among them; how many briefings wait, in any row; and how many sessions the
+    /// rows hold.
     public struct Head: Encodable, Sendable {
         public var needYou: Int
+        public var briefings: Int
         public var sessions: Int
 
-        public init(needYou: Int, sessions: Int) {
+        public init(needYou: Int, briefings: Int = 0, sessions: Int) {
             self.needYou = needYou
+            self.briefings = briefings
             self.sessions = sessions
         }
     }
@@ -54,10 +57,11 @@ public struct WatchLine: Encodable, Sendable {
         var line = encoder.container(keyedBy: Key.self)
         let counted = Head(
             needYou: rows.filter { $0.printedSection == .needsYou }.map(\.lines.count).reduce(0, +),
+            briefings: rows.map(\.printedBriefings).reduce(0, +),
             sessions: rows.count
         )
 
-        try line.encode(3, forKey: .v)
+        try line.encode(4, forKey: .v)
         try line.encode(at, forKey: .at)
         try line.encode(_version, forKey: .version)
         try line.encode(head ?? counted, forKey: .head)

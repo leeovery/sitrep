@@ -57,27 +57,27 @@ struct BoardTests {
         #expect(byName[2].second == "No window holds it. Carry it on in Claude.")
     }
 
-    /// The real CLI's lines (`Lines.bySession`): Tailspin's three asks one row, the oldest first; Woodgrove's ask and
-    /// its window's permission prompt another; Lucerne's away row last in Needs you; then Working, the desktop app's
-    /// turn running before Litware's on its own work; then Wingtip's turn.
-    @Test func aSessionWithSeveralLinesWaitingIsOneRowOfThemTheOldestFirst() throws {
+    /// The real CLI's lines (`Lines.bySession`): Woodgrove's ask and its window's permission prompt one row, the newest
+    /// first; Tailspin's three asks another; Lucerne's away row last in Needs you; then Wingtip's turn; then Working, the
+    /// desktop app's turn running before Litware's on its own work.
+    @Test func aSessionWithSeveralLinesWaitingIsOneRowOfThemTheNewestFirst() throws {
         let board = try Board.read(Lines.bySession[0])
         let lines = board.rows.map { $0.lines.map(\.id) }
 
-        #expect(board.rows.map(\.id) == ["sr-4t2kq8", "sr-d6k1vt", "sr-g2r8mw", "sr-m4h6qe", "sr-k7bt2s", "sr-v9d2wj"])
-        #expect(board.rows.map(\.section) == [.needsYou, .needsYou, .needsYou, .working, .working, .yourTurn])
+        #expect(board.rows.map(\.id) == ["sr-d6k1vt", "sr-4t2kq8", "sr-g2r8mw", "sr-v9d2wj", "sr-m4h6qe", "sr-k7bt2s"])
+        #expect(board.rows.map(\.section) == [.needsYou, .needsYou, .needsYou, .yourTurn, .working, .working])
         #expect(board.rows.map(\.isAway) == [false, false, true, false, false, false])
-        #expect(lines[0] == ["ask:sr-4t2kq8:k1", "ask:sr-4t2kq8:k2", "ask:sr-4t2kq8:k3"])
-        #expect(board.rows[0].lines.map(\.first.lead) == [
-            "Approve the first copy edit for the landing page", "Choose how the release notes are grouped",
-            "Paste the failing test's output",
+        #expect(lines[1] == ["ask:sr-4t2kq8:k3", "ask:sr-4t2kq8:k2", "ask:sr-4t2kq8:k1"])
+        #expect(board.rows[1].lines.map(\.first.lead) == [
+            "Paste the failing test's output", "Choose how the release notes are grouped",
+            "Approve the first copy edit for the landing page",
         ])
-        #expect(board.rows[0].lines.map(\.since) == board.rows[0].lines.map(\.since).sorted())
-        #expect(board.rows[0].since == board.rows[0].newest.since)
-        #expect(board.rows[0].second == "Tailspin · Finish the Tailspin migration")
-        #expect(board.rows[1].lines.map(\.kind) == [.ask, .permission])
-        #expect(board.rows[1].lines.map(\.first.mono) == [nil, "gh pr create --draft"])
-        #expect(board.rows[4].newest.kind == .onItsWork)
+        #expect(board.rows[1].lines.map(\.since) == board.rows[1].lines.map(\.since).sorted(by: >))
+        #expect(board.rows[1].since == board.rows[1].newest.since)
+        #expect(board.rows[1].second == "Tailspin · Finish the Tailspin migration")
+        #expect(board.rows[0].lines.map(\.kind) == [.permission, .ask])
+        #expect(board.rows[0].lines.map(\.first.mono) == ["gh pr create --draft", nil])
+        #expect(board.rows[5].newest.kind == .onItsWork)
         #expect(board.head.needYou == 6)
         #expect(board.head.sessions == 6)
     }
@@ -89,7 +89,7 @@ struct BoardTests {
 
         #expect(before.new.isEmpty && before.newRows.isEmpty)
         #expect(after.new.count == 1)
-        #expect(after.rows[0].lines.last?.id == after.new.first)
+        #expect(after.rows[0].newest.id == after.new.first)
         #expect(after.rows[0].lines.count == 4)
         #expect(after.newRows == ["sr-4t2kq8"])
         #expect(after.head.needYou == 7)
@@ -278,13 +278,14 @@ struct BoardTests {
     }
 
     /// Version 1, a row per ask or stop, is the plugin before rows by session; version 2, `changed` in place of
-    /// `boards`, the plugin before the watch carried them: this app reads neither.
+    /// `boards`, the plugin before the watch carried them; version 3, the plugin before rows carried briefings: this app
+    /// reads none of them.
     @Test func aLineOfAnotherVersionIsNamedAsSuchWhateverItsShape() {
-        #expect(throws: Unread.version(given: 1, read: 3)) { try Board.read(#"{"v": 1, "feed": {}}"#) }
-        #expect(throws: Unread.version(given: 2, read: 3)) {
-            try Board.read(watchedEmpty.replacingOccurrences(of: #""v":3"#, with: #""v":2"#))
+        #expect(throws: Unread.version(given: 1, read: 4)) { try Board.read(#"{"v": 1, "feed": {}}"#) }
+        #expect(throws: Unread.version(given: 3, read: 4)) {
+            try Board.read(watchedEmpty.replacingOccurrences(of: #""v":4"#, with: #""v":3"#))
         }
-        #expect(throws: Unread.version(given: 4, read: 3)) { try Board.read(#"{"v": 4, "feed": {}}"#) }
+        #expect(throws: Unread.version(given: 5, read: 4)) { try Board.read(#"{"v": 5, "feed": {}}"#) }
     }
 
     @Test(arguments: [
@@ -292,6 +293,8 @@ struct BoardTests {
         "{\"v\":1,\"at\":17924455",
         #"{"head": {"needYou": 0, "sessions": 0}}"#,
         watchedEmpty.replacingOccurrences(of: #","windows":[]"#, with: ""),
+        watchedEmpty.replacingOccurrences(of: #""briefings":0,"#, with: ""),
+        Lines.briefings[0].replacingOccurrences(of: #""briefings":1,"turn""#, with: #""turn""#),
         Lines.pretty.replacingOccurrences(of: #""is": "yourTurn""#, with: #""is": "napping""#),
         Lines.pretty.replacingOccurrences(of: #""section": "yourTurn""#, with: #""section": "napping""#),
         Lines.pretty.replacingOccurrences(of: #""name": "Plan the launch","# + "\n" + #"      "projectName""#, with: #""projectName""#),

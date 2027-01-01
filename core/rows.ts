@@ -9,27 +9,41 @@
  * - A session needing Lee is a row in Needs you, with a line for each ask
  *   waiting on Lee and each live window stopped on a permission prompt or a
  *   question, the newest first; dimmed while no window holds it.
+ *   Its briefings waiting are a count beside its lines, never one of them.
+ * - Else a session with briefings waiting is a row of them in a section of
+ *   their own, whatever its windows do, dimmed while none holds it: a line
+ *   for each, the newest first, its turn carried beside them, since a
+ *   briefing changes nothing of where the session stands.
  * - Else a session a window holds is a row of one line: working, where any
  *   of its windows is, else on its own work, both in Working; else your turn.
- *   Your turn's section follows Needs you's, since it waits on Lee too;
- *   Working's follows it.
+ *   The briefings' section follows Needs you's and your turn's follows it,
+ *   since both wait on Lee too; Working's follows them.
  * - A session no window holds, with nothing waiting, has none: the SitRep
  *   window shows it. Nor has a finished one.
  *
- * A session Lee snoozed needs Lee in none of them: its asks and its turn
- * are its row in Snoozed, apart from the rows, while the snooze holds. Its
- * windows' stops are theirs, and stay in Needs you; a session working is in
- * Working, its asks asleep in Snoozed beside it.
+ * A session Lee snoozed needs Lee in none of them: its asks and its turn, or
+ * with no ask its briefings and its turn, are its row in Snoozed, apart from
+ * the rows, while the snooze holds. Its windows' stops are theirs, and stay
+ * in Needs you; a session working is in Working, what it has asleep in
+ * Snoozed beside it.
  */
+import { snoozedBriefings, waitingBriefings } from './briefings'
 import { isFilled } from './entries'
 import { isLive } from './presence'
 import { directoryOf, type Project } from './project'
-import { snoozedAsks, snoozedUntilOf, waitingOnLee, type SnoozedAsk } from './replies'
+import {
+  snoozedAsks,
+  snoozedUntilOf,
+  waitingOnLee,
+  type SnoozedAsk,
+  type SnoozedBriefing,
+} from './replies'
 import { isPathSubject } from './subject'
 import { compareText } from './text'
 import {
   UNTIL_IT_MOVES,
   type Ask,
+  type Briefing,
   type Session,
   type StateKind,
   type ToolShown,
@@ -45,11 +59,18 @@ import {
  */
 export type SessionState = 'needsYou' | 'working' | 'onItsWork' | 'yourTurn' | 'away' | 'finished'
 
-/** What a row's line is: an ask, a window's permission prompt or question, or a session whose window works, is on its own work, or waits on Lee's message. */
-export type RowKind = 'ask' | 'permission' | 'question' | 'working' | 'onItsWork' | 'yourTurn'
+/** What a row's line is: an ask, a window's permission prompt or question, a briefing, or a session whose window works, is on its own work, or waits on Lee's message. */
+export type RowKind =
+  | 'ask'
+  | 'permission'
+  | 'question'
+  | 'briefing'
+  | 'working'
+  | 'onItsWork'
+  | 'yourTurn'
 
-/** Where a row sits: needing Lee; waiting on Lee's message; or its window working or on its own work. */
-export type Section = 'needsYou' | 'yourTurn' | 'working'
+/** Where a row sits: needing Lee; holding briefings for him; waiting on Lee's message; or its window working or on its own work. */
+export type Section = 'needsYou' | 'briefing' | 'yourTurn' | 'working'
 
 /**
  * A line's words, in parts: what leads it, which a working line shimmers;
@@ -60,17 +81,19 @@ export type Section = 'needsYou' | 'yourTurn' | 'working'
  */
 export type RowLine = { lead: string; mono?: string; subject?: string; more?: string; until?: number }
 
-/** One of a row's lines: an ask or a window's stop waiting on Lee, or the state of the window the row's turn comes from. */
+/** One of a row's lines: an ask or a window's stop waiting on Lee, a briefing, or the state of the window the row's turn comes from. */
 export type Line = {
-  /** What it is, the same for as long as it stands: an ask's session and id, a stop's window and when it showed, else its session. */
+  /** What it is, the same for as long as it stands: an ask's or a briefing's session and id, a stop's window and when it showed, else its session. */
   key: string
   is: RowKind
   ask?: string
+  /** The briefing, by its id; never beside `ask`. */
+  briefing?: string
   /** The window it comes from: a stop's, or the one working or waiting on Lee's message. */
   writer?: string
   /** What it says. */
   first: RowLine
-  /** When it began, which the app counts from: an ask's posting or reopening, a stop's showing, the turn's end, or its start while working. */
+  /** When it began, which the app counts from: an ask's or a briefing's posting or reopening, a stop's showing, the turn's end, or its start while working. */
   since: number
   /** An ask's, when the snooze it woke from ran out: what makes it new to a watch that showed it asleep. Core's alone, never printed. */
   woke?: number
@@ -80,7 +103,7 @@ export type Line = {
 type Named = {
   /** The session, which names the row. */
   session: string
-  /** Needing Lee or in Snoozed, with no window holding the session: dimmed, with no window to jump to. */
+  /** Needing Lee, holding briefings or in Snoozed, with no window holding the session: dimmed, with no window to jump to. */
   isAway: boolean
   /** The key of the project the session is filed under. */
   project: string
@@ -94,25 +117,31 @@ type Named = {
 
 export type Row = Named & {
   section: Section
-  /** In Needs you, a line for each ask and stop waiting on Lee, the newest first; else the one of its turn. */
+  /** In Needs you, a line for each ask and stop waiting on Lee, and in the briefings' section for each briefing, the newest first; else the one of its turn. */
   lines: Line[]
+  /** How many briefings of its session wait on Lee: beside the lines of a row in Needs you, each a line of one in their own section, none on any other. */
+  briefings: number
+  /** In the briefings' section, the line its session's turn would have of its own: where its windows stand and since when, as its turn's end, and what Claude left Lee; none while no window holds it, nor in any other section. */
+  turn?: Line
   /** The instant its time counts from, which orders it in its section: its newest line's. */
   since: number
   /** On its own work, the soonest wake its window waits on, which orders it among the rest. */
   wakeAt?: number
 }
 
-/** What a Snoozed row's line is: an ask snoozed, or the session's turn. */
-export type SnoozedKind = 'ask' | 'yourTurn'
+/** What a Snoozed row's line is: an ask snoozed, a briefing its session's snooze quiets, or the session's turn. */
+export type SnoozedKind = 'ask' | 'briefing' | 'yourTurn'
 
-/** One of a Snoozed row's lines: an ask snoozed, by the key it has in Needs you, or the turn, by the key it has as a turn's row; and when it wakes. */
+/** One of a Snoozed row's lines: an ask or a briefing, by the key it has among the rows, or the turn, by the key it has as a turn's row; and when it wakes. */
 export type SnoozedLine = {
   key: string
   is: SnoozedKind
-  /** The ask, by its id; none on a turn. */
+  /** The ask, by its id; none on a briefing or a turn. */
   ask?: string
+  /** The briefing, by its id; none on an ask or a turn. */
+  briefing?: string
   first: RowLine
-  /** An ask's posting or reopening, as in Needs you; a turn's end, as a turn's row counts from. */
+  /** An ask's or a briefing's posting or reopening, as among the rows; a turn's end, as a turn's row counts from. */
   since: number
   /** None on a turn an old line snoozed until it moves. */
   wakesAt?: number
@@ -120,8 +149,9 @@ export type SnoozedLine = {
 
 /**
  * A session's row in Snoozed, named as its Needs you row is: a line for each
- * ask snoozed, and its turn's where it stands at Lee's turn; and when the
- * soonest wakes, none for a turn an old line snoozed until it moves.
+ * ask snoozed, or with none for each briefing, and its turn's where it stands
+ * at Lee's turn; and when the soonest wakes, none for one snoozed until it
+ * moves.
  */
 export type SnoozedRow = Named & { lines: SnoozedLine[]; wakesAt?: number }
 
@@ -134,8 +164,8 @@ export type SnoozedRow = Named & { lines: SnoozedLine[]; wakesAt?: number }
  */
 export type Doing = { is: StateKind | 'away'; line: RowLine; since: number }
 
-/** The panel's head: how many lines need Lee, away ones among them, and how many sessions the rows hold. None needing Lee is all clear. */
-export type Head = { needYou: number; sessions: number }
+/** The panel's head: how many lines need Lee, away ones among them; how many briefings wait on him, in any row, which are never among those; and how many sessions the rows hold. */
+export type Head = { needYou: number; briefings: number; sessions: number }
 
 /** A live window on a session, and what it is doing. */
 type Held = { writer: string; state: WindowState }
@@ -170,7 +200,7 @@ const SOME_QUESTION = 'Claude asks a question'
 /** A permission prompt's row when its heartbeat gave no tool for it. */
 const SOME_PERMISSION = 'A permission prompt'
 
-/** An away ask's second line, in place of its project and session: there is no window to jump to. */
+/** An away row's second line, in place of its project and session: there is no window to jump to. */
 const AWAY_LINE = 'No window holds it. Carry it on in Claude.'
 
 /** Whether a row needs Lee: its lines asks, permission prompts or questions. */
@@ -327,6 +357,18 @@ const askLine = (session: Session, ask: Ask): Line => ({
   ...(ask.wokeAt === undefined ? {} : { woke: ask.wokeAt }),
 })
 
+/** A briefing's key, the same in its own section and in Snoozed. */
+const briefingKey = (session: Session, briefing: Briefing) =>
+  `briefing:${session.id}:${briefing.id}`
+
+const briefingLine = (session: Session, briefing: Briefing): Line => ({
+  key: briefingKey(session, briefing),
+  is: 'briefing',
+  briefing: briefing.id,
+  first: { lead: briefing.title },
+  since: briefing.openedAt,
+})
+
 /** What names a session's row in `project`, its second line saying so where it is away. */
 const namedRow = (project: Project, session: Session, isAway: boolean): Named => {
   const name = session.status.name
@@ -346,10 +388,11 @@ const byRecency = (a: Line, b: Line) => b.since - a.since || compareText(a.key, 
 
 /**
  * A session's row at `now`: in Needs you, its asks waiting on Lee and its
- * windows stopped on Lee; else one line for its windows working, on their own
- * work or waiting on Lee's message. None for a session no window holds with
- * nothing waiting, nor for a finished one, nor for a turn Lee put off while
- * the snooze holds, which is in Snoozed.
+ * windows stopped on Lee, its briefings waiting counted beside them; else
+ * its briefings waiting, its turn carried; else one line for its windows
+ * working, on their own work or waiting on Lee's message. None for a session
+ * no window holds with nothing waiting, nor for a finished one, nor for a
+ * turn Lee put off while the snooze holds, which is in Snoozed.
  */
 export const rowOf = (project: Project, session: Session, now: number): Row | undefined => {
   if (session.finished !== undefined) {
@@ -357,6 +400,7 @@ export const rowOf = (project: Project, session: Session, now: number): Row | un
   }
 
   const held = heldBy(session, now)
+  const isAway = held.length === 0
   const windowLine = (key: string, { writer, state }: Held): Line => ({
     key,
     is: state.is,
@@ -370,18 +414,35 @@ export const rowOf = (project: Project, session: Session, now: number): Row | un
       .filter(isStopped)
       .map(each => windowLine(`stop:${session.id}:${each.writer}:${each.state.since}`, each)),
   ].sort(byRecency)
+  const landed = waitingBriefings(session)
+    .map(briefing => briefingLine(session, briefing))
+    .sort(byRecency)
   const [newest] = needs
+  const [latestLanded] = landed
 
   if (newest !== undefined) {
     return {
-      ...namedRow(project, session, held.length === 0),
+      ...namedRow(project, session, isAway),
       section: 'needsYou',
       lines: needs,
+      briefings: landed.length,
       since: newest.since,
     }
   }
 
   const turn = turnOf(held)
+  const turnLine = (from: Held) => windowLine(`turn:${session.id}`, from)
+
+  if (latestLanded !== undefined) {
+    return {
+      ...namedRow(project, session, isAway),
+      section: 'briefing',
+      lines: landed,
+      briefings: landed.length,
+      ...(turn === undefined ? {} : { turn: turnLine(turn) }),
+      since: latestLanded.since,
+    }
+  }
 
   if (turn === undefined || snoozedTurnOf(session, now) !== undefined) {
     return undefined
@@ -392,7 +453,8 @@ export const rowOf = (project: Project, session: Session, now: number): Row | un
   return {
     ...namedRow(project, session, false),
     section: turn.state.is === 'yourTurn' ? 'yourTurn' : 'working',
-    lines: [windowLine(`turn:${session.id}`, turn)],
+    lines: [turnLine(turn)],
+    briefings: 0,
     since: turn.state.since,
     ...(wakeAt === undefined ? {} : { wakeAt }),
   }
@@ -403,7 +465,7 @@ type Waking = { wakesAt?: number }
 /** A snooze's time as a line or row says it: none until it moves. */
 const wakingAt = (until: number): Waking => (until === UNTIL_IT_MOVES ? {} : { wakesAt: until })
 
-const snoozedLine = (session: Session, ask: SnoozedAsk): SnoozedLine => ({
+const snoozedAskLine = (session: Session, ask: SnoozedAsk): SnoozedLine => ({
   key: askKey(session, ask),
   is: 'ask',
   ask: ask.id,
@@ -411,6 +473,24 @@ const snoozedLine = (session: Session, ask: SnoozedAsk): SnoozedLine => ({
   since: ask.openedAt,
   ...wakingAt(ask.snoozedUntil),
 })
+
+const snoozedBriefingLine = (session: Session, briefing: SnoozedBriefing): SnoozedLine => ({
+  key: briefingKey(session, briefing),
+  is: 'briefing',
+  briefing: briefing.id,
+  first: { lead: briefing.title },
+  since: briefing.openedAt,
+  ...wakingAt(briefing.snoozedUntil),
+})
+
+/** What a session has asleep but its turn, a line each: its asks, or with none its briefings, which an ask's row says nothing of while they sleep. */
+const asleepLines = (session: Session): SnoozedLine[] => {
+  const asks = snoozedAsks(session)
+
+  return asks.length > 0
+    ? asks.map(ask => snoozedAskLine(session, ask))
+    : snoozedBriefings(session).map(briefing => snoozedBriefingLine(session, briefing))
+}
 
 /** When a Snoozed line or row wakes; one snoozed until it moves, after any time. */
 const wakingOf = ({ wakesAt }: Waking) => wakesAt ?? UNTIL_IT_MOVES
@@ -526,10 +606,10 @@ const snoozedTurnLine = (session: Session, { end, wakesAt }: SnoozedTurn): Snooz
 
 /**
  * A session's row in Snoozed at `now`, beside any row it has: a line for
- * each ask snoozed and one for its turn put off, the soonest to wake first,
- * then the oldest; dimmed while no window holds it, as in Needs you. It
- * wakes as its soonest line does. None with nothing put off, so none for a
- * finished session.
+ * each ask snoozed, or with none for each briefing, and one for its turn put
+ * off, the soonest to wake first, then the oldest; dimmed while no window
+ * holds it, as in Needs you. It wakes as its soonest line does. None with
+ * nothing put off, so none for a finished session.
  */
 export const snoozedRowOf = (
   project: Project,
@@ -538,7 +618,7 @@ export const snoozedRowOf = (
 ): SnoozedRow | undefined => {
   const turn = snoozedTurnOf(session, now)
   const lines = [
-    ...snoozedAsks(session).map(ask => snoozedLine(session, ask)),
+    ...asleepLines(session),
     ...(turn === undefined ? [] : [snoozedTurnLine(session, turn)]),
   ].sort(bySleep)
   const [soonest] = lines
@@ -552,7 +632,7 @@ export const snoozedRowOf = (
       }
 }
 
-/** A row's oldest line's time: how long it has waited, in Needs you or Snoozed. */
+/** A row's oldest line's time: how long it has waited, among the rows or in Snoozed. */
 export const oldestOf = (row: { lines: readonly { since: number }[] }) =>
   Math.min(...row.lines.map(line => line.since))
 
@@ -579,15 +659,17 @@ export const doingOf = (project: Project, session: Session, now: number): Doing 
 /** Whether a row in Working is on its own work, not working. */
 const isOwnWork = (row: Row) => row.lines[0]?.is === 'onItsWork'
 
-/** A row's group, in the panel's order: needing Lee, an away session's after; your turn; working, on its own work at its end. */
+/** A row's group, in the panel's order: needing Lee, an away session's after; its briefings, the same; your turn; working, on its own work at its end. */
 const groupOf = (row: Row) => {
   switch (row.section) {
     case 'needsYou':
       return row.isAway ? 1 : 0
+    case 'briefing':
+      return row.isAway ? 3 : 2
     case 'yourTurn':
-      return 2
+      return 4
     case 'working':
-      return isOwnWork(row) ? 4 : 3
+      return isOwnWork(row) ? 6 : 5
   }
 }
 
@@ -598,8 +680,8 @@ const byWake = (a: Row, b: Row) =>
     : a.wakeAt - b.wakeAt
 
 /**
- * Needs you's rows newest first, by their newest lines, and your turn's;
- * on its own work's soonest to wake first, then oldest first; working's the
+ * Needs you's rows newest first, by their newest lines, and the briefings'
+ * and your turn's; on its own work's soonest to wake first, then oldest first; working's the
  * longest running first.
  */
 const bySince = (a: Row, b: Row) => {
@@ -616,8 +698,9 @@ export const inPanelOrder = (rows: readonly Row[]) =>
     (a, b) => groupOf(a) - groupOf(b) || bySince(a, b) || compareText(a.session, b.session),
   )
 
-/** The head: the lines needing Lee, and the rows. */
+/** The head: the lines needing Lee, the briefings waiting, and the rows. */
 export const headOf = (rows: readonly Row[]): Head => ({
   needYou: rows.filter(needsYou).reduce((count, row) => count + row.lines.length, 0),
+  briefings: rows.reduce((count, row) => count + row.briefings, 0),
   sessions: rows.length,
 })

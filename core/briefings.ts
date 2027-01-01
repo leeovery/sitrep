@@ -26,7 +26,7 @@ import {
 } from './checked'
 import { newestClosed } from './closed'
 import { isDeliveredByOld, OLD_WINDOW } from './release'
-import { isSnoozed, reaches, waitsOnLee } from './replies'
+import { isSnoozed, reaches, waitsOnLee, type SnoozedBriefing } from './replies'
 import { quotedAnd } from './text'
 import type {
   Briefing,
@@ -52,6 +52,12 @@ export const waitingBriefings = (session: Pick<Session, 'briefings' | 'finished'
   session.finished === undefined
     ? session.briefings.filter(briefing => waitsOnLee(briefing) && !isSnoozed(briefing))
     : []
+
+/** A session's briefings its snooze keeps quiet, the oldest first; none once it is finished. */
+export const snoozedBriefings = (
+  session: Pick<Session, 'briefings' | 'finished'>,
+): SnoozedBriefing[] =>
+  session.finished === undefined ? session.briefings.filter(isSnoozed) : []
 
 /** A session's briefings closed, however each was, as its state says, the newest closed first. */
 export const closedBriefings = (session: Pick<Session, 'briefings'>): Briefing[] =>

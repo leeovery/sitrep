@@ -13,6 +13,11 @@ struct SnoozedTurnTests {
         try Board.read(Lines.snoozedTurn[place])
     }
 
+    /// Where a line holds its Snoozed rows: after its rows, and before its projects.
+    private static func snoozed(in line: String) -> Range<String.Index>? {
+        line.range(of: #""snoozed":\[.*?"projects""#, options: .regularExpression)
+    }
+
     @Test func aSnoozedTurnIsARowOfItsOwnItsLineTheTurnsAndWhenItWakes() throws {
         let rows = try Self.line(0).snoozed
         let line = try #require(rows.first?.lines.first)
@@ -73,8 +78,10 @@ struct SnoozedTurnTests {
 
     /// A CLI from before a turn could be snoozed said nothing of what a Snoozed line is: each is an ask.
     @Test func snoozedLinesFromBeforeTurnsAreAsks() throws {
-        let row = try #require(try Board.read(Lines.snoozed[0]).snoozed.first)
+        let asleep = Lines.snoozed[0].replacingOccurrences(of: #""is":"ask","#, with: "", range: Self.snoozed(in: Lines.snoozed[0]))
+        let row = try #require(try Board.read(asleep).snoozed.first)
 
+        #expect(asleep != Lines.snoozed[0])
         #expect(row.lines.map(\.kind) == [.ask, .ask])
         #expect(!row.isTurn)
         #expect(row.id == "sr-4t2kq8")

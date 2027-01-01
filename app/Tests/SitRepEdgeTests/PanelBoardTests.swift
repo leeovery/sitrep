@@ -37,26 +37,26 @@ struct PanelBoardTests {
         #expect(sessions.map(\.id) == ["sr-7p4wd2", "sr-y6m1pr", "sr-j3x7bn", "sr-5h1zr3", "sr-a8n2xc", "sr-q1f5hs"])
     }
 
-    /// The real CLI's line (`Lines.bySession`): Tailspin's three asks, the oldest first, each its words and its time;
-    /// Woodgrove's ask and its window's permission prompt, the command in mono after a space.
+    /// The real CLI's line (`Lines.bySession`): Woodgrove's ask and its window's permission prompt, the newest first, the
+    /// command in mono after a space; Tailspin's three asks, each its words and its time.
     @Test func aRowWithSeveralLinesKeepsEachInCoresOrderWithItsWordsAndItsTime() throws {
         let line = try Board.read(Lines.bySession[0])
         let sessions = Self.board(Self.heard(.line(Lines.bySession[0]))).sessions
-        let tailspin = try #require(sessions.first), woodgrove = sessions[1]
+        let woodgrove = try #require(sessions.first), tailspin = sessions[1]
 
         #expect(tailspin.id == "sr-4t2kq8")
         #expect(tailspin.kind == .needs)
         #expect(tailspin.lines.map(\.title) == [
-            "Approve the first copy edit for the landing page", "Choose how the release notes are grouped",
-            "Paste the failing test's output",
+            "Paste the failing test's output", "Choose how the release notes are grouped",
+            "Approve the first copy edit for the landing page",
         ])
-        #expect(tailspin.lines.map(\.since) == line.rows[0].lines.map { $0.since.timeIntervalSince1970 * 1000 })
+        #expect(tailspin.lines.map(\.since) == line.rows[1].lines.map { $0.since.timeIntervalSince1970 * 1000 })
         #expect(tailspin.since == tailspin.lines[0].since)
         #expect(tailspin.name == "Finish the Tailspin migration")
         #expect(tailspin.sub == "Tailspin")
-        #expect(woodgrove.lines.map(\.title) == ["Paste the load test's output", "Allow Bash "])
-        #expect(woodgrove.lines.map(\.code) == [nil, "gh pr create --draft"])
-        #expect(sessions.map(\.lines.count) == [3, 2, 1, 1, 1, 1])
+        #expect(woodgrove.lines.map(\.title) == ["Allow Bash ", "Paste the load test's output"])
+        #expect(woodgrove.lines.map(\.code) == ["gh pr create --draft", nil])
+        #expect(sessions.map(\.lines.count) == [2, 3, 1, 1, 1, 1])
     }
 
     /// The second line: a fourth ask in Tailspin's session, new on it, which washes its row.

@@ -45,7 +45,7 @@ import {
 } from '../core'
 
 /** The JSON's version, by command; why each stands where it does is DESIGN.md's ("One engine, two front ends"). */
-const OUTPUT = { list: 2, board: 4, watch: 3 } as const
+const OUTPUT = { list: 2, board: 4, watch: 4 } as const
 
 /** How many of a session's latest status changes its board carries. */
 const HISTORY_LINES = 8
@@ -120,15 +120,10 @@ const sessionJson = (session: SessionSummary) => ({
   isOpen: session.isOpen,
   waiting: session.waiting,
   snoozed: session.snoozed,
+  briefings: session.briefings,
   parked: session.parked,
   created: session.created,
   updatedAt: session.updatedAt,
-})
-
-/** A session in brief as `list` and a session's board give it, a followed one's on a `watch` line among them: its briefings waiting on Lee counted, as the sessions under that line's projects don't say yet. */
-const countedJson = (session: SessionSummary) => ({
-  ...sessionJson(session),
-  briefings: session.briefings,
 })
 
 const projectJson = (project: ProjectSummary) => ({
@@ -140,7 +135,7 @@ const projectJson = (project: ProjectSummary) => ({
   briefings: project.briefings,
   parked: project.parked,
   updatedAt: project.updatedAt,
-  sessions: project.sessions.map(countedJson),
+  sessions: project.sessions.map(sessionJson),
 })
 
 /** `list --json`: the project the CLI runs in, by its key, else null, and the projects as `listing` gives them. */
@@ -182,7 +177,7 @@ const askJson = (session: SessionSummary, ask: Ask) => ({
   ...snoozedJson(snoozedUntilIn(session, ask)),
 })
 
-/** A briefing of a session, as `board --json` lists it: its snooze its session's, since it takes none of its own. */
+/** A briefing of a session, as `board --json` and `watch` list it: its snooze its session's, since it takes none of its own. */
 const briefingJson = (session: SessionSummary, briefing: Briefing) => ({
   id: briefing.id,
   title: briefing.title,
@@ -239,7 +234,7 @@ export const boardFields = (project: string, session: Session) => {
   return {
     v: OUTPUT.board,
     project: { key: project, name: session.project },
-    session: countedJson(summary),
+    session: sessionJson(summary),
     asks: asks.map(ask => askJson(summary, ask)),
     briefings: briefingItems.map(briefing => briefingJson(summary, briefing)),
     parked: parkedItems.map(parkedJson),
@@ -277,6 +272,7 @@ const rowLineJson = (line: Line) => ({
   key: line.key,
   is: line.is,
   ask: line.ask ?? null,
+  briefing: line.briefing ?? null,
   writer: line.writer ?? null,
   first: lineJson(line.first),
   since: line.since,
@@ -290,6 +286,8 @@ const rowJson = (row: Row) => ({
   name: row.name,
   projectName: row.projectName,
   lines: row.lines.map(rowLineJson),
+  briefings: row.briefings,
+  turn: row.turn === undefined ? null : rowLineJson(row.turn),
   second: row.second,
   since: row.since,
 })
@@ -304,6 +302,7 @@ const feedSessionJson = (session: FeedSession) => ({
     since: session.doing.since,
   },
   asks: session.asks.map(ask => askJson(session, ask)),
+  briefingItems: session.briefingItems.map(briefing => briefingJson(session, briefing)),
   parkedItems: session.parkedItems.map(parkedJson),
   lastWindow: lastWindowJson(session.lastWindow),
 })
@@ -312,6 +311,7 @@ const snoozedLineJson = (line: SnoozedLine) => ({
   key: line.key,
   is: line.is,
   ask: line.ask ?? null,
+  briefing: line.briefing ?? null,
   first: lineJson(line.first),
   since: line.since,
   wakesAt: line.wakesAt ?? null,
@@ -335,6 +335,7 @@ const feedProjectJson = (project: FeedProject) => ({
   open: project.open,
   waiting: project.waiting,
   snoozed: project.snoozed,
+  briefings: project.briefings,
   parked: project.parked,
   updatedAt: project.updatedAt,
   sessions: project.sessions.map(feedSessionJson),
@@ -394,7 +395,11 @@ const windowJson = (window: FeedWindow) => ({
 /** The board a watch line shows: all of it but the line's own time, what is new and the boards it carries. */
 const feedFields = (feed: Feed, version: string | undefined) => ({
   version: version ?? null,
-  head: { needYou: feed.head.needYou, sessions: feed.head.sessions },
+  head: {
+    needYou: feed.head.needYou,
+    briefings: feed.head.briefings,
+    sessions: feed.head.sessions,
+  },
   rows: feed.rows.map(rowJson),
   snoozed: feed.snoozed.map(snoozedRowJson),
   projects: feed.projects.map(feedProjectJson),
