@@ -61,8 +61,31 @@ export const finishHeldBack = (session: Session) => {
 
   return open.length === 0
     ? undefined
-    : `${USER.opening} has yet to take up ${quotedAnd(open)}. Leave the session open until then, since a finished session's briefings show nowhere. Only where ${USER.name} asked for this finish, give asked as true.`
+    : `${USER.opening} has yet to take up ${quotedAnd(open)}. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if ${USER.name} has asked for this finish since what waits was posted, give asked as true.`
 }
+
+/** How a closed briefing closed, as Claude's edit of it is refused. */
+const CLOSED_TO_EDIT: Record<Exclude<BriefingState, 'waiting'>, string> = {
+  briefed: `${USER.name} took it up already`,
+  seen: `${USER.name} marked it seen already`,
+  ignored: `${USER.name} ignored it already`,
+  closed: 'Claude closed it already',
+}
+
+/** Why Claude's edit of a briefing is refused once it is closed, where its new words would show to no one; undefined while it waits, a Brief me on its way to it or not. */
+export const editTooLate = ({ id, state }: Briefing) =>
+  state === 'waiting'
+    ? undefined
+    : `${id} is a closed briefing, so new words on it would go unread: ${CLOSED_TO_EDIT[state]}. Post further news as a new briefing.`
+
+/** Where a title runs on past what landed: a colon or a semicolon before a space, or a dash set off by spaces; so neither a time nor a hyphenated name. */
+const RUNS_ON = /[:;]\s|\s(?:[–—]|--?)\s/
+
+/** Why a briefing's title is refused where it runs on into the news itself, which is for the chat; undefined where it stops at naming it. */
+export const titleRunsOn = (title: string) =>
+  RUNS_ON.test(title)
+    ? `A briefing's title names what landed or was found and stops there, with no colon, semicolon or dash to run on from: “${title}” says more. Keep the rest for the chat and the ref.`
+    : undefined
 
 /** A briefing as Claude posts one: what landed, and where its detail is written down, so none is lost with the Claude that posted it. */
 export const checkBriefing = (input: unknown): Checked<Omit<BriefingBody, 'id'>> => {
@@ -74,10 +97,27 @@ export const checkBriefing = (input: unknown): Checked<Omit<BriefingBody, 'id'>>
     return refuse('A briefing needs a title: one line naming what landed.')
   }
 
+  const runsOn = titleRunsOn(title)
+
+  if (runsOn !== undefined) {
+    return refuse(runsOn)
+  }
+
   return ref === undefined
     ? refuse('A briefing needs a ref: where its detail is written down.')
     : ok({ type: 'briefing', title, ref })
 }
+
+/** A briefing as Claude posts one to the session: refused once that is finished, where it would show nowhere. */
+export const checkBriefingIn = (
+  session: Session,
+  input: unknown,
+): Checked<Omit<BriefingBody, 'id'>> =>
+  session.finished === undefined
+    ? checkBriefing(input)
+    : refuse(
+        'This session is finished, so a briefing on it would show nowhere: join it again, or start a session for the work.',
+      )
 
 /** The line each of Lee's answers to a briefing writes, by the field that gives it: his Brief me, a reply; Seen it; or Ignore, the drop a parked item takes. */
 const ANSWERS = {

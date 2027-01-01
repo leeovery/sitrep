@@ -9,7 +9,7 @@
  * ask, and his drop of a parked item. What posts and answers a briefing is
  * checked in briefings.ts.
  */
-import { finishHeldBack } from './briefings'
+import { editTooLate, finishHeldBack, titleRunsOn } from './briefings'
 import {
   fieldsOf,
   line,
@@ -836,11 +836,25 @@ export const checkEdit = (session: Session, input: unknown): Checked<EditBody> =
     return item
   }
 
+  const tooLate = item.value.type === 'briefing' ? editTooLate(item.value) : undefined
+
+  if (tooLate !== undefined) {
+    return refuse(tooLate)
+  }
+
   const read = changesFor(item.value, fields)
   const marked = read.ok ? markedIn(item.value, read.value, fields) : read
 
   if (!marked.ok) {
     return marked
+  }
+
+  const { title } = marked.value
+  const runsOn =
+    item.value.type === 'briefing' && title !== undefined ? titleRunsOn(title) : undefined
+
+  if (runsOn !== undefined) {
+    return refuse(runsOn)
   }
 
   const changes = offeredIn(item.value, marked.value)

@@ -299,7 +299,7 @@ test('a conversation starts knowing how to keep the board and talk to Lee beside
     "- When the user asks to move this session to another project, move it with the sitrep move tool: the whole session goes, so never start a new one there instead. Move one only at the user's word.",
   )
   expect(guide).toContain(
-    'Item and session ids are yours alone: the user sees none of them on the board or in the app, so never name one in the chat. Name an ask, a parked item or a session by its words.',
+    'Item and session ids are yours alone: the user sees none of them on the board or in the app, so never name one in the chat. Name an ask, a briefing, a parked item or a session by its words.',
   )
   expect(guide).not.toContain('On the board')
   expect(guide, 'what Lee needs said in the chat, never by the board').toContain(
