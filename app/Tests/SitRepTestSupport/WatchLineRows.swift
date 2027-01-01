@@ -25,12 +25,13 @@ extension WatchLine {
 
     /// What a row's line is.
     public enum Kind: String, Encodable, Sendable {
-        case ask, permission, question, working, onItsWork, yourTurn
+        case ask, permission, question, briefing, working, onItsWork, yourTurn
 
         /// The section core puts a row of it in.
         var section: Section {
             switch self {
             case .ask, .permission, .question: .needsYou
+            case .briefing: .briefing
             case .yourTurn: .yourTurn
             case .working, .onItsWork: .working
             }
@@ -38,7 +39,7 @@ extension WatchLine {
     }
 
     public enum Section: String, Encodable, Sendable {
-        case needsYou, yourTurn, working
+        case needsYou, briefing, yourTurn, working
     }
 
     /// The line core's rows print where no window holds the session (`AWAY_LINE`).
@@ -46,25 +47,28 @@ extension WatchLine {
 
     /// A session's row: its lines, printed newest first as core orders them, whatever order they are given in. What
     /// core derives is derived as it prints, from the row as it then stands, unless given: its section, its newest
-    /// line's kind's; its time, its newest line's; its project's key, from the project's name; its second line, the
+    /// line's kind's; its briefings, its lines' in their own section, else none; its time, its newest line's; its project's
+    /// key, from the project's name; its second line, the
     /// project and the session, or, away, that no window holds it.
     public struct Row: Encodable, Sendable, Naming {
-        /// One of a row's lines: an ask, a window's stop, or the session's turn.
+        /// One of a row's lines: an ask, a window's stop, a briefing, or the session's turn.
         public struct Line: Encodable, Sendable {
             public var key: String
             public var `is`: Kind
             @OrNull public var ask: String?
+            @OrNull public var briefing: String?
             @OrNull public var writer: String?
             public var first: Words
             public var since: Int
 
             public init(
-                _ key: String, _ kind: Kind, ask: String? = nil, writer: String? = nil, first: Words,
-                since: Int = 1_792_445_000_000
+                _ key: String, _ kind: Kind, ask: String? = nil, briefing: String? = nil, writer: String? = nil,
+                first: Words, since: Int = 1_792_445_000_000
             ) {
                 self.key = key
                 self.is = kind
                 self.ask = ask
+                self.briefing = briefing
                 self.writer = writer
                 self.first = first
                 self.since = since
@@ -85,11 +89,15 @@ extension WatchLine {
         public var section: Section?
         public var since: Int?
         public var lines: [Line]
+        /// How many briefings wait, beside the lines of a row in Needs you.
+        public var briefings: Int?
+        /// On a row of briefings, its session's turn.
+        @OrNull public var turn: Line?
 
         public init(
             session: String = "sr-nw0001", isAway: Bool = false, project: String? = nil, name: String = "Ledger export",
             projectName: String = "Northwind", second: String? = nil, section: Section? = nil, since: Int? = nil,
-            lines: [Line]
+            lines: [Line], briefings: Int? = nil, turn: Line? = nil
         ) {
             self.session = session
             self.isAway = isAway
@@ -100,6 +108,8 @@ extension WatchLine {
             self.section = section
             self.since = since
             self.lines = lines
+            self.briefings = briefings
+            self.turn = turn
         }
 
         /// Its lines as core orders them, the newest first.
@@ -113,6 +123,11 @@ extension WatchLine {
             section ?? newestFirst[0].is.section
         }
 
+        /// The briefings it prints.
+        var printedBriefings: Int {
+            briefings ?? (printedSection == .briefing ? lines.count : 0)
+        }
+
         public func encode(to encoder: any Encoder) throws {
             let lines = newestFirst
             var row = encoder.container(keyedBy: RowKey.self)
@@ -120,13 +135,15 @@ extension WatchLine {
             try encodeNaming(into: &row)
             try row.encode(printedSection, forKey: .section)
             try row.encode(lines, forKey: .lines)
+            try row.encode(printedBriefings, forKey: .briefings)
+            try row.encode(_turn, forKey: .turn)
             try row.encode(since ?? lines[0].since, forKey: .since)
         }
     }
 
-    /// What a Snoozed row's line is: an ask snoozed, or the session's turn.
+    /// What a Snoozed row's line is: an ask snoozed, a briefing asleep with its session, or the session's turn.
     public enum SnoozedKind: String, Encodable, Sendable {
-        case ask, yourTurn
+        case ask, briefing, yourTurn
     }
 
     /// A session's row in Snoozed, named as its row is: its lines, printed the soonest to wake first, those snoozed
@@ -138,17 +155,19 @@ extension WatchLine {
             public var key: String
             public var `is`: SnoozedKind
             @OrNull public var ask: String?
+            @OrNull public var briefing: String?
             public var first: Words
             public var since: Int
             @OrNull public var wakesAt: Int?
 
             public init(
-                _ key: String, _ kind: SnoozedKind = .ask, ask: String? = nil, first: Words,
-                since: Int = 1_792_445_000_000, wakesAt: Int?
+                _ key: String, _ kind: SnoozedKind = .ask, ask: String? = nil, briefing: String? = nil,
+                first: Words, since: Int = 1_792_445_000_000, wakesAt: Int?
             ) {
                 self.key = key
                 self.is = kind
                 self.ask = ask
+                self.briefing = briefing
                 self.first = first
                 self.since = since
                 self.wakesAt = wakesAt
@@ -225,7 +244,7 @@ extension WatchLine {
 
 /// The keys of a row and a Snoozed row, in one set, as both name their session alike.
 enum RowKey: String, CodingKey {
-    case session, section, isAway, project, name, projectName, lines, second, since, wakesAt
+    case session, section, isAway, project, name, projectName, lines, briefings, turn, second, since, wakesAt
 }
 
 /// What names a row, in Needs you or Snoozed, as core's `namedRow` gives it: its project's key from the project's

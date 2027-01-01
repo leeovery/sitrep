@@ -118,6 +118,12 @@ const named = (name: string, project: string, isAway: boolean) => ({
   second: `${project} · ${name}`,
 })
 
+/** What a line is on a row the view draws: no briefing yet. */
+type DrawnKind = Exclude<RowKind, 'briefing'>
+
+/** What a line is on a Snoozed row the view draws. */
+type DrawnAsleep = Exclude<SnoozedKind, 'briefing'>
+
 const SECTIONS = {
   ask: 'needsYou',
   permission: 'needsYou',
@@ -125,7 +131,7 @@ const SECTIONS = {
   yourTurn: 'yourTurn',
   working: 'working',
   onItsWork: 'working',
-} as const satisfies Record<RowKind, Row['section']>
+} as const satisfies Record<DrawnKind, Row['section']>
 
 /** How a row is made: its lines, and the words of each after the first where they differ; whether it is away, its wake, and where its window is. */
 type Made = { count?: number; more?: readonly string[]; away?: Away; wakeAt?: number; where?: Where }
@@ -134,7 +140,7 @@ type Made = { count?: number; more?: readonly string[]; away?: Away; wakeAt?: nu
 const WRITER = 'w1'
 
 /** A row's line, keyed as core keys it: an ask by its session and id, a window's stop by its window and when it showed, a turn by its session. */
-const lineOf = (is: RowKind, session: string, at: number, first: RowLine, since: number): Row['lines'][number] => {
+const lineOf = (is: DrawnKind, session: string, at: number, first: RowLine, since: number): Row['lines'][number] => {
   switch (is) {
     case 'ask':
       return { key: `ask:${session}:k${at + 1}`, is, ask: `k${at + 1}`, first, since }
@@ -147,7 +153,7 @@ const lineOf = (is: RowKind, session: string, at: number, first: RowLine, since:
 }
 
 /** A row of `count` lines saying `first`, or each its own of `more`, the newest `minutes` old, each older a minute before it. */
-const seat = (is: RowKind, name: string, project: string, first: RowLine, minutes: number, made: Made = {}): Seat => {
+const seat = (is: DrawnKind, name: string, project: string, first: RowLine, minutes: number, made: Made = {}): Seat => {
   const { count = 1, away, wakeAt, where, more = [] } = made
   const since = NOW - minutes * MINUTE_MS
   const base = named(name, project, away === 'ended')
@@ -160,6 +166,7 @@ const seat = (is: RowKind, name: string, project: string, first: RowLine, minute
     ...base,
     section: SECTIONS[is],
     lines: Array.from({ length: count }, (_, at) => lineOf(is, base.session, at, saying(at), since - at * MINUTE_MS)),
+    briefings: 0,
     since,
     ...(wakeAt === undefined ? {} : { wakeAt }),
   }
@@ -210,7 +217,7 @@ const boardAsk = (asking: Asking, at: number): Ask => ({
 const asking = (name: string, project: string, asks: readonly Asking[], { away, where }: Made = {}): Seat => {
   const base = named(name, project, away === 'ended')
   const lines = asks.map((each, at) => lineOf('ask', base.session, at, { lead: each.title }, askedAt(each)))
-  const row: Row = { ...base, section: 'needsYou', lines, since: lines[0]?.since ?? NOW }
+  const row: Row = { ...base, section: 'needsYou', lines, briefings: 0, since: lines[0]?.since ?? NOW }
 
   return { row, asks: asks.map(boardAsk), ...(away === undefined ? {} : { away }), ...(where === undefined ? {} : { where }) }
 }
@@ -244,7 +251,7 @@ const waking = (name: string, project: string, inMinutes: number, minutes: numbe
 }
 
 /** A session's row in Snoozed, of one line, waking at `wakesAt`. */
-const snoozed = (is: SnoozedKind, name: string, project: string, status: string, wakesAt: number): Seat => {
+const snoozed = (is: DrawnAsleep, name: string, project: string, status: string, wakesAt: number): Seat => {
   const base = named(name, project, false)
 
   return {
@@ -286,6 +293,7 @@ const feedSessionOf = ({ session, name, projectName, since }: Row, asks: readonl
   since,
   doing: { is: 'away', line: { lead: name }, since },
   asks: [...asks],
+  briefingItems: [],
   parkedItems: [],
 })
 

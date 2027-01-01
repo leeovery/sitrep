@@ -5,7 +5,7 @@ import SitRepTestSupport
 import Testing
 
 /// What `watch` says of Snooze, from what the real CLI printed (`Lines.snoozed`): the Snoozed rows apart from the
-/// rest; and what a CLI from before Snooze printed, without them.
+/// rest; and a line from before Snooze (`Lines.pretty`), without them.
 @Suite(.backstop)
 struct SnoozedTests {
     private static func line(_ place: Int) throws -> Board {
@@ -47,12 +47,13 @@ struct SnoozedTests {
         #expect(timed.snoozed.map { $0.lines.map(\.ask) } == [["k2"]])
         #expect(now.new.isEmpty)
         #expect(now.newRows.isEmpty)
-        #expect(now.rows[0].lines.map(\.ask) == ["k1", "k2", "k3"])
+        #expect(now.rows[0].lines.map(\.ask) == ["k3", "k2", "k1"])
         #expect(now.snoozed.isEmpty)
     }
 
     /// A CLI from before Snooze printed none of it: no Snoozed rows.
     @Test func outputFromBeforeSnoozeReadsWithNoneAsleep() throws {
-        #expect(try Board.read(Lines.watch[0]).snoozed.isEmpty)
+        #expect(!Lines.pretty.contains(#""snoozed""#))
+        #expect(try Board.read(Lines.pretty).snoozed.isEmpty)
     }
 }

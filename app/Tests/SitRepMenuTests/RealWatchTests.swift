@@ -53,22 +53,36 @@ struct RealWatchTests {
         let menu = MenuBoard(heard([.line(Lines.watch[0])]), clock: london)
 
         #expect(menu.heading == "7 need you")
-        #expect(menu.items.map(\.key) == ["needs:sr-m4h6qe", "needs:sr-d6k1vt", "needs:sr-g2r8mw", "turn:sr-rq7dgr"])
+        #expect(menu.items.map(\.key) == ["needs:sr-d6k1vt", "needs:sr-m4h6qe", "needs:sr-g2r8mw", "turn:sr-rq7dgr"])
         #expect(menu.reloads.isEmpty)
     }
 
-    /// Tailspin's three asks are one item, its session's name then "3"; Woodgrove's ask and permission prompt one,
-    /// "2"; Lucerne's one away ask its name alone; then the session at Lee's turn, in Needs you, 7 needing him.
+    /// Woodgrove's ask and permission prompt are one item, its session's name then "2"; Tailspin's three asks one,
+    /// "3"; Lucerne's one away ask its name alone; then the session at Lee's turn, in Needs you, 7 needing him.
     @Test func aSessionWithSeveralLinesIsOneItemItsNameThenHowManyWait() {
         let menu = MenuBoard(heard([.line(Lines.bySession[0])]), clock: london)
         let rows = menu.items.compactMap(\.session)
 
         #expect(menu.heading == "7 need you")
-        #expect(rows.map(\.id) == ["sr-4t2kq8", "sr-d6k1vt", "sr-g2r8mw", "sr-v9d2wj", "sr-m4h6qe", "sr-k7bt2s"])
-        #expect(rows[0].menuTitle(at: 0) == "Finish the Tailspin migration 3")
-        #expect(rows[1].menuTitle(at: 0) == "Dashboard redesign 2")
+        #expect(rows.map(\.id) == ["sr-d6k1vt", "sr-4t2kq8", "sr-g2r8mw", "sr-v9d2wj", "sr-m4h6qe", "sr-k7bt2s"])
+        #expect(rows[0].menuTitle(at: 0) == "Dashboard redesign 2")
+        #expect(rows[1].menuTitle(at: 0) == "Finish the Tailspin migration 3")
         #expect(rows[2].menuTitle(at: 0) == "Onboarding")
-        #expect(rows.prefix(3).map(\.sub) == ["Tailspin", "Woodgrove", "No window holds it. Carry it on in Claude."])
+        #expect(rows.prefix(3).map(\.sub) == ["Woodgrove", "Tailspin", "No window holds it. Carry it on in Claude."])
+    }
+
+    /// A session with an ask and a briefing is its ask's item, one line waiting; those with briefings alone have none yet.
+    /// The first line, and a briefing landed on the second, which notifies of nothing.
+    @Test func theMenuLeavesOutTheRowsOfBriefingsAndNoneOfThemNotifies() {
+        let menu = MenuBoard(heard([.line(Lines.briefings[0])]), clock: london)
+        var settings = AppSettings.notifyingAsks
+
+        settings.notifiesTurns = true
+
+        #expect(menu.heading == "2 need you")
+        #expect(menu.items.compactMap(\.session).map { $0.menuTitle(at: 0) } == ["Help desk redesign", "Try the sign-in"])
+        #expect(menu.glyph == .lit)
+        #expect(Notices.due(heard(Lines.briefings.prefix(2).map(Heard.line)), settings).isEmpty)
     }
 
     /// The fourth ask posted into Tailspin's session, its row's newest line: a notice of its own, naming the session,

@@ -10,10 +10,8 @@ import {
   boardText,
   checkSnooze,
   CURRENT_MS,
-  feedOf,
   isCurrent,
   latestSeen,
-  newRows,
   nextBoardChange,
   nextFoldChange,
   onBoardText,
@@ -21,12 +19,10 @@ import {
   summarise,
   summariseProject,
   toldSummary,
-  type Project,
   type Session,
 } from '../core'
 import { META, MIN, SENDER, T0, W1 } from './data'
 import {
-  beat,
   briefing,
   delivered,
   drop,
@@ -45,8 +41,6 @@ import {
 
 const NOW = T0 + 60 * MIN
 const WAKES = T0 + 120 * MIN
-
-const NORTHWIND: Project = { key: 'northwind', name: 'Northwind' }
 
 /** Two briefings posted as the session starts. */
 const TWO: Line[] = [
@@ -310,41 +304,6 @@ test('Resolved holds the asks and the briefings closed, the newest closed first,
     ['k1', 'closed'],
     ['b1', 'seen'],
   ])
-})
-
-test('a briefing is no row, no count and nothing new on the feed, and its session keeps the state it had', () => {
-  const at = (lines: readonly Line[]) =>
-    feedOf(
-      [
-        {
-          project: NORTHWIND,
-          sessions: [
-            fold(
-              {
-                logs: { [W1]: file(...lines) },
-                presence: {
-                  [W1]: beat(W1, {
-                    attachedAt: T0,
-                    seenAt: NOW,
-                    state: { is: 'working', since: T0 },
-                  }),
-                },
-              },
-              NOW,
-            ),
-          ],
-        },
-      ],
-      NOW,
-    )
-  const before = at([[T0, park('p1', 'A dark theme')]])
-  const after = at([[T0, park('p1', 'A dark theme')], ...TWO])
-
-  expect(after.rows).toEqual(before.rows)
-  expect(after.snoozed).toEqual([])
-  expect(after.head).toEqual(before.head)
-  expect(newRows(newRows(undefined, before, NOW).shown, after, NOW).news).toEqual([])
-  expect(after.projects[0]?.sessions[0]).toMatchObject({ state: 'working', asks: [] })
 })
 
 test('the board next changes, and is folded again, as the snooze of a session with only briefings runs out; one with no time never does', () => {

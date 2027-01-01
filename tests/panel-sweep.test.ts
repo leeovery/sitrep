@@ -6,17 +6,18 @@ import type { Paint } from '../cli/panel/paint'
 import { rowKey, type PanelRow, type PanelView } from '../cli/panel/view'
 
 /**
- * The layout's rules held over boards drawn at random from a fixed seed:
+ * The layout's rules held over boards drawn at random from fixed seeds:
  * every kind of board, every section, Snoozed open and folded, wide names,
  * answers from none to taller than the frame, `top` from 0 past the last
  * (0, 1, one at random, the last, and two past it), and the band anywhere,
  * at heights 8 to 24 and widths 24 to 45. Each frame is held to every rule,
- * and the first frame breaking each is named. Sized to run in a second or
- * two under the kit; it caught each of the layout's last three bugs.
+ * and the first frame breaking each is named. A test for each seed, so each
+ * keeps well within the kit's time on a loaded machine; the sweep caught
+ * each of the layout's last three bugs.
  */
 
-const SEED = 20261119
-const BOARDS = 100
+const SEEDS = Array.from({ length: 10 }, (_, at) => 20261119 + at)
+const BOARDS_A_SEED = 10
 const SIZES_A_BOARD = 2
 
 /** Mulberry32, seeded: the same boards on every run. A plain linear congruential generator taken modulo a small number repeats in its low bits, and draws too few kinds of board. */
@@ -188,13 +189,14 @@ const unreachedIn = (view: PanelView, size: Size, layout: Layout) =>
     }),
   )
 
-test('every frame of boards drawn at random keeps the layout rules', () => {
-  const random = randomFrom(SEED)
+/** The first frame breaking each rule, by the rule, over the boards drawn from a seed. */
+const firstsBroken = (seed: number) => {
+  const random = randomFrom(seed)
   const id = { next: 0 }
   const firsts = new Map<string, string>()
   const paints: Paint[] = [{ level: 'none' }, { level: 'truecolor', fg: [205, 206, 207], bg: [46, 52, 64] }]
 
-  for (let at = 0; at < BOARDS; at++) {
+  for (let at = 0; at < BOARDS_A_SEED; at++) {
     const board = boardOf(random, id)
     const keys = keysOf(board)
 
@@ -226,5 +228,11 @@ test('every frame of boards drawn at random keeps the layout rules', () => {
     }
   }
 
-  expect(Object.fromEntries(firsts)).toEqual({})
-})
+  return Object.fromEntries(firsts)
+}
+
+for (const seed of SEEDS) {
+  test(`every frame of the boards drawn at random from ${seed} keeps the layout rules`, () => {
+    expect(firstsBroken(seed)).toEqual({})
+  })
+}

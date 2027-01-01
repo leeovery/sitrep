@@ -5,7 +5,7 @@ import SitRepPanel
 /// The board `watch` last printed, in the panel's terms: its rows as the panel's sessions, in the panel's order, its
 /// Snoozed rows apart from them, its head, what lights the notch, and what is new. Core decided the rows; this orders
 /// Needs you's asks and turns (`inPanelOrder`), counts what needs Lee, asks and turns alike, and says them as the panel
-/// does.
+/// does. It draws no row of briefings yet: one is on the board read, and in none of these.
 public struct PanelBoard: Equatable, Sendable {
     /// In the panel's order: the menu's, and the card's but for Snoozed.
     public let sessions: [Session]
@@ -67,8 +67,8 @@ public struct PanelBoard: Equatable, Sendable {
         let isCurrent = last.stale == nil
 
         self.init(
-            sessions: board.rows.map { Session($0, isHere: !notHere.contains($0.session)) }.inPanelOrder(),
-            snoozed: board.snoozed.map { Session($0, isHere: !notHere.contains($0.session)) },
+            sessions: board.rows.compactMap { Session($0, isHere: !notHere.contains($0.session)) }.inPanelOrder(),
+            snoozed: board.snoozed.compactMap { Session($0, isHere: !notHere.contains($0.session)) },
             head: asOf.map { Head(title: head.title, count: $0) } ?? head,
             need: board.head.needYou > 0 ? .ask : turns > 0 ? .turn : nil,
             new: isCurrent ? board.newRows : [],
@@ -157,19 +157,29 @@ public struct PanelBoard: Equatable, Sendable {
 extension Session {
     /// A row as the panel draws it, keyed by its session so it keeps its place: its project by name; its session's
     /// name; its lines; and beneath them, needing Lee, its project, else core's second line, an away one's saying no
-    /// window holds it. Not here, a held one is drawn away, keeping its words.
-    init(_ row: Board.Row, isHere: Bool = true) {
+    /// window holds it. Not here, a held one is drawn away, keeping its words. Nil for a row of briefings, which the
+    /// panel does not draw yet.
+    init?(_ row: Board.Row, isHere: Bool = true) {
+        guard let kind = Kind(row.newest.kind) else {
+            return nil
+        }
+
         let isNamed = row.needsLee && !row.isAway
 
         self.init(
-            id: row.session, project: row.projectName, name: row.name, kind: Kind(row.newest.kind),
+            id: row.session, project: row.projectName, name: row.name, kind: kind,
             away: row.isAway || !isHere, lines: row.lines.map(Line.init), sub: isNamed ? row.projectName : row.second
         )
     }
 
     /// A Snoozed row as the card draws it, its asks' or its turn's, named as a Needs you row is: its project beneath
-    /// its name; when its soonest line wakes in its time's place, none for a turn snoozed until it moves.
-    init(_ row: Board.SnoozedRow, isHere: Bool = true) {
+    /// its name; when its soonest line wakes in its time's place, none for a turn snoozed until it moves. Nil for
+    /// a row of briefings, as among the rows.
+    init?(_ row: Board.SnoozedRow, isHere: Bool = true) {
+        guard !row.isOfBriefings else {
+            return nil
+        }
+
         self.init(
             id: row.session, project: row.projectName, name: row.name, kind: row.isTurn ? .snoozedTurn : .snoozed,
             away: row.isAway || !isHere, lines: row.lines.map(Line.init), sub: row.projectName,
@@ -229,8 +239,10 @@ extension PanelAsk.Wants {
 }
 
 private extension Session.Kind {
-    init(_ kind: Board.Row.Line.Kind) {
+    /// Nil for a briefing's line, whose row the panel does not draw yet.
+    init?(_ kind: Board.Row.Line.Kind) {
         switch kind {
+        case .briefing: return nil
         case .ask, .permission, .question: self = .needs
         case .yourTurn: self = .turn
         case .working: self = .working

@@ -287,6 +287,9 @@ type Snoozed<T> = T & { snoozedUntil: number }
 /** An ask snoozed, and when it wakes. */
 export type SnoozedAsk = Snoozed<Ask>
 
+/** A briefing its session's snooze keeps quiet, and when it wakes. */
+export type SnoozedBriefing = Snoozed<Briefing>
+
 /** When Lee's snooze of a session wakes, while it holds at `now`; none once it has run out, or the session is finished. */
 export const snoozedUntilOf = (
   session: Pick<Session, 'snooze' | 'finished'>,

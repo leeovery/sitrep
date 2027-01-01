@@ -6,7 +6,7 @@ import Foundation
 /// are, their asks still counting. Only what the app shows is read, so a
 /// change to the rest of the line leaves the board reading.
 public struct Board: Versioned, Sendable, Equatable {
-    static let version = 3
+    static let version = 4
 
     /// When the line was printed.
     public let at: Date
@@ -32,6 +32,8 @@ public struct Board: Versioned, Sendable, Equatable {
     /// Each session's open asks, by its id, in the line's order; read as the names are, an ask that does not read left
     /// out.
     let asks: [String: [Ask]]
+    /// Each session's open briefings, by its id, in the line's order; read as the asks are.
+    let briefings: [String: [Briefing]]
     /// Whether the line's projects read, its asks with them: a line whose projects do not read holds none to tell
     /// which asks left.
     let readsAsks: Bool
@@ -62,13 +64,14 @@ public struct Board: Versioned, Sendable, Equatable {
         named = sessions.reduce(into: [:]) { $0[$1.id] = $1.name }
         lastWindows = sessions.reduce(into: [:]) { $0[$1.id] = $1.lastWindow }
         asks = sessions.reduce(into: [:]) { $0[$1.id] = $1.asks }
+        briefings = sessions.reduce(into: [:]) { $0[$1.id] = $1.briefings }
     }
 
     private enum CodingKeys: String, CodingKey {
         case at, version, head, rows, snoozed, windows, new, projects
     }
 
-    /// A project, for the names of its sessions, the windows its away ones were last in, and their asks.
+    /// A project, for the names of its sessions, the windows its away ones were last in, and their asks and briefings.
     private struct Project: Decodable {
         struct Session: Decodable {
             let id: String
@@ -76,6 +79,7 @@ public struct Board: Versioned, Sendable, Equatable {
             /// None from a CLI from before the watch carried it (12 November 2026), or in a shape that does not read.
             let lastWindow: LastWindow?
             let asks: [Ask]
+            let briefings: [Briefing]
 
             init(from decoder: any Decoder) throws {
                 let given = try decoder.container(keyedBy: CodingKeys.self)
@@ -83,11 +87,12 @@ public struct Board: Versioned, Sendable, Equatable {
                 id = try given.decode(String.self, forKey: .id)
                 name = try given.decode(String.self, forKey: .name)
                 lastWindow = try? given.decodeIfPresent(LastWindow.self, forKey: .lastWindow)
-                asks = (try? given.decodeIfPresent([Readable<Ask>].self, forKey: .asks))?.compactMap(\.value) ?? []
+                asks = given.readable(Ask.self, forKey: .asks)
+                briefings = given.readable(Briefing.self, forKey: .briefings)
             }
 
             private enum CodingKeys: String, CodingKey {
-                case id, name, lastWindow, asks
+                case id, name, lastWindow, asks, briefings = "briefingItems"
             }
         }
 
@@ -161,6 +166,21 @@ public struct Board: Versioned, Sendable, Equatable {
         }
     }
 
+    /// An open briefing of a session: what landed, where its detail is written down, the instant its time counts from,
+    /// as its row's line does, its posting or last reopening, and where Lee's Brief me stands. Only what the app reads
+    /// is read, as of an ask.
+    public struct Briefing: Decodable, Sendable, Equatable {
+        public let id: String
+        public let title: String
+        public let ref: String
+        public let openedAt: Date
+        /// None where Lee has sent none.
+        public let reply: Ask.Reply?
+
+        /// With no Brief me of Lee's on its way, as core's `waitsOnLee` has it.
+        public var waitsOnLee: Bool { reply?.kind != .onItsWay }
+    }
+
     /// The window an away session was last in, by its heartbeat last seen: its writer, the Claude Code session it ran,
     /// which a `/clear` moves on; where it was, as its heartbeat said, its device among it; whether its device is still
     /// its conversation's, none from a line that does not say; and the folder its Claude ran in, none from a window on a
@@ -180,20 +200,23 @@ public struct Board: Versioned, Sendable, Equatable {
         }
     }
 
-    /// How many lines need Lee, away ones among them, and how many sessions the rows hold.
+    /// How many lines need Lee, away ones among them; how many briefings wait on him, in any row, none of them among
+    /// those; and how many sessions the rows hold.
     public struct Head: Decodable, Sendable, Equatable {
         public let needYou: Int
+        public let briefings: Int
         public let sessions: Int
 
         /// None needing Lee: "All clear".
         public var isAllClear: Bool { needYou == 0 }
     }
 
-    /// A session's row: in Needs you, a line for each ask and stop waiting on Lee, the oldest first; else the one line
-    /// of its turn, working, on its own work or your turn. Never without a line.
+    /// A session's row: in Needs you, a line for each ask and stop waiting on Lee, the newest first; with neither, a
+    /// line for each briefing waiting, the newest first; else the one line of its turn, working, on its own work or your
+    /// turn. Never without a line.
     public struct Row: Decodable, Sendable, Equatable, Identifiable {
         public enum Section: String, Decodable, Sendable {
-            case needsYou, working, yourTurn
+            case needsYou, briefing, working, yourTurn
         }
 
         /// A line's words, in parts: `lead`, which a working line shimmers; `mono`, the subject set in mono where it
@@ -215,18 +238,20 @@ public struct Board: Versioned, Sendable, Equatable {
             }
         }
 
-        /// One of a row's lines: an ask or a window's stop waiting on Lee, or the session's turn.
+        /// One of a row's lines: an ask or a window's stop waiting on Lee, a briefing, or the session's turn.
         public struct Line: Decodable, Sendable, Equatable, Identifiable {
             public enum Kind: String, Decodable, Sendable {
-                case ask, permission, question, yourTurn, working, onItsWork
+                case ask, permission, question, briefing, yourTurn, working, onItsWork
             }
 
-            /// Names the line for as long as it stands: an ask's, a window's stop's, or the session's turn.
+            /// Names the line for as long as it stands: an ask's, a window's stop's, a briefing's, or the session's turn.
             public let key: String
             public let kind: Kind
             /// The ask it is, by its id; nil for a window's line.
             public let ask: String?
-            /// The window it is of, by its writer; nil for an ask's line.
+            /// The briefing it is, by its id; nil for any other line.
+            public let briefing: String?
+            /// The window it is of, by its writer; nil for an ask's line or a briefing's.
             public let writer: String?
             public let first: Words
             /// The instant its time counts from, which the views tick.
@@ -235,13 +260,13 @@ public struct Board: Versioned, Sendable, Equatable {
             public var id: String { key }
 
             private enum CodingKeys: String, CodingKey {
-                case key, kind = "is", ask, writer, first, since
+                case key, kind = "is", ask, briefing, writer, first, since
             }
         }
 
         public let session: String
         public let section: Section
-        /// Needing Lee, with no window holding its session.
+        /// Needing Lee or of briefings, with no window holding its session.
         public let isAway: Bool
         /// Its project's key.
         public let project: String
@@ -249,8 +274,14 @@ public struct Board: Versioned, Sendable, Equatable {
         public let name: String
         /// Its project's name, which a Needs you row shows under its title.
         public let projectName: String
-        /// Needing Lee, the newest first; else its one.
+        /// Needing Lee or of briefings, the newest first; else its one.
         public let lines: [Line]
+        /// How many of its session's briefings wait on Lee: beside the lines of a row in Needs you, each a line of a row of
+        /// them, none on any other.
+        public let briefings: Int
+        /// On a row of briefings, the line its session's turn would have of its own: where its window stands and since
+        /// when, as its turn's end, and what Claude left; nil while no window holds it, and on any other row.
+        public let turn: Line?
         /// The project and the session, under a Working or Your turn row's line; an away row's says no window holds it.
         public let second: String
         /// The instant its time counts from, its newest line's, which the views tick.
@@ -274,6 +305,8 @@ public struct Board: Versioned, Sendable, Equatable {
             name = try given.decode(String.self, forKey: .name)
             projectName = try given.decode(String.self, forKey: .projectName)
             lines = try given.decode([Line].self, forKey: .lines)
+            briefings = try given.decode(Int.self, forKey: .briefings)
+            turn = try given.decodeIfPresent(Line.self, forKey: .turn)
             second = try given.decode(String.self, forKey: .second)
             since = try given.decode(Date.self, forKey: .since)
             guard !lines.isEmpty else {
@@ -282,20 +315,20 @@ public struct Board: Versioned, Sendable, Equatable {
         }
 
         private enum CodingKeys: String, CodingKey {
-            case session, section, isAway, project, name, projectName, lines, second, since
+            case session, section, isAway, project, name, projectName, lines, briefings, turn, second, since
         }
     }
 
-    /// A session's row in Snoozed: its asks Lee snoozed, a line each, the soonest to wake first, then the oldest, or its
-    /// turn Lee snoozed, a row of its own; and when the soonest wakes, nil for a turn snoozed until it moves. Its
-    /// session, project and names as a Needs you row's.
+    /// A session's row in Snoozed: its asks Lee snoozed, or with none its briefings, a line each, and its turn, the
+    /// soonest to wake first, then the oldest; and when the soonest wakes, nil where every line is snoozed until it
+    /// moves. Its session, project and names as a Needs you row's.
     public struct SnoozedRow: Decodable, Sendable, Equatable, Identifiable {
-        /// One of its lines: its key, the one it has in Needs you, or in Your turn for a turn; what it is; the ask by
-        /// its id, nil for a turn; its words; the instant its time counts from; and when it wakes, nil for a turn
-        /// snoozed until it moves.
+        /// One of its lines: its key, the one it has in Needs you, or in Your turn for a turn; what it is; the ask or
+        /// the briefing by its id, nil for any other; its words; the instant its time counts from; and when it wakes,
+        /// nil for one snoozed until it moves.
         public struct Line: Decodable, Sendable, Equatable, Identifiable {
             public enum Kind: String, Decodable, Sendable, AddedValue {
-                case ask, yourTurn
+                case ask, briefing, yourTurn
 
                 /// A CLI from before a turn could be snoozed held asks alone in Snoozed.
                 public static var absent: Kind { .ask }
@@ -304,6 +337,7 @@ public struct Board: Versioned, Sendable, Equatable {
             public let key: String
             @Added public var kind: Kind
             public let ask: String?
+            public let briefing: String?
             public let first: Row.Words
             public let since: Date
             public let wakesAt: Date?
@@ -311,7 +345,7 @@ public struct Board: Versioned, Sendable, Equatable {
             public var id: String { key }
 
             private enum CodingKeys: String, CodingKey {
-                case key, kind = "is", ask, first, since, wakesAt
+                case key, kind = "is", ask, briefing, first, since, wakesAt
             }
         }
 
@@ -322,11 +356,14 @@ public struct Board: Versioned, Sendable, Equatable {
         public let projectName: String
         public let lines: [Line]
         public let second: String
-        /// When its soonest line wakes; nil for a turn snoozed until it moves.
+        /// When its soonest line wakes; nil where every line is snoozed until it moves.
         public let wakesAt: Date?
 
         /// Its session's turn, not its asks.
         public var isTurn: Bool { lines.allSatisfy { $0.kind == .yourTurn } }
+
+        /// Its session's briefings, its turn beside them or not.
+        public var isOfBriefings: Bool { lines.contains { $0.kind == .briefing } }
 
         /// A session's two rows in Snoozed, its asks' and its turn's, are each its own.
         public var id: String { isTurn ? "turn:\(session)" : session }
@@ -486,6 +523,12 @@ public struct Board: Versioned, Sendable, Equatable {
         asks[session] ?? []
     }
 
+    /// The session's open briefings, the newest opened first, as a row's lines of them are, one his Brief me is on its
+    /// way to among them; none for a session not on the board.
+    public func briefings(of session: String) -> [Briefing] {
+        briefings[session] ?? []
+    }
+
     /// Every open ask on the board waiting on Lee, by its session; nil from a line whose projects do not read, which
     /// says nothing of its asks.
     var waitingOnLee: Set<AskOf>? {
@@ -510,6 +553,13 @@ public struct Board: Versioned, Sendable, Equatable {
             ?? snoozed.first { $0.session == session }?.name
             ?? windows.first { $0.session == session }?.name
             ?? named[session]
+    }
+}
+
+extension KeyedDecodingContainer {
+    /// The values of a list that read, in its order; none from a list missing or in a shape that does not read.
+    fileprivate func readable<Value: Decodable>(_: Value.Type, forKey key: Key) -> [Value] {
+        (try? decodeIfPresent([Readable<Value>].self, forKey: key))?.compactMap(\.value) ?? []
     }
 }
 

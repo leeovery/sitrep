@@ -226,6 +226,14 @@ export const SECTIONS: Record<RowKind, Row['section']> = {
   working: 'working',
   onItsWork: 'working',
   yourTurn: 'yourTurn',
+  briefing: 'briefing',
+}
+
+/** What a line in Snoozed is keyed by, before its session. */
+const SNOOZED_KEYS: Record<SnoozedKind, string> = {
+  ask: 'ask',
+  briefing: 'briefing',
+  yourTurn: 'turn',
 }
 
 /** A made-up row beyond its session: Northwind's, named and saying as its session, here, unless told. */
@@ -254,10 +262,11 @@ export const boardRow = (
     first: made.first ?? { lead: session },
     since: since - at * MIN,
   })),
+  briefings: is === 'briefing' ? lines : 0,
   since,
 })
 
-/** A session's row in Snoozed, of lines of the kinds given, keyed as their lines in Needs you are, waking at `wakesAt`. */
+/** A session's row in Snoozed, of lines of the kinds given, keyed as their lines among the rows are, waking at `wakesAt`. */
 export const snoozedRow = (
   session: string,
   kinds: SnoozedKind[],
@@ -265,7 +274,7 @@ export const snoozedRow = (
 ): SnoozedRow => ({
   ...named(session, made),
   lines: kinds.map((is, at) => ({
-    key: `${is === 'ask' ? 'ask' : 'turn'}:${session}:${at}`,
+    key: `${SNOOZED_KEYS[is]}:${session}:${at}`,
     is,
     first: made.first ?? { lead: session },
     since: T0,
@@ -314,6 +323,7 @@ const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => (
       since: T0,
       doing: { is: 'away', line: { lead: session }, since: T0 },
       asks: [...asks],
+      briefingItems: [],
       parkedItems: [],
     },
   ],
@@ -329,7 +339,7 @@ const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => (
 
 /** A feed of these rows and Snoozed rows, in the order given, as core would give them, and each session's open asks on the board, by its id. */
 export const feedOfRows = (rows: Row[], snoozed: SnoozedRow[] = [], asks: Readonly<Record<string, readonly Ask[]>> = {}): Feed => ({
-  head: { needYou: 0, sessions: rows.length },
+  head: { needYou: 0, briefings: 0, sessions: rows.length },
   rows,
   snoozed,
   projects: Object.entries(asks).map(([session, held]) => projectHolding(session, held)),

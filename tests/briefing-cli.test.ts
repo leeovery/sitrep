@@ -55,6 +55,7 @@ const shown = (id: string, title: string, ref: string) => ({
   ref,
   state: 'waiting',
   at: T0,
+  openedAt: T0,
   reply: null,
   snoozedUntil: null,
   untilItMoves: false,

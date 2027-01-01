@@ -43,6 +43,7 @@ import {
   wakeWords,
   yesOf,
   type Ask,
+  type DrawnRow,
   type Feed,
   type PanelSection,
   type Row,
@@ -215,7 +216,7 @@ const statusOf = (line: RowLine, isPermission: boolean, now: number): StatusWord
 
 const isSnoozedRow = (row: Row | SnoozedRow): row is SnoozedRow => !('section' in row)
 
-const markOf = (row: Row | SnoozedRow): PanelRow['mark'] => {
+const markOf = (row: DrawnRow | SnoozedRow): PanelRow['mark'] => {
   if (isSnoozedRow(row)) {
     return row.lines.every(line => line.is === 'yourTurn') ? 'turn' : 'ask'
   }
@@ -304,7 +305,7 @@ const answerableOf = (row: Row | SnoozedRow, answerable: Answerable, sent: Reado
   return asks === undefined || asks.length === 0 ? {} : { answerable: asks.map(each => askOf(each, now)) }
 }
 
-const rowOf = (row: Row | SnoozedRow, { arrivals, sent = new Set() }: ViewState, answerable: Answerable, now: number): PanelRow => {
+const rowOf = (row: DrawnRow | SnoozedRow, { arrivals, sent = new Set() }: ViewState, answerable: Answerable, now: number): PanelRow => {
   const lines = row.lines.map(line => statusOf(line.first, line.is === 'permission', now))
 
   return {

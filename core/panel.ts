@@ -20,19 +20,29 @@
  * The asks the panel answers are a Needs you row's board asks, as the
  * app's `PanelBoard.answerable` takes them: each of its lines that is an
  * ask, as the feed's projects list it, while it waits on Lee.
+ *
+ * A row of briefings is in no section, Snoozed's among them, until the view
+ * draws one (`isDrawn`, `isDrawnAsleep`).
  */
 import type { Feed } from './feed'
 import { waitsOnLee } from './replies'
-import { needsYou, type Row, type SnoozedRow } from './rows'
+import { needsYou, type Row, type Section, type SnoozedRow } from './rows'
 import type { Ask } from './types'
+
+/** A row the view draws: any but one of briefings. */
+export type DrawnRow = Row & { section: Exclude<Section, 'briefing'> }
 
 export type PanelSection = {
   kind: 'needsYou' | 'working' | 'snoozed'
-  rows: (Row | SnoozedRow)[]
+  rows: (DrawnRow | SnoozedRow)[]
   counts: { value: number; need?: 'ask' | 'turn' }[]
 }
 
 type Count = PanelSection['counts'][number]
+
+const isDrawn = (row: Row): row is DrawnRow => row.section !== 'briefing'
+
+const isDrawnAsleep = (row: SnoozedRow) => row.lines.every(line => line.is !== 'briefing')
 
 /** A row, away where its session is in `notHere`. */
 const awayUnless =
@@ -49,7 +59,7 @@ const hereFirst = <T extends Row>(rows: readonly T[]) => [
 const linesIn = (rows: readonly (Row | SnoozedRow)[]) =>
   rows.reduce((count, row) => count + row.lines.length, 0)
 
-const needsYouOf = (rows: readonly Row[]): PanelSection => {
+const needsYouOf = (rows: readonly DrawnRow[]): PanelSection => {
   const asks = hereFirst(rows.filter(row => row.section === 'needsYou'))
   const stopped = hereFirst(rows.filter(row => row.section === 'yourTurn'))
   const counts: Count[] = [
@@ -66,9 +76,9 @@ const needsYouOf = (rows: readonly Row[]): PanelSection => {
 
 /** The board's sections at `feed`, the sessions in `notHere` drawn away. */
 export const panelSections = (feed: Feed, notHere: ReadonlySet<string>): PanelSection[] => {
-  const rows = feed.rows.map(awayUnless(notHere))
+  const rows = feed.rows.filter(isDrawn).map(awayUnless(notHere))
   const working = rows.filter(row => row.section === 'working')
-  const snoozed = feed.snoozed.map(awayUnless(notHere))
+  const snoozed = feed.snoozed.filter(isDrawnAsleep).map(awayUnless(notHere))
   const sections: PanelSection[] = [
     needsYouOf(rows),
     { kind: 'working', rows: working, counts: [{ value: working.length }] },
