@@ -13,7 +13,7 @@
 import type { ToolSpec } from 'claude-code'
 import {
   checkAsk,
-  checkBriefing,
+  checkBriefingIn,
   checkEdit,
   checkFinish,
   checkJoin,
@@ -131,15 +131,18 @@ const WHERE = text(
 )
 const REF = text('Where your own record of it is: a file, a section, a link.')
 const NEWS = text(
-  `One line in plain words naming the news, not explaining it: "Load test results landed", "The main branch can't build"; ${NO_CODES}`,
+  `One line in plain words naming what landed or was found, its detail kept for the chat: "Import timings landed" or "The main branch can't build", not "Import timings are in: linear, 1.26 s at 50,000 rows"; ${NO_CODES}`,
 )
 const REWORDED = text(
-  `One line in plain words: an ask's or a parked item's starts with the verb, a briefing's names its news; ${NO_CODES}`,
+  `One line in plain words: an ask's or a parked item's starts with the verb, a briefing's names what landed or was found, its detail kept for the chat; ${NO_CODES}`,
 )
 const DETAIL = text('Where its detail is written down: a file, a section, a link.')
+const REF_OF_ANY = text(
+  'Where your own record of it is or, for a briefing, where its detail is written down: a file, a section, a link.',
+)
 const ASKED = {
   type: 'boolean',
-  description: `True only when ${USER.name} asked for this finish: it then goes through with a briefing waiting.`,
+  description: `True only when ${USER.name} has asked for this finish since the briefing waiting was posted: it then goes through with that untold.`,
 }
 const WANTS_BACK = {
   type: 'string',
@@ -774,11 +777,11 @@ const TOOLS = [
   posting(
     spec(
       'brief',
-      `Post a briefing: news ${USER.name} asked for, such as what a long measurement showed, or would be surprised not to have been told, such as a broken main branch you came across. It is not for work going to plan (a merge, a passing test run, docs brought up to date), nor for your answer to what ${USER.name} has just asked. News that needs ${USER.name} to do or decide something, such as a fix ready to try, goes in an ask alone, never in both. Post it even when the chat has said the same, since you can't know ${USER.name} read it. Keep to one waiting a subject: for more on it, reword it with edit; for something new once it has gone, post a new one. Write the detail down first, and say where in ref: another Claude may be the one to give it. ${USER.opening} may ask for it from the board, which arrives as a message saying what to do and closes it; if ${USER.name} takes it up in the chat instead, resolve it yourself, and not before. One gone that you didn't close was seen or ignored: reopen it, or post the same news again, only at ${USER.possessive} word. Its title speaks to ${USER.name}, as an ask does: Claude is "Claude", never "I", "me", "my" or "mine".`,
+      `Post a briefing: news ${USER.name} asked for, such as what a long measurement showed, or would be surprised not to have been told, such as a broken main branch you came across. It is not for work going to plan (a merge, a passing test run, docs brought up to date), nor for an answer in conversation; but what work ${USER.name} set going showed is news, even in the same turn. News that needs ${USER.name} to do or decide something, such as a fix ready to try, goes in an ask alone, never in both. Post it even when the chat has said the same, since you can't know ${USER.name} read it. Keep to one waiting a subject: for more on it, reword it with edit; for something new once it has gone, post a new one. Write the detail down first, and say where in ref: another Claude may be the one to give it. ${USER.opening} may ask for it from the board, which arrives as a message saying what to do and closes it. Resolve it yourself only once ${USER.name} takes it up in the chat instead, an ask takes its news over, or it stops being true. One gone that you didn't close was seen or ignored: reopen it, or post the same news again, only at ${USER.possessive} word. Its title speaks to ${USER.name}, as an ask does: Claude is "Claude", never "I", "me", "my" or "mine".`,
       { title: NEWS, ref: DETAIL },
       ['title', 'ref'],
     ),
-    (session, input) => withId(spokenTo(checkBriefing(input)), session, random),
+    (session, input) => withId(spokenTo(checkBriefingIn(session, input)), session, random),
     ({ id }) => `Posted briefing ${id}.`,
   ),
   posting(
@@ -827,7 +830,7 @@ const TOOLS = [
         options: OPTIONS,
         recommended: textOrLines(`${LEANING} "" clears it.`),
         needs: text(`${NEEDS.description} "" clears it.`),
-        ref: REF,
+        ref: REF_OF_ANY,
         text: REWORDED,
         reason: REASON,
       },
@@ -839,7 +842,7 @@ const TOOLS = [
   posting(
     spec(
       'finish',
-      `Finish the attached session, when it is complete and nothing is left on it; what it parked stays its project's, and holds no finish back. It leaves the board's views, and its open asks and briefings stop counting, so a briefing waiting holds it back unless ${USER.name} asked for this finish.`,
+      `Finish the attached session, when it is complete and nothing is left on it; what it parked stays its project's, and holds no finish back. It leaves the board's views, and its open asks and briefings stop counting, so a briefing waiting holds it back unless ${USER.name} has asked for this finish since it was posted.`,
       { reason: REASON, asked: ASKED },
     ),
     (session, input) => checkFinish(session, 'claude', input),

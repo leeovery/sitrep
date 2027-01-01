@@ -303,7 +303,7 @@ test('an edit of a briefing closed is refused, saying how it closed; one a Brief
   const ways: [session: Session, how: string][] = [
     [briefed([[AT, markSeen('b1')]]), 'the user marked it seen already'],
     [briefed([[AT, drop('b1')]]), 'the user ignored it already'],
-    [briefed([BRIEF_ME, [AT, delivered('r1')]]), 'the user asked for it already'],
+    [briefed([BRIEF_ME, [AT, delivered('r1')]]), 'the user took it up already'],
     [briefed([[AT, resolve('b1')]]), 'Claude closed it already'],
   ]
 
@@ -483,7 +483,7 @@ test("Claude's finish is refused while a briefing is open, naming each, one a Br
   expect(checkFinish(session, 'claude', { reason: 'Shipped' })).toEqual({
     ok: false,
     error:
-      "The user has yet to take up “Load test results landed” and “Import dry run landed”. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if the user asked for this finish, give asked as true.",
+      "The user has yet to take up “Load test results landed” and “Import dry run landed”. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if the user has asked for this finish since what waits was posted, give asked as true.",
   })
   expect(checkFinish(session, 'claude', { reason: 'Shipped', asked: true })).toEqual({
     ok: true,

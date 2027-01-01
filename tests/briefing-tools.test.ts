@@ -19,7 +19,7 @@ const POSTED = /^Posted briefing ([0-9a-z]{4})\.$/
 
 /** What a finish is refused with while LANDED waits. */
 const HELD_BACK =
-  "The user has yet to take up “Load test results landed”. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if the user asked for this finish, give asked as true."
+  "The user has yet to take up “Load test results landed”. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if the user has asked for this finish since what waits was posted, give asked as true."
 
 /** Posts LANDED as Claude does: its id. */
 const briefed = async (w: World) => {
@@ -93,7 +93,7 @@ test('an edit of a briefing the user closed meanwhile is refused, writing nothin
   const ways: [close: (id: string) => Body[], how: string][] = [
     [id => [markSeen(id)], 'the user marked it seen already'],
     [id => [drop(id)], 'the user ignored it already'],
-    [id => [reply('r1', id, 'brief'), delivered('r1')], 'the user asked for it already'],
+    [id => [reply('r1', id, 'brief'), delivered('r1')], 'the user took it up already'],
   ]
   const write = w.writer(paths)
 
@@ -108,6 +108,48 @@ test('an edit of a briefing the user closed meanwhile is refused, writing nothin
     )
     expect(w.text(paths.log(W1)), 'nothing written').toBe(before)
   }
+})
+
+test("an edit refused leaves the user's close untold: the next prompt carries it, a new briefing posted in between or not", async ($, on) => {
+  const w = world($, on)
+  const { paths } = await w.begin()
+  const write = w.writer(paths)
+
+  for (const isPostedAnew of [false, true]) {
+    const id = await briefed(w)
+
+    await $.prompt.submit(PROMPT)
+    write(markSeen(id))
+    expect((await w.call('edit', { item: id, title: 'Both load tests landed' })).deny).toBeDefined()
+
+    if (isPostedAnew) {
+      await w.call('brief', { ...LANDED, title: 'Second load test landed' })
+    }
+
+    const told = (await $.prompt.submit(PROMPT)).context?.[0]
+
+    expect(told, `posted anew: ${isPostedAnew}`).toContain(
+      'Briefings the user has seen, the latest first:\n- Load test results landed',
+    )
+    expect(told).not.toContain(`- ${id}:`)
+  }
+})
+
+test('brief is refused once the session is finished, writing nothing; joined again, it posts', async ($, on) => {
+  const w = world($, on)
+  const { id, paths } = await w.begin()
+
+  await w.call('finish')
+
+  const before = w.text(paths.log(W1))
+
+  expect((await w.call('brief', LANDED)).deny).toBe(
+    'This session is finished, so a briefing on it would show nowhere: join it again, or start a session for the work.',
+  )
+  expect(w.text(paths.log(W1))).toBe(before)
+
+  await w.call('join', { session: id })
+  await briefed(w)
 })
 
 test("Claude's resolve of a briefing the user marked seen passes quietly, saying it was seen", async ($, on) => {
@@ -153,7 +195,7 @@ test('a briefing Claude posts is known to it: the next prompt takes no board for
 
 test('the guide says when to post a briefing and when not, in one bullet after the asks', () => {
   expect(startText([])).toContain(
-    `the user reads an open ask as "do this now".\n- Post a briefing for news the user asked for, such as what a long measurement showed, or would be surprised not to have been told, such as a broken main branch you came across, even if the chat has said it: you can't know the user read it. It is not for work going to plan (a merge, a passing test run, docs brought up to date), nor for your answer to what the user has just asked. News that needs the user to do or decide something goes in the ask alone. Keep to one waiting a subject, and resolve it only once the user takes it up in the chat.\n`,
+    `the user reads an open ask as "do this now".\n- Post a briefing for news the user asked for, such as what work the user set going showed, even in the same turn, or would be surprised not to have been told, such as a broken main branch you came across, whatever the chat has said: the user may not have read it. It is not for an answer in conversation, nor for work going to plan (a merge, a passing test run, docs brought up to date). News that needs the user to act or decide goes in the ask alone. Keep to one waiting a subject; resolve it only once the user takes it up in the chat, an ask takes it over or it stops being true.\n`,
   )
 })
 
@@ -164,7 +206,7 @@ test("the brief tool's description alone says what gets in, what stays out, and 
     properties: {
       title: {
         description:
-          'One line in plain words naming the news, not explaining it: "Load test results landed", "The main branch can\'t build"; no internal codes such as P- or D-numbers.',
+          'One line in plain words naming what landed or was found, its detail kept for the chat: "Import timings landed" or "The main branch can\'t build", not "Import timings are in: linear, 1.26 s at 50,000 rows"; no internal codes such as P- or D-numbers.',
       },
       ref: { description: 'Where its detail is written down: a file, a section, a link.' },
     },
@@ -173,12 +215,12 @@ test("the brief tool's description alone says what gets in, what stays out, and 
 
   for (const rule of [
     'news the user asked for, such as what a long measurement showed, or would be surprised not to have been told, such as a broken main branch you came across.',
-    'It is not for work going to plan (a merge, a passing test run, docs brought up to date), nor for your answer to what the user has just asked.',
+    'It is not for work going to plan (a merge, a passing test run, docs brought up to date), nor for an answer in conversation; but what work the user set going showed is news, even in the same turn.',
     'News that needs the user to do or decide something, such as a fix ready to try, goes in an ask alone, never in both.',
     "Post it even when the chat has said the same, since you can't know the user read it.",
     'Keep to one waiting a subject: for more on it, reword it with edit; for something new once it has gone, post a new one.',
     'Write the detail down first, and say where in ref',
-    'if the user takes it up in the chat instead, resolve it yourself, and not before.',
+    'Resolve it yourself only once the user takes it up in the chat instead, an ask takes its news over, or it stops being true.',
     "One gone that you didn't close was seen or ignored: reopen it, or post the same news again, only at the user's word.",
     'Claude is "Claude", never "I", "me", "my" or "mine".',
   ]) {
@@ -191,15 +233,26 @@ test("the other tools' descriptions say they take a briefing, and finish that on
     expect(specOf(name)?.description, name).toContain('an ask, a briefing or a parked item, by its id')
   }
 
+  expect(specOf('edit')?.inputSchema?.properties).toHaveProperty(
+    'ref.description',
+    'Where your own record of it is or, for a briefing, where its detail is written down: a file, a section, a link.',
+  )
+
   for (const field of ['title', 'text']) {
     expect(specOf('edit')?.inputSchema?.properties, field).toHaveProperty(
       `${field}.description`,
-      "One line in plain words: an ask's or a parked item's starts with the verb, a briefing's names its news; no internal codes such as P- or D-numbers.",
+      "One line in plain words: an ask's or a parked item's starts with the verb, a briefing's names what landed or was found, its detail kept for the chat; no internal codes such as P- or D-numbers.",
     )
   }
 
   expect(specOf('finish')?.description).toContain(
-    'a briefing waiting holds it back unless the user asked for this finish.',
+    'a briefing waiting holds it back unless the user has asked for this finish since it was posted.',
   )
-  expect(specOf('finish')?.inputSchema?.properties).toMatchObject({ asked: { type: 'boolean' } })
+  expect(specOf('finish')?.inputSchema?.properties).toMatchObject({
+    asked: {
+      type: 'boolean',
+      description:
+        'True only when the user has asked for this finish since the briefing waiting was posted: it then goes through with that untold.',
+    },
+  })
 })

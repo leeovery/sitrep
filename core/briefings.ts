@@ -61,12 +61,12 @@ export const finishHeldBack = (session: Session) => {
 
   return open.length === 0
     ? undefined
-    : `${USER.opening} has yet to take up ${quotedAnd(open)}. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if ${USER.name} asked for this finish, give asked as true.`
+    : `${USER.opening} has yet to take up ${quotedAnd(open)}. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if ${USER.name} has asked for this finish since what waits was posted, give asked as true.`
 }
 
 /** How a closed briefing closed, as Claude's edit of it is refused. */
 const CLOSED_TO_EDIT: Record<Exclude<BriefingState, 'waiting'>, string> = {
-  briefed: `${USER.name} asked for it already`,
+  briefed: `${USER.name} took it up already`,
   seen: `${USER.name} marked it seen already`,
   ignored: `${USER.name} ignored it already`,
   closed: 'Claude closed it already',
@@ -92,6 +92,17 @@ export const checkBriefing = (input: unknown): Checked<Omit<BriefingBody, 'id'>>
     ? refuse('A briefing needs a ref: where its detail is written down.')
     : ok({ type: 'briefing', title, ref })
 }
+
+/** A briefing as Claude posts one to the session: refused once that is finished, where it would show nowhere. */
+export const checkBriefingIn = (
+  session: Session,
+  input: unknown,
+): Checked<Omit<BriefingBody, 'id'>> =>
+  session.finished === undefined
+    ? checkBriefing(input)
+    : refuse(
+        'This session is finished, so a briefing on it would show nowhere: join it again, or start a session for the work.',
+      )
 
 /** What an answer of Lee's to a briefing writes: his Brief me, a reply; Seen it; or Ignore, the drop a parked item takes. */
 type BriefingAnswered = Omit<ReplyBody, 'id'> | SeenBody | DropBody
