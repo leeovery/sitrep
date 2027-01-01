@@ -32,6 +32,7 @@ import {
   type Voided,
 } from '../../core'
 import type { SitrepAdded, SitrepInFlight, SitrepQueued, SitrepQueuedReply } from '../../types'
+import { rowWords } from '../atonce'
 import { agoWords, C, counted, GLYPH, wrapped } from '../look'
 import { briefOf, filedAt, itemKey, sessionLabel } from '../places'
 import {
@@ -79,13 +80,17 @@ const SEND_NOW_LABEL = '↑ send now'
 
 /** Why a sent reply never went in: its item changed under it, took another answer of Lee's first, or Claude closed it, or Lee dropped it or marked it seen; or its session was finished. */
 const NOT_DELIVERED: Record<Voided, string> = {
-  changed: '· not delivered: it changed since',
-  answered: '· not delivered: already answered',
-  resolved: '· not delivered: Claude closed it',
-  dropped: '· not delivered: you dropped it',
-  seen: '· not delivered: you marked it seen',
-  finished: '· not delivered: the session was finished',
+  changed: 'it changed since',
+  answered: 'already answered',
+  resolved: 'Claude closed it',
+  dropped: 'you dropped it',
+  seen: 'you marked it seen',
+  finished: 'the session was finished',
 }
+
+/** Why a sent reply never went in (`NOT_DELIVERED`), in words of its own where it has them. */
+const notDelivered = (sent: Reply, voided: Voided) =>
+  `· not delivered: ${rowWords(sent, voided) ?? NOT_DELIVERED[voided]}`
 
 /**
  * What a sent reply Claude has that settled nothing says after when it went
@@ -579,7 +584,7 @@ const drawQueuedEntry = (d: Drawing, entry: Queued) => {
 /** Whether Claude has a sent reply, and since when; one that settled nothing says why. */
 const sentWords = (now: number, sent: Reply) => {
   if (sent.deliveredAt === undefined) {
-    return sent.voided === undefined ? '· on its way' : NOT_DELIVERED[sent.voided]
+    return sent.voided === undefined ? '· on its way' : notDelivered(sent, sent.voided)
   }
 
   const unsettled = sent.voided === undefined ? '' : UNSETTLED[sent.voided]

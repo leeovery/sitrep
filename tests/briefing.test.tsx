@@ -1,15 +1,15 @@
 /**
  * A briefing in a window: Lee's Brief me, sent from outside Claude Code,
  * goes in as his own message and closes it; one he marks seen tells Claude
- * so at its next turn, starting none; and until the pane draws briefings,
- * none shows there as an ask.
+ * so at its next turn, starting none. What the board does with one is
+ * briefing-pane's and briefing-answers'.
  */
 import { expect, test, tier } from './kit'
 import { parseEntries } from '../core'
 import { WATCH_MS } from '../hooks/window'
 import { MIN, W1 } from './data'
 import { briefing, delivered, drop, file, markSeen, reply } from './lines'
-import { DOCKED, PROMPT, world, type World } from './world'
+import { PROMPT, world, type World } from './world'
 
 tier('user')
 
@@ -79,18 +79,4 @@ test("Claude's resolve of a briefing Lee ignored passes quietly, saying it was i
     'b1 was ignored already by the user: nothing to resolve.',
   )
   expect(w.written, 'nothing written').not.toContain(paths.log(W1))
-})
-
-test('a briefing waiting draws nothing on the board, and nothing there counts it as an ask', async ($, on) => {
-  const w = world($, on)
-
-  await briefed(w)
-
-  expect(w.state.board?.briefings).toHaveLength(1)
-  expect(w.state.board?.asks).toEqual([])
-
-  const ui = await w.opened(DOCKED)
-
-  expect(await ui.find({ text: LANDED })).toBeUndefined()
-  expect(await ui.find({ key: `ask:${w.item('b1')}` })).toBeUndefined()
 })

@@ -20,6 +20,8 @@ import {
   target,
   type Checked,
   type Fields,
+  type RefusalWording,
+  type Why,
 } from './checked'
 import { isTime } from './entries'
 import { isSessionId, newItemId, type Random } from './ids'
@@ -1314,16 +1316,10 @@ export const checkSnooze = (
     : refuse(TIME_COME)
 }
 
-/** How a refusal of Lee's snooze of one ask is worded: to follow the pane's "Not snoozed: ", or as a sentence alone. */
-export type AskSnoozeWording = 'after' | 'alone'
-
-/** Why Lee's snooze or explain of one ask is refused, both ways: alone as the CLI says it, and the app's banner shows it; after the pane's "Not snoozed: ". */
-type AskWhy = Readonly<Record<AskSnoozeWording, string>>
-
-const ASK_GONE: AskWhy = { after: OFF_THE_BOARD, alone: 'That ask is no longer on the board.' }
+const ASK_GONE: Why = { after: OFF_THE_BOARD, alone: 'That ask is no longer on the board.' }
 
 /** What Lee's snooze or explain of one ask needs of it: open, and waiting on him as posted, neither his reply on its way to it nor his comment Claude's to act on. */
-const WAITING_RULES: readonly AskRule<AskWhy>[] = [
+const WAITING_RULES: readonly AskRule<Why>[] = [
   [
     isClosed,
     ask => ({ after: `it is ${ask.state} already.`, alone: `That ask is ${ask.state} already.` }),
@@ -1359,7 +1355,7 @@ export const checkSnoozeAsk = (
   id: string,
   until: number,
   now: number,
-  wording: AskSnoozeWording = 'after',
+  wording: RefusalWording = 'after',
 ): Checked<SnoozeBody> => {
   if (session.finished !== undefined) {
     return refuse(FINISHED)

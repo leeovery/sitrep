@@ -20,11 +20,13 @@ import {
   type Session,
   type SessionFiles,
 } from '../core'
-import { CLI, META, MIN, T0, W1, W2 } from './data'
+import { CLI, META, MIN, SENDER, T0, W1, W2 } from './data'
 import {
+  briefing,
   delivered,
   file,
   finish,
+  markSeen,
   park,
   reply,
   resolve,
@@ -422,6 +424,22 @@ test('a brief carries what the session has parked', () => {
 
   expect(briefed.parkedItems.map(each => each.id)).toEqual(['p1'])
   expect(briefed.parked).toBe(1)
+})
+
+test('a brief carries the briefings still open, one a Brief me is on its way to among them, and none closed', () => {
+  const session = sessionOf('sr-aaaaaa', 'northwind', {
+    logs: {
+      [W1]: file(
+        [T0, briefing('b1', 'Load tests landed')],
+        [T0 + MIN, briefing('b2', 'The export is fixed')],
+        [T0 + 2 * MIN, briefing('b3', 'The badge is drawn')],
+        [T0 + 3 * MIN, markSeen('b1')],
+      ),
+    },
+    inbox: { [SENDER]: file([T0 + 3 * MIN, reply('r1', 'b2', 'brief')]) },
+  })
+
+  expect(brief(session).briefingItems.map(each => each.id)).toEqual(['b2', 'b3'])
 })
 
 test('a brief carries the asks still open, a replied one among them, and none closed', () => {

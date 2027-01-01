@@ -1,12 +1,11 @@
 /**
  * A project's view: its sessions, this one first, each with what it is
  * doing and what waits on Lee there, and under them its old sessions,
- * folded away until Lee opens them; every session's asks, answered from
- * here; and what its sessions put off, and what was taken off that. Each
- * ask and parked item names its session. A session, old or not, opens its
- * own view.
+ * folded away until Lee opens them; every session's asks, and its
+ * briefings, answered from here; and what its sessions put off, and what was
+ * taken off that. Each ask, briefing and parked item names its session. A
+ * session, old or not, opens its own view.
  */
-import type { RenderElement } from 'claude-code'
 import {
   ago,
   isLiveSession,
@@ -17,9 +16,22 @@ import {
 } from '../../core'
 import { oldList, projectScope } from '../lists'
 import { C, clip, GLYPH } from '../look'
-import { askedIn, hereFirst, parkedIn, projectAt, takenOffIn } from '../places'
+import { askedIn, briefedIn, hereFirst, parkedIn, projectAt, takenOffIn } from '../places'
 import { drawAsks } from './ask'
-import { context, heading, NONE_OPEN, spaced, waitingWords, type Block, type Drawing } from './kit'
+import { drawBriefings } from './briefing'
+import {
+  drawRight,
+  heading,
+  HOME_CELLS,
+  NONE_OPEN,
+  rightCells,
+  spaced,
+  waitingContext,
+  waitingRight,
+  type Block,
+  type Drawing,
+  type Right,
+} from './kit'
 import { drawParked } from './parked'
 import { drawPast } from './past'
 
@@ -33,7 +45,14 @@ const doingOf = ({ now, next, summary }: SessionSummary) => {
 }
 
 /** How a session's row is drawn: its block's key, whether it is closed, and what goes on its right. */
-type SessionRow = { key: string; isClosed: boolean; right: RenderElement | undefined }
+type SessionRow = { key: string; isClosed: boolean; right: Right }
+
+/** The fewest cells a session's name leaves for what follows it on its row: the home mark, and an old session's `finished 1d`. */
+const ROW_LEAST = 14
+
+/** A session's name, cut short to leave the home mark and the row's right their cells. */
+const nameOf = (d: Drawing, { name }: SessionSummary, right: Right) =>
+  clip(name, d.width - Math.max(ROW_LEAST, rightCells(right) + HOME_CELLS))
 
 /** A session's row, as a block of its own: its name, the press that opens its view, dim once closed; what goes on its right; and what it is doing under it, faint once closed. */
 const drawSession = (
@@ -55,12 +74,12 @@ const drawSession = (
               key={`go:${session.id}`}
               plain
               dimColor={isClosed}
-              label={clip(session.name, d.width - 14)}
+              label={nameOf(d, session, right)}
               onPress={() => d.act.go({ level: 'session', project, session: session.id })}
             />
             {isHere && <Text color={C.now}>{GLYPH.home}</Text>}
           </Box>
-          {right}
+          {drawRight(d, right)}
         </Box>
         <Box flexDirection="row" gap={1}>
           <Text color={C.faint}>{GLYPH.last}</Text>
@@ -76,25 +95,18 @@ const drawSession = (
 }
 
 /**
- * What goes on a current session's right: how many asks wait on Lee there,
- * after `finished ·` where it is finished, though the window holding it
- * keeps it among the current; else, closed, why.
+ * What goes on a current session's right: how many asks and briefings wait
+ * on Lee there, after `finished ·` where it is finished, though the window
+ * holding it keeps it among the current; else, closed, why.
  */
-const rightOf = (d: Drawing, session: SessionSummary) => {
-  const { Box, Text } = d.els
-  const waiting =
-    session.waiting > 0 ? <Text color={C.ask}>{session.waiting} waiting</Text> : undefined
+const rightOf = (session: SessionSummary): Right => {
+  const waiting = waitingRight(session)
 
   if (session.isFinished) {
-    return (
-      <Box flexDirection="row" gap={1}>
-        <Text color={C.faint}>{waiting === undefined ? 'finished' : 'finished ·'}</Text>
-        {waiting}
-      </Box>
-    )
+    return [{ text: waiting.length === 0 ? 'finished' : 'finished ·', color: C.faint }, ...waiting]
   }
 
-  return waiting ?? (session.isOpen ? undefined : <Text color={C.faint}>closed</Text>)
+  return waiting.length > 0 || session.isOpen ? waiting : [{ text: 'closed', color: C.faint }]
 }
 
 /** A current session's row: dim once it is not live (`isLiveSession`), and what goes on its right. */
@@ -102,7 +114,7 @@ const drawCurrent = (d: Drawing, project: ProjectKey, session: SessionSummary) =
   drawSession(d, project, session, {
     key: `sess:${session.id}`,
     isClosed: !isLiveSession(session),
-    right: rightOf(d, session),
+    right: rightOf(session),
   })
 
 /** When an old session ended, as its row's right says it: `finished 1d`, else `idle 8d`, since it last changed. */
@@ -110,15 +122,12 @@ const endedWords = (now: number, { isFinished, endedAt }: EndedSession) =>
   `${isFinished ? 'finished' : 'idle'} ${ago(now, endedAt)}`
 
 /** An old session's row, closed whatever window still holds it, as it no longer shows among the current: when it ended on its right. */
-const drawOld = (d: Drawing, project: ProjectKey, session: EndedSession) => {
-  const { Text } = d.els
-
-  return drawSession(d, project, session, {
+const drawOld = (d: Drawing, project: ProjectKey, session: EndedSession) =>
+  drawSession(d, project, session, {
     key: `ended:${session.id}`,
     isClosed: true,
-    right: <Text color={C.grey}>{endedWords(d.scene.now, session)}</Text>,
+    right: [{ text: endedWords(d.scene.now, session), color: C.grey }],
   })
-}
 
 /** A project's old sessions: their press, and those it shows once opened; nothing while they are not carried yet, so no count shows short. */
 const drawOldSessions = (d: Drawing, key: ProjectKey, old: Listing<EndedSession> | undefined) =>
@@ -161,16 +170,18 @@ export const drawProjectView = (d: Drawing, key: ProjectKey): Block[] => {
     [
       {
         key: 'context',
-        element: context(d, summary.name, { parts: [waitingWords(summary.waiting)] }),
+        element: waitingContext(d, summary.name, summary),
       },
     ],
     drawSessions(d, key, hereFirst(d.scene, summary.sessions), summary.open, old),
     drawAsks(d, askedIn(d.scene, key), {
       waiting: summary.waiting,
+      briefings: summary.briefings,
       snoozed: summary.snoozed,
       isHome: key === d.scene.here,
       isNamed: true,
     }),
+    drawBriefings(d, briefedIn(d.scene, key), true),
     drawParked(d, key, { parked: parkedIn(d.scene, key), taken: takenOffIn(d.scene, key) }),
   )
 }

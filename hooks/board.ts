@@ -100,9 +100,12 @@ export const keptOthers = (others: SitrepOther[]) =>
 /** A session in brief, its briefings counted. */
 type Counted<T extends SitrepSummary> = T & Required<Pick<SitrepSummary, 'briefings' | 'unbriefed'>>
 
-/** A project as every reader of it sees it: its sessions, old ones among them, their briefings counted. */
+/** A current session of a project's in brief, its briefings counted and listed. */
+type KeptBrief = Counted<SitrepBrief> & Required<Pick<SitrepBrief, 'briefingItems'>>
+
+/** A project as every reader of it sees it: its sessions, old ones among them, their briefings counted, and its current ones' listed. */
 export type KeptProject = Omit<SitrepProject, 'sessions' | 'old'> & {
-  sessions: Counted<SitrepBrief>[]
+  sessions: KeptBrief[]
   old?: SitrepListing<Counted<SitrepEndedSession>>
 }
 
@@ -116,9 +119,12 @@ const counted = <T extends SitrepSummary>(session: T): Counted<T> => ({
   unbriefed: session.unbriefed ?? 0,
 })
 
-/** Whether a project is held in this build's shapes: no ask of an older load's, and every session's briefings counted. */
+const isKeptBrief = (session: SitrepBrief): session is KeptBrief =>
+  isCounted(session) && session.briefingItems !== undefined && !session.asks.some(isOlder)
+
+/** Whether a project is held in this build's shapes: no ask of an older load's, and every session's briefings counted, and its current ones' listed. */
 const isKept = (project: SitrepProject): project is KeptProject =>
-  project.sessions.every(session => isCounted(session) && !session.asks.some(isOlder)) &&
+  project.sessions.every(isKeptBrief) &&
   (project.old?.entries ?? []).every(isCounted)
 
 const keptProject = ({ old, ...project }: SitrepProject): KeptProject => ({
@@ -126,11 +132,12 @@ const keptProject = ({ old, ...project }: SitrepProject): KeptProject => ({
   sessions: project.sessions.map(session => ({
     ...counted(session),
     asks: session.asks.map(keptAsk),
+    briefingItems: session.briefingItems ?? [],
   })),
   ...(old === undefined ? {} : { old: { ...old, entries: old.entries.map(counted) } }),
 })
 
-/** The projects as last read, as `$.state` holds them, in this build's shapes: their sessions' asks, and their counts of briefings. */
+/** The projects as last read, as `$.state` holds them, in this build's shapes: their sessions' asks, their counts of briefings, and their briefings. */
 export const keptProjects = (projects: SitrepProject[]): KeptProject[] =>
   projects.every(isKept) ? projects : projects.map(keptProject)
 

@@ -158,7 +158,7 @@ export const ELSEWHERE =
 export const CANNOT_RIDE: Record<LeftOut, string> = {
   changed: 'Not sent: it has changed since.',
   answered: 'Not sent: already answered.',
-  explaining: 'Not sent: an explain is on its way.',
+  onItsWay: 'Not sent: one is on its way already.',
   resolved: 'Not sent: Claude closed it.',
   dropped: 'Not sent: you dropped it.',
   seen: 'Not sent: you marked it seen.',
@@ -591,12 +591,14 @@ const letIn = async (
   const reply = replyOf(answering, queue, words)
   const read = await readForSend(host, session, [reply])
   const { folded } = read
-  const [why] = leftOut(session.id, read, [reply])
+  const [left] = leftOut(session.id, read, [reply])
   const message =
-    why === undefined ? boardMessage(session, [reply], each => folded.get(each.session)) : undefined
+    left === undefined
+      ? boardMessage(session, [reply], each => folded.get(each.session))
+      : undefined
 
   if (message === undefined) {
-    return kept(host, why ?? 'changed')
+    return kept(host, left?.why ?? 'changed')
   }
 
   await forget(host)

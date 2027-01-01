@@ -9,17 +9,34 @@ import {
   type ProjectSummary,
   type SessionSummary,
 } from '../../core'
-import { C, counted, GLYPH } from '../look'
+import { C, clip, counted, GLYPH } from '../look'
 import { everyProject, hereFirst, projectPlace } from '../places'
-import { context, heading, NONE_OPEN, spaced, waitingWords, type Block, type Drawing } from './kit'
+import {
+  drawRight,
+  heading,
+  HOME_CELLS,
+  NONE_OPEN,
+  rightCells,
+  spaced,
+  waitingContext,
+  waitingRight,
+  type Block,
+  type Drawing,
+} from './kit'
 
 type Summary = ProjectSummary<ProjectKey>
 
 const total = (projects: readonly Summary[], count: (project: Summary) => number) =>
   projects.reduce((sum, project) => sum + count(project), 0)
 
+/** The cells a session's row gives up to the tree it hangs in, its glyph and the one after. */
+const TREE_CELLS = 2
+
 const drawSession = (d: Drawing, project: ProjectKey, session: SessionSummary) => {
   const { Box, Text, Button } = d.els
+  const isHere = session.id === d.scene.session.id
+  const right = waitingRight(session)
+  const room = d.width - TREE_CELLS - rightCells(right) - (isHere ? HOME_CELLS : 0)
 
   return (
     <Box key={`allsess:${session.id}`} flexDirection="row" gap={1}>
@@ -27,12 +44,12 @@ const drawSession = (d: Drawing, project: ProjectKey, session: SessionSummary) =
         <Button
           key={`go:${session.id}`}
           plain
-          label={session.name}
+          label={clip(session.name, room)}
           onPress={() => d.act.go({ level: 'session', project, session: session.id })}
         />
-        {session.id === d.scene.session.id && <Text color={C.now}>{GLYPH.home}</Text>}
+        {isHere && <Text color={C.now}>{GLYPH.home}</Text>}
       </Box>
-      {session.waiting > 0 && <Text color={C.ask}>{session.waiting} waiting</Text>}
+      {drawRight(d, right)}
     </Box>
   )
 }
@@ -68,6 +85,7 @@ const branchesOf = (d: Drawing, project: Summary) => {
 const drawProject = (d: Drawing, project: Summary) => {
   const { Box, Text, Button } = d.els
   const branches = branchesOf(d, project)
+  const right = waitingRight(project)
 
   return (
     <Box key={`allproj:${project.key}`} flexDirection="column">
@@ -76,11 +94,11 @@ const drawProject = (d: Drawing, project: Summary) => {
           <Button
             key={`proj:${project.key}`}
             plain
-            label={project.name}
+            label={clip(project.name, d.width - rightCells(right))}
             onPress={() => d.act.go(projectPlace(project.key))}
           />
         </Box>
-        {project.waiting > 0 && <Text color={C.ask}>{project.waiting} waiting</Text>}
+        {drawRight(d, right)}
       </Box>
       {branches.map((branch, i) => (
         <Box key={`alltree:${project.key}:${i}`} flexDirection="row" gap={1}>
@@ -136,10 +154,13 @@ const drawFolded = (d: Drawing, folded: readonly Summary[]): Block[] => {
 /** The view's sections, a blank row between each and the next. */
 export const drawAllView = (d: Drawing): Block[] => {
   const { projects, folded } = everyProject(d.scene)
-  const waiting = waitingWords(total(projects, project => project.waiting))
+  const waits = {
+    waiting: total(projects, project => project.waiting),
+    briefings: total(projects, project => project.briefings),
+  }
 
   return spaced(
-    [{ key: 'context', element: context(d, 'All projects', { parts: [waiting] }) }],
+    [{ key: 'context', element: waitingContext(d, 'All projects', waits) }],
     drawProjects(d, projects),
     drawFolded(d, folded),
   )

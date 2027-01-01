@@ -7,12 +7,14 @@
  * press itself, from the `ui.press` hook: an open made once the press has
  * settled counts as unasked.
  */
+import { waitingBriefings, type Session } from '../core'
 import type { SitrepPane, SitrepPlacement } from '../types'
 import { endAnswering } from './answering'
 import { lookAround } from './around'
 import { fromTheTop } from './clip'
 import type { Host } from './host'
 import { EVERY_PROJECT } from './places'
+import { heldSession } from './scene'
 
 /** The pane's id, as `$.ui.open` and its `ui.render` name it. */
 export const PANE = 'sitrep'
@@ -27,6 +29,7 @@ const ROWS = 24
 export const BAND = {
   asks: 'band:asks',
   elsewhere: 'band:elsewhere',
+  briefings: 'band:briefings',
   board: 'band:board',
   cancelAnswer: 'band:cancel-answer',
 } as const
@@ -36,10 +39,13 @@ export const BAND_KEYS = Object.values(BAND)
 /** Where the board opens: where it looks, and the item opened under its line. */
 export type Focus = Partial<Pick<SitrepPane, 'place' | 'selected'>>
 
-/** Where each of the band's counts opens the board: this session, or every project. */
-const COUNTED: Readonly<Record<string, Focus>> = {
-  [BAND.asks]: { place: null },
-  [BAND.elsewhere]: { place: EVERY_PROJECT },
+/** Where each of the band's counts opens the board, by the session held: this session, or every project; the briefings', this session where one of them waits in it. */
+const COUNTED: Readonly<Record<string, (held: Session | undefined) => Focus>> = {
+  [BAND.asks]: () => ({ place: null }),
+  [BAND.elsewhere]: () => ({ place: EVERY_PROJECT }),
+  [BAND.briefings]: held => ({
+    place: held !== undefined && waitingBriefings(held).length > 0 ? null : EVERY_PROJECT,
+  }),
 }
 
 /** Where the board opens once it has been closed: home, nothing opened, every list of the board's past as it starts, and Ready to send's row for several held sends on the first. */
@@ -112,9 +118,11 @@ export const pressBand = async (host: Host, element: string) => {
   }
 
   const held = await host.state.attachment.read()
-  const focus = Object.hasOwn(COUNTED, element) ? COUNTED[element] : undefined
+  const focusOf = Object.hasOwn(COUNTED, element) ? COUNTED[element] : undefined
 
-  return held === null || focus === undefined ? toggleBoard(host) : openOnCount(host, focus)
+  return held === null || focusOf === undefined
+    ? toggleBoard(host)
+    : openOnCount(host, focusOf(await heldSession(host)))
 }
 
 /** Where the board was last seated on a surface, as the board drawn there said; unsaid there, or on a pane an older load saved, none. */

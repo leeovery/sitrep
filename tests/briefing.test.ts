@@ -13,6 +13,7 @@ import {
   checkEdit,
   checkFinish,
   checkParkedIn,
+  checkPutAway,
   checkResolve,
   closedByLee,
   parseEntries,
@@ -482,6 +483,61 @@ test('Lee brings back a briefing he marked seen or ignored, by a reopen in his o
   })
 
   expect(only(back).state).toBe('waiting')
+})
+
+test('the board puts a briefing away as seen or ignored by the line the CLI writes, refused as the CLI refuses it, in words that follow the press', () => {
+  const put = (session: Session, id = 'b1') =>
+    (['seen', 'ignore'] as const).map(as => {
+      const checked = checkPutAway(session, id, as)
+
+      return checked.ok ? checked.value : checked.error
+    })
+  const twice = (why: string) => [why, why]
+
+  expect(put(briefed())).toEqual([
+    { type: 'seen', item: 'b1' },
+    { type: 'drop', item: 'b1' },
+  ])
+  expect(put(briefed([], [BRIEF_ME]))).toEqual(
+    twice('your Brief me for it is on its way to Claude.'),
+  )
+  expect(put(briefed([BRIEF_ME, [AT, delivered('r1')]]))).toEqual(
+    twice('Claude has your Brief me for it already.'),
+  )
+  expect(put(briefed([[AT, markSeen('b1')]]))).toEqual(twice('you marked it seen already.'))
+  expect(put(briefed([[AT, drop('b1')]]))).toEqual(twice('you ignored it already.'))
+  expect(put(briefed([[AT, resolve('b1')]]))).toEqual(twice('Claude closed it already.'))
+  expect(put(briefed([[AT, finish('claude')]]))).toEqual(twice('its session is finished.'))
+  expect(put(briefed([[AT, park('p1', 'A dark theme')]]), 'p1')).toEqual(
+    twice('it is no longer on the board.'),
+  )
+})
+
+test("his Seen it and Ignore are refused for what any front end's are: a notch's words alone are the CLI's, and a Brief me's", () => {
+  const sessions = [
+    briefed([], [BRIEF_ME]),
+    briefed([BRIEF_ME, [AT, delivered('r1')]]),
+    briefed([[AT, markSeen('b1')]]),
+    briefed([[AT, drop('b1')]]),
+    briefed([[AT, resolve('b1')]]),
+    briefed([[AT, finish('claude')]]),
+  ]
+  const why = (checked: { ok: true } | { ok: false; error: string }) =>
+    checked.ok ? undefined : checked.error
+
+  for (const session of sessions) {
+    const alone = why(checkPutAway(session, 'b1', 'seen', 'alone'))
+
+    expect(alone).toMatch(/^[A-Z].*\.$/)
+    expect(why(checkPutAway(session, 'b1', 'ignore', 'alone'))).toBe(alone)
+    for (const answer of ['brief', 'seen', 'ignore']) {
+      expect(why(checkBriefingAnswer(session, { ask: 'b1', [answer]: true }))).toBe(alone)
+    }
+  }
+
+  expect(why(checkPutAway(briefed(), 'b9', 'seen', 'alone'))).toBe(
+    'That briefing is no longer on the board.',
+  )
 })
 
 test('no other item is his to bring back: a briefing waiting, briefed or closed by Claude, an ask, a parked item, one not there, or any in a finished session', () => {

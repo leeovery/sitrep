@@ -15,7 +15,6 @@ import {
   closedBriefings,
   isSameName,
   listedProjects,
-  openBriefings,
   pickFirst,
   projectAround,
   replyState,
@@ -235,14 +234,14 @@ const statusJson = (line: StatusLine) => ({
 
 /** A session's board, as `board --json` prints it and `watch` carries it: the session in brief, as `list` gives it, with its open asks and briefings, what it parked, its latest status changes, the newest first, and its resolved asks, then its closed briefings, each the newest closed first. */
 export const boardFields = (project: string, session: Session) => {
-  const { parkedItems, asks, ...summary } = brief(session)
+  const { parkedItems, asks, briefingItems, ...summary } = brief(session)
 
   return {
     v: OUTPUT.board,
     project: { key: project, name: session.project },
     session: countedJson(summary),
     asks: asks.map(ask => askJson(summary, ask)),
-    briefings: openBriefings(session).map(briefing => briefingJson(summary, briefing)),
+    briefings: briefingItems.map(briefing => briefingJson(summary, briefing)),
     parked: parkedItems.map(parkedJson),
     history: session.history.slice(0, HISTORY_LINES).map(statusJson),
     resolved: resolvedAsks(session).map(ask => resolvedJson(summary, ask)),

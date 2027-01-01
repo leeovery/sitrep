@@ -20,10 +20,9 @@ import { itemKey, type ParkedAt, type TakenAt } from '../places'
 import { queuedOn } from '../queue'
 import {
   ANSWERING,
-  drawOnItsWay,
   drawQuestion,
-  drawQueued,
   drawRow,
+  drawStandingReply,
   heading,
   HOTKEY,
   isBeingAnswered,
@@ -41,18 +40,6 @@ const MARK = { glyph: GLYPH.parked, color: C.parked }
 const hasPickUp = (d: Drawing, { at, parked }: ParkedAt) =>
   queuedOn(d.scene.queue, at.session, parked.id) !== undefined ||
   replyOnItsWay(parked) !== undefined
-
-/** Lee's pick-up of a parked item, as the branch it hangs on: waiting to be sent, or on its way. */
-const drawPickUp = (d: Drawing, { at, parked }: ParkedAt) => {
-  const queued = queuedOn(d.scene.queue, at.session, parked.id)
-  const sent = replyOnItsWay(parked)
-
-  if (queued !== undefined) {
-    return drawQueued(d, parked, queued)
-  }
-
-  return sent === undefined ? undefined : drawOnItsWay(d, parked, sent)
-}
 
 /** A parked item's address, since a project's view lists every session's. */
 const keyOf = ({ at, parked }: ParkedAt) => itemKey(at.session, parked.id)
@@ -158,7 +145,7 @@ const drawItem = (d: Drawing, entry: ParkedAt, own: string | undefined) => {
   const { selected } = d.scene.pane
   const isDropping = selected === dropKey(key)
   const isOpen = selected === key || isDropping
-  const pickUp = drawPickUp(d, entry)
+  const pickUp = drawStandingReply(d, at, parked)
   const isAnswering = isBeingAnswered(d, at)
   const hasButtons = isOpen && pickUp === undefined && !isAnswering
 

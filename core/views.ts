@@ -61,12 +61,14 @@ export type SessionSummary = {
   updatedAt: number
 }
 
-/** A session as views beyond its own draw it: in brief, with its open asks and what it parked. */
+/** A session as views beyond its own draw it: in brief, with its open asks and briefings, and what it parked. */
 export type SessionBrief = SessionSummary & {
   /** Oldest first. */
   parkedItems: Parked[]
   /** The asks still open, oldest first. */
   asks: Ask[]
+  /** The briefings still open, oldest first. */
+  briefingItems: Briefing[]
 }
 
 /** A project in brief, by its key: a project's key as a front end gives it, the mod's the key of a project sessions are filed under. */
@@ -174,6 +176,7 @@ export const brief = (session: Session): SessionBrief => ({
   ...summarise(session),
   parkedItems: session.parked,
   asks: openAsks(session),
+  briefingItems: openBriefings(session),
 })
 
 /**

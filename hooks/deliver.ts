@@ -57,7 +57,6 @@ import {
   boardMessage,
   deliveredMark,
   isAdded,
-  isExplain,
   isObject,
   isToItem,
   messageText,
@@ -79,6 +78,7 @@ import type {
 } from '../types'
 import { betweenTools, betweenTurns, settling } from './activity'
 import { filedNow, lookAround, readAt } from './around'
+import { isAtOnce, refusedWords, type AtOnce } from './atonce'
 import { folderAmong, folderHolding, folderKeys } from './folders'
 import { logFailure, rootFor, type Host } from './host'
 import { writeHeld, writeInto, type Into } from './into'
@@ -433,8 +433,8 @@ const lessFrom = (flights: SitrepInFlight[], at: number) =>
  * and every send held behind it in the same update, one toast saying so:
  * none goes in ahead of the replies it would have followed, and none is
  * spent on a refusal sure to come again. Their replies are left as they
- * were, in the order Lee made them, but the explains, which leave Ready to
- * send (`dropExplains`).
+ * were, in the order Lee made them, but those that go at once, which leave
+ * Ready to send (`dropAtOnce`).
  */
 const release = async (host: Host, delivery: SitrepInFlight, why: string) => {
   let gone: SitrepInFlight[] = []
@@ -451,38 +451,38 @@ const release = async (host: Host, delivery: SitrepInFlight, why: string) => {
   if (gone.length > 0) {
     stopAwaiting()
     sayNotTaken(host, delivery, why, gone)
-    await dropExplains(host, gone, why)
+    await dropAtOnce(host, gone, why)
     await putBack(host, delivery)
     await endedUnwritten(host)
   }
 }
 
 /**
- * Takes the explains sends let go carried out of Ready to send, a toast
- * saying why: a press of explain never leaves one waiting there (DESIGN.md,
- * "Explaining an ask").
+ * Takes the replies sends let go carried that go at once (`isAtOnce`) out of
+ * Ready to send, a toast for each kind saying why: their press never leaves
+ * one waiting there.
  */
-const dropExplains = async (host: Host, gone: readonly SitrepInFlight[], why: string) => {
-  let isDropped = false
+const dropAtOnce = async (host: Host, gone: readonly SitrepInFlight[], why: string) => {
+  let dropped: AtOnce[] = []
 
   await host.state.queue.update(queue => {
-    const left = queue.filter(
-      each => !isExplain(each) || !gone.some(flight => isCarriedBy(flight, each)),
-    )
+    const leaving = queue
+      .filter(isAtOnce)
+      .filter(each => gone.some(flight => isCarriedBy(flight, each)))
 
-    isDropped = left.length < queue.length
+    dropped = leaving.map(each => each.verdict)
 
-    return left
+    return leaving.length === 0 ? queue : queue.filter(each => !leaving.some(left => left === each))
   })
 
-  if (isDropped) {
-    host.ui.toast(`Not explained: ${why}.`)
+  for (const verdict of new Set(dropped)) {
+    host.ui.toast(`${refusedWords(verdict)}: ${why}.`)
   }
 }
 
-/** Whether sends let go leave Lee replies in Ready to send: any of theirs but an explain (`dropExplains`). */
+/** Whether sends let go leave Lee replies in Ready to send: any of theirs but those that go at once (`dropAtOnce`). */
 const leavesReplies = (gone: readonly SitrepInFlight[]) =>
-  gone.some(flight => flight.source === 'send' && flight.replies.some(reply => !isExplain(reply)))
+  gone.some(flight => flight.source === 'send' && flight.replies.some(reply => !isAtOnce(reply)))
 
 /**
  * Ready to send as it was before an answer went in with Lee's prompt, once
@@ -508,8 +508,8 @@ const putBack = async (host: Host, delivery: SitrepInFlight) => {
  * way for each source: an answer that went with Lee's prompt has to be
  * written again, its image with it, and what was let go behind it says so
  * as its source does, sends' replies still on the board and the inbox's
- * tried again. Sends that carried only explains say nothing here: those
- * leave the board (`dropExplains`).
+ * tried again. Sends that carried only what goes at once say nothing here:
+ * those leave the board (`dropAtOnce`).
  */
 const sayNotTaken = (
   host: Host,
