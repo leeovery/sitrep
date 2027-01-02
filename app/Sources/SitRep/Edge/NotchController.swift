@@ -29,7 +29,7 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
     var onAnswer: (Answering) -> Void = { _ in }
     var onUndo: () -> Void = {}
     /// The asks panel's Explain: the ask it shows, to explain, as it jumps to its session.
-    var onExplain: (AskOf) -> Void = { _ in }
+    var onExplain: (ItemOf) -> Void = { _ in }
     /// The asks panel's Brief me: the answer to send at once as it jumps to its session, and what to tell once the jump
     /// answers.
     var onBriefMe: (Answering, @escaping (JumpAnswer) -> Void) -> Void = { _, _ in }

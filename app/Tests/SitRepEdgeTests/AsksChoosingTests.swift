@@ -16,7 +16,7 @@ struct AsksChoosingTests {
         id: "k1", title: "Choose which reports the nightly export writes", wants: .multi,
         answers: AsksBoard.reports.options, since: 0
     )
-    private static let k1 = AskOf(session: session, ask: "k1")
+    private static let k1 = ItemOf(session: session, item: "k1")
 
     private static func ticking(_ rows: Int...) -> AsksChoosing {
         rows.reduce(into: AsksChoosing()) { $0.tick($1, of: reports, of: session) }

@@ -186,7 +186,7 @@ public struct Sending: Equatable, Sendable {
 
     /// The answer held, where it is one to this ask or this briefing; none for a Brief me, which goes at once.
     init?(_ held: HeldAnswer, to item: PanelItem, of session: String) {
-        guard held.answering.ask == item.id, held.answering.session == session else {
+        guard held.answering.item == item.id, held.answering.session == session else {
             return nil
         }
 

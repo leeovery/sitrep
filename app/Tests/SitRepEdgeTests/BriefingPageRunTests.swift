@@ -109,8 +109,8 @@ struct BriefingPageRunTests {
         Answering(answer, briefing: briefing, of: session)
     }
 
-    private static func gone(_ ids: String..., of session: String = Briefings.helpDesk) -> Set<AskOf> {
-        Set(ids.map { AskOf(session: session, ask: $0) })
+    private static func gone(_ ids: String..., of session: String = Briefings.helpDesk) -> Set<ItemOf> {
+        Set(ids.map { ItemOf(session: session, item: $0) })
     }
 
     // MARK: The row's arrow
@@ -264,7 +264,7 @@ struct BriefingPageRunTests {
         let setting = Self.setting()
         let after = { (page: Int, left: [String]) in
             let (run, pointer) = try Self.asksOpen(Self.helpDesk, page: page, setting)
-            let without = Set(left.map { AskOf(session: Briefings.helpDesk, ask: $0) })
+            let without = Set(left.map { ItemOf(session: Briefings.helpDesk, item: $0) })
 
             _ = run.show(Briefings.board(without: without), Self.at(run, pointer, setting))
             return try #require(run.asksShown.map { [$0.item.id, "\($0.page)", "\($0.pages)"] })

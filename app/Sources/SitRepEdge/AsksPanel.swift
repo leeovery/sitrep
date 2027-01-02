@@ -9,13 +9,13 @@ import SitRepPanel
 /// while the panel is out; it closes as that goes in, as its row goes, or as its last page does. What is said of an ask
 /// here is a briefing's too, but where a briefing's own is said.
 struct AsksPanel {
-    /// Open beside a row, by its key, at an ask, by its id and its page, among its session's asks as last kept, by
-    /// their ids, which tell the ask beside as it slides by its page.
+    /// Open beside a row, by its key, at an ask or a briefing, by its id and its page, among its session's as last kept,
+    /// by their ids, which tell the one beside as it slides by its page.
     private struct Open {
         let row: String
-        var ask: String
+        var item: String
         var page: Int
-        var asks: [String]
+        var items: [String]
         /// What its page waits for, an ask or a briefing.
         let need: Need
 
@@ -23,8 +23,8 @@ struct AsksPanel {
         init(_ row: String, at page: Int, of items: [PanelItem]) {
             self.row = row
             self.page = page
-            ask = items[page].id
-            asks = items.map(\.id)
+            item = items[page].id
+            self.items = items.map(\.id)
             need = items[page].need
         }
 
@@ -107,7 +107,7 @@ struct AsksPanel {
 
     private var open: Open?
     private var held: HeldAnswer?
-    private var gone: Set<AskOf> = []
+    private var gone: Set<ItemOf> = []
     /// Its multi-choice asks' ticks, and the keys' focus on the ask shown, which a press ticks and sends from.
     var choosing = AsksChoosing()
     /// Where the pointer was as it was last placed, which a focus following it moves from.
@@ -190,7 +190,7 @@ struct AsksPanel {
             return []
         }
 
-        return board.items(of: session.id).filter { !gone.contains(AskOf(session: session.id, ask: $0.id)) }
+        return board.items(of: session.id).filter { !gone.contains(ItemOf(session: session.id, item: $0.id)) }
     }
 
     /// Opened beside the row `key`, at its session's first ask, or moved there; open beside it already, closed.
@@ -264,8 +264,8 @@ struct AsksPanel {
             return close()
         }
 
-        let ids = items.map(\.id), kept = ids.firstIndex(of: open.ask)
-        let beside = slide.beside.flatMap { open.asks.indices.contains($0) ? open.asks[$0] : nil }
+        let ids = items.map(\.id), kept = ids.firstIndex(of: open.item)
+        let beside = slide.beside.flatMap { open.items.indices.contains($0) ? open.items[$0] : nil }
         let besideKept = beside.flatMap { ids.firstIndex(of: $0) }
 
         if kept == nil || (beside != nil && besideKept == nil) {
@@ -365,24 +365,24 @@ struct AsksPanel {
         switch news {
         case let .held(answer):
             held = answer
-            choosing.send(AskOf(answer.answering))
+            choosing.send(ItemOf(answer.answering))
         case let .undone(answering):
             release(answering)
-            choosing.unsend(AskOf(answering))
+            choosing.unsend(ItemOf(answering))
         case let .went(answering):
             release(answering)
-            gone.insert(AskOf(answering))
+            gone.insert(ItemOf(answering))
         case let .ended(answering, .refused):
-            gone.remove(AskOf(answering))
-            choosing.unsend(AskOf(answering))
+            gone.remove(ItemOf(answering))
+            choosing.unsend(ItemOf(answering))
         case let .ended(answering, .written):
-            choosing.forget(AskOf(answering))
+            choosing.forget(ItemOf(answering))
         }
     }
 
     /// A new board: an ask gone that it no longer lists is forgotten, and the ticks kept to it.
     mutating func take(_ board: PanelBoard) {
-        gone = gone.filter { gone in board.items(of: gone.session).contains { $0.id == gone.ask } }
+        gone = gone.filter { gone in board.items(of: gone.session).contains { $0.id == gone.item } }
         choosing.keep(to: board)
     }
 
@@ -591,7 +591,7 @@ struct AsksPanel {
 
         let items = items(of: session, on: board)
 
-        return items.indices.contains(open.page) && items[open.page].id == open.ask ? (session, items) : nil
+        return items.indices.contains(open.page) && items[open.page].id == open.item ? (session, items) : nil
     }
 
     /// An ask laid out as `measure` sets its words, Snooze ▾ in its foot where Snooze offers a time, the last two

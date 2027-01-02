@@ -19,7 +19,7 @@ struct BannerTests {
     /// Its ask named: the title in place of its id, which Lee never sees, wherever the words name it, under its project
     /// and session, a click jumping there; another id kept as it is; named by nothing, as before.
     @Test func anAnswerRefusedNamesItsAskByItsTitleUnderItsPlace() {
-        let ask = AskNamed(
+        let ask = ItemNamed(
             id: "k1", title: "Pick $1 \\ format", place: "Northwind · Ledger export", session: "sr-nw0001"
         )
 

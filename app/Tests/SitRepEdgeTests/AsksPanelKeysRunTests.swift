@@ -273,7 +273,7 @@ struct AsksPanelKeysRunTests {
             Issue.record("e did not explain")
             return
         }
-        #expect(ask == AskOf(session: AsksBoard.helpDesk, ask: "k1"))
+        #expect(ask == ItemOf(session: AsksBoard.helpDesk, item: "k1"))
         #expect(session.id == AsksBoard.helpDesk && target == AsksBoard.helpDesk && click == key)
         #expect(run.asksShown == nil && !run.holdsKeys)
         run.step(Self.at(run, pointer, setting))
@@ -530,7 +530,7 @@ struct AsksPanelKeysRunTests {
 
         _ = try Self.change(.board, settled, onIt)
         Self.frames(settled, for: AsksPanel.settle, onIt, setting)
-        guard case .explain(AskOf(session: AsksBoard.helpDesk, ask: "k2"), jumping: _, to: _, click: _)? = Self.press(
+        guard case .explain(ItemOf(session: AsksBoard.helpDesk, item: "k2"), jumping: _, to: _, click: _)? = Self.press(
             .explain, settled, onIt, ending: 1
         ) else {
             Issue.record("e after the beat did not explain")

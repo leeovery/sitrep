@@ -72,15 +72,15 @@ public struct SitRepCLI: Sendable {
         let flags = ["answer", "--session", answering.session] + wants
         let ended = switch answering.answer {
         case let .words(given):
-            await sitrep(flags + ["--", answering.ask], unlogged: [given], limit: Self.sessionLimit)
+            await sitrep(flags + ["--", answering.item], unlogged: [given], limit: Self.sessionLimit)
         case let .ticked(options):
             await sitrep(
-                flags, unlogged: options.map { "--tick=\($0)" }, then: ["--", answering.ask], limit: Self.sessionLimit
+                flags, unlogged: options.map { "--tick=\($0)" }, then: ["--", answering.item], limit: Self.sessionLimit
             )
         case .ignore:
-            await sitrep(flags + ["--ignore", "--", answering.ask], limit: Self.sessionLimit)
+            await sitrep(flags + ["--ignore", "--", answering.item], limit: Self.sessionLimit)
         case let .briefing(answer):
-            await sitrep(flags + [answer.flag, "--", answering.ask], limit: Self.sessionLimit)
+            await sitrep(flags + [answer.flag, "--", answering.item], limit: Self.sessionLimit)
         }
 
         return written(ended, by: "answer")
@@ -89,8 +89,8 @@ public struct SitRepCLI: Sendable {
     /// Asks Claude, through the session's inbox, to explain an ask of the session in the chat, or to resolve it where
     /// it no longer stands: no answer, so the ask still waits on Lee. With an explain on its way to it already, the CLI
     /// writes nothing and exits 0. The ask comes after `--`, as an answer's does.
-    public func explain(_ ask: AskOf) async -> WriteAnswer {
-        let words = ["answer", "--session", ask.session, "--explain", "--", ask.ask]
+    public func explain(_ ask: ItemOf) async -> WriteAnswer {
+        let words = ["answer", "--session", ask.session, "--explain", "--", ask.item]
 
         return written(await sitrep(words, limit: Self.sessionLimit), by: "answer")
     }

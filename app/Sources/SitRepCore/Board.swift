@@ -525,13 +525,13 @@ public struct Board: Versioned, Sendable, Equatable {
 
     /// Every open ask on the board waiting on Lee, by its session; nil from a line whose projects do not read, which
     /// says nothing of its asks.
-    var waitingOnLee: Set<AskOf>? {
+    var waitingOnLee: Set<ItemOf>? {
         guard readsAsks else {
             return nil
         }
 
         return Set(asks.flatMap { session, asks in
-            asks.filter(\.waitsOnLee).map { AskOf(session: session, ask: $0.id) }
+            asks.filter(\.waitsOnLee).map { ItemOf(session: session, item: $0.id) }
         })
     }
 

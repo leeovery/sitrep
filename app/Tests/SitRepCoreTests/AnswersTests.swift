@@ -13,7 +13,7 @@ struct AnswersTests {
     private static let heldAt = Date(timeIntervalSince1970: 1_792_486_181)
     private static let approve = Answering(.words("Approve"), to: "k1", of: "sr-4t2kq8", wanting: .yes)
     private static let ignore = Answering(.ignore, to: "k2", of: "sr-4t2kq8", wanting: .single)
-    private static let explain = AskOf(session: "sr-4t2kq8", ask: "k1")
+    private static let explain = ItemOf(session: "sr-4t2kq8", item: "k1")
 
     @Test func aHeldAnswerGoesTwoSecondsOn() async {
         let (answers, clock, cli) = Self.made()
@@ -405,7 +405,7 @@ private final class BoardBox {
 private final class CLI {
     private let written: WriteAnswer
     private(set) var ran: [Answering] = []
-    private(set) var explained: [AskOf] = []
+    private(set) var explained: [ItemOf] = []
     var news: [AnswerNews] = []
     var banners: [Banner] = []
 
@@ -418,7 +418,7 @@ private final class CLI {
         return written
     }
 
-    func explain(_ ask: AskOf) -> WriteAnswer {
+    func explain(_ ask: ItemOf) -> WriteAnswer {
         explained.append(ask)
         return written
     }

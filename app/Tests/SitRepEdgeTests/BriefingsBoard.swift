@@ -15,7 +15,7 @@ enum BriefingsBoard {
     /// desk redesign's where it is `alone`; Invoice ledger stopped at neither unless it `isStopped`, its briefing
     /// titled `audit`.
     static func line(
-        without: Set<AskOf> = [], alone: Bool = false, isStopped: Bool = true, audit: String = "The audit is done"
+        without: Set<ItemOf> = [], alone: Bool = false, isStopped: Bool = true, audit: String = "The audit is done"
     ) -> WatchLine {
         let choice = AsksBoard.choice, yes = AsksBoard.yes
         let sessions = [
@@ -38,8 +38,8 @@ enum BriefingsBoard {
         ].map { session in
             var left = session
 
-            left.asks.removeAll { without.contains(AskOf(session: session.id, ask: $0.id)) }
-            left.briefingItems.removeAll { without.contains(AskOf(session: session.id, ask: $0.id)) }
+            left.asks.removeAll { without.contains(ItemOf(session: session.id, item: $0.id)) }
+            left.briefingItems.removeAll { without.contains(ItemOf(session: session.id, item: $0.id)) }
             return left
         }.filter { !alone || $0.id == helpDesk }
         let rows = sessions.compactMap { row(of: $0, stops: isStopped || $0.id != ledger ? stops[$0.id] ?? [] : []) }
@@ -49,7 +49,7 @@ enum BriefingsBoard {
 
     /// The board as the panel has it.
     static func board(
-        without: Set<AskOf> = [], alone: Bool = false, isStopped: Bool = true, audit: String = "The audit is done"
+        without: Set<ItemOf> = [], alone: Bool = false, isStopped: Bool = true, audit: String = "The audit is done"
     ) -> PanelBoard {
         var last = LastBoard()
 

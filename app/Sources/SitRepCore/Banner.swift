@@ -8,9 +8,9 @@ public struct Banner: Equatable, Sendable {
     public let work: String?
     /// The new ask it tells of, by which it is taken down once the ask waits on Lee no more; nil for every other
     /// banner.
-    public let ask: AskOf?
+    public let ask: ItemOf?
 
-    public init(title: String, subtitle: String?, body: String, work: String?, ask: AskOf? = nil) {
+    public init(title: String, subtitle: String?, body: String, work: String?, ask: ItemOf? = nil) {
         self.title = title
         self.subtitle = subtitle
         self.body = body
@@ -50,29 +50,29 @@ public struct Banner: Equatable, Sendable {
     /// An answer or an ignore refused, said of its ask where the board named it: the words naming it by its title in
     /// place of its id, which Lee never sees, under its project and session, as its new ask's banner has them, a click
     /// jumping to its session. Named by nothing, in the words alone.
-    public static func unanswered(_ why: String, of ask: AskNamed?) -> Banner {
+    public static func unanswered(_ why: String, of ask: ItemNamed?) -> Banner {
         refused("Not answered", why, of: ask)
     }
 
     /// An explain refused, as for an ask closed meanwhile, said of its ask as an answer's refusal is.
-    public static func unexplained(_ why: String, of ask: AskNamed?) -> Banner {
+    public static func unexplained(_ why: String, of ask: ItemNamed?) -> Banner {
         refused("Not explained", why, of: ask)
     }
 
     /// Something Lee did to an ask or a briefing that the CLI refused, said of it where the board named it
     /// (`unanswered(_:of:)`).
-    static func refused(_ what: String, _ why: String, of ask: AskNamed?) -> Banner {
-        guard let ask else {
+    static func refused(_ what: String, _ why: String, of item: ItemNamed?) -> Banner {
+        guard let item else {
             return refused(what, why)
         }
 
-        let id = try? NSRegularExpression(pattern: "\\b\(NSRegularExpression.escapedPattern(for: ask.id))\\b")
-        let title = NSRegularExpression.escapedTemplate(for: "“\(ask.title)”")
+        let id = try? NSRegularExpression(pattern: "\\b\(NSRegularExpression.escapedPattern(for: item.id))\\b")
+        let title = NSRegularExpression.escapedTemplate(for: "“\(item.title)”")
         let named = id?.stringByReplacingMatches(
             in: why, range: NSRange(why.startIndex..., in: why), withTemplate: title
         ) ?? why
 
-        return Banner(title: what, subtitle: ask.place, body: named, work: ask.session)
+        return Banner(title: what, subtitle: item.place, body: named, work: item.session)
     }
 
     /// A row's Wake now that the CLI refused, in its words.
@@ -88,7 +88,7 @@ public struct Banner: Equatable, Sendable {
 
 /// An ask, or a briefing, as a refusal's banner names it: its id, which the CLI's words name it by, its title, its
 /// project and session, and its session, which a click jumps to.
-public struct AskNamed: Equatable, Sendable {
+public struct ItemNamed: Equatable, Sendable {
     public let id: String
     public let title: String
     public let place: String
@@ -98,14 +98,14 @@ public struct AskNamed: Equatable, Sendable {
 extension Board {
     /// The ask or the briefing of the session, named as its row shows it, in Needs you or, its whole session snoozed,
     /// in Snoozed; nil for one, or a session with no row, not on the board.
-    public func naming(_ ask: String, of session: String) -> AskNamed? {
-        let title = self.ask(ask, of: session)?.title ?? briefing(ask, of: session)?.title
+    public func naming(_ item: String, of session: String) -> ItemNamed? {
+        let title = ask(item, of: session)?.title ?? briefing(item, of: session)?.title
 
         guard let title, let place = place(of: session) else {
             return nil
         }
 
-        return AskNamed(id: ask, title: title, place: place, session: session)
+        return ItemNamed(id: item, title: title, place: place, session: session)
     }
 }
 
@@ -119,7 +119,7 @@ extension Board {
 extension Answer {
     /// The banner of this answer refused, said of what it was to (`Banner.unanswered(_:of:)`): "Not answered" of an
     /// ask, a briefing's in words of its own.
-    func refusal(_ why: String, of item: AskNamed?) -> Banner {
+    func refusal(_ why: String, of item: ItemNamed?) -> Banner {
         switch self {
         case .words, .ticked, .ignore: .unanswered(why, of: item)
         case let .briefing(answer): .refused(answer.refused, why, of: item)

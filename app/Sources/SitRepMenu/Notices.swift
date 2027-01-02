@@ -21,7 +21,7 @@ public enum Notices {
 
     /// It tells of the ask the line is, so it is taken down once the ask waits on Lee no more.
     private static func newAsk(_ line: Board.Row.Line, of row: Board.Row) -> Banner {
-        let ask = line.ask.map { AskOf(session: row.session, ask: $0) }
+        let ask = line.ask.map { ItemOf(session: row.session, item: $0) }
 
         return Banner(title: line.first.lead, subtitle: row.place, body: "", work: row.session, ask: ask)
     }

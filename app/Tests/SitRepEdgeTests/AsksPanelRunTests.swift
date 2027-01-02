@@ -341,7 +341,7 @@ struct AsksPanelRunTests {
             Issue.record("Explain did not explain and jump")
             return
         }
-        #expect(ask == AskOf(session: AsksBoard.helpDesk, ask: "k2"))
+        #expect(ask == ItemOf(session: AsksBoard.helpDesk, item: "k2"))
         #expect(session.id == AsksBoard.helpDesk && target == AsksBoard.helpDesk && click == 1)
         #expect(run.asksShown == nil && !run.asking.isHolding && !run.holdsKeys)
         run.step(Self.at(run, nil, setting))
@@ -361,7 +361,7 @@ struct AsksPanelRunTests {
             Issue.record("a words ask's Explain did not explain")
             return
         }
-        #expect(ask == AskOf(session: AsksBoard.shifts, ask: "k1") && target == AsksBoard.shifts)
+        #expect(ask == ItemOf(session: AsksBoard.shifts, item: "k1") && target == AsksBoard.shifts)
 
         let layout = try #require(unsnoozed.asksShown?.layout)
 
@@ -411,7 +411,7 @@ struct AsksPanelRunTests {
         #expect(run.press(Self.at(run, explain, setting)) == nil)
 
         Self.frames(run, for: AsksPanel.settle, explain, setting)
-        guard case .explain(AskOf(session: AsksBoard.helpDesk, ask: "k1"), jumping: _, to: _, click: _)? = run.press(
+        guard case .explain(ItemOf(session: AsksBoard.helpDesk, item: "k1"), jumping: _, to: _, click: _)? = run.press(
             Self.at(run, explain, setting)
         ) else {
             Issue.record("Explain after the beat did not explain")
@@ -455,7 +455,7 @@ struct AsksPanelRunTests {
         let explaining = try Self.asksOpen(Self.helpDesk, none)
 
         Self.frames(explaining, for: AsksPanel.settle, stood, none)
-        guard case .explain(AskOf(session: AsksBoard.helpDesk, ask: "k1"), jumping: _, to: _, click: _)? =
+        guard case .explain(ItemOf(session: AsksBoard.helpDesk, item: "k1"), jumping: _, to: _, click: _)? =
             explaining.press(Self.at(explaining, stood, none))
         else {
             Issue.record("a press where Snooze ▾ stood did not explain")

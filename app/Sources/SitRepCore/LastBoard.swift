@@ -26,7 +26,7 @@ public struct LastBoard: Sendable, Equatable {
     /// commented on, resolved, or gone with their session, so their banners go. Only as the line comes, as `newTurns`
     /// is; a restarted run's first line among them, against the board the last run left, as asks may have left
     /// between the runs.
-    public private(set) var asksLeft: Set<AskOf> = []
+    public private(set) var asksLeft: Set<ItemOf> = []
 
     /// A run has started and nothing it printed has been heard yet.
     private var awaitsRunsFirst = false
@@ -113,7 +113,7 @@ public struct LastBoard: Sendable, Equatable {
 
     /// The asks waiting on Lee on the last board that wait on him no more on this one: none where either line's
     /// projects did not read, as such a line says nothing of its asks, so no banner goes for an ask still waiting.
-    private func asksLeft(on board: Board, after last: Board?) -> Set<AskOf> {
+    private func asksLeft(on board: Board, after last: Board?) -> Set<ItemOf> {
         guard let was = last?.waitingOnLee, let now = board.waitingOnLee else {
             return []
         }

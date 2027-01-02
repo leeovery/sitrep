@@ -15,7 +15,7 @@ enum AsksPress: Equatable {
     /// Snooze ▾: the ask it shows, by its id, and its session's, to snooze from a menu at this point on the stage.
     case snooze(ask: String, of: String, at: CGPoint)
     /// Explain: the ask it shows, to explain, and the jump its row makes, as Open in Claude's, the row by its key.
-    case explain(AskOf, row: String)
+    case explain(ItemOf, row: String)
     /// A briefing's Brief me: the answer to send at once, and the jump its row makes, as Explain's.
     case brief(Answering, row: String)
     /// Open in Claude: the jump its row makes, the row by its key.
@@ -110,7 +110,7 @@ extension AsksPanel {
         case .snooze:
             return .snooze(ask: ask.id, of: session, at: point)
         case .explain:
-            return .explain(AskOf(session: session, ask: ask.id), row: asks.row)
+            return .explain(ItemOf(session: session, item: ask.id), row: asks.row)
         case .page, .open, .undo:
             return nil
         }
