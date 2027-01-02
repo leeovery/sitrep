@@ -1,7 +1,7 @@
 import CoreGraphics
 
-/// A briefing as the asks panel shows it (`.ledger/specs/briefings.md`, "The Mac app"): what landed, where its detail
-/// is written down, and when it landed, ms on the wall clock, as it was posted or last reopened.
+/// A briefing as the asks panel shows it (`.ledger/specs/built/briefings.md`, "The Mac app"): what landed, where its
+/// detail is written down, and when it landed, ms on the wall clock, as it was posted or last reopened.
 public struct PanelBriefing: Equatable, Sendable {
     public let id: String
     public let title: String

@@ -5,10 +5,10 @@ import AppKit
 import SitRepTestSupport
 import Testing
 
-/// A briefing's page in black (`.ledger/specs/briefings.md`, "The Mac app"): where its detail is under its age, its
-/// "see" in the briefings' colour; what its session is stopped on over its title, an ask's dot and every word of it;
-/// its current dot in the briefings' colour where an ask's is orange; its two rows alike, neither recommended; and a
-/// foot with nothing of an ask's.
+/// A briefing's page in black (`.ledger/specs/built/briefings.md`, "The Mac app"): where its detail is under its age,
+/// its "see" in the briefings' colour; what its session is stopped on over its title, an ask's dot and every word of
+/// it; its current dot in the briefings' colour where an ask's is orange; its two rows alike, neither recommended; and
+/// a foot with nothing of an ask's.
 @MainActor
 @Suite(.backstop)
 struct BriefingPageDrawnTests {

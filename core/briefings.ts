@@ -1,5 +1,5 @@
 /**
- * Briefings (`.ledger/specs/briefings.md`): a line on the board naming what
+ * Briefings (`.ledger/specs/built/briefings.md`): a line on the board naming what
  * landed that Lee asked for or should know, which he takes one of three
  * ways. Brief me is a reply, and closes it once Claude has it, to give it in
  * the chat. Seen it and Ignore are lines of Lee's own, and close it at once

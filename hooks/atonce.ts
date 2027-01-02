@@ -2,7 +2,7 @@
  * The replies a press of Lee's sends at once and on its own, the rest of
  * Ready to send left for his next send: his explain of an ask (DESIGN.md,
  * "Explaining an ask"), and his Brief me to a briefing
- * (`.ledger/specs/briefings.md`). Each asks Claude for something in the
+ * (`.ledger/specs/built/briefings.md`). Each asks Claude for something in the
  * chat, so none is left to wait: one that goes nowhere leaves Ready to
  * send, a toast saying why, for Lee to press again. Only one he takes back
  * rests there. This file says which go so, how their presses are keyed, and

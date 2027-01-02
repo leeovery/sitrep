@@ -3,9 +3,9 @@ import Foundation
 import SitRepTestSupport
 import Testing
 
-/// Lee's answers to a briefing (`.ledger/specs/briefings.md`, "The three answers"): Brief me gone at once, with no
-/// hold, its run waited on as SitRep quits; Seen it and Ignore held two seconds as an ask's answer is; each refused in
-/// a banner of its own, naming the briefing; and the banner of a Brief me taken whose jump opened nothing. On a CLI
+/// Lee's answers to a briefing (`.ledger/specs/built/briefings.md`, "The three answers"): Brief me gone at once, with
+/// no hold, its run waited on as SitRep quits; Seen it and Ignore held two seconds as an ask's answer is; each refused
+/// in a banner of its own, naming the briefing; and the banner of a Brief me taken whose jump opened nothing. On a CLI
 /// that runs nothing.
 @MainActor
 @Suite(.backstop)

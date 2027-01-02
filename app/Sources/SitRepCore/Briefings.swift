@@ -1,5 +1,5 @@
-/// Lee's answer to a briefing (`.ledger/specs/briefings.md`, "The three answers"): Brief me, which has Claude give it
-/// in the chat, and goes at once; or one putting it away, Seen it or Ignore, which are held for Undo.
+/// Lee's answer to a briefing (`.ledger/specs/built/briefings.md`, "The three answers"): Brief me, which has Claude
+/// give it in the chat, and goes at once; or one putting it away, Seen it or Ignore, which are held for Undo.
 public enum BriefingAnswer: Sendable, Hashable {
     case brief
     case putAway(PutAway)

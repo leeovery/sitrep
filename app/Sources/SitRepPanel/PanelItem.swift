@@ -1,5 +1,5 @@
-/// What a page of the asks panel is of (`.ledger/specs/briefings.md`, "The Mac app"): an ask of its row's session, or a
-/// briefing of it, after the asks. What the two share is read here, each its own where it differs.
+/// What a page of the asks panel is of (`.ledger/specs/built/briefings.md`, "The Mac app"): an ask of its row's
+/// session, or a briefing of it, after the asks. What the two share is read here, each its own where it differs.
 public enum PanelItem: Equatable, Sendable {
     case ask(PanelAsk)
     case briefing(PanelBriefing)

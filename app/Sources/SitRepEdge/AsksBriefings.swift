@@ -1,8 +1,8 @@
 import SitRepCore
 import SitRepPanel
 
-/// The asks panel's briefings (`.ledger/specs/briefings.md`, "The Mac app"): which a board gives each row, what a press
-/// on one's page comes to, and what its two held answers do as the sending line says it.
+/// The asks panel's briefings (`.ledger/specs/built/briefings.md`, "The Mac app"): which a board gives each row, what a
+/// press on one's page comes to, and what its two held answers do as the sending line says it.
 
 extension Board {
     /// The briefings the asks panel answers, by the sessions of the rows they wait on Lee in: none for a row that

@@ -1,5 +1,5 @@
 /**
- * Briefings in the terminal view (`.ledger/specs/briefings.md`, "The CLI and
+ * Briefings in the terminal view (`.ledger/specs/built/briefings.md`, "The CLI and
  * the terminal view"): a session's row with them, their counts apart from
  * the asks', their colour; a page each after the asks' pages; and the three
  * answers, Brief me gone at once and its session opened, Seen it and Ignore

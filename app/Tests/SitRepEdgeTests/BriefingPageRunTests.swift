@@ -6,7 +6,7 @@ import Foundation
 import SitRepTestSupport
 import Testing
 
-/// A briefing's page on the asks panel as the notch's run has it (`.ledger/specs/briefings.md`, "The Mac app"): a
+/// A briefing's page on the asks panel as the notch's run has it (`.ledger/specs/built/briefings.md`, "The Mac app"): a
 /// row's arrow where a briefing waits; the briefings paged after the asks, by the dots, the arrows and a swipe; the
 /// asks panel turning to the first briefing after the last ask, and closing after the last briefing; what its session
 /// is stopped on said on it; Brief me sent at once, its row jumping, its page gone and back where the CLI refuses it;
