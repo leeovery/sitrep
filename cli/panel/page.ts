@@ -5,9 +5,10 @@
  *
  * - The head: the name and counts wrapped whole under the names' column,
  *   room kept on its first line for `▿` in the time's place; then the
- *   project alone. On a row of a window's stops alone, a permission prompt
- *   or a question, whose pages are its briefings', what it asks stands
- *   there too, as the row expanded says it, since it blocks and they don't.
+ *   project alone. Where a window's stop waits on the row, a permission
+ *   prompt or a question, with no ask of it left to answer, what it asks
+ *   stands there too, as the row expanded says it, since it blocks and the
+ *   briefings the pages are don't.
  * - The page: its title wrapped whole; how long since it came, the page dots
  *   at its right, ending at column W−2, where the row has more than one page
  *   and they leave the words whole, else none, the pages still turned by
@@ -32,7 +33,7 @@
  *   `Choose any` among it.
  */
 import { cut, widthOf, wrap, wrapIn, type Tagged } from './cells'
-import { CUT_SHORT, detailsOf, nameLines, projectLines, sayingLines, type Tag } from './expand'
+import { CUT_SHORT, detailsOf, nameLines, sayingLines, type Tag } from './expand'
 import { NAME, type Lane } from './line'
 import { isBlocked, type PanelPage, type PanelRow, type Sending, type Ticking } from './view'
 
@@ -205,13 +206,14 @@ const detailLines = (lines: Tagged<Tag>[][]) => lines.map((words): PageLine => (
 const rowParts = (opened: Opened, { age, more, answers, send, foot }: PageParts, width: number, lane: Lane) => {
   const { row, page } = opened
   const cells = cellsIn(width)
+  const stops = isBlocked(row) ? (row.stops ?? []) : []
 
   return {
     head: [
       ...nameLines(row, cells - Math.max(lane.cells, 1) - 2, cells).map((words): PageLine => ({ part: 'head', words })),
-      ...detailLines(isBlocked(row) ? detailsOf(row, cells) : projectLines(row, cells)),
+      ...detailLines(detailsOf(row.project, stops, cells)),
     ],
-    folded: [FOLDED, ...detailLines(isBlocked(row) ? sayingLines(row, cells) : [])],
+    folded: [FOLDED, ...detailLines(sayingLines(stops, cells))],
     title: wrap(page.title, cells).map((text): PageLine => ({ part: 'title', text })),
     titleFirst: { part: 'title', text: wrapIn(page.title, cells, 1)[0] ?? '' } satisfies PageLine,
     age: ageLine(opened, age, width),
@@ -289,6 +291,9 @@ export const tapsOn = (line: PageLine): TapSpan[] => {
 
 /** What a tap at column `x` on a line of the page lands on, if anything. */
 export const tapOn = (line: PageLine, x: number): PageTap | undefined => tapsOn(line).find(span => x >= span.from && x < span.to)?.tap
+
+/** How many of the page's answers the lines draw, each by its first line. */
+export const answersDrawn = (lines: readonly PageLine[]) => lines.filter(line => line.part === 'answer' && line.isFirst).length
 
 /** Whether the lines draw the answer at `index`: its first line among them, its number with it. */
 export const isAnswerDrawn = (lines: readonly PageLine[], index: number) =>

@@ -35,21 +35,23 @@ const projectWords = (project: string, isLed: boolean): Tagged<Tag>[] => {
   return isLed && last !== undefined ? [...words.slice(0, -1), { text: `${last.text} ·`, tag: 'meta' }] : words
 }
 
-/** Each of the row's lines' words, wrapped, each on a line of its own. */
-export const sayingLines = (row: PanelRow, cells: number): Tagged<Tag>[][] => row.lines.flatMap(line => wrapTagged(statusWords(line), cells, cells))
+/** Each line's words, wrapped, each on a line of its own. */
+export const sayingLines = (lines: readonly StatusWords[], cells: number): Tagged<Tag>[][] => lines.flatMap(line => wrapTagged(statusWords(line), cells, cells))
 
-/** The row's project alone, wrapped. */
-export const projectLines = (row: PanelRow, cells: number): Tagged<Tag>[][] => wrapTagged(projectWords(row.project, false), cells, cells)
+/** The project alone, wrapped. */
+const projectLines = (project: string, cells: number): Tagged<Tag>[][] => wrapTagged(projectWords(project, false), cells, cells)
 
-/** The lines under the name: the project and the status line as one; or, of several lines, the project, then each line's words. */
-export const detailsOf = (row: PanelRow, cells: number): Tagged<Tag>[][] => {
-  if (row.lines.length > 1) {
-    return [...projectLines(row, cells), ...sayingLines(row, cells)]
+/** The lines under the name, saying `lines`: the project and its one line as one; or, of several lines, the project, then each line's words. */
+export const detailsOf = (project: string, lines: readonly StatusWords[], cells: number): Tagged<Tag>[][] => {
+  const [status, ...more] = lines
+
+  if (more.length > 0) {
+    return [...projectLines(project, cells), ...sayingLines(lines, cells)]
   }
 
-  const hasStatus = row.status.text !== ''
-
-  return wrapTagged([...projectWords(row.project, hasStatus), ...(hasStatus ? statusWords(row.status) : [])], cells, cells)
+  return status === undefined || status.text === ''
+    ? projectLines(project, cells)
+    : wrapTagged([...projectWords(project, true), ...statusWords(status)], cells, cells)
 }
 
 /** The row's name and counts, wrapped from the names' column, the first line `first` cells wide at most and each after it `cells`. */
@@ -68,5 +70,5 @@ export const expandedOf = (row: PanelRow, width: number, lane: Lane): Expanded =
   const time = lane.timeOf(row)
   const first = cells - (time === '' ? 0 : widthOf(time) + 2)
 
-  return { time, lines: [...nameLines(row, first, cells), ...detailsOf(row, cells)] }
+  return { time, lines: [...nameLines(row, first, cells), ...detailsOf(row.project, row.lines, cells)] }
 }

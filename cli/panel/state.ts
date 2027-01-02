@@ -146,6 +146,7 @@ import {
   rowKey,
   SEND_MS,
   focusOn,
+  isBlocked,
   isBriefing,
   pagesOf,
   viewOf,
@@ -560,7 +561,7 @@ const answered = (state: PanelState, answer: string | undefined) => settled(kept
 
 /** Why `z` snoozes nothing on a row the notch offers no Snooze, in words naming it: a window's prompt is its own, and a working row needs nothing. */
 const unsnoozable = (row: PanelRow) =>
-  row.mark === 'ask'
+  isBlocked(row)
     ? `${row.name} waits on a prompt in its window, and a prompt can't be snoozed.`
     : `${row.name} needs nothing of you: there is nothing to snooze.`
 

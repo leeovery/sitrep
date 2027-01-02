@@ -337,6 +337,35 @@ test('with the prompt filling the rows there are, no key answers the briefing it
   expect([band, asking]).toEqual([MIXED, undefined])
 })
 
+/** Shift schedules asking, the prompt of its window under the ask, a briefing beside them. */
+const askedAndStopped = () => {
+  const row = mixedRow([ROTA], [SPEED])
+
+  return feedOfRows([{ ...row, lines: [...row.lines, { key: `permission:${MIXED}:0`, is: 'permission', first: PROMPT, since: NOW - 9 * MIN }] }], [], { [MIXED]: [ROTA] }, { [MIXED]: [SPEED] })
+}
+
+test("a prompt beside an ask is on the head from the moment the ask is answered, the briefing's page shown, and never the ask's own words", () => {
+  const opened = pressed(read(askedAndStopped()), DOWN, ENTER)
+  const sent = step(pressed(opened, digit(1)), { tick: NOW + SEND_MS }).state
+
+  expect(linesFrom(opened, '● Shift', 3).slice(1)).toEqual(['   Northwind', '   Approve the rota'])
+  expect(linesFrom(sent, '● Shift', 4).slice(1)).toEqual(['   Northwind · Allow Bash: npm run', '   build && npm run deploy', '   Search speed results landed'])
+})
+
+test('the key line offers a briefing only the answers it draws: with the prompt over them all, o open, and ←→ where there are more pages', () => {
+  const long: RowLine = { lead: 'Allow Bash', mono: 'npm run deploy '.repeat(20) }
+  const keyLineOf = (height: number, landed: readonly Briefing[], prompt = long) => frameOf(openStopped(stoppedBoard([prompt], { landed }), { width: 39, height })).at(-1)
+
+  expect(keyLineOf(8, [LOAD])).toBe(' o open  esc close')
+  expect(keyLineOf(8, [LOAD, REBUILT])).toBe(' o open  ←→ page  esc close')
+  expect(keyLineOf(30, [LOAD])).toBe(' 1–2 answer  esc close')
+  expect(step(openStopped(stoppedBoard([long]), { width: 39, height: 8 }), { key: O, at: NOW }).open).toBe(MIXED)
+})
+
+test("z on a row a prompt holds up says a prompt can't be snoozed", () => {
+  expect(pressed(read(stoppedBoard([PROMPT])), DOWN, Z).answer).toBe("Shift schedules waits on a prompt in its window, and a prompt can't be snoozed.")
+})
+
 test("a row with an ask keeps its head as it was, its project alone, the ask's page or its briefing's shown, the ask just answered or not", () => {
   const opened = openMixed()
   const sent = step(pressed(opened, digit(1)), { tick: NOW + SEND_MS }).state

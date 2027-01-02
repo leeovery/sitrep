@@ -7,8 +7,8 @@
  * - The words: a row of asks, and any row in Snoozed, says the session's
  *   name; any other, its status line, a row of briefings the newest's title.
  *   Then its counts: its lines', where more than one waits, and after it its
- *   briefings', `●2`, which the mark before it tells from the first. The
- *   counts are never cut.
+ *   briefings', `●2`, which the mark before it tells from the first: draw.ts
+ *   draws the mark, in the cell kept for it. The counts are never cut.
  * - The project ends 2 columns before the time's lane, so a section's
  *   projects stand right-aligned in a column, 2 columns after the words at
  *   the least.
@@ -20,7 +20,7 @@
  *   time, so a section's times keep one lane; its projects go with its
  *   times, so none comes back in the room the times leave.
  */
-import { cut, widthOf, type Tagged } from './cells'
+import { cellsOfWord, cut, widthOf, type Tagged } from './cells'
 import type { PanelRow } from './view'
 
 /** The column of a row's words, and of an expanded row's lines. */
@@ -59,14 +59,17 @@ export type Fitted = { words: string; counts: Tagged<CountTag>[]; project: strin
 /** A Snoozed wake without its clock, `tomorrow` for `tomorrow 09:00`; none for a bare clock. */
 export const withoutClock = (time: string) => /^(.+) \d{1,2}:\d{2}$/.exec(time)?.[1]
 
-/** The counts after a row's words: its lines', `3`; then its briefings', `●2`. */
+/** The cell of the mark before a count of briefings. */
+const COUNT_MARK = 1
+
+/** The counts after a row's words: its lines', `3`; then its briefings', `2` with a cell before it for their mark. */
 export const countsOf = ({ count, briefings }: PanelRow): Tagged<CountTag>[] => [
   ...(count === undefined ? [] : [{ text: String(count), tag: 'meta' } as const]),
-  ...(briefings === undefined ? [] : [{ text: `●${briefings}`, tag: 'briefings' } as const]),
+  ...(briefings === undefined ? [] : [{ text: String(briefings), tag: 'briefings', lead: COUNT_MARK } as const]),
 ]
 
 /** The cells the counts take, a space before each. */
-const countsWidth = (row: PanelRow) => countsOf(row).reduce((sum, { text }) => sum + 1 + widthOf(text), 0)
+const countsWidth = (row: PanelRow) => countsOf(row).reduce((sum, count) => sum + 1 + cellsOfWord(count), 0)
 
 /** The row's words: its session's name, a row of asks or one in Snoozed; else its status line. */
 const sayingOf = (row: PanelRow) => (row.isSnoozed || row.mark === 'ask' ? row.name : row.status.text)

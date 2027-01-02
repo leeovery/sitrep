@@ -1881,8 +1881,37 @@ test('Brief me whose resume command is refused, or ends at once in failure, says
   failed.screen.end(3)
   await failed.passing(0)
 
-  expect(answerIn(failed)).toBe("Brief me sent: Claude will brief you in that session's chat. The resume command ended with 3 for Help desk redesign.")
+  expect(answerIn(failed)).toBe('Brief me sent: Claude will brief you once that session is carried on. The resume command ended with 3 for Help desk redesign.')
   await failed.type('q')
+})
+
+/** What ps lists of a Claude in this state. */
+const claudeThere = (state: string) => async (): Promise<Ran> => ({ exit: 0, out: `${state} /opt/homebrew/bin/claude\n`, err: '' })
+
+test("Brief me goes by the Claude the pick found, not the window's last heartbeat: none there, or one suspended, it waits until the session is carried on, and never says to try again; one running, it briefs in its chat", async () => {
+  for (const [ps, said] of [
+    [async () => NO_PROCESS, "Brief me sent: Claude will brief you once that session is carried on. Help desk redesign's window has just stopped answering."],
+    [claudeThere('T+'), 'Brief me sent: Claude will brief you once that session is carried on. Help desk redesign is suspended in its window: type fg there to bring it back.'],
+    [claudeThere('S+'), "Brief me sent: Claude will brief you in that session's chat. Help desk redesign's Claude is still running: set a resume command that can reach it, in SitRep's Settings."],
+  ] as const) {
+    const run = await reading({ where: IN_ZMX, command: undefined, ps })
+
+    await run.type('1')
+
+    expect(JSON.parse(lettersText(run)), said).toMatchObject({ item: 'b1', verdict: 'brief' })
+    expect(run.screen.handed(), said).toEqual([])
+    expect(answerIn(run)).toBe(said)
+    await run.type('q')
+  }
+})
+
+test('e on a session whose window has just stopped answering still says to try again, as the ask is there to press it on', async () => {
+  const run = await explaining({ command: undefined })
+
+  await run.type('e')
+
+  expect(answerIn(run)).toBe("Help desk redesign's window has just stopped answering: try again in a moment.")
+  await run.type('q')
 })
 
 test("Brief me the command refuses, a window there on an older sitrep, writes nothing and says why, the briefing back to answer", async () => {

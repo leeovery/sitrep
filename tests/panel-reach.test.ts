@@ -181,7 +181,7 @@ test("a Claude of a later conversation on the device is not the session's: it re
 })
 
 test('held with no Claude seen on its device, as a tab just closed, the default refuses as just stopped; the user\'s command runs, `{tty}` empty', () => {
-  expect(carried(HELD, 'none')).toEqual(refused(`${NAME}'s window has just stopped answering: try again in a moment.`))
+  expect(carried(HELD, 'none')).toEqual({ ...refused(`${NAME}'s window has just stopped answering: try again in a moment.`), reason: `${NAME}'s window has just stopped answering.` })
   expect(carried(HELD, 'none', OWN)).toEqual(ran(`attach '' '${FOLDER}' '${W1}'`))
 })
 

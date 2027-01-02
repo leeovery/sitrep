@@ -114,8 +114,8 @@ export type Closed = 'done' | 'hungUp' | 'interrupted' | 'quit' | 'terminated'
 /** What the run's flags set: whether a new ask posts a notification, as it does unless `--no-notify` says not. */
 export type PanelOptions = { isNotifying: boolean }
 
-/** What there is to say of the write before a pick: why it was refused; or what becomes of it, gone, which is said only where nothing opens. */
-type Before = { refused?: string; gone?: string }
+/** What there is to say of the write before a pick: why it was refused; or what becomes of it, gone, by whether the pick found the session's Claude, which is said only where nothing opens. */
+type Before = { refused?: string; gone?: (hasClaude?: boolean) => string }
 
 const isBriefMe = (write: Write | undefined) => write?.command === 'answerBriefing' && write.answer === 'brief'
 
@@ -492,7 +492,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
    * The keyed signals stay the program's until then. What it leaves to say
    * comes after what `before` says of the write before the pick.
    */
-  const handOver = async (argv: readonly string[], name: string, before: Before) => {
+  const handOver = async (argv: readonly string[], name: string, before: Before, hasClaude: boolean | undefined) => {
     release()
     isHanded = true
 
@@ -501,18 +501,18 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     if (!isClosed) {
       later(0, () => {
         isHanded = false
-        state = step(state, { opened: saidAfter(before, said) }).state
+        state = step(state, { opened: saidAfter(before, said, hasClaude) }).state
         takeBack()
       })
     }
   }
 
   /** What a pick leaves to say, after what there is to say of the write before it: why it was refused, or what becomes of it, said only with why nothing opened. */
-  const saidAfter = ({ refused: why, gone }: Before, said: string | undefined) =>
-    said === undefined ? why : [why ?? gone, said].filter(each => each !== undefined).join(' ')
+  const saidAfter = ({ refused: why, gone }: Before, said: string | undefined, hasClaude?: boolean) =>
+    said === undefined ? why : [why ?? gone?.(hasClaude), said].filter(each => each !== undefined).join(' ')
 
   /** A pick refused, saying why, after what `before` says of the write before it. */
-  const refused = (answer: string, before: Before) => guard(() => apply({ opened: saidAfter(before, answer) }))
+  const refused = (answer: string, before: Before, hasClaude?: boolean) => guard(() => apply({ opened: saidAfter(before, answer, hasClaude) }))
 
   /** The session picked opened, as the window it is carried on from reaches: refused, saying why, after `before`; or its resume command run, the terminal handed over. */
   const picked = async (feed: Feed, session: string, before: Before) => {
@@ -525,9 +525,9 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     const argv = await readied(io, terminal, reach.resume)
 
     if (!argv.ok) {
-      refused(argv.error, before)
+      refused(before.gone === undefined ? argv.error : (argv.reason ?? argv.error), before, argv.hasClaude)
     } else if (!isClosed) {
-      await handOver(argv.value, reach.resume.name, before)
+      await handOver(argv.value, reach.resume.name, before, argv.hasClaude)
     }
   }
 
@@ -566,7 +566,9 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
       return { refused: why }
     }
 
-    return isBriefMe(write) && state.feed !== undefined ? { gone: briefMeSent(session, state.feed) } : {}
+    const { feed } = state
+
+    return isBriefMe(write) && feed !== undefined ? { gone: hasClaude => briefMeSent(session, feed, hasClaude) } : {}
   }
 
   /**

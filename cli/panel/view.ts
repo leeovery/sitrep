@@ -117,6 +117,8 @@ export type PanelRow = {
   status: StatusWords
   /** Each of its lines' words, its status line first: what the chosen row shows expanded. */
   lines: StatusWords[]
+  /** The words of those of its lines that are a window's stops, a permission prompt or a question each; absent where none is. */
+  stops?: StatusWords[]
   time: string
   /** The asks a snooze of it names, those it shows, none on a turn's row or one of briefings; absent where it can't be snoozed: a row of a window's stops alone, a working one, or one in Snoozed, which wakes. */
   asks?: string[]
@@ -213,8 +215,8 @@ export const isBriefing = (page: PanelPage): page is PanelBriefing => 'ref' in p
 /** What opens under the row: its asks the view answers, then its briefings. */
 export const pagesOf = ({ answerable = [], landed = [] }: PanelRow): PanelPage[] => [...answerable, ...landed]
 
-/** Whether the row is of a window's stops alone, a permission prompt or a question, which no page of it answers: a Needs you row with no ask to snooze. */
-export const isBlocked = ({ mark, asks }: PanelRow) => mark === 'ask' && asks === undefined
+/** Whether a window's stop, a permission prompt or a question, waits on the row with no ask of it left to answer, so nothing but the window takes what it waits for. */
+export const isBlocked = ({ stops, answerable }: PanelRow) => stops !== undefined && answerable === undefined
 
 /** How long a line new to Needs you stays new from its first showing. */
 export const NEW_MS = 2_000
@@ -392,7 +394,9 @@ const answerableOf = (row: Row | SnoozedRow, answerable: Answerable, sent: Reado
 }
 
 const rowOf = (row: Row | SnoozedRow, { arrivals, sent = new Set() }: ViewState, answerable: Answerable, now: number): PanelRow => {
-  const lines = row.lines.map(line => statusOf(line.first, line.is === 'permission', now))
+  const worded = row.lines.map(line => ({ is: line.is, words: statusOf(line.first, line.is === 'permission', now) }))
+  const lines = worded.map(line => line.words)
+  const stops = worded.filter(({ is }) => is === 'permission' || is === 'question').map(line => line.words)
 
   return {
     session: row.session,
@@ -405,6 +409,7 @@ const rowOf = (row: Row | SnoozedRow, { arrivals, sent = new Set() }: ViewState,
     project: cleaned(row.projectName),
     status: lines[0] ?? { text: '' },
     lines,
+    ...(stops.length === 0 ? {} : { stops }),
     time: timeOf(row, now),
     ...asksOf(row),
     ...answerableOf(row, answerable, sent, now),

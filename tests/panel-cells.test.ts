@@ -55,3 +55,11 @@ test('tagged words wrap as words do, the first line narrower, each word keeping 
   expect(texts(wrapTagged(wordsOf('a Northwindsdesk', 'meta'), 4, 6))).toEqual(['meta:a', 'meta:Northw', 'meta:indsde', 'meta:sk'])
   expect(wrapTagged([], 4, 6)).toEqual([])
 })
+
+test('the cells kept before a word for its mark count toward its line, and stay with its first piece', () => {
+  const count = { text: '12', tag: 'count', lead: 1 }
+
+  expect(wrapTagged([...wordsOf('Help', 'name'), count], 8, 8)).toEqual([[{ text: 'Help', tag: 'name' }, count]])
+  expect(wrapTagged([...wordsOf('Help', 'name'), count], 7, 7)).toEqual([[{ text: 'Help', tag: 'name' }], [count]])
+  expect(wrapTagged([{ ...count, text: '1234' }], 3, 3)).toEqual([[{ text: '12', tag: 'count', lead: 1 }], [{ text: '34', tag: 'count' }]])
+})

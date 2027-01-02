@@ -59,6 +59,7 @@ import { fittedOf, NAME, type Lane } from './line'
 import { openedIn, openedLines } from './opened'
 import {
   ANSWER,
+  answersDrawn,
   CHECK,
   hintColumns,
   hintsWidth,
@@ -300,8 +301,8 @@ const rowStyles = (row: PanelRow): Record<Tag, Style> => ({
 })
 
 /** Words of a row's own lines as the pens draw them: its briefings' count after the mark a briefing takes. */
-const rowWords = <T extends Tag>(pens: Pens, line: readonly Tagged<T>[]) =>
-  line.map(word => (word.tag === 'briefings' ? { ...word, text: word.text.replace(MARKS.briefing.here, glyphsOf(pens, 'briefing').here) } : word))
+const rowWords = <T extends Tag>(pens: Pens, line: readonly Tagged<T>[]): Tagged<T>[] =>
+  line.map(({ text, tag }) => ({ text: tag === 'briefings' ? glyphsOf(pens, 'briefing').here + text : text, tag }))
 
 /** A row on its one line: its words from the names' column, `text` where given, then its counts; its project in grey, right-aligned in its section's column; and its time in the section's lane, or an arrow in its place. */
 const oneLine = ({ grid, layout, pens }: Frame, y: number, row: PanelRow, lane: Lane, ink: Inking, arrow?: string, text?: string) => {
@@ -614,6 +615,8 @@ const SNOOZE_PICKED: Hint = ['⏎', 'snooze']
 
 const CANCEL: Hint = ['esc', 'cancel']
 
+const OPEN_ROW: Hint = ['o', 'open']
+
 const CLOSE: Hint = ['esc', 'close']
 
 /** What `z` does to a row: wakes it in Snoozed, snoozes one that needs you, or nothing. */
@@ -644,18 +647,34 @@ const bandRowOf = (view: PanelView) => view.sections.flatMap(section => section.
 const bandHints = (view: PanelView): Hint[] => {
   const row = bandRowOf(view)
 
-  return view.band === undefined ? [] : [['⏎', lookCloser(row, view)], ['o', 'open'], ...snoozeHint(row)]
+  return view.band === undefined ? [] : [['⏎', lookCloser(row, view)], OPEN_ROW, ...snoozeHint(row)]
 }
 
-/** The keys a row's pages take, open: while an answer sends, `u undo`; else the digits of the page's answers, `1–3`, or `1` for one, which tick a multi-choice's; `←→` where the row has more than one page, named for what they turn: asks, or pages where a briefing is among them. */
-const pageHints = ({ page, pages }: Opened, view: PanelView): Hint[] => {
+/** The answers of the page shown its digits take: an ask's every one; a briefing's those drawn, since a window's prompt can take the rows of them all. */
+const answersTaken = (opened: Opened, layout: Layout) => {
+  const { page, row } = opened
+
+  if (!isBriefing(page)) {
+    return page.answers.length
+  }
+
+  const placed = layout.placed.find(each => each.kind === 'row' && each.key === rowKey(row))
+
+  return placed?.kind === 'row' ? answersDrawn(openedLines(opened, layout.width, placed.lane, placed.height)) : 0
+}
+
+/** The keys a row's pages take, open: while an answer sends, `u undo`; else the digits of the page's answers, `1–3`, or `1` for one, which tick a multi-choice's, or, on a briefing with none drawn, its foot gone with them, `o open`; `←→` where the row has more than one page, named for what they turn: asks, or pages where a briefing is among them. */
+const pageHints = (opened: Opened, view: PanelView, layout: Layout): Hint[] => {
+  const { page, pages } = opened
+
   if (view.sending !== undefined) {
     return [UNDO]
   }
 
-  const answers = Math.min(page.answers.length, DIGITS)
+  const answers = Math.min(answersTaken(opened, layout), DIGITS)
   const word = !isBriefing(page) && page.wants === 'multi' ? 'tick' : 'answer'
-  const digits: Hint[] = answers === 0 ? [] : [[answers === 1 ? '1' : `1–${answers}`, word]]
+  const undrawn: Hint[] = isBriefing(page) ? [OPEN_ROW] : []
+  const digits: Hint[] = answers === 0 ? undrawn : [[answers === 1 ? '1' : `1–${answers}`, word]]
 
   return [...digits, ...(pages.length > 1 ? [['←→', pages.some(isBriefing) ? 'page' : 'ask'] satisfies Hint] : [])]
 }
@@ -680,7 +699,7 @@ const hintsOf = (view: PanelView, layout: Layout): { hints: Hint[]; last: Hint }
   const opened = row === undefined ? undefined : openedIn(view, row)
 
   if (opened !== undefined) {
-    return { hints: pageHints(opened, view), last: CLOSE }
+    return { hints: pageHints(opened, view, layout), last: CLOSE }
   }
 
   const arrows: Hint[] = layout.rows.length === 0 ? [] : [['↑↓', view.band === undefined ? 'pick' : 'move']]
