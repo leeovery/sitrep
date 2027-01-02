@@ -56,17 +56,36 @@ const keptOf = (view: PanelView) => {
   return view.band ?? (last === undefined ? undefined : rowKey(last))
 }
 
-test("a fixture's keys leave its row whole in view at every size with room for a row: the band, or Snoozed's last once opened", () => {
-  const atSizes = FIXTURES.flatMap(fixture => [fixture.size, ...SIZES].map(size => ({ fixture, size, view: viewAt(fixture, size) })))
-  const kept = atSizes.filter(({ view }) => keptOf(view) !== undefined)
-  const unseen = kept.flatMap(({ fixture, size, view }) => {
-    const { rows, body } = layoutOf(view, size)
-    const hasRoom = body.to - body.from >= 2
+/** Of the fixtures whose view keeps a row whole in sight at the size `sizeOf` gives each: all of them, and those drawn without that row though there is room for one. */
+const keepingAt = (sizeOf: (fixture: Fixture) => Size) => {
+  const kept = FIXTURES.flatMap(fixture => {
+    const size = sizeOf(fixture)
+    const view = viewAt(fixture, size)
+    const key = keptOf(view)
 
-    return hasRoom && !rows.some(each => each.key === keptOf(view)) ? [`${frameName(fixture)} at ${size.width}×${size.height}`] : []
+    return key === undefined ? [] : [{ name: frameName(fixture), key, layout: layoutOf(view, size) }]
   })
 
-  expect(kept.map(({ fixture }) => frameName(fixture))).toContain('panel-unfolded-39x27')
-  expect(kept.map(({ fixture }) => frameName(fixture))).toContain('panel-busy-73x15')
-  expect(unseen).toEqual([])
-})
+  return {
+    kept: kept.map(({ name }) => name),
+    unseen: kept.flatMap(({ name, key, layout: { rows, body } }) =>
+      body.to - body.from >= 2 && !rows.some(each => each.key === key) ? [name] : [],
+    ),
+  }
+}
+
+// A test a size here too, for the same reason.
+const KEEPING: readonly [at: string, sizeOf: (fixture: Fixture) => Size][] = [
+  ['its own size', fixture => fixture.size],
+  ...SIZES.map((size): [string, () => Size] => [`${size.width}×${size.height}`, () => size]),
+]
+
+for (const [at, sizeOf] of KEEPING) {
+  test(`a fixture's keys leave its row whole in view at ${at}, with room for a row: the band, or Snoozed's last once opened`, () => {
+    const { kept, unseen } = keepingAt(sizeOf)
+
+    expect(kept).toContain('panel-unfolded-39x27')
+    expect(kept).toContain('panel-busy-73x15')
+    expect(unseen).toEqual([])
+  })
+}
