@@ -71,11 +71,13 @@ final class Works {
     }
 
     /// Jumps to the work's window, or opens one where none shows it (`Clicks`). Tells `answered` how it ended, and
-    /// `handBack` where the front is to be given back, as nothing of SitRep's comes forward.
+    /// `handBack` where the front is to be given back, as nothing of SitRep's comes forward; a failure's banner says
+    /// what `telling` gives it, where it gives any.
     func jump(
-        to work: String, answered: @escaping (JumpAnswer) -> Void = { _ in }, handBack: @escaping () -> Void = {}
+        to work: String, telling: Clicks.Telling? = nil, answered: @escaping (JumpAnswer) -> Void = { _ in },
+        handBack: @escaping () -> Void = {}
     ) {
-        clicks.click(work, answered: answered, handBack: handBack)
+        clicks.click(work, telling: telling, answered: answered, handBack: handBack)
     }
 }
 

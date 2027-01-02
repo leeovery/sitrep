@@ -26,23 +26,25 @@ final class Edge: ShortcutNotch {
 
     /// What Lee set, followed as it changes; `jump` jumps to a session, and tells once it answers whether it jumped;
     /// `snoozes` snoozes and wakes a row's asks from its menu, and snoozes the ask the asks panel shows; `answers`
-    /// holds and sends the asks panel's answers, and tells the notch of each, and sends its explains.
-    init(
-        _ preferences: Preferences, jump: @escaping (String, @escaping (JumpAnswer) -> Void) -> Void, snoozes: Snoozes,
-        answers: Answers
-    ) {
+    /// holds and sends the asks panel's answers, and tells the notch of each, and sends its explains and its Brief me,
+    /// each with its jump.
+    init(_ preferences: Preferences, jump: @escaping BriefMe.Jump, snoozes: Snoozes, answers: Answers) {
         let settings = preferences.edge
 
         self.preferences = preferences
         self.settings = settings
         notch = Self.notch(preferences, on: Displays.chosen(settings), keys: .real)
-        notch.onJump = jump
+
+        let briefMe = BriefMe(answers: answers, jump: jump, board: { [unowned self] in last?.board })
+
+        notch.onJump = { jump($0, nil, $1) }
         notch.onSnooze = { snoozes.snoozeRow($0, showing: $1, $2) }
         notch.onSnoozeAsk = { snoozes.snoozeAsk($0, ask: $1, $2) }
         notch.onWake = { snoozes.wakeRow($0) }
         notch.onAnswer = { answers.hold($0) }
         notch.onUndo = { answers.undo() }
         notch.onExplain = { answers.explain($0) }
+        notch.onBriefMe = { briefMe.sent($0, answered: $1) }
         answers.heard = { [unowned self] in notch.heard($0) }
         notch.onMoved = { [unowned self] in moved($0) }
         fullScreen.onChange = { [unowned self] in show() }

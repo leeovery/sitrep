@@ -34,7 +34,9 @@ struct CarryOnTests {
     /// A window in no multiplexer, on Litware's Ghostty window's device.
     private static let inGhostty = Where(device: JumpWorld.litwareTerminal.device, terminal: "ghostty")
 
-    private static let suspended = "\(JumpWorld.named) is suspended in this window: type fg to bring it back."
+    private static let suspended = JumpAnswer.jumpedSaying(
+        "\(JumpWorld.named) is suspended in this window: type fg to bring it back."
+    ).finding(claude: false)
 
     /// The zmx session Portal shows in a Ghostty window, and that window's terminal, with a Claude on the session's pty
     /// as given.
@@ -145,7 +147,7 @@ struct CarryOnTests {
     @Test func aHeldSessionNoTerminalHereShowsIsRefusedByTheDefaultAndNothingOpens() async {
         let jumping = Jumping(FakeTmux(), Self.withClaude(on: inZmx(Self.proseware).device ?? ""))
 
-        #expect(await jumping.open([inZmx(Self.proseware)], from: Self.last(), isHeld: true) == JumpWorld.stillRunning)
+        #expect(await jumping.open([inZmx(Self.proseware)], from: Self.last(), isHeld: true) == JumpWorld.stillRunning(hasClaude: true))
         #expect(jumping.ghostty.told.isEmpty)
     }
 
@@ -154,7 +156,10 @@ struct CarryOnTests {
     @Test func aHeldSessionWithNoClaudeOnItsDeviceIsRefusedByTheDefaultAsJustStopped() async {
         let jumping = Jumping(FakeTmux(), FakeTable(Mac().tree))
 
-        #expect(await jumping.open([inZmx(Self.proseware)], from: Self.last(), isHeld: true) == JumpWorld.justStopped)
+        #expect(
+            await jumping.open([inZmx(Self.proseware)], from: Self.last(), isHeld: true)
+                == JumpWorld.justStopped(hasClaude: false)
+        )
         #expect(jumping.ghostty.told.isEmpty)
     }
 
@@ -182,7 +187,7 @@ struct CarryOnTests {
 
         #expect(await jumping.jump.answer(to: "sr-a", on: GivenBoard(line)) == .unopened(
             "\(JumpWorld.named)'s window did not say which folder it ran in, as a window on an older sitrep does not, so SitRep has nothing to put for {dir}."
-        ))
+        ).finding(claude: false))
         #expect(jumping.ghostty.told.isEmpty)
     }
 
@@ -234,7 +239,7 @@ struct CarryOnTests {
         let byDefault = Jumping(FakeTmux(), FakeTable(mac.tree), terminals: [])
         let lees = Jumping(FakeTmux(), FakeTable(mac.tree), terminals: [], resume: Self.lees)
 
-        #expect(await byDefault.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.stillRunning)
+        #expect(await byDefault.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.stillRunning(hasClaude: true))
         #expect(byDefault.ghostty.told.isEmpty)
         #expect(await lees.carryOn(from: Self.last(Self.inGhostty)) == .opened)
         #expect(lees.ghostty.opened == [Self.leesLine(tty: JumpWorld.litwareTerminal.device)])
@@ -259,7 +264,7 @@ struct CarryOnTests {
         let byDefault = Jumping(FakeTmux(), table, terminals: [])
         let lees = Jumping(FakeTmux(), table, terminals: [], resume: Self.lees)
 
-        #expect(await byDefault.carryOn(from: Self.last(Self.inGhostty, ownsDevice: nil)) == JumpWorld.stillRunning)
+        #expect(await byDefault.carryOn(from: Self.last(Self.inGhostty, ownsDevice: nil)) == JumpWorld.stillRunning(hasClaude: nil))
         #expect(await lees.carryOn(from: Self.last(Self.inGhostty, ownsDevice: nil)) == .opened)
         #expect(lees.ghostty.opened == [Self.leesLine()])
     }
@@ -278,7 +283,7 @@ struct CarryOnTests {
     func aCommandSavedTheSameAsTheDefaultIsTheDefault(command: String) async {
         let jumping = Jumping(FakeTmux(), Self.withClaude(on: JumpWorld.litwareTerminal.device), terminals: [], resume: command)
 
-        #expect(await jumping.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.stillRunning)
+        #expect(await jumping.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.stillRunning(hasClaude: true))
     }
 
     /// Away, its Claude on its device is read before anything opens; held, whether it is here is read first, from the
@@ -305,7 +310,7 @@ struct CarryOnTests {
         let table = Self.withClaude(on: JumpWorld.litwareTerminal.device, isStopped: true, isShown: true)
 
         for jumping in [Jumping(FakeTmux(), table, resume: Self.lees), Jumping(FakeTmux(), table, resume: "")] {
-            #expect(await jumping.carryOn(from: Self.last(Self.inGhostty, ownsDevice: ownsDevice)) == .jumpedSaying(Self.suspended))
+            #expect(await jumping.carryOn(from: Self.last(Self.inGhostty, ownsDevice: ownsDevice)) == Self.suspended)
             #expect(jumping.ghostty.focused == [JumpWorld.litwareTerminal.id])
             #expect(jumping.ghostty.opened.isEmpty)
         }
@@ -316,7 +321,7 @@ struct CarryOnTests {
         let (table, terminals) = Self.shown(claude: true)
         let jumping = Jumping(FakeTmux(), table, terminals: terminals, resume: Self.lees)
 
-        #expect(await jumping.carryOn(from: Self.last()) == .jumpedSaying(Self.suspended))
+        #expect(await jumping.carryOn(from: Self.last()) == Self.suspended)
         #expect(jumping.ghostty.focused == ["PORTAL-TERMINAL"])
         #expect(jumping.ghostty.opened.isEmpty)
     }
@@ -330,7 +335,7 @@ struct CarryOnTests {
 
         let jumping = Jumping(server([client]), FakeTable(mac.tree), resume: Self.lees)
 
-        #expect(await jumping.carryOn(from: Self.last(inTmux())) == .jumpedSaying(Self.suspended))
+        #expect(await jumping.carryOn(from: Self.last(inTmux())) == Self.suspended)
         #expect(jumping.ghostty.focused == [JumpWorld.woodgroveTerminal.id])
         #expect(jumping.ghostty.opened.isEmpty)
     }
@@ -343,7 +348,7 @@ struct CarryOnTests {
         let byDefault = Jumping(FakeTmux(), table)
         let lees = Jumping(FakeTmux(), table, resume: Self.lees)
 
-        #expect(await byDefault.carryOn(from: Self.last()) == JumpWorld.stillRunning)
+        #expect(await byDefault.carryOn(from: Self.last()) == JumpWorld.suspendedElsewhere)
         #expect(byDefault.ghostty.told.isEmpty)
         #expect(await lees.carryOn(from: Self.last()) == .opened)
         #expect(lees.ghostty.opened == [Self.leesLine(tty: device)])
@@ -357,7 +362,7 @@ struct CarryOnTests {
 
         #expect(await jumping.carryOn(from: Self.last(lost)) == .refused(
             "\(JumpWorld.named) is suspended in its window, which SitRep could not bring forward: type fg there to bring it back."
-        ))
+        ).finding(claude: false))
         #expect(jumping.ghostty.opened.isEmpty)
     }
 
@@ -373,7 +378,7 @@ struct CarryOnTests {
         let byDefault = Jumping(FakeTmux(), FakeTable(mac.tree))
         let lees = Jumping(FakeTmux(), FakeTable(mac.tree), resume: Self.lees)
 
-        #expect(await byDefault.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.stillRunning)
+        #expect(await byDefault.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.suspendedElsewhere)
         #expect(byDefault.ghostty.told.isEmpty)
         #expect(await lees.carryOn(from: Self.last(Self.inGhostty)) == .opened)
         #expect(lees.ghostty.focused == [FakeGhostty.opened])
@@ -386,7 +391,7 @@ struct CarryOnTests {
         let byDefault = Jumping(FakeTmux(), table)
         let lees = Jumping(FakeTmux(), table, resume: Self.lees)
 
-        #expect(await byDefault.carryOn(from: Self.last(ownsDevice: false)) == JumpWorld.stillRunning)
+        #expect(await byDefault.carryOn(from: Self.last(ownsDevice: false)) == JumpWorld.suspendedElsewhere)
         #expect(byDefault.ghostty.told.isEmpty)
         #expect(await lees.carryOn(from: Self.last(ownsDevice: false)) == .opened)
         #expect(lees.ghostty.opened == [Self.leesLine()])
@@ -398,7 +403,7 @@ struct CarryOnTests {
 
         #expect(await jumping.carryOn(from: Self.last(inTmux())) == .refused(
             "Could not tell whether \(JumpWorld.named) is on screen: tmux gave no answer."
-        ))
+        ).finding(claude: false))
         #expect(jumping.ghostty.told.isEmpty)
     }
 
@@ -411,7 +416,7 @@ struct CarryOnTests {
 
         #expect(await jumping.carryOn(from: Self.last()) == .unopened(
             "The resume command in Settings is empty. To carry \(JumpWorld.named) on, set one, or restore the default."
-        ))
+        ).finding(claude: false))
         #expect(jumping.ghostty.told.isEmpty)
     }
 
@@ -422,7 +427,7 @@ struct CarryOnTests {
 
         #expect(await refusing.carryOn(from: Self.last(directory: nil)) == .unopened(
             "\(JumpWorld.named)'s last window did not say which folder it ran in, as a window on an older sitrep does not, so SitRep has nothing to put for {dir}."
-        ))
+        ).finding(claude: false))
         #expect(refusing.ghostty.told.isEmpty)
         #expect(await running.carryOn(from: Self.last(directory: nil)) == .opened)
         #expect(running.ghostty.opened == ["claude --resume '\(Self.claude)'"])
@@ -431,9 +436,7 @@ struct CarryOnTests {
     @Test func ghosttyNotRunningIsRefusedAsAnOpeningIsAndNothingIsSent() async {
         let jumping = Jumping(workspace: FakeWorkspace(running: []))
 
-        #expect(await jumping.carryOn(from: Self.last()) == .unopened(
-            "SitRep opens a window only in a Ghostty already running. Open Ghostty, then click \(JumpWorld.named) again."
-        ))
+        #expect(await jumping.carryOn(from: Self.last()) == JumpWorld.notRunning())
         #expect(jumping.ghostty.told.isEmpty)
     }
 

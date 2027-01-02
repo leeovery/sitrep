@@ -16,6 +16,8 @@ enum AsksPress: Equatable {
     case snooze(ask: String, of: String, at: CGPoint)
     /// Explain: the ask it shows, to explain, and the jump its row makes, as Open in Claude's, the row by its key.
     case explain(AskOf, row: String)
+    /// A briefing's Brief me: the answer to send at once, and the jump its row makes, as Explain's.
+    case brief(Answering, row: String)
     /// Open in Claude: the jump its row makes, the row by its key.
     case open(row: String)
 }
@@ -27,7 +29,8 @@ extension AsksPanel {
     /// none is held, but a multi-choice's option, which it ticks or unticks, and its Send, which holds the options
     /// ticked (DESIGN, "A multi-choice ask"); Undo takes the held one back; Snooze ▾ offers the snooze of the ask
     /// shown; Explain explains it, while no answer is held, and jumps as Open in Claude does; Open in Claude jumps as
-    /// its row does. Nil off it, or on nothing of it that takes a press now.
+    /// its row does. On a briefing's page, its own (`pressed(_:of:on:)`). Nil off it, or on nothing of it that takes a
+    /// press now.
     mutating func press(
         at point: CGPoint, _ rows: some AsksRows, _ board: PanelBoard, mirror: CGAffineTransform, reducesMotion: Bool,
         at time: Double
@@ -74,9 +77,22 @@ extension AsksPanel {
         return isSettled(forKeysAt: time) ? pressed(part, of: asks, at: asks.stagePoint(middle, mirror: mirror)) : nil
     }
 
-    /// What a press on a part of the ask shown comes to, at this point on the stage; a page dot's paging aside.
+    /// What a press on a part of the page shown comes to, at this point on the stage, a page dot's paging aside: the
+    /// sending line's Undo and Open in Claude, which an ask's page and a briefing's have alike, else the page's own.
     private mutating func pressed(_ part: AsksPart, of asks: AsksShown, at point: CGPoint) -> AsksPress? {
-        let ask = asks.ask, session = asks.session.id
+        switch (part, asks.item) {
+        case (.undo, _): .undo
+        case (.open, _): .open(row: asks.row)
+        case let (_, .ask(ask)): pressed(part, of: ask, on: asks, at: point)
+        case let (_, .briefing(briefing)): pressed(part, of: briefing, on: asks)
+        }
+    }
+
+    /// What a press on a part of an ask's own page comes to.
+    private mutating func pressed(
+        _ part: AsksPart, of ask: PanelAsk, on asks: AsksShown, at point: CGPoint
+    ) -> AsksPress? {
+        let session = asks.session.id
 
         switch part {
         case let .answer(row) where ask.isMulti:
@@ -91,15 +107,11 @@ extension AsksPanel {
                 ? nil : .answer(Answering(.ticked(options), to: ask.id, of: session, wanting: .multi))
         case .ignore:
             return .answer(Answering(.ignore, to: ask.id, of: session, wanting: ask.wants.shape))
-        case .undo:
-            return .undo
         case .snooze:
             return .snooze(ask: ask.id, of: session, at: point)
         case .explain:
             return .explain(AskOf(session: session, ask: ask.id), row: asks.row)
-        case .open:
-            return .open(row: asks.row)
-        case .page:
+        case .page, .open, .undo:
             return nil
         }
     }

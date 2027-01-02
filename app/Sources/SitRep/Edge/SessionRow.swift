@@ -348,7 +348,7 @@ final class SessionRow {
     }
 
     /// A dot 7 across in a colour, with its glow.
-    private static func lit(at centre: CGPoint, _ colour: CGColor) -> CALayer {
+    static func lit(at centre: CGPoint, _ colour: CGColor) -> CALayer {
         let dot = disc(7, at: centre, fill: colour)
 
         dot.shadowColor = colour

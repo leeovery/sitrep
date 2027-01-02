@@ -30,6 +30,9 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
     var onUndo: () -> Void = {}
     /// The asks panel's Explain: the ask it shows, to explain, as it jumps to its session.
     var onExplain: (AskOf) -> Void = { _ in }
+    /// The asks panel's Brief me: the answer to send at once as it jumps to its session, and what to tell once the jump
+    /// answers.
+    var onBriefMe: (Answering, @escaping (JumpAnswer) -> Void) -> Void = { _, _ in }
     /// A drag let the notch go: the settings with its new place.
     var onMoved: (EdgeMove) -> Void = { _ in }
     /// Each frame drawn, with whether the pointer is over the notch, or its panel.
@@ -387,8 +390,8 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
         took()
     }
 
-    /// What a press or a key came to: a jump, an answer held or taken back, an explain and its jump, a snooze menu, an
-    /// ask's or a row's, or a row's wake.
+    /// What a press or a key came to: a jump, an answer held or taken back, an explain or a Brief me and its jump, a
+    /// snooze menu, an ask's or a row's, or a row's wake.
     private func act(on press: NotchRun.Press?) {
         switch press {
         case let .jump(session, to: target, click: click)?:
@@ -400,6 +403,8 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
         case let .explain(ask, jumping: session, to: target, click: click)?:
             onExplain(ask)
             jump(from: session, to: target, click: click)
+        case let .brief(answering, jumping: session, to: _, click: click)?:
+            jump(from: session, click: click) { onBriefMe(answering, $0) }
         case let .snooze(ask, of: session, at: pressed)?:
             snooze(ask, of: session, pressed: pressed)
         case let .snoozeRow(session, row: row)?:
@@ -477,8 +482,13 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
 
     /// A row pressed in jumps to its session; the caption says where once the jump has jumped.
     private func jump(from session: Session, to target: String, click: Int) {
+        jump(from: session, click: click) { onJump(target, $0) }
+    }
+
+    /// A row pressed in jumps as `jumping` has it, told how it ended.
+    private func jump(from session: Session, click: Int, _ jumping: (@escaping (JumpAnswer) -> Void) -> Void) {
         caption.jumping(to: session.project)
-        onJump(target) { [weak self] in self?.answered($0, click: click) }
+        jumping { [weak self] in self?.answered($0, click: click) }
     }
 
     /// A right-click on a row, away or not: its menu (`RowMenu`), which holds the card open while it shows. It snoozes

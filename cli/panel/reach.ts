@@ -99,8 +99,9 @@ export const reachOf = (session: string, feed: Feed): Reach => {
     : fromLast(name, feed.projects.flatMap(project => project.sessions).find(each => each.id === session)?.lastWindow)
 }
 
-/** Whether the session's Claude runs on the device it ran on; none where `ps` gave no answer. */
-export const isClaudeThere = ({ ownsDevice }: Resume, there: ClaudeThere) => (there === 'unknown' ? undefined : there === 'running' && ownsDevice)
+/** Whether the session's Claude runs on the device it ran on; undefined where its window gave none to look on, or `ps` gave no answer. */
+export const isClaudeThere = ({ device, ownsDevice }: Resume, there: ClaudeThere) =>
+  device === undefined || there === 'unknown' ? undefined : there === 'running' && ownsDevice
 
 /**
  * What becomes of a Brief me whose session doesn't open, said before why it

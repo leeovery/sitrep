@@ -261,7 +261,8 @@ struct AsksPanelDrawnTests {
         let layout = AsksLayout(ask, measure: AsksMeasure.drawn, offersSnooze: offersSnooze)
 
         return AsksShown(
-            row: "needs:sr-nw0001", session: helpDesk, ask: ask, page: page, pages: pages, layout: layout,
+            row: "needs:sr-nw0001", session: helpDesk, item: .ask(ask), page: page,
+            needs: Array(repeating: .ask, count: pages), layout: layout,
             frame: CGRect(origin: CGPoint(x: margin, y: margin), size: layout.size), sending: sending, hover: hover,
             keycaps: keycaps, pointsLeft: pointsLeft
         )
@@ -286,8 +287,8 @@ struct AsksPanelDrawnTests {
     func itCastsASubmenusShadowsTheSideOneTowardTheList(onTheRight: Bool) throws {
         let layout = AsksLayout(Self.choice, measure: AsksMeasure.drawn), panel = AsksPanelLayer()
         let asks = AsksShown(
-            row: "needs:sr-nw0001", session: Self.helpDesk, ask: Self.choice, page: 0, pages: 2, layout: layout,
-            frame: CGRect(origin: .zero, size: layout.size), sending: nil, hover: nil
+            row: "needs:sr-nw0001", session: Self.helpDesk, item: .ask(Self.choice), page: 0, needs: [.ask, .ask],
+            layout: layout, frame: CGRect(origin: .zero, size: layout.size), sending: nil, hover: nil
         )
         let mirror = onTheRight ? CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 800, ty: 0) : .identity
 
@@ -389,13 +390,14 @@ struct AsksPanelDrawnTests {
     @Test func withNoSnoozeTimeOfferedItsFootHasNoSnooze() throws {
         let (offered, asks) = try Self.drawn(), (none, unsnoozed) = try Self.drawn(offersSnooze: false)
         let snooze = Self.placed(try #require(asks.layout.snooze)), layout = unsnoozed.layout
+        let explain = try #require(layout.explain)
         let between = Self.placed(CGRect(
-            x: layout.explain.maxX, y: layout.foot.minY, width: layout.open.minX - layout.explain.maxX,
+            x: explain.maxX, y: layout.foot.minY, width: layout.open.minX - explain.maxX,
             height: layout.foot.height
         )).insetBy(dx: 1, dy: 0)
 
         #expect(Self.brightest(Self.soft, in: snooze, of: offered))
-        #expect(Self.brightest(Self.soft, in: Self.placed(layout.explain), of: none))
+        #expect(Self.brightest(Self.soft, in: Self.placed(explain), of: none))
         #expect(try #require(none.pixels(in: between).max { $0.lightness < $1.lightness }).lightness < 0.01)
     }
 
@@ -403,12 +405,12 @@ struct AsksPanelDrawnTests {
     /// before it and Open in Claude after, across the 372 the asks panel is wide.
     @Test func explainIsSoftAsIgnoreIsAndWhiteUnderThePointer() throws {
         let (drawn, asks) = try Self.drawn(), (lit, _) = try Self.drawn(hover: .explain), layout = asks.layout
-        let explain = Self.placed(layout.explain)
+        let foot = try #require(layout.explain), explain = Self.placed(foot)
 
         #expect(Self.brightest(Self.soft, in: Self.placed(layout.ignore), of: drawn))
         #expect(Self.brightest(Self.soft, in: explain, of: drawn))
         #expect(Self.brightest(Self.white, in: explain, of: lit))
-        #expect(try #require(layout.snooze).maxX < layout.explain.minX && layout.explain.maxX < layout.open.minX)
+        #expect(try #require(layout.snooze).maxX < foot.minX && foot.maxX < layout.open.minX)
     }
 
     /// A words ask draws no row between its age and its foot: only the black, and its foot's Open in Claude.
@@ -615,11 +617,11 @@ struct AsksPanelDrawnTests {
     private static func slidHalfway(sending: Sending? = nil, pointsLeft: Bool = false) throws -> (Drawn, AsksShown) {
         let layout = AsksLayout(choice, measure: AsksMeasure.drawn)
         let beside = AsksShown.Beside(
-            page: 1, ask: approve, layout: AsksLayout(approve, measure: AsksMeasure.drawn), sending: nil
+            page: 1, item: .ask(approve), layout: AsksLayout(approve, measure: AsksMeasure.drawn), sending: nil
         )
         var asks = AsksShown(
-            row: "needs:sr-nw0001", session: helpDesk, ask: choice, page: 0, pages: 2, layout: layout,
-            frame: .zero, sending: sending, hover: nil, slid: AsksLayout.width / 2, beside: beside,
+            row: "needs:sr-nw0001", session: helpDesk, item: .ask(choice), page: 0, needs: [.ask, .ask],
+            layout: layout, frame: .zero, sending: sending, hover: nil, slid: AsksLayout.width / 2, beside: beside,
             pointsLeft: pointsLeft
         )
 
@@ -696,8 +698,8 @@ struct AsksPanelDrawnTests {
     @Test func itShowsAndClosesAtOnce() {
         let layout = AsksLayout(Self.choice, measure: AsksMeasure.drawn), panel = AsksPanelLayer()
         let asks = AsksShown(
-            row: "needs:sr-nw0001", session: Self.helpDesk, ask: Self.choice, page: 0, pages: 2, layout: layout,
-            frame: CGRect(origin: .zero, size: layout.size), sending: nil, hover: nil
+            row: "needs:sr-nw0001", session: Self.helpDesk, item: .ask(Self.choice), page: 0, needs: [.ask, .ask],
+            layout: layout, frame: CGRect(origin: .zero, size: layout.size), sending: nil, hover: nil
         )
         let asked = ActionsAsked()
 

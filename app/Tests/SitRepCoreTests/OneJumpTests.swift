@@ -9,6 +9,18 @@ import Testing
 @MainActor
 @Suite(.backstop)
 struct OneJumpTests {
+    /// The log's line of an answer: a reason's words once, with whether a Claude was found where the jump could tell.
+    @Test(arguments: [
+        (nil, #"unopened("Try Ghostty again.")"#), (true, #"unopened("Try Ghostty again.", its Claude running)"#),
+        (false, #"unopened("Try Ghostty again.", its Claude not running)"#),
+    ] as [(Bool?, String)])
+    nonisolated func anAnswerReadsAsOneSentenceInTheLog(hasClaude: Bool?, line: String) {
+        let why = JumpReason("Try Ghostty again.", once: "No Ghostty.")
+        let answer = JumpAnswer.unopened(why).finding(claude: hasClaude)
+
+        #expect(String(describing: answer) == line)
+    }
+
     @Test func aJumpTellsHowItEnded() async {
         let (oneJump, _) = Self.made()
         let jumps = Jumps(), heard = Heard()

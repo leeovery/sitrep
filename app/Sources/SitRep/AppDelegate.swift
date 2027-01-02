@@ -51,7 +51,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let edge = Edge(
             preferences,
-            jump: { [works] session, answered in works.jump(to: session, answered: answered) },
+            jump: { [works] session, telling, answered in
+                works.jump(to: session, telling: telling, answered: answered)
+            },
             snoozes: snoozes,
             answers: answers
         )

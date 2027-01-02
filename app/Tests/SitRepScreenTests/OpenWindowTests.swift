@@ -17,9 +17,6 @@ struct OpenWindowTests {
     /// The Portal one-liner DESIGN records: SitRep knows no Portal, only the command it is given.
     private static let portal = "portal open --claude {claude}"
     private static let portalLine = "portal open --claude '\(claude)'"
-    private static let notRunning = JumpAnswer.unopened(
-        "SitRep opens a window only in a Ghostty already running. Open Ghostty, then click \(JumpWorld.named) again."
-    )
 
     /// The window the session is carried on from: Claude in Proseware's zmx session.
     private static let held = Board.LastWindow(
@@ -88,7 +85,7 @@ struct OpenWindowTests {
         driver.isRunning = false
         #expect(
             await outcome.opening?.open()
-                == .unopened("SitRep opens a window only in a Other already running. Open Other, then click \(JumpWorld.named) again.")
+                == JumpWorld.notRunning("Other")
         )
     }
 
@@ -129,7 +126,7 @@ struct OpenWindowTests {
     @Test func withGhosttyNotRunningTheOpeningIsRefusedInPlainWordsAndNothingIsSent() async {
         let jumping = Self.world(workspace: FakeWorkspace(running: []))
 
-        #expect(await Self.open(jumping) == Self.notRunning)
+        #expect(await Self.open(jumping) == JumpWorld.notRunning())
         #expect(jumping.ghostty.told.isEmpty)
         #expect(!jumping.openings.isOpening("sr-a"))
     }
@@ -138,7 +135,7 @@ struct OpenWindowTests {
     @Test func ghosttyQuitBeforeTheWindowIsAskedForIsRefusedInTheSameWords() async {
         let jumping = Self.world(running: false)
 
-        #expect(await Self.open(jumping) == Self.notRunning)
+        #expect(await Self.open(jumping) == JumpWorld.notRunning())
         #expect(jumping.ghostty.told.isEmpty)
         #expect(!jumping.openings.isOpening("sr-a"))
     }
@@ -151,7 +148,7 @@ struct OpenWindowTests {
     func ghosttyFailingBeforeTheWindowIsAskedForIsRefusedInItsWordsAndForgotten(failure: GhosttyFailure, words: String) async {
         let jumping = Self.world(failing: failure)
 
-        #expect(await Self.open(jumping) == .unopened(words))
+        #expect(await Self.open(jumping) == .unopened(JumpReason(words)).finding(claude: false))
         #expect(jumping.ghostty.told.isEmpty)
         #expect(!jumping.openings.isOpening("sr-a"), "a click again may open one")
     }
@@ -160,7 +157,7 @@ struct OpenWindowTests {
     @Test func ghosttyFailingOnceTheWindowWasAskedForIsRefusedInItsWordsAndRemembered() async {
         let jumping = Self.world(windowFailing: .windowUnanswered)
 
-        #expect(await Self.open(jumping) == .unopened("Ghostty did not answer within 5 seconds when asked to open a window; one may still appear."))
+        #expect(await Self.open(jumping) == .unopened("Ghostty did not answer within 5 seconds when asked to open a window; one may still appear.").finding(claude: false))
         #expect(jumping.ghostty.opened == [Self.portalLine])
         #expect(jumping.ghostty.focused.isEmpty)
         #expect(jumping.openings.isOpening("sr-a"))

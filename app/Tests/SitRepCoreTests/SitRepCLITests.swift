@@ -200,6 +200,16 @@ struct SitRepCLITests {
         ])
     }
 
+    /// A briefing's answer is its flag alone, before `--` and the briefing, with no `--wants`, which it takes none of.
+    @Test(arguments: [(BriefingAnswer.brief, "--brief"), (.putAway(.seen), "--seen"), (.putAway(.ignore), "--ignore")])
+    func aBriefingsAnswerRunsAnswerWithItsFlagAndNoWants(_ answer: BriefingAnswer, flag: String) async {
+        let (cli, programs) = Self.cli(Self.exited(0))
+
+        #expect(await cli.answer(Answering(answer, briefing: "b1", of: "sr-4t2kq8")) == .written)
+        #expect(programs.all.map(\.arguments) == [["answer", "--session", "sr-4t2kq8", flag, "--", "b1"]])
+        #expect(programs.all.map(\.limit) == [10])
+    }
+
     /// An explain is no answer: no words, and no `--wants`, as every ask takes one whatever it wants.
     @Test func anExplainRunsAnswerOfTheAskWithExplainAndNoWords() async {
         let (cli, programs) = Self.cli(Self.exited(0))

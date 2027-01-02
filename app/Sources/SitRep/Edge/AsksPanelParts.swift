@@ -15,10 +15,11 @@ enum AsksPanelParts {
     }
 
     /// A page dot, and how much of the current one it is, 1 for the ask shown at rest, passing to the next as its
-    /// asks slide.
+    /// asks slide; and what its page waits for, whose colour it is as far as it is current.
     struct Dot {
         let box: CGRect
         let current: Double
+        let need: Need
     }
 
     static func top(_ asks: AsksShown) -> Top {
@@ -38,7 +39,7 @@ enum AsksPanelParts {
     /// its asks have slid, lying as its asks lie: their run as long throughout, so the words before them never move.
     static func dots(_ asks: AsksShown) -> [Dot] {
         asks.dots.enumerated().map { index, box in
-            Dot(box: box, current: AsksLayout.nearness(of: index, to: asks.progress))
+            Dot(box: box, current: AsksLayout.nearness(of: index, to: asks.progress), need: asks.needs[index])
         }
     }
 
@@ -51,7 +52,7 @@ enum AsksPanelParts {
     /// slack past it that words set whole take.
     static func titleLines(_ asks: AsksShown, colour: CGColor) -> [(text: NSAttributedString, box: CGRect)] {
         let layout = asks.layout, box = layout.title
-        let title = TextLine.text(asks.ask.title, EdgeStyle.asksTitle, colour, kern: EdgeStyle.asksTitleKern)
+        let title = TextLine.text(asks.item.title, EdgeStyle.asksTitle, colour, kern: EdgeStyle.asksTitleKern)
 
         return TextLine.wrapped(title, width: box.width, most: layout.titleLines).enumerated().map { index, line in
             (line, CGRect(
@@ -88,8 +89,8 @@ enum AsksPanelParts {
         let ground: AnswerRow.Ground = isHeld ? .held : asks.lifts(.answer(index)) ? .lifted : .filled
 
         return AnswerRow(
-            ground: ground, isPick: asks.ask.recommends(asks.ask.answers[index]),
-            ticked: asks.ask.isMulti ? isHeld || asks.ticked.contains(index) : nil,
+            ground: ground, isPick: asks.item.recommends(asks.item.answers[index]),
+            ticked: asks.item.isMulti ? isHeld || asks.ticked.contains(index) : nil,
             number: asks.keycaps && index < AsksLayout.keycapsMost ? index + 1 : nil
         )
     }
@@ -110,7 +111,7 @@ enum AsksPanelParts {
     static func answerLines(_ index: Int, of asks: AsksShown) -> [(line: AnswerLine, box: CGRect)] {
         let layout = asks.layout, row = layout.answers[index].size, shows = answerRow(index, of: asks)
         let lines = answerLines(
-            asks.ask.answers[index], isPick: shows.isPick, width: layout.answerWordsWidth,
+            asks.item.answers[index], isPick: shows.isPick, width: layout.answerWordsWidth,
             most: layout.answerLines[index]
         )
         let boxes = AsksLayout.answerBoxes(in: row, lines: lines.count, left: layout.answerLeft)
@@ -301,9 +302,10 @@ enum AsksPanelParts {
         return CGRect(x: AsksLayout.undoPad, y: (pill.height - line) / 2, width: pill.width, height: line)
     }
 
-    /// What the sending line says before the answer's words: "Sending", or "Ignoring" for an ignore, which has none.
+    /// What the sending line says before the answer's words, and the space before them: alone for an ignore, which has
+    /// none.
     static func sendingLead(_ sending: Sending) -> String {
-        sending.words == nil ? "Ignoring" : "Sending "
+        sending.words == nil ? sending.lead : "\(sending.lead) "
     }
 }
 
@@ -366,8 +368,8 @@ final class CountdownRing {
 }
 
 extension AsksMeasure {
-    /// How the asks panel's words are set, for the run to lay it out: its title's lines,
-    /// its answers' lines, and its foot's words' widths.
+    /// How the asks panel's words are set, for the run to lay it out: its title's lines, its answers' lines, and its
+    /// foot's words' widths; and a briefing's page's, what its session is stopped on and where its detail is.
     nonisolated static let drawn = AsksMeasure(
         titleLines: { title in
             MainActor.assumeIsolated {
@@ -384,6 +386,12 @@ extension AsksMeasure {
         },
         footWidth: { words in
             MainActor.assumeIsolated { TextLine.width(TextLine.text(words, EdgeStyle.asksFoot, EdgeStyle.ink)) }
+        },
+        stopLines: { stop in
+            MainActor.assumeIsolated { BriefingPage.lines(ofStop: stop, most: BriefingLayout.stopMost).count }
+        },
+        seeLines: { ref in
+            MainActor.assumeIsolated { BriefingPage.lines(ofRef: ref, most: BriefingLayout.seeMost).count }
         }
     )
 }

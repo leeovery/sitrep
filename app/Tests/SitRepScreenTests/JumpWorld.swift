@@ -34,16 +34,36 @@ enum JumpWorld {
     static let offScreen = JumpAnswer.refused("\(named) is not on screen: no terminal window on this Mac shows it.")
 
     /// The default resume command's refusal of a session whose Claude is still alive where this Mac doesn't show it.
-    static let stillRunning = JumpAnswer.unopened(
-        "\(named)'s Claude is still running where this Mac doesn't show it: set a resume command that can reach it, in "
-            + "Settings."
-    )
+    /// `hasClaude` as the jump found it, none where whose the one running there is is not said.
+    static func stillRunning(hasClaude: Bool?) -> JumpAnswer {
+        .unopened(JumpReason(
+            "\(named)'s Claude is still running where this Mac doesn't show it: set a resume command that can reach it, in "
+                + "Settings."
+        )).finding(claude: hasClaude)
+    }
+
+    /// The default's refusal of a session whose Claude is suspended where this Mac doesn't show it, no Claude of its
+    /// found running.
+    static let suspendedElsewhere = JumpAnswer.unopened(JumpReason(
+        "\(named)'s Claude is suspended where this Mac doesn't show it: type fg there to bring it back."
+    )).finding(claude: false)
 
     /// The default's refusal of a session a window still holds with no Claude seen on its device, as a tab just
-    /// closed.
-    static let justStopped = JumpAnswer.unopened(
-        "\(named)'s window has just stopped answering: try again in a moment."
-    )
+    /// closed. `hasClaude` as the jump found it, none where the window gave no device to look on.
+    static func justStopped(hasClaude: Bool?) -> JumpAnswer {
+        .unopened(JumpReason(
+            "\(named)'s window has just stopped answering: try again in a moment.",
+            once: "\(named)'s window has just stopped answering."
+        )).finding(claude: hasClaude)
+    }
+
+    /// An opening's refusal with its terminal not running, the jump having found no Claude.
+    static func notRunning(_ terminal: String = "Ghostty") -> JumpAnswer {
+        .unopened(JumpReason(
+            "SitRep opens a window only in a \(terminal) already running. Open \(terminal), then click \(named) again.",
+            once: "SitRep opens a window only in a \(terminal) already running."
+        )).finding(claude: false)
+    }
 }
 
 extension Jump {

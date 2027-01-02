@@ -190,7 +190,7 @@ struct JumpTests {
             let (tmux, table) = shown()
             let jumping = Jumping(tmux, table, failing: failure)
 
-            #expect(await jumping.run([place]) == .refused(words))
+            #expect(await jumping.run([place]) == .refused(JumpReason(words)))
             #expect(jumping.ghostty.asked.count == 1)
             #expect(jumping.ghostty.focused.isEmpty)
         }

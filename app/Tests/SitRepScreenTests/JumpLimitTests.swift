@@ -58,7 +58,7 @@ struct JumpLimitTests {
         let line = try board([WatchLine.Window.jumping("w1", session: "sr-a")], sessions: [.init(id: "sr-q", name: "Quiet one")])
         let unknown = await Jumping().jump.answer(to: "sr-z", on: GivenBoard(line))
 
-        #expect(await Jumping().jump.answer(to: "sr-a", on: GivenBoard(line)) == JumpWorld.justStopped)
+        #expect(await Jumping().jump.answer(to: "sr-a", on: GivenBoard(line)) == JumpWorld.justStopped(hasClaude: nil))
         #expect(
             await Jumping().jump.answer(to: "sr-q", on: GivenBoard(line))
                 == .refused("Quiet one is not on screen: no terminal window on this Mac shows it.")
@@ -103,7 +103,7 @@ struct JumpLimitTests {
 
         try await until(within: .seconds(10)) { never.clock.sleeps.contains(Jump.limit) }
         never.clock.pass(Jump.limit)
-        #expect(try await value(of: refused, within: .seconds(10)) == .refused(GivenBoard.missing))
+        #expect(try await value(of: refused, within: .seconds(10)) == .refused(JumpReason(GivenBoard.missing)))
     }
 
     /// The jump is made once the board is in hand, Lee's PATH asked for as it is, so that wait is within the limit,

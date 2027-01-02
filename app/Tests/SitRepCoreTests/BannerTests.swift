@@ -52,7 +52,7 @@ struct BannerTests {
     /// A window brought forward with a word for Lee, SitRep starting nothing there, says why.
     @Test func aJumpLandingWithAWordPostsItAsStartingNothing() {
         let said = "Wingtip is suspended in this window: type fg to bring it back."
-        let answer = JumpAnswer.jumpedSaying(said)
+        let answer = JumpAnswer.jumpedSaying(JumpReason(said))
 
         #expect(answer.banner == Banner(title: "SitRep started nothing", subtitle: nil, body: said, work: nil))
         #expect(!answer.handsBack)
@@ -63,7 +63,7 @@ struct BannerTests {
         let why = "SitRep opens a window only in a Ghostty already running. Open Ghostty, then click Wingtip again."
 
         #expect(
-            JumpAnswer.unopened(why).banner
+            JumpAnswer.unopened(JumpReason(why)).banner
                 == Banner(title: "SitRep could not open a window", subtitle: nil, body: why, work: nil)
         )
     }

@@ -1905,6 +1905,25 @@ test("Brief me goes by the Claude the pick found, not the window's last heartbea
   }
 })
 
+test("Brief me from a live window in zmx that gave no device goes by the window, as there was nowhere to look: it briefs in its chat, by the default command and the user's own", async () => {
+  const { device: _, ...where } = IN_ZMX
+  const byDefault = await reading({ where, command: undefined })
+
+  await byDefault.type('1')
+
+  expect(answerIn(byDefault)).toBe("Brief me sent: Claude will brief you in that session's chat. Help desk redesign's window has just stopped answering.")
+  await byDefault.type('q')
+
+  const own = await reading({ where })
+
+  await own.type('1')
+  own.screen.end(3)
+  await own.passing(0)
+
+  expect(answerIn(own)).toBe("Brief me sent: Claude will brief you in that session's chat. The resume command ended with 3 for Help desk redesign.")
+  await own.type('q')
+})
+
 test('e on a session whose window has just stopped answering still says to try again, as the ask is there to press it on', async () => {
   const run = await explaining({ command: undefined })
 
