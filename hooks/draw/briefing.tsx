@@ -1,7 +1,7 @@
 /**
  * BRIEFINGS: under Asks, a session's briefings, or every session's in a
  * project's view, each naming its session there; drawn only while one is
- * open (`.ledger/specs/briefings.md`, "The pane and the band"). A row is an
+ * open (`.ledger/specs/built/briefings.md`, "The pane and the band"). A row is an
  * ask's row in the briefing's own colour. Opened, it shows where its detail
  * is written down and its three buttons, each one press: Brief me, which
  * sends at once, on its own, by the `ui.press` hook, as `? explain` does;

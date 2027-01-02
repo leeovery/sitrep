@@ -44,7 +44,7 @@ public struct LiveLight: Equatable, Sendable {
             body: RGB(hex: 0x3F93FB), deep: RGB(hex: 0x1F65B7), warm: RGB(hex: 0x7CB5FF), hot: RGB(hex: 0xAED0FF)
         )
 
-        /// A briefing's, until Lee settles its colour live (`.ledger/specs/briefings.md`, "The colour"): the orange's
+        /// A briefing's pink, picked by Lee (`.ledger/specs/built/briefings.md`, "The colour"): the orange's
         /// colours turned as the blue's are. The briefing's one colour on the notch, the panel and the menu bar, so it
         /// changes here alone.
         public static let briefing = Palette(

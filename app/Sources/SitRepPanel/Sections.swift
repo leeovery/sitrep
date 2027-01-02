@@ -2,8 +2,8 @@ import Foundation
 
 /// What a row in Needs you waits on Lee for, which its mark's colour says (DESIGN, "The rows", 13 November 2026), in
 /// their order, the first first on every surface: an ask, a permission prompt or a question, in orange; a briefing of
-/// what landed, in its own colour (`.ledger/specs/briefings.md`); or his turn, in blue, its window having finished its
-/// turn.
+/// what landed, in its own colour (`.ledger/specs/built/briefings.md`); or his turn, in blue, its window having
+/// finished its turn.
 public enum Need: Hashable, CaseIterable, Comparable, Sendable {
     case ask, briefing, turn
 }

@@ -1,5 +1,5 @@
 /**
- * What the rows make of a session's briefings (`.ledger/specs/briefings.md`,
+ * What the rows make of a session's briefings (`.ledger/specs/built/briefings.md`,
  * "Rows, and what `watch` prints"): a count beside an ask's or a stop's
  * lines, else a row of their own between the asks and the turns, whose
  * session stands where it stood; asleep with the session, in Snoozed; and

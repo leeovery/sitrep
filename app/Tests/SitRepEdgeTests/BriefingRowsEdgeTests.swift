@@ -6,7 +6,7 @@ import SitRepLines
 import SitRepTestSupport
 import Testing
 
-/// Briefings at the edge (`.ledger/specs/briefings.md`, "The Mac app"), over what the real CLI printed
+/// Briefings at the edge (`.ledger/specs/built/briefings.md`, "The Mac app"), over what the real CLI printed
 /// (`Lines.briefings`): their rows in Needs you between the asks and the turns, and in Snoozed; what each says; how
 /// many wait, apart; the light, an ask's first, then a briefing's, then a turn's; and one landing quietly.
 @MainActor

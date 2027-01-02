@@ -3,9 +3,9 @@ import CoreGraphics
 import SitRepTestSupport
 import Testing
 
-/// Where a briefing's page lays itself out (`.ledger/specs/briefings.md`, "The Mac app"): its title and age where an
-/// ask's are, where its detail is under them, its two rows, and a foot of Ignore and Open in Claude alone; and what its
-/// session is stopped on over its title, pushing the rest down.
+/// Where a briefing's page lays itself out (`.ledger/specs/built/briefings.md`, "The Mac app"): its title and age where
+/// an ask's are, where its detail is under them, its two rows, and a foot of Ignore and Open in Claude alone; and what
+/// its session is stopped on over its title, pushing the rest down.
 @Suite(.backstop)
 struct BriefingLayoutTests {
     private static let stops = [

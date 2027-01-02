@@ -44,7 +44,7 @@ import {
   type Where,
 } from '../core'
 
-/** The JSON's version, by command; why each stands where it does is DESIGN.md's ("One engine, two front ends"), and why `watch` is at 4 `.ledger/specs/briefings.md`'s ("Rows, and what `watch` prints"). */
+/** The JSON's version, by command; why each stands where it does is DESIGN.md's ("One engine, two front ends"), and why `watch` is at 4 `.ledger/specs/built/briefings.md`'s ("Rows, and what `watch` prints"). */
 const OUTPUT = { list: 2, board: 4, watch: 4 } as const
 
 /** How many of a session's latest status changes its board carries. */

@@ -2,10 +2,10 @@ import AppKit
 import SitRepEdge
 import SitRepPanel
 
-/// What a briefing's page draws of its own on the asks panel (`.ledger/specs/briefings.md`, "The Mac app"), the rest as
-/// an ask's (`AsksPanelLayer`): over its title, each permission prompt or question its session is stopped on, an ask's
-/// dot and its words, a command in mono as a row sets one; and under its age, where its detail is, after a "see" in the
-/// briefing's colour, as the pane has it.
+/// What a briefing's page draws of its own on the asks panel (`.ledger/specs/built/briefings.md`, "The Mac app"), the
+/// rest as an ask's (`AsksPanelLayer`): over its title, each permission prompt or question its session is stopped on,
+/// an ask's dot and its words, a command in mono as a row sets one; and under its age, where its detail is, after a
+/// "see" in the briefing's colour, as the pane has it.
 @MainActor
 enum BriefingPage {
     /// Its layers; none on an ask's page.

@@ -1,6 +1,6 @@
 import SitRepCore
 
-/// Lee's Brief me from the asks panel (`.ledger/specs/briefings.md`, "The three answers"): sent at once, and its
+/// Lee's Brief me from the asks panel (`.ledger/specs/built/briefings.md`, "The three answers"): sent at once, and its
 /// session jumped to beside it, as Explain's is. Where the jump opens nothing its banner says the Brief me was taken
 /// and what becomes of it, then why nothing opened; one the CLI refused has its own banner, and the jump's says only
 /// why.
