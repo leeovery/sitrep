@@ -15,6 +15,7 @@ import {
   heldItem,
   HOUR,
   keyed,
+  LANDED,
   LEDGER,
   MIN,
   PROJECT,
@@ -43,9 +44,6 @@ import { band, pane, sceneFrom, type Desk, type Drawn } from './render'
 import { ACROSS, DOCKED, INLINE } from './world'
 
 tier('user')
-
-const LANDED = 'Load test results landed'
-const REF = 'docs/load-test.md'
 
 const NOW = T0 + HOUR
 
@@ -84,7 +82,7 @@ const blocks = async (ui: Drawn) =>
 /** The rows a block takes, across the docked board. */
 const rowsIn = async (ui: Drawn, key: string) => rowsOf(await ui.find({ key }), ACROSS)
 
-const ONE: Line = [T0, briefing('b1', LANDED, REF)]
+const ONE: Line = [T0, briefing('b1', LANDED)]
 
 test("a session's briefings are a section under its asks, the newest first, each a row in the briefing's own colour, counted apart from the asks", async () => {
   const ui = drawn([
@@ -393,7 +391,7 @@ for (const [button, shownAs] of Object.entries(BANDS)) {
 
 test('Resolved lists closed briefings with the closed asks, the newest closed first, each saying how it closed', async () => {
   const closing = (at: number, id: string, title: string, ...lines: Line[1][]): Line[] => [
-    [T0, briefing(id, title, REF)],
+    [T0, briefing(id, title)],
     ...lines.map((line): Line => [T0 + at * MIN, line]),
   ]
   const ui = drawn(
@@ -573,9 +571,9 @@ for (const cells of PHONE) {
   test(`${cells} across, a closed row cuts its title and keeps how it ended whole, in Resolved; opened, it has the whole of both`, async () => {
     const title = 'The export no longer times out on the biggest ledgers'
     const closed: Line[] = [
-      [T0, briefing('b1', title, REF)],
+      [T0, briefing('b1', title)],
       [T0 + MIN, markSeen('b1')],
-      [T0, briefing('b2', title, REF)],
+      [T0, briefing('b2', title)],
       [T0 + MIN, resolve('b2')],
     ]
     const shownAll = { [`resolved:${HELD.id}`]: 'all' } as const

@@ -23,9 +23,10 @@ import {
   waitsOnLee,
   type Session,
 } from '../core'
-import { CLI, MIN, PLUGIN_VERSION, SENDER, T0, W1 } from './data'
+import { briefMe, CLI, LANDED, MIN, PLUGIN_VERSION, REF, SENDER, T0, W1 } from './data'
 import {
   beat,
+  briefed,
   briefing,
   delivered,
   drop,
@@ -41,17 +42,7 @@ import {
   type Line,
 } from './lines'
 
-const LANDED = 'Load test results landed'
-const REF = 'docs/load-test.md'
-
 const AT = T0 + MIN
-
-/** The session holding a briefing, and these lines after it, its window's; and what waits in its inbox. */
-const briefed = (lines: readonly Line[] = [], inbox: readonly Line[] = []) =>
-  fold({
-    logs: { [W1]: file([T0, briefing('b1', LANDED, REF)], ...lines) },
-    inbox: inbox.length === 0 ? {} : { [SENDER]: file(...inbox) },
-  })
 
 /** The session's one briefing. */
 const only = (session: Session) => {
@@ -87,7 +78,7 @@ test('a briefing posted waits on Lee: among the briefings, in the order posted, 
 })
 
 test("a briefing's two lines are written at the format's version as it stood, 1, and one with no title or no ref is no line", () => {
-  const text = file([T0, briefing('b1', LANDED, REF)], [AT, markSeen('b1')])
+  const text = file([T0, briefing('b1', LANDED)], [AT, markSeen('b1')])
   const torn = text.replace(`,"ref":"${REF}"`, '')
 
   expect(VERSION).toBe(1)
@@ -257,20 +248,14 @@ test("every line about a briefing moves its session's time, its drop and its See
 test("Lee's Brief me goes in as the board's words, then what Claude is asked: to give it from its ref, and that it is closed", () => {
   const session = fold(
     {
-      logs: { [W1]: file([T0, briefing('b1', LANDED, REF)]) },
+      logs: { [W1]: file([T0, briefing('b1', LANDED)]) },
       inbox: { [SENDER]: file(BRIEF_ME) },
       presence: { [W1]: beat(W1, { attachedAt: T0, seenAt: AT }) },
     },
     AT,
   )
 
-  expect(boardMessage(session, toDeliver(session, W1))?.text).toBe(
-    [
-      'From the board:',
-      `- ${LANDED} → brief me`,
-      `  The user is here and wants this briefing now: give it in the chat from what its ref names (${REF}), its point first, ready to discuss. This closes the briefing: nothing more to do with it on the board.`,
-    ].join('\n'),
-  )
+  expect(boardMessage(session, toDeliver(session, W1))?.text).toBe(briefMe())
 })
 
 test('a briefing is posted with a title and a ref, each on one line; without either it is refused, naming it', () => {
@@ -461,7 +446,7 @@ test("a Brief me is refused while the window that would deliver it runs an older
   const onVersion = (version: string) =>
     fold(
       {
-        logs: { [W1]: file([T0, briefing('b1', LANDED, REF)]) },
+        logs: { [W1]: file([T0, briefing('b1', LANDED)]) },
         presence: { [W1]: beat(W1, { attachedAt: T0, seenAt: AT, version }) },
       },
       AT,
@@ -491,7 +476,7 @@ test('Lee brings back a briefing he marked seen or ignored, by a reopen in his o
 
   const back = fold({
     logs: {
-      [W1]: file([T0, briefing('b1', LANDED, REF)]),
+      [W1]: file([T0, briefing('b1', LANDED)]),
       [CLI]: file([AT, markSeen('b1')], [AT + MIN, reopen('b1')]),
     },
   })

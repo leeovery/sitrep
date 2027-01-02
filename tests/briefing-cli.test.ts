@@ -13,7 +13,7 @@ import {
   VERSION,
   type SessionPaths,
 } from '../core'
-import { META, MIN, PLUGIN_VERSION, T0, W1 } from './data'
+import { LANDED, META, MIN, PLUGIN_VERSION, REF, T0, W1 } from './data'
 import { briefing, file, finish, markSeen, yesAsk, type Line } from './lines'
 import { FIRST_ID, NOW, terminal } from './terminal'
 
@@ -26,7 +26,7 @@ const DONE = { exit: EXIT.done, out: '', err: '' }
 /** The session's window posted an ask and two briefings. */
 const POSTED: Line[] = [
   [T0, yesAsk('k1', 'Give the ok for phase 3', 'Go')],
-  [T0, briefing('b1', 'Load test results landed', 'docs/load-test.md')],
+  [T0, briefing('b1', LANDED, REF)],
   [T0, briefing('b2', 'Import dry run landed', 'PR #82')],
 ]
 
@@ -66,7 +66,7 @@ test("brief posts a briefing in the CLI's own file, a line of its title and its 
   const paths = t.seed(META)
 
   expect(
-    await t.run('brief', 'Load test', 'results landed', '--ref', 'docs/load-test.md', ...SESSION),
+    await t.run('brief', 'Load test', 'results landed', '--ref', REF, ...SESSION),
   ).toEqual({ exit: EXIT.done, out: `${FIRST_ID}\n`, err: '' })
   expect(own(t, paths)).toEqual([
     {
@@ -75,8 +75,8 @@ test("brief posts a briefing in the CLI's own file, a line of its title and its 
       seq: 1,
       type: 'briefing',
       id: FIRST_ID,
-      title: 'Load test results landed',
-      ref: 'docs/load-test.md',
+      title: LANDED,
+      ref: REF,
     },
   ])
 })
@@ -93,12 +93,12 @@ test('brief with no ref, an empty one, no title, or a title that runs on, posts 
   }
   const NO_REF = 'sitrep: A briefing needs a ref: where its detail is written down.\n'
 
-  expect(await refused('Load test results landed')).toBe(NO_REF)
-  expect(await refused('Load test results landed', '--ref', ' ')).toBe(NO_REF)
-  expect(await refused('--ref', 'docs/load-test.md')).toBe(
+  expect(await refused(LANDED)).toBe(NO_REF)
+  expect(await refused(LANDED, '--ref', ' ')).toBe(NO_REF)
+  expect(await refused('--ref', REF)).toBe(
     'sitrep: A briefing needs a title: one line naming what landed.\n',
   )
-  expect(await refused('Load test results landed: linear', '--ref', 'docs/load-test.md')).toBe(
+  expect(await refused('Load test results landed: linear', '--ref', REF)).toBe(
     "sitrep: A briefing's title names what landed or was found and stops there, with no colon, semicolon or dash to run on from: “Load test results landed: linear” says more. Keep the rest for the chat and the ref.\n",
   )
   expect(t.files.has(paths.log(WRITER))).toBe(false)
@@ -122,7 +122,7 @@ test("--brief goes into the session's inbox as an answer does, and prints nothin
   )
   expect(board.session.briefings).toBe(1)
   expect(board.briefings[0]).toEqual({
-    ...shown('b1', 'Load test results landed', 'docs/load-test.md'),
+    ...shown('b1', LANDED, REF),
     reply: { is: 'onItsWay', isAnswer: true, words: 'brief me', since: NOW },
   })
 })
@@ -232,7 +232,7 @@ test('board lists the briefings waiting, and board --json the whole of each besi
   expect(board.session).toMatchObject({ waiting: 1, briefings: 2 })
   expect(board.asks.map(ask => ask.id)).toEqual(['k1'])
   expect(board.briefings).toEqual([
-    shown('b1', 'Load test results landed', 'docs/load-test.md'),
+    shown('b1', LANDED, REF),
     shown('b2', 'Import dry run landed', 'PR #82'),
   ])
 
@@ -273,7 +273,7 @@ test("board --json's resolved stays its asks, in the shape it had; the briefings
       reason: 'Given in the chat',
     },
     {
-      ...shown('b1', 'Load test results landed', 'docs/load-test.md'),
+      ...shown('b1', LANDED, REF),
       state: 'seen',
       closedAt: T0 + 2,
       reason: null,

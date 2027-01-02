@@ -6,24 +6,25 @@
 import { expect, test, tier } from './kit'
 import { parseEntries, startText, type Body } from '../core'
 import { SPECS } from '../hooks/tools'
-import { W1 } from './data'
+import { LANDED, REF, W1 } from './data'
 import { delivered, drop, markSeen, reply } from './lines'
 import { PROMPT, world, type World } from './world'
 
 tier('user')
 
-const LANDED = { title: 'Load test results landed', ref: 'docs/load-test.md' }
+/** The briefing Claude posts. */
+const NEWS = { title: LANDED, ref: REF }
 
 /** The brief tool's answer, whole: that it was posted, and nothing to say again in the chat. */
 const POSTED = /^Posted briefing ([0-9a-z]{4})\.$/
 
-/** What a finish is refused with while LANDED waits. */
+/** What a finish is refused with while NEWS waits. */
 const HELD_BACK =
   "The user has yet to take up “Load test results landed”. Say in the chat what waits, and leave the session open: a finished session's briefings show nowhere. Never resolve one to get the finish through. Only if the user has asked for this finish since what waits was posted, give asked as true."
 
-/** Posts LANDED as Claude does: its id. */
-const briefed = async (w: World) => {
-  const { result } = await w.call('brief', LANDED)
+/** Posts NEWS as Claude does: its id. */
+const posted = async (w: World) => {
+  const { result } = await w.call('brief', NEWS)
   const id = POSTED.exec(String(result))?.[1]
 
   if (id === undefined) {
@@ -38,12 +39,12 @@ const specOf = (name: string) => SPECS.find(spec => spec.name === name)
 test('brief posts a briefing with a fresh id, its answer saying that alone; Claude reads it back among the briefings', async ($, on) => {
   const w = world($, on)
   const { paths } = await w.begin()
-  const id = await briefed(w)
+  const id = await posted(w)
 
   expect(parseEntries(w.text(paths.log(W1))).at(-1)).toMatchObject({
     type: 'briefing',
     id,
-    ...LANDED,
+    ...NEWS,
   })
   expect(w.state.board).toMatchObject({ briefings: [{ id, state: 'waiting' }], asks: [] })
   expect((await w.call('board')).result).toContain(
@@ -55,13 +56,13 @@ test("brief refuses one with no title, no ref, or a title in Claude's own voice,
   const w = world($, on)
   const { paths } = await w.begin()
 
-  expect((await w.call('brief', { ref: LANDED.ref })).deny).toBe(
+  expect((await w.call('brief', { ref: NEWS.ref })).deny).toBe(
     'A briefing needs a title: one line naming what landed.',
   )
-  expect((await w.call('brief', { title: LANDED.title })).deny).toBe(
+  expect((await w.call('brief', { title: NEWS.title })).deny).toBe(
     'A briefing needs a ref: where its detail is written down.',
   )
-  expect((await w.call('brief', { ...LANDED, title: 'My load test landed' })).deny).toContain(
+  expect((await w.call('brief', { ...NEWS, title: 'My load test landed' })).deny).toContain(
     'A briefing speaks to the user',
   )
   expect(w.written).not.toContain(paths.log(W1))
@@ -70,12 +71,12 @@ test("brief refuses one with no title, no ref, or a title in Claude's own voice,
 test("brief and edit refuse a briefing's title that runs on into the news, writing nothing", async ($, on) => {
   const w = world($, on)
   const { paths } = await w.begin()
-  const id = await briefed(w)
+  const id = await posted(w)
   const before = w.text(paths.log(W1))
   const title = 'Import timings landed: linear, 1.26 s at 50,000 rows'
   const refusal = `A briefing's title names what landed or was found and stops there, with no colon, semicolon or dash to run on from: “${title}” says more. Keep the rest for the chat and the ref.`
 
-  expect((await w.call('brief', { ...LANDED, title })).deny).toBe(refusal)
+  expect((await w.call('brief', { ...NEWS, title })).deny).toBe(refusal)
   expect((await w.call('edit', { item: id, title })).deny).toBe(refusal)
   expect((await w.call('edit', { item: id, text: title })).deny).toBe(refusal)
   expect(w.text(paths.log(W1))).toBe(before)
@@ -86,7 +87,7 @@ test('resolve, reopen and edit take a briefing', async ($, on) => {
 
   await w.begin()
 
-  const id = await briefed(w)
+  const id = await posted(w)
   const title = 'Load test results landed, both runs'
 
   expect((await w.call('edit', { item: id, title })).result).toBe(`Edited ${id}.`)
@@ -112,7 +113,7 @@ test('an edit of a briefing the user closed meanwhile is refused, writing nothin
   const write = w.writer(paths)
 
   for (const [close, how] of ways) {
-    const id = await briefed(w)
+    const id = await posted(w)
     const before = w.text(paths.log(W1))
 
     write(...close(id))
@@ -130,14 +131,14 @@ test("an edit refused leaves the user's close untold: the next prompt carries it
   const write = w.writer(paths)
 
   for (const isPostedAnew of [false, true]) {
-    const id = await briefed(w)
+    const id = await posted(w)
 
     await $.prompt.submit(PROMPT)
     write(markSeen(id))
     expect((await w.call('edit', { item: id, title: 'Both load tests landed' })).deny).toBeDefined()
 
     if (isPostedAnew) {
-      await w.call('brief', { ...LANDED, title: 'Second load test landed' })
+      await w.call('brief', { ...NEWS, title: 'Second load test landed' })
     }
 
     const told = (await $.prompt.submit(PROMPT)).context?.[0]
@@ -157,34 +158,43 @@ test('brief is refused once the session is finished, writing nothing; joined aga
 
   const before = w.text(paths.log(W1))
 
-  expect((await w.call('brief', LANDED)).deny).toBe(
+  expect((await w.call('brief', NEWS)).deny).toBe(
     'This session is finished, so a briefing on it would show nowhere: join it again, or start a session for the work.',
   )
   expect(w.text(paths.log(W1))).toBe(before)
 
   await w.call('join', { session: id })
-  await briefed(w)
+  await posted(w)
 })
 
-test("Claude's resolve of a briefing the user marked seen passes quietly, saying it was seen", async ($, on) => {
+test("Claude's resolve of a briefing the user closed passes quietly, saying how, and writes nothing", async ($, on) => {
   const w = world($, on)
   const { paths } = await w.begin()
-  const id = await briefed(w)
-  const before = w.text(paths.log(W1))
+  const ways: [close: (id: string) => Body[], how: string][] = [
+    [id => [markSeen(id)], 'seen'],
+    [id => [drop(id)], 'ignored'],
+    [id => [reply('r1', id, 'brief'), delivered('r1')], 'closed'],
+  ]
+  const write = w.writer(paths)
 
-  w.writer(paths)(markSeen(id))
+  for (const [close, how] of ways) {
+    const id = await posted(w)
+    const before = w.text(paths.log(W1))
 
-  expect((await w.call('resolve', { item: id })).result).toBe(
-    `${id} was seen already by the user: nothing to resolve.`,
-  )
-  expect(w.text(paths.log(W1)), 'nothing written').toBe(before)
+    write(...close(id))
+
+    expect((await w.call('resolve', { item: id, reason: 'Done' })).result).toBe(
+      `${id} was ${how} already by the user: nothing to resolve.`,
+    )
+    expect(w.text(paths.log(W1)), 'nothing written').toBe(before)
+  }
 })
 
 test('finish is refused while a briefing waits, naming it, and goes through once Claude says the user asked, naming what it leaves untold', async ($, on) => {
   const w = world($, on)
 
   await w.begin()
-  await briefed(w)
+  await posted(w)
 
   for (const input of [{}, { asked: false }]) {
     expect((await w.call('finish', input)).deny).toBe(HELD_BACK)
@@ -202,7 +212,7 @@ test('a briefing Claude posts is known to it: the next prompt takes no board for
 
   await w.begin()
   await $.prompt.submit(PROMPT)
-  await briefed(w)
+  await posted(w)
 
   expect((await $.prompt.submit(PROMPT)).context ?? []).toEqual([])
 })

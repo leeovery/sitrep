@@ -21,7 +21,7 @@ import {
   toldSummary,
   type Session,
 } from '../core'
-import { META, MIN, SENDER, T0, W1 } from './data'
+import { LANDED, META, MIN, SENDER, T0, W1 } from './data'
 import {
   briefing,
   delivered,
@@ -30,7 +30,6 @@ import {
   finish,
   fold,
   markSeen,
-  park,
   reopen,
   reply,
   resolve,
@@ -44,7 +43,7 @@ const WAKES = T0 + 120 * MIN
 
 /** Two briefings posted as the session starts. */
 const TWO: Line[] = [
-  [T0, briefing('b1', 'Load test results landed')],
+  [T0, briefing('b1', LANDED)],
   [T0, briefing('b2', 'Import dry run landed', 'PR #82')],
 ]
 

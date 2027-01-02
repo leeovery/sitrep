@@ -219,6 +219,18 @@ export const EXPLAIN_ASKED_BESIDE =
 /** The explain's line, as it follows the explain in Lee's message. */
 export const EXPLAINS = `\n${EXPLAIN_ASKED}`
 
+/** A briefing's title, and where its detail is written down. */
+export const LANDED = 'Load test results landed'
+export const REF = 'docs/load-test.md'
+
+/** Lee's message carrying his Brief me to the briefing `title`, and what Claude is asked under it: to give it from its ref, and that it is closed. */
+export const briefMe = (title = LANDED) =>
+  [
+    'From the board:',
+    `- ${title} → brief me`,
+    `  The user is here and wants this briefing now: give it in the chat from what its ref names (${REF}), its point first, ready to discuss. This closes the briefing: nothing more to do with it on the board.`,
+  ].join('\n')
+
 /** The section a row of each kind of line sits in. */
 export const SECTIONS: Record<RowKind, Row['section']> = {
   ask: 'needsYou',
@@ -300,7 +312,7 @@ export const boardAsk = (id: string, title: string, wanting: Wanting, at = T0): 
 })
 
 /** A board briefing waiting on Lee, posted at `at`. */
-export const boardBriefing = (id: string, title: string, at = T0, ref = 'docs/load-test.md'): Briefing => ({
+export const boardBriefing = (id: string, title: string, at = T0, ref = REF): Briefing => ({
   type: 'briefing',
   id,
   by: W1,

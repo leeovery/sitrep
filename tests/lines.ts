@@ -13,7 +13,7 @@ import {
   type Session,
   type SessionFiles,
 } from '../core'
-import { META, MIN, T0, type Asked } from './data'
+import { LANDED, META, MIN, REF, SENDER, T0, W1, type Asked } from './data'
 
 /** A line, and when it was written. */
 export type Line = [at: number, body: Body]
@@ -119,12 +119,19 @@ export const park = (
 ): Body => ({ type: 'park', id, title, ...extra })
 
 /** A briefing, its detail written down in `ref`. */
-export const briefing = (id: string, title: string, ref = 'docs/load-test.md'): Body => ({
+export const briefing = (id: string, title: string, ref = REF): Body => ({
   type: 'briefing',
   id,
   title,
   ref,
 })
+
+/** The session holding a briefing, and these lines after it, its window's; and what waits in its inbox. */
+export const briefed = (lines: readonly Line[] = [], inbox: readonly Line[] = []) =>
+  fold({
+    logs: { [W1]: file([T0, briefing('b1', LANDED)], ...lines) },
+    inbox: inbox.length === 0 ? {} : { [SENDER]: file(...inbox) },
+  })
 
 export const reply = (
   id: string,

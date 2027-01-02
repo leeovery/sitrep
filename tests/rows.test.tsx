@@ -3,7 +3,7 @@ import { expect, test, tier, type Engine } from './kit'
 import { C } from '../hooks/look'
 import { NAMES_KEPT } from '../hooks/tools'
 import { glyphColors, rowsOf } from './drawn'
-import { PROJECT, REVIEW, reviewRound } from './data'
+import { LANDED, PROJECT, REF, REVIEW, reviewRound } from './data'
 import { asked, startedId, world, type World } from './world'
 
 tier('user')
@@ -11,7 +11,7 @@ tier('user')
 /** Another session Claude starts in the conversation, which the window then holds. */
 const INBOX_PAGE = { name: 'Inbox page', summary: 'Draw the inbox page', project: PROJECT.name }
 
-const BRIEFING = { title: 'Load test results landed', ref: 'docs/load-test.md' }
+const BRIEFING = { title: LANDED, ref: REF }
 
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
 

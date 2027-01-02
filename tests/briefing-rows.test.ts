@@ -18,7 +18,7 @@ import {
   type Session,
   type WindowState,
 } from '../core'
-import { boardRow, META, MIN, SENDER, T0, W1, W2 } from './data'
+import { boardRow, LANDED, META, MIN, REF, SENDER, T0, W1 } from './data'
 import {
   beat,
   briefing,
@@ -40,7 +40,7 @@ const NOW = T0 + 60 * MIN
 const WAKES = T0 + 120 * MIN
 const NORTHWIND: Project = { key: 'northwind', name: 'Northwind' }
 
-const LOAD_TEST: Line = [T0 + MIN, briefing('b1', 'Load test results landed')]
+const LOAD_TEST: Line = [T0 + MIN, briefing('b1', LANDED)]
 const DRY_RUN: Line = [T0 + 2 * MIN, briefing('b2', 'Import dry run landed', 'PR #82')]
 const REVIEW: Line = [T0 + 3 * MIN, yesAsk('k1', 'Review round 1')]
 const LEFT: Line = [T0, status(['Pick the palette'])]
@@ -117,7 +117,7 @@ test('a session with briefings and neither is a row of them in their own section
         key: B1_KEY,
         is: 'briefing',
         briefing: 'b1',
-        first: { lead: 'Load test results landed' },
+        first: { lead: LANDED },
         since: T0 + MIN,
       },
     ],
@@ -175,7 +175,7 @@ test("a briefing changes nothing of a session's state, nor when that began, its 
       since: plain?.since,
       doing: plain?.doing,
       briefings: 1,
-      briefingItems: [{ id: 'b1', ref: 'docs/load-test.md' }],
+      briefingItems: [{ id: 'b1', ref: REF }],
     })
   }
 })
@@ -279,7 +279,7 @@ test('a session snoozed with briefings and no ask is in Snoozed by them alone, a
           key: B1_KEY,
           is: 'briefing',
           briefing: 'b1',
-          first: { lead: 'Load test results landed' },
+          first: { lead: LANDED },
           since: T0 + MIN,
           wakesAt: WAKES,
         },

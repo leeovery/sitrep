@@ -26,6 +26,7 @@ export {
   asking,
   asksOnBand,
   kindsIn,
+  landedHere,
   lost,
   openAsk,
   pressYes,
