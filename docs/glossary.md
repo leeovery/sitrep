@@ -10,7 +10,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **Brief me**: Your request for Claude to give you a briefing in the chat. It goes to Claude at once, and the briefing closes once Claude has it. With no window on the session, it waits in the inbox.
 
-**briefing**: One line from Claude saying that something you asked for, or should know, has landed. It waits until you press Brief me, Seen it or Ignore, or Claude resolves it. It is never an ask, and counts apart from them, in a colour of its own.
+**briefing**: One line from Claude that names news you asked for, or should know. It waits until you press Brief me, Seen it or Ignore, or Claude resolves it. No work waits on it, so it is never an ask. Needs you, the notch light and the counts show it in pink.
 
 **current**: A session that isn't finished, and has a window, an ask or a briefing waiting, or a change in the last 7 days. The first message Claude gets in a conversation lists only current sessions.
 
@@ -80,7 +80,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **asks panel**: What the arrow on a row opens, beside the panel, as does the arrow key pointing away from the notch. It shows one session's asks, then its briefings, one at a time. A click answers a yes or a single-choice ask, with two seconds to undo. A multi-choice ask has a Send line. A words ask shows there too, with **Open in Claude ↗** to answer it in Claude.
 
-**banner**: A macOS notification from SitRep, for a new ask or for Claude stopping. A click on one takes you to the session. Both are off until you turn them on in Settings › Notifications. **Turn On…** in the welcome window also turns on the banner for a new ask. A failure banner, such as "SitRep could not jump", "Not snoozed" or "Not answered", shows even with both switches off.
+**banner**: A macOS notification from SitRep, for a new ask or for Claude stopping. A click on one takes you to the session. Both are off until you turn them on in Settings › Notifications. **Turn On…** in the welcome window also turns on the banner for a new ask. A failure banner, such as "SitRep could not jump", "Not snoozed", "Not answered" or "Not briefed", shows even with both switches off.
 
 **chosen row**: The row the keys act on. In the panel, it is the row under the pointer, until `↑` `↓` choose another. In the terminal view, the arrows or a click choose it.
 
@@ -92,15 +92,15 @@ Each word below means one thing on every page of these docs. The words are group
 
 **the menu bar item**: The SitRep icon in the menu bar, and its menu. The menu lists your sessions under one total, such as "3 need you". The total takes in asks, permission prompts, briefings and Stopped sessions. The icon lights the same way the notch does. SitRep has no Dock icon, so this is where you reach it.
 
-**Needs you**: The first section of the panel and of the terminal view: the sessions waiting on you. An orange row has asks, or a window waiting at a permission prompt. Next come the rows with only briefings, in the briefing colour. A blue row is Stopped. In the terminal view, a dot shows the same colours.
+**Needs you**: The first section of the panel and of the terminal view: the sessions waiting on you. An orange row has asks, or a window waiting at a permission prompt. A pink row has only briefings. A blue row is Stopped. In the terminal view, a dot shows the same colours.
 
-**the notch**: The black SitRep shape at the left or right edge of your screen, on every Space. It opens into the panel when you hover over it. Its light is orange while an orange row waits in Needs you. Otherwise it takes the briefing colour while a briefing waits, or blue while a session is Stopped. You choose Notch or Nothing under Show, in the menu or in Settings › Edge. With Nothing, the menu bar item's menu carries the board.
+**the notch**: The black SitRep shape at the left or right edge of your screen, on every Space. It opens into the panel when you hover over it. Its light is orange while an orange row waits in Needs you. Otherwise it is pink while a briefing waits, or blue while only Stopped sessions wait. You choose Notch or Nothing under Show, in the menu or in Settings › Edge. With Nothing, the menu bar item's menu carries the board.
 
 **the panel**: What the notch opens: your sessions, in Needs you, Working and Snoozed. A click on a session takes you to it.
 
 **the pulse**: The notch swelling and flashing its light. By default it comes for a new ask, and when a window starts waiting at a permission prompt. For Claude stopping, you turn it on in Settings › Notifications.
 
-**row**: A session in the panel, in the terminal view, or in the menu of the menu bar item. In the panel and the terminal view, it takes one line. If several asks and permission prompts wait, their number follows the session name. A number in the briefing colour counts the briefings. A row with only briefings shows the newest one's words. In the terminal view, the project and the time stand at the right, and you can expand a row.
+**row**: A session in the panel, in the terminal view, or in the menu of the menu bar item. In the panel and the terminal view, it takes one line. In Needs you, a row with several asks or permission prompts shows their number after the session name. A pink number counts the briefings. A row with only briefings shows the newest one's words. In the terminal view, the project and the time stand at the right, and you can expand a row.
 
 **row's arrow**: The button on a row in Needs you that opens the asks panel. It sits at the end of the row nearer the middle of the screen. At the left edge it takes the place of the time, and at the right edge the place of the dot. It shows only if the session has an ask, of any shape, or a briefing. It shows while the pointer is on the row, and stays lit while the asks panel for that row is open.
 
@@ -118,7 +118,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **expand**: To show a row of the terminal view whole, with `⏎` or a tap on the chosen row; `⏎` again folds it. Its name and words wrap over as many lines as they need, and several lines waiting take a line each. A row with the asks mark opens its asks instead.
 
-**a row's asks**: The asks of a session, shown under its row in the terminal view after `⏎` on the asks mark. They show one at a time: the ask title, how long ago it was asked, and numbered answers. A number key holds its answer for two seconds, and `u` takes it back. On a multi-choice ask, a number key ticks its option instead. The row's briefings follow its asks.
+**a row's asks**: The asks of a session, shown under its row in the terminal view after `⏎` on the asks mark. They show one at a time: the ask title, how long ago it was asked, and numbered answers. A number key holds its answer for two seconds, and `u` takes it back. On a multi-choice ask, a number key ticks its option instead. The session's briefings follow its asks. On a briefing, `1` is Brief me: it goes at once, with no undo, and opens the session.
 
 **terminal notification**: A notification that the terminal itself shows, such as Ghostty showing a macOS notification. The terminal view sends one for each new ask, unless you open it with `sitrep --no-notify`.
 

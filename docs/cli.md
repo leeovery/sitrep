@@ -35,7 +35,7 @@ Open asks:
 - xsaq wants one of its options, waiting on the user: Thread replies, or keep them flat?; options: Threaded | Flat; recommended: Threaded
 - 7way wants a yes (Approve), waiting on the user: Review the ticket page
 Briefings for the user:
-- m4rd: Search speed test results landed; ref: docs/search-speed.md
+- m4rd: Three slowest tests found; ref: docs/slow-tests.md
 Parked:
 - dbp3: Dark mode for the help desk
 ```
@@ -133,10 +133,10 @@ Every word that isn't a flag goes into the title. Quote the title if it holds a 
 
 ## Posting a briefing
 
-A briefing takes a title and `--ref`, and both are required. The title names what landed, and `--ref` says where the detail is written down:
+A briefing takes a title and `--ref`, and both are required. The title names the news, and `--ref` says where the detail is written down:
 
 ```console
-$ sitrep brief "Load test results landed" \
+$ sitrep brief "Load test results are in" \
     --ref docs/load-test.md \
     --session sr-nw0001
 828e
