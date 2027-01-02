@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.0] - 2027-01-02
+
+Claude can now brief you on news worth keeping, which waits quietly until you're ready to hear it.
+
+💥 Breaking
+- `sitrep watch` now prints version 4 of its output with briefings included, so update the app and plugin together, along with any script that expects version 3.
+
+✨ Added
+- Briefings — Claude posts a line for news you asked for or should know, and you choose Brief me to hear it in the chat, Seen it or Ignore.
+- Briefings in the board pane, with their own section and counts, and closed ones listed under Resolved where you can bring them back.
+- Briefings in the notch and menu bar, marked in pink and answerable from the asks panel, arriving without a sound or banner.
+- Briefings in the terminal view, where you can read and answer them alongside asks.
+- A `sitrep brief` command to post a briefing from a script, and `--brief`, `--seen` and `--ignore` on `sitrep answer`.
+
+🐛 Fixed
+- The menu bar menu shows its status marks, icons and ticks again on macOS 27.
+- With Reduce Motion on, a notch panel opened by a quick hover now responds to the keyboard.
+- Jumping to a session whose Claude is suspended out of reach now tells you to type `fg` there, instead of saying it's still running.
+
 ## [0.15.0] - 2026-12-31
 
 You can now send Claude a comment of your own along with your replies, without tying it to any ask.
