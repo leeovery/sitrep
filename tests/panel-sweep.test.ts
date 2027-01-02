@@ -97,7 +97,7 @@ const boardOf = (random: Random, id: { next: number }): PanelView => {
   }
 
   if (snoozed > 0) {
-    sections.push({ kind: 'snoozed', rows: rowsOf(random, snoozed, ['ask', 'briefing', 'turn'], true, id), counts: [{ value: snoozed }, { value: 1 + random(12), need: 'briefing' }], isOpen: random(2) === 0 })
+    sections.push({ kind: 'snoozed', rows: rowsOf(random, snoozed, ['ask', 'briefing', 'turn'], true, id), counts: [{ value: snoozed }], isOpen: random(2) === 0 })
   }
 
   const answer = pick(random, ANSWERS)

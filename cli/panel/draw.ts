@@ -6,9 +6,9 @@
  *   too.
  * - A section's heading: its words in grey capitals, its counts, a rule and
  *   the chevron. Without colour an ask's count is bold and a turn's regular,
- *   as their names are. Snoozed's is grey, as its names are, since nothing
- *   there waits on you; its briefings', in the heading and on a row, is the
- *   dimmed pink of their marks there, which tells it from the other.
+ *   as their names are. Snoozed's is grey, one of all asleep there, as
+ *   its names are, since nothing there waits on you; a row of briefings
+ *   there has its count in the dimmed pink of its mark.
  * - A briefing's dot, its row's mark and its counts', is told from an ask's
  *   by its colour alone, so without colour it is `◆`, and `◇` on an away
  *   row: a faint `●` reads as the ask's own count, and some terminals draw
@@ -255,10 +255,6 @@ const counts = ({ grid, pens }: Frame, x: number, y: number, section: Section) =
 
     if (need === undefined) {
       return put(grid, from, y, String(value), pens.of(STYLE.meta))
-    }
-
-    if (section.kind === 'snoozed') {
-      return put(grid, from, y, `${glyphsOf(pens, need).here}${value}`, pens.dimmed(NEEDS[need]))
     }
 
     const after = put(grid, from, y, glyphsOf(pens, need).here, pens.of(NEEDS[need]))

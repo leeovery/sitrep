@@ -9,7 +9,7 @@
  WORKING 1 ───────────────────────── ▿
  ✻ Running npm test     Woodgrove   6m
 
- SNOOZED 1 ◆1 ────────────────────── ▿
+ SNOOZED 2 ───────────────────────── ▿
  ● Onboarding…   Cont…  tomorrow 09:00
  ◆ Survey resu…  Wood…       next week
 

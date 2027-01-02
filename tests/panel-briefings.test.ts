@@ -152,15 +152,15 @@ test("its counts are never cut: short of columns the words before them are", () 
   expect(linesFrom(read(board({ asks: [ROTA, two] }), { width: 30, height: 20 }), '● Shift', 2)).toEqual([' ● Shift… 2 ◆1   Northw…   4m', ' ◆ Load tes… ◆2  Northw…   9m'])
 })
 
-test("in Snoozed a row of briefings keeps a briefing's mark and says its session's name, the heading counting briefings apart from what else is asleep", () => {
-  const feed = feedOfRows([], [snoozedRow(ASLEEP, ['briefing', 'briefing', 'yourTurn'], { name: 'Survey results' }), snoozedRow(TURN, ['ask', 'yourTurn'], { name: 'Release notes' })])
+test("in Snoozed a row of briefings keeps a briefing's mark and says its session's name, the heading counting all asleep as one", () => {
+  const feed = feedOfRows([], [snoozedRow(ASLEEP, ['briefing', 'briefing'], { name: 'Survey results' }), snoozedRow(TURN, ['ask', 'yourTurn'], { name: 'Release notes' })])
   const state = pressed(read(feed), S)
 
   expect(rowsIn(state).map(row => [row.mark, row.count, row.briefings])).toEqual([
     ['briefing', undefined, 2],
     ['ask', 2, undefined],
   ])
-  expect(linesFrom(state, 'SNOOZED', 2)).toEqual([` SNOOZED 3 ◆2 ${'─'.repeat(22)} ▿`, ' ◆ Survey r… ◆2  Nort…  until it moves'])
+  expect(linesFrom(state, 'SNOOZED', 2)).toEqual([` SNOOZED 4 ${'─'.repeat(25)} ▿`, ' ◆ Survey r… ◆2  Nort…  until it moves'])
 })
 
 const NORTHWIND: Project = { key: 'northwind', name: 'Northwind' }
@@ -565,7 +565,6 @@ test("without colour a briefing is ◆ wherever its dot is drawn, ◇ on a row w
   expect(drawnLine(read(), 'Shift', plain)).toContain('● \x1b[0;1mShift schedules\x1b[0m ◆1')
   expect(drawnLine(gone, 'Load test', plain)).toStartWith(' ◇ \x1b[0;2mLoad')
   expect(drawnLine(gone, 'Load test', plain)).toContain(' ◆2')
-  expect(drawnLine(asleep, 'SNOOZED', plain)).toContain('SNOOZED \x1b[0;2m◆2')
   expect(drawnLine(asleep, 'Survey', plain)).toStartWith(' \x1b[0;2m◆\x1b[0m \x1b[0;2mSurvey r… ◆2\x1b[0m')
 
   for (const level of ['16', '256', 'truecolor'] as const) {
@@ -575,15 +574,15 @@ test("without colour a briefing is ◆ wherever its dot is drawn, ◇ on a row w
   }
 })
 
-test("in Snoozed a briefings' count is the dimmed pink of its row's mark, in the heading and on the row, what else is asleep counted in grey beside it", () => {
+test("in Snoozed a briefings' count is the dimmed pink of its row's mark, the heading's one count of all asleep grey", () => {
   const asleep = [snoozedRow(ASLEEP, ['briefing', 'briefing'], { name: 'Survey results' }), snoozedRow(TURN, ['ask'], { name: 'Release notes' })]
   const state = pressed(read(feedOfRows([], asleep), { width: 52, height: 20 }), S)
   const colour: Paint = { level: 'truecolor', ...NORDFOX }
   const grey = '\x1b[0;38;2;122;130;171m'
   const dimmed = '\x1b[0;38;2;155;97;138m'
 
-  expect(drawnLine(state, 'SNOOZED', colour)).toStartWith(` ${grey}SNOOZED\x1b[0m ${grey}1\x1b[0m ${dimmed}●2\x1b[0m `)
+  expect(drawnLine(state, 'SNOOZED', colour)).toStartWith(` ${grey}SNOOZED\x1b[0m ${grey}3\x1b[0m `)
   expect(drawnLine(state, 'Survey', colour)).toStartWith(` ${dimmed}●\x1b[0m ${grey}Survey results${dimmed} ●2\x1b[0m`)
-  expect(drawnLine(state, 'SNOOZED', { level: '16' }, '16')).toContain('\x1b[0;2;95m●2')
-  expect(drawnLine(state, 'SNOOZED', { level: '16', isLight: true }, '16')).toContain('\x1b[0;2;35m●2')
+  expect(drawnLine(state, 'Survey', { level: '16' }, '16')).toContain('\x1b[0;2;95m ●2')
+  expect(drawnLine(state, 'Survey', { level: '16', isLight: true }, '16')).toContain('\x1b[0;2;35m ●2')
 })

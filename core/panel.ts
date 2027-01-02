@@ -15,8 +15,8 @@
  *
  * Needs you counts its asks, the lines of its ask rows, its briefings, those
  * beside an ask's lines among them, and its Stopped, its rows, apart, each
- * only above zero. Working counts its rows; Snoozed its lines, the asks
- * asleep and the turns put off, and its briefings apart, the same way.
+ * only above zero. Working counts its rows; Snoozed its lines, the asks and
+ * the briefings asleep and the turns put off, as one.
  *
  * The asks the panel answers are a Needs you row's board asks, as the
  * app's `PanelBoard.answerable` takes them: each of its lines that is an
@@ -55,31 +55,20 @@ const linesIn = (rows: readonly (Row | SnoozedRow)[]) =>
 
 const briefingsIn = (rows: readonly Row[]) => rows.reduce((count, row) => count + row.briefings, 0)
 
-const aboveZero = (counts: readonly Count[]) => counts.filter(count => count.value > 0)
-
 const needsYouOf = (rows: readonly Row[]): PanelSection => {
   const asks = hereFirst(rows.filter(needsYou))
   const landed = hereFirst(rows.filter(row => row.section === 'briefing'))
   const stopped = hereFirst(rows.filter(row => row.section === 'yourTurn'))
+  const counts: Count[] = [
+    { value: linesIn(asks), need: 'ask' },
+    { value: briefingsIn(rows), need: 'briefing' },
+    { value: stopped.length, need: 'turn' },
+  ]
 
   return {
     kind: 'needsYou',
     rows: [...asks, ...landed, ...stopped],
-    counts: aboveZero([
-      { value: linesIn(asks), need: 'ask' },
-      { value: briefingsIn(rows), need: 'briefing' },
-      { value: stopped.length, need: 'turn' },
-    ]),
-  }
-}
-
-const snoozedOf = (rows: readonly SnoozedRow[]): PanelSection => {
-  const briefings = rows.flatMap(row => row.lines).filter(line => line.is === 'briefing').length
-
-  return {
-    kind: 'snoozed',
-    rows: [...rows],
-    counts: aboveZero([{ value: linesIn(rows) - briefings }, { value: briefings, need: 'briefing' }]),
+    counts: counts.filter(count => count.value > 0),
   }
 }
 
@@ -87,10 +76,11 @@ const snoozedOf = (rows: readonly SnoozedRow[]): PanelSection => {
 export const panelSections = (feed: Feed, notHere: ReadonlySet<string>): PanelSection[] => {
   const rows = feed.rows.map(awayUnless(notHere))
   const working = rows.filter(row => row.section === 'working')
+  const snoozed = feed.snoozed.map(awayUnless(notHere))
   const sections: PanelSection[] = [
     needsYouOf(rows),
     { kind: 'working', rows: working, counts: [{ value: working.length }] },
-    snoozedOf(feed.snoozed.map(awayUnless(notHere))),
+    { kind: 'snoozed', rows: snoozed, counts: [{ value: linesIn(snoozed) }] },
   ]
 
   return sections.filter(section => section.rows.length > 0)

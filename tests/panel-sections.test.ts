@@ -163,9 +163,9 @@ test("Needs you holds its rows of briefings after its asks and before its Stoppe
   expect(panelSections(feedOf([row('woodgrove', 'briefing')]), NONE).map(each => each.counts)).toEqual([[{ value: 1, need: 'briefing' }]])
 })
 
-test('Snoozed counts its briefings apart from the asks asleep and the turns put off, each only above zero', () => {
+test('Snoozed counts its asks, its briefings and the turns put off as one', () => {
   const countsOf = (...asleep: Parameters<typeof feedOf>[1] & {}) => panelSections(feedOf([], asleep), NONE)[0]?.counts
 
-  expect(countsOf(ASLEEP, snoozed('woodgrove', ['briefing', 'yourTurn']))).toEqual([{ value: 3 }, { value: 1, need: 'briefing' }])
-  expect(countsOf(snoozed('woodgrove', ['briefing']))).toEqual([{ value: 1, need: 'briefing' }])
+  expect(countsOf(ASLEEP, snoozed('woodgrove', ['briefing', 'briefing']))).toEqual([{ value: 4 }])
+  expect(countsOf(snoozed('woodgrove', ['briefing']))).toEqual([{ value: 1 }])
 })
