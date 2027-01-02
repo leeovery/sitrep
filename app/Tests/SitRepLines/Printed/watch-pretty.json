@@ -1,8 +1,8 @@
 {
-  "v": 3,
+  "v": 4,
   "at": 1792445574706,
   "version": "0.1.0",
-  "head": { "needYou": 2, "sessions": 3 },
+  "head": { "needYou": 2, "briefings": 0, "sessions": 3 },
   "rows": [
     {
       "session": "sr-7p4wd2",
@@ -16,15 +16,20 @@
           "key": "ask:sr-7p4wd2:k1hs",
           "is": "ask",
           "ask": "k1hs",
+          "briefing": null,
           "writer": null,
           "first": {
             "lead": "Approve the rollout plan for each region",
             "mono": null,
-            "more": null
+            "subject": null,
+            "more": null,
+            "until": null
           },
           "since": 1791991983206
         }
       ],
+      "briefings": 0,
+      "turn": null,
       "second": "Humongous · Plan the launch",
       "since": 1791991983206
     },
@@ -40,11 +45,14 @@
           "key": "stop:sr-y6m1pr:00000000-0000-4000-8000-000000000002:1792445500000",
           "is": "permission",
           "ask": null,
+          "briefing": null,
           "writer": "00000000-0000-4000-8000-000000000002",
-          "first": { "lead": "Allow Bash", "mono": "gh pr create", "more": null },
+          "first": { "lead": "Allow Bash", "mono": "gh pr create", "subject": null, "more": null, "until": null },
           "since": 1792445500000
         }
       ],
+      "briefings": 0,
+      "turn": null,
       "second": "Woodgrove · Report caching and snags",
       "since": 1792445500000
     },
@@ -60,19 +68,25 @@
           "key": "turn:sr-a8n2xc",
           "is": "yourTurn",
           "ask": null,
+          "briefing": null,
           "writer": "00000000-0000-4000-8000-000000000001",
           "first": {
             "lead": "Build phase 4b: the import",
             "mono": null,
-            "more": null
+            "subject": null,
+            "more": null,
+            "until": null
           },
           "since": 1792259685462
         }
       ],
+      "briefings": 0,
+      "turn": null,
       "second": "Trey Research · Build the desktop app",
       "since": 1792259685462
     }
   ],
+  "snoozed": [],
   "projects": [
     {
       "key": "humongous",
@@ -80,6 +94,7 @@
       "directory": null,
       "open": 1,
       "waiting": 1,
+      "briefings": 0,
       "parked": 0,
       "updatedAt": 1791991983206,
       "sessions": [
@@ -91,6 +106,7 @@
           "next": null,
           "isOpen": true,
           "waiting": 1,
+          "briefings": 0,
           "parked": 0,
           "updatedAt": 1791991983206,
           "state": "needsYou",
@@ -100,7 +116,9 @@
             "line": {
               "lead": "Agree the launch's open points, then write the plan",
               "mono": null,
-              "more": null
+              "subject": null,
+              "more": null,
+              "until": null
             },
             "since": 1791991983206
           },
@@ -112,12 +130,17 @@
               "title": "Approve the rollout plan for each region",
               "where": "In the chat: question 3, who signs off",
               "options": [],
+              "recommended": null,
               "needs": null,
               "ref": "tool plan, decision 3",
               "state": "waiting",
-              "at": 1791991983206
+              "at": 1791991983206,
+              "reply": null,
+              "snoozedUntil": null,
+              "untilItMoves": false
             }
-          ]
+          ],
+          "briefingItems": []
         }
       ]
     },
@@ -127,6 +150,7 @@
       "directory": "/Users/me/Code/woodgrove",
       "open": 2,
       "waiting": 0,
+      "briefings": 0,
       "parked": 16,
       "updatedAt": 1792441698646,
       "sessions": [
@@ -138,16 +162,18 @@
           "next": "Merge the totals, then the checks",
           "isOpen": true,
           "waiting": 0,
+          "briefings": 0,
           "parked": 16,
           "updatedAt": 1792441698646,
           "state": "needsYou",
           "since": 1792445500000,
           "doing": {
             "is": "permission",
-            "line": { "lead": "Allow Bash", "mono": "gh pr create", "more": null },
+            "line": { "lead": "Allow Bash", "mono": "gh pr create", "subject": null, "more": null, "until": null },
             "since": 1792445500000
           },
-          "asks": []
+          "asks": [],
+          "briefingItems": []
         }
       ]
     },
@@ -157,6 +183,7 @@
       "directory": "/Users/me/Code/trey-research",
       "open": 1,
       "waiting": 0,
+      "briefings": 0,
       "parked": 13,
       "updatedAt": 1792445247692,
       "sessions": [
@@ -168,16 +195,18 @@
           "next": "Then the settings and the help page",
           "isOpen": true,
           "waiting": 0,
+          "briefings": 0,
           "parked": 13,
           "updatedAt": 1792445247692,
           "state": "yourTurn",
           "since": 1792259685462,
           "doing": {
             "is": "yourTurn",
-            "line": { "lead": "Build phase 4b: the import", "mono": null, "more": null },
+            "line": { "lead": "Build phase 4b: the import", "mono": null, "subject": null, "more": null, "until": null },
             "since": 1792259685462
           },
-          "asks": []
+          "asks": [],
+          "briefingItems": []
         }
       ]
     }
@@ -193,10 +222,13 @@
       "where": {
         "device": "/dev/ttys004",
         "terminal": "tmux",
-        "tmux": { "socket": "/private/tmp/tmux-501/default", "pane": "%12" }
+        "tmux": { "socket": "/private/tmp/tmux-501/default", "pane": "%12" },
+        "zmx": null
       },
+      "directory": null,
       "state": null,
-      "attachedAt": 1792259685462
+      "attachedAt": 1792259685462,
+      "jumpOrder": 0
     },
     {
       "writer": "00000000-0000-4000-8000-000000000002",
@@ -205,14 +237,16 @@
       "project": "Woodgrove",
       "version": "0.1.0",
       "needsReload": false,
-      "where": { "device": "/dev/ttys005", "terminal": "ghostty", "tmux": null },
+      "where": { "device": "/dev/ttys005", "terminal": "ghostty", "tmux": null, "zmx": null },
+      "directory": null,
       "state": {
         "is": "permission",
         "since": 1792445500000,
         "tool": { "name": "Bash", "subject": "gh pr create" },
         "question": null
       },
-      "attachedAt": 1792328734797
+      "attachedAt": 1792328734797,
+      "jumpOrder": 0
     }
   ],
   "new": ["stop:sr-y6m1pr:00000000-0000-4000-8000-000000000002:1792445500000"],

@@ -1352,8 +1352,8 @@ const OFFICE: PanelAsk = { id: 'k2', title: 'Which office moves to the new desk 
 const ROTA: PanelAsk = { id: 'k1', title: 'Approve the rota for the first week of December', wants: 'yes', answers: ['Approve'], sends: ['Approve'], age: '26m' }
 
 /** Help desk redesign's two asks, a choice and a words ask; Shift schedules' yes; Data import at a prompt alone. */
-const ASKING = { ...HELP_DESK, answerable: [THREAD, OFFICE] }
-const ROTA_ROW = row('sr-ct0002', 'ask', 'Shift schedules', 'Contoso', 'Approve the rota for the first week of December', '26m', { answerable: [ROTA] })
+const ASKING = { ...HELP_DESK, asks: ['k1', 'k2'], answerable: [THREAD, OFFICE] }
+const ROTA_ROW = row('sr-ct0002', 'ask', 'Shift schedules', 'Contoso', 'Approve the rota for the first week of December', '26m', { asks: ['k1'], answerable: [ROTA] })
 const PROMPT = { ...DATA_IMPORT, isAway: false }
 
 /** Needs you's three rows, the band on the one given, in its row's place, its asks open at `at` unless `isOpen` is false. */
@@ -1373,7 +1373,7 @@ const asking = (
     },
   ],
   band: rowKey(band),
-  ...(isOpen ? { asking: { row: rowKey(band), at, offersSnooze } } : {}),
+  ...(isOpen ? { paging: { row: rowKey(band), at, offersSnooze } } : {}),
   top: 0,
   board: 'read',
 })
@@ -1421,7 +1421,7 @@ test("⏎ opens a row's asks under it, as round 5 drew them: its head, `▿` in 
 })
 
 test('the title and the name wrap whole under the names\' column, the name leaving room for `▿` on its first line', () => {
-  const long = { ...LONG, mark: 'ask' as const, answerable: [{ ...ROTA, title: 'Approve the rota for the first week of December, nights and weekends included' }] }
+  const long = { ...LONG, mark: 'ask' as const, asks: ['k1'], answerable: [{ ...ROTA, title: 'Approve the rota for the first week of December, nights and weekends included' }] }
 
   expect(frame(asking(long, { rows: [long] }), 39, 12).slice(2, 10)).toEqual([
     ' ● Help desk redesign for every      ▿',
@@ -1675,7 +1675,7 @@ const heldOf = (band: PanelRow, at: number, index: number) => {
 /** The band's asks open on Thread replies, the answer at `answer` held, the ring as given; an ignore with none. */
 const sendingOn = (answer: number | undefined, ring = '◑', band: PanelRow = ASKING, at = 0): PanelView => ({
   ...asking(band, { at }),
-  sending: { row: rowKey(band), ask: band.answerable?.[at]?.id ?? '', ring, ...(answer === undefined ? {} : { answer: heldOf(band, at, answer) }) },
+  sending: { row: rowKey(band), page: band.answerable?.[at]?.id ?? '', ring, ...(answer === undefined ? {} : { answer: heldOf(band, at, answer) }) },
 })
 
 test("an answer held keeps its lines, its check at W−2, the sending line in the foot's place, the key line `u undo  esc close`, as round 5 drew it", () => {
@@ -1737,7 +1737,7 @@ test("the sending line cuts the answer's words to leave the ring and `u undo` wh
 })
 
 test("the answer sending shows on its own ask alone: paged to another, the asks show that ask's foot, the key line still `u undo  esc close`", () => {
-  const view = { ...sendingOn(1), asking: { row: rowKey(ASKING), at: 1, offersSnooze: true } }
+  const view = { ...sendingOn(1), paging: { row: rowKey(ASKING), at: 1, offersSnooze: true } }
 
   expect(frame(view, 39, 15).slice(5, 9)).toEqual(['   Which office moves to the new desk', '   first?', '   Asked 12m ago                  ━ ━━', '   x Ignore  e Explain  o Open'])
   expect(frame(view, 39, 15).at(-1)).toBe(' u undo  esc close')

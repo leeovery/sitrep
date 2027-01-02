@@ -45,15 +45,16 @@ struct KeyHold {
 /// click takes.
 extension NotchRun {
     /// What the tap decides each key by: the panel's hold while it holds the keys, `⌘Z` its while the asks panel takes
-    /// it (`AsksPanel.takesUndo`), `e` its Explain while the asks panel is open, Space and `⌘⏎` its, and `⏎` a tick,
-    /// while the asks panel shows a multi-choice, every key its in the shortcut's; else nothing.
+    /// it (`AsksPanel.takesUndo`), `e` its Explain while the asks panel shows an ask, `1` its Brief me while that shows
+    /// a briefing, Space and `⌘⏎` its, and `⏎` a tick, while that shows a multi-choice, every key its in the
+    /// shortcut's; else nothing.
     public var keySnapshot: KeySnapshot {
         guard hold.isOn else {
             return .none
         }
 
         return .panel(
-            hold: hold.number, undoes: asking.takesUndo(at: time), explains: asking.row != nil,
+            hold: hold.number, undoes: asking.takesUndo(at: time), explains: asking.explains, briefs: asking.briefs,
             ticks: asking.showsMulti, takesAll: hold.isShortcut
         )
     }
@@ -90,7 +91,8 @@ extension NotchRun {
     /// acting or not, so the panel holds what the tap holds: the tap alone decides it. So the keys typed after it go to
     /// the window in front, and the shortcut's panel closes where it didn't jump. `o`, `⏎` or `e` the tap took ending
     /// none, as `⌘Z` was the asks panel's, where it can't act, or `e` with the asks panel closed, acts on nothing,
-    /// though the beat has passed by the time it is heard; but `⏎` the tap took ending none as the asks panel showed a
+    /// though the beat has passed by the time it is heard; nor does a digit the two read apart, as Brief me or as an
+    /// answer, the page shown having changed between them; but `⏎` the tap took ending none as the asks panel showed a
     /// multi-choice presses its focus, as Space does. A held `←` `→`'s repeat, `again`, only pages the asks panel: it
     /// never opens it nor closes it; a held `↓` or `↑` walks it along the rows, closing it on the first row with no
     /// arrow.
@@ -98,7 +100,8 @@ extension NotchRun {
         upToNow(moment)
 
         let key = key == .enter && number == nil ? .space : key
-        let press = key.jumps && number == nil ? nil : acted(on: key, again: again, in: moment.setting)
+        let jumps = key.jumps || key == .briefMe && asking.briefs
+        let press = jumps == (number != nil) ? acted(on: key, again: again, in: moment.setting) : nil
 
         if let number {
             letGo(of: number)
@@ -302,9 +305,11 @@ extension NotchRun {
         let isHeld = notch.phase == .open || hold.isShortcut && notch.phase == .opening
         let isFeltMove = moment.pointer != felt || movedSinceFelt
 
-        if notch.phase != .open, isFeltMove, !hold.isShortcut {
+        // a quick touch opens the Card at once under Reduce motion, in the very frame the pointer reached it
+        if notch.phase != .open || !wasOpen, isFeltMove, !hold.isShortcut {
             lastMoveIn = time
         }
+        wasOpen = notch.phase == .open
         guard moment.isShown, isHeld, moment.setting.takesKeys else {
             letGo()
             feel(moment)
@@ -416,8 +421,8 @@ extension NotchRun {
         scroll = list.content.scrolled(to, by: 0, showing: shown)
     }
 
-    /// `z` on the row at this index: on a Needs you row of asks or of Lee's turn, its snooze; on a row in Snoozed, its
-    /// wake; on a row of stops alone, or a working one, nothing, as its right-click menu offers neither.
+    /// `z` on the row at this index: on a Needs you row of asks, of briefings or of Lee's turn, its snooze; on a row in
+    /// Snoozed, its wake; on a row of stops alone, or a working one, nothing, as its right-click menu offers neither.
     private func snooze(_ index: Int, in setting: Setting) -> Press? {
         guard let session = list.item(index)?.session, session.snoozes else {
             return nil

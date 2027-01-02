@@ -1,18 +1,72 @@
 /// What a jump came to: the window brought forward; no window showing the session, but one to open for it, which comes
-/// next; a window opened for it; one opened for it a moment ago, which no terminal shows it in yet; why not, in plain
-/// words, a jump's or an opening's; no answer in time, within the jump's limit, as when the Mac is too busy; or
-/// stopped, as a later click's jump took its place.
+/// next; a window opened for it; one opened for it a moment ago, which no terminal shows it in yet; why not, a jump's
+/// or an opening's; no answer in time, within the jump's limit, as when the Mac is too busy; or stopped, as a later
+/// click's jump took its place.
 public enum JumpAnswer: Sendable, Equatable {
     case jumped
     /// The window brought forward with a word for Lee: SitRep started nothing there, and says why.
-    case jumpedSaying(String)
+    case jumpedSaying(JumpReason)
     case openable
     case opened
     case opening
-    case refused(String)
-    case unopened(String)
+    case refused(JumpReason)
+    case unopened(JumpReason)
     case unanswered
     case stopped
+
+    /// The same, whether the jump found the session's Claude running kept on its reason, where it gives one.
+    public func finding(claude hasClaude: Bool?) -> JumpAnswer {
+        switch self {
+        case let .jumpedSaying(why): .jumpedSaying(why.finding(claude: hasClaude))
+        case let .refused(why): .refused(why.finding(claude: hasClaude))
+        case let .unopened(why): .unopened(why.finding(claude: hasClaude))
+        case .jumped, .openable, .opened, .opening, .unanswered, .stopped: self
+        }
+    }
+
+    /// Why nothing opened, where it says.
+    var reason: JumpReason? {
+        switch self {
+        case let .jumpedSaying(why), let .refused(why), let .unopened(why): why
+        case .jumped, .openable, .opened, .opening, .unanswered, .stopped: nil
+        }
+    }
+}
+
+/// Why a jump or an opening opened nothing, in plain words; and what it found on the way.
+public struct JumpReason: Sendable, Equatable, ExpressibleByStringInterpolation {
+    /// In full, as a click's banner says it.
+    public let words: String
+    /// The same without what in it asks for the click again, for a press not to be made again, as a Brief me's.
+    public let once: String
+    /// Whether the session's Claude was found running where it last ran; nil where the jump didn't look, or couldn't
+    /// tell.
+    public private(set) var hasClaude: Bool?
+
+    public init(_ words: String, once: String? = nil) {
+        self.words = words
+        self.once = once ?? words
+    }
+
+    public init(stringLiteral words: String) {
+        self.init(words)
+    }
+
+    func finding(claude hasClaude: Bool?) -> JumpReason {
+        var found = self
+
+        found.hasClaude = hasClaude
+        return found
+    }
+}
+
+/// As the log has it, inside its answer: its words once, and whether a Claude was found, where the jump could tell.
+extension JumpReason: CustomDebugStringConvertible {
+    public var debugDescription: String {
+        let found = hasClaude.map { $0 ? ", its Claude running" : ", its Claude not running" }
+
+        return words.debugDescription + (found ?? "")
+    }
 }
 
 /// What a jump tells as it runs: still no answer after a while, then how it ended.

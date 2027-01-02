@@ -5,9 +5,9 @@ import SitRepPanel
 /// the size of what its item draws.
 @MainActor
 enum CardParts {
-    /// An eyebrow: its name in white at 55%, its counts 6 after it and 6 apart, Needs you's asks in orange and its
-    /// stopped in blue, the faint grey for Snoozed (board G) and white at 30% for the rest, and its chevron, down while
-    /// the section is open and right while it is folded.
+    /// An eyebrow: its name in white at 55%, its counts 6 after it and 6 apart, Needs you's each in its marks' colour,
+    /// the faint grey for Snoozed (board G) and white at 30% for the rest, and its chevron, down while the section is
+    /// open and right while it is folded.
     static func eyebrow(_ eyebrow: Eyebrow, size: CGSize) -> CALayer {
         let layer = CALayer(), box = EyebrowLayout.label(in: size)
         let name = TextLine(TextLine.text(eyebrow.section.title, EdgeStyle.eyebrowTitle, EdgeStyle.eyebrow), in: box)

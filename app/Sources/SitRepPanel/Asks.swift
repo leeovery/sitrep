@@ -46,7 +46,7 @@ public struct PanelAsk: Equatable, Sendable {
     /// "Asked 4m ago" at this time on the wall clock, its age as a row words its time; under a minute, "Asked just
     /// now".
     public func askedText(at now: Double) -> String {
-        Age(now - since) == .now ? "Asked just now" : "Asked \(Session.ageText(now - since)) ago"
+        Session.sinceCame("Asked", since, at: now)
     }
 
     /// When on the wall clock its age next reads differently: at its next whole minute.
@@ -57,7 +57,8 @@ public struct PanelAsk: Equatable, Sendable {
 
 /// What on the asks panel takes a click.
 public enum AsksPart: Hashable, Sendable {
-    /// An answer's row, by its place among the ask's answers: a multi-choice's option, which a click ticks.
+    /// An answer's row, by its place among the ask's answers: a multi-choice's option, which a click ticks; or a
+    /// briefing's Brief me or Seen it (`PanelBriefing.answers`).
     case answer(Int)
     /// A page dot, by the place of its ask among the session's.
     case page(Int)
@@ -70,20 +71,27 @@ public enum AsksPart: Hashable, Sendable {
 
 /// How the drawing sets the asks panel's words, which the layout leaves room for: the lines an ask's title wraps to
 /// across the asks panel, at most three; the lines an answer wraps to across its row's words, as wide as they are set
-/// there, at most two, Claude's pick's with its tag after it; and how wide words are in its foot's type.
+/// there, at most two, Claude's pick's with its tag after it; how wide words are in its foot's type; and, on a
+/// briefing's page, the lines what its session is stopped on wraps to, and those of where its detail is.
 public struct AsksMeasure: Sendable {
     public var titleLines: @Sendable (String) -> Int
     public var answerLines: @Sendable (_ answer: String, _ isPick: Bool, _ width: Double) -> Int
     public var footWidth: @Sendable (String) -> Double
+    public var stopLines: @Sendable (Session.Line) -> Int
+    public var seeLines: @Sendable (_ ref: String) -> Int
 
     public init(
         titleLines: @escaping @Sendable (String) -> Int,
         answerLines: @escaping @Sendable (_ answer: String, _ isPick: Bool, _ width: Double) -> Int = { _, _, _ in 1 },
-        footWidth: @escaping @Sendable (String) -> Double
+        footWidth: @escaping @Sendable (String) -> Double,
+        stopLines: @escaping @Sendable (Session.Line) -> Int = { _ in 1 },
+        seeLines: @escaping @Sendable (_ ref: String) -> Int = { _ in 1 }
     ) {
         self.titleLines = titleLines
         self.answerLines = answerLines
         self.footWidth = footWidth
+        self.stopLines = stopLines
+        self.seeLines = seeLines
     }
 
     /// A rough measure, for a run that no drawing measures for: a title's line for each 40 characters, an answer's for
@@ -96,16 +104,19 @@ public struct AsksMeasure: Sendable {
 
             return min(AsksLayout.answerMost, max(1, (answer.count + (isPick ? 16 : 0) + perLine - 1) / perLine))
         },
-        footWidth: { Double($0.count) * 7 }
+        footWidth: { Double($0.count) * 7 },
+        stopLines: { ($0.title.count + ($0.code ?? "").count + 39) / 40 },
+        seeLines: { ($0.count + PanelBriefing.see.count + 48) / 48 }
     )
 }
 
-/// Where the asks panel lays out one ask (Paper's boards F and H3, and board A of "Multi-choice asks"): its top line,
-/// the session's name and project and its page dots; the ask's title and its age; its answers' rows, each as tall as
-/// the lines its words wrap to, a multi-choice's each led by its box, none for an ask Lee answers in Claude; a
+/// Where the asks panel lays out one page, an ask's (Paper's boards F and H3, and board A of "Multi-choice asks"): its
+/// top line, the session's name and project and its page dots; the ask's title and its age; its answers' rows, each as
+/// tall as the lines its words wrap to, a multi-choice's each led by its box, none for an ask Lee answers in Claude; a
 /// multi-choice's Send line under them; and its foot, Ignore, Snooze ▾ where Snooze offers a time, Explain, and Open in
-/// Claude, which the sending line takes the place of while an answer is held. Every box is in the asks panel's own
-/// frame, from its top left, 372 wide.
+/// Claude, which the sending line takes the place of while an answer is held. A briefing's page has the same top line,
+/// title, age and rows, what is its own round them (`BriefingLayout`), and neither Snooze ▾ nor Explain in its foot.
+/// Every box is in the asks panel's own frame, from its top left, 372 wide.
 public struct AsksLayout: Equatable, Sendable {
     public static let width = 372.0, radius = 24.0
     /// How far it overlaps the list's front, on top of it, and how far its top stands above its row's.
@@ -159,7 +170,7 @@ public struct AsksLayout: Equatable, Sendable {
     public let title: CGRect
     public let titleLines: Int
     public let age: CGRect
-    /// Each answer's row; none for an ask Lee answers in Claude.
+    /// Each answer's row; none for an ask Lee answers in Claude; a briefing's two.
     public let answers: [CGRect]
     /// The lines each answer's words wrap to on its row.
     public let answerLines: [Int]
@@ -172,31 +183,41 @@ public struct AsksLayout: Equatable, Sendable {
     /// it while the panel holds the keys.
     private let sendWidths: [Double]
     private let sendKeysWidth: Double
+    /// What a briefing's page lays out of its own; nil on an ask's.
+    public let briefing: BriefingLayout?
     public let foot: CGRect
-    public let ignore, explain, open: CGRect
+    public let ignore, open: CGRect
     /// None while Snooze offers no time, as Lee switched every one off, or each has passed for today: Explain stands
-    /// in its place, after Ignore.
+    /// in its place, after Ignore. None on a briefing's page, as of Explain.
     public let snooze: CGRect?
+    public let explain: CGRect?
     public let countdown: CGRect
     /// The sending line's words: "Sending" and the answer, or "Ignoring".
     public let sending: CGRect
     public let undo: CGRect
     public let height: Double
 
-    /// One ask laid out, its title, its answers and its foot's words set as `measure` measures them, Snooze ▾ in its
-    /// foot where it `offersSnooze`.
-    public init(_ ask: PanelAsk, measure: AsksMeasure, offersSnooze: Bool = true) {
+    /// One page laid out, an ask's or a briefing's, its words set as `measure` measures them, Snooze ▾ in an ask's foot
+    /// where it `offersSnooze`.
+    public init(_ item: PanelItem, measure: AsksMeasure, offersSnooze: Bool = true) {
         let side = Self.padSide, text = side + Self.textSide, textWidth = Self.inner - 2 * Self.textSide
-        let lines = min(Self.titleMost, max(1, measure.titleLines(ask.title)))
-        let askTop = Self.padTop + Self.topHeight + Self.between
-        let answersTop = askTop + Double(lines) * Self.titleLine + Self.ageGap + Self.textLine + Self.between
-        let answerLeft = ask.isMulti ? Self.tickedPadLeft : Self.answerPadLeft
+        let lines = min(Self.titleMost, max(1, measure.titleLines(item.title)))
+        let pageTop = Self.padTop + Self.topHeight + Self.between
+        let stops = item.briefing.map {
+            BriefingLayout.stops(of: $0, in: CGRect(x: text, y: pageTop, width: textWidth, height: 0), measure: measure)
+        } ?? []
+        let titleTop = stops.last.map { $0.box.maxY + BriefingLayout.titleGap } ?? pageTop
+        let title = CGRect(x: text, y: titleTop, width: textWidth, height: Double(lines) * Self.titleLine)
+        let age = CGRect(x: text, y: title.maxY + Self.ageGap, width: textWidth, height: Self.textLine)
+        let briefing = item.briefing.map { BriefingLayout($0, stops: stops, under: age, measure: measure) }
+        let answersTop = (briefing?.see ?? age).maxY + Self.between
+        let answerLeft = item.isMulti ? Self.tickedPadLeft : Self.answerPadLeft
         let wordsWidth = Self.inner - answerLeft - Self.answerPadRight
-        let answerLines = ask.answers.map { answer in
-            min(Self.answerMost, max(1, measure.answerLines(answer, ask.recommends(answer), wordsWidth)))
+        let answerLines = item.answers.map { answer in
+            min(Self.answerMost, max(1, measure.answerLines(answer, item.recommends(answer), wordsWidth)))
         }
         let answers = Self.rows(answerLines, from: answersTop)
-        let send = ask.isMulti ? answers.last.map {
+        let send = item.isMulti ? answers.last.map {
             CGRect(x: side, y: $0.maxY + Self.sendGap, width: Self.inner, height: Self.sendHeight)
         } : nil
         let footTop = (send ?? answers.last).map { $0.maxY + Self.between } ?? answersTop
@@ -207,27 +228,28 @@ public struct AsksLayout: Equatable, Sendable {
         top = CGRect(
             x: text, y: Self.padTop + Self.topPadTop, width: textWidth, height: Self.topHeight - Self.topPadTop
         )
-        title = CGRect(x: text, y: askTop, width: textWidth, height: Double(lines) * Self.titleLine)
+        self.title = title
         titleLines = lines
-        age = CGRect(x: text, y: title.maxY + Self.ageGap, width: textWidth, height: Self.textLine)
+        self.age = age
+        self.briefing = briefing
         self.answers = answers
         self.answerLines = answerLines
         self.answerLeft = answerLeft
         self.send = send
         chosen = send.map { CGRect(x: text, y: $0.midY - Self.textLine / 2, width: textWidth, height: Self.textLine) }
-        sendWidths = send == nil ? [] : (0 ... ask.answers.count).map { 2 * Self.sendPad + word(Self.sendLabel($0)) }
+        sendWidths = send == nil ? [] : (0 ... item.answers.count).map { 2 * Self.sendPad + word(Self.sendLabel($0)) }
         sendKeysWidth = Self.wordsGap + word(Self.sendKeys)
         foot = CGRect(x: side, y: footTop, width: Self.inner, height: Self.footHeight)
         ignore = CGRect(
             x: side + Self.footPadLeft, y: footTop, width: 2 * Self.buttonPad + word(Self.ignoreWords),
             height: Self.footHeight
         )
-        snooze = offersSnooze ? CGRect(
+        snooze = offersSnooze && item.ask != nil ? CGRect(
             x: ignore.maxX + Self.footGap, y: footTop,
             width: 2 * Self.buttonPad + word(Self.snoozeWords) + Self.wordsGap + Self.snoozeChevron.width,
             height: Self.footHeight
         ) : nil
-        explain = CGRect(
+        explain = item.ask == nil ? nil : CGRect(
             x: (snooze ?? ignore).maxX + Self.footGap, y: footTop, width: 2 * Self.buttonPad + word(Self.explainWords),
             height: Self.footHeight
         )
@@ -331,7 +353,7 @@ public struct AsksLayout: Equatable, Sendable {
         if snooze?.contains(point) == true {
             return .snooze
         }
-        if explain.contains(point) {
+        if explain?.contains(point) == true {
             return .explain
         }
         return open.contains(point) ? .open : nil

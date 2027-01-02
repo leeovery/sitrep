@@ -93,7 +93,7 @@ struct NoticesTests {
         [],
     ])
     func aNewAsksBannerTellsOfItsAsk(asks: [WatchLine.Ask]) {
-        #expect(Notices.due(Self.asking(asks), .notifyingAsks).map(\.ask) == [AskOf(session: "sr-nw0001", ask: "k2")])
+        #expect(Notices.due(Self.asking(asks), .notifyingAsks).map(\.ask) == [ItemOf(session: "sr-nw0001", item: "k2")])
     }
 
     /// A line naming no ask tells of none.

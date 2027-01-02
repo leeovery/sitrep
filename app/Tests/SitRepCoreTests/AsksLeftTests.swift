@@ -37,7 +37,7 @@ struct AsksLeftTests {
     @Test func anAskAnsweredOrIgnoredLeaves() {
         let last = Self.after(.line(Lines.watch[0]), .line(Lines.watch[1]))
 
-        #expect(last.asksLeft == [AskOf(session: "sr-m4h6qe", ask: "k1"), AskOf(session: "sr-m4h6qe", ask: "k3")])
+        #expect(last.asksLeft == [ItemOf(session: "sr-m4h6qe", item: "k1"), ItemOf(session: "sr-m4h6qe", item: "k3")])
     }
 
     @Test func anAskResolvedOrGoneWithItsSessionLeaves() {
@@ -49,8 +49,8 @@ struct AsksLeftTests {
         let invoices = WatchLine.Session(id: "sr-nw0002", name: "Invoice ledger", asks: [WatchLine.Ask(id: "k1")])
         let finished = Self.after(Self.listing([ledger, invoices]), Self.listing([invoices]))
 
-        #expect(resolved.asksLeft == [AskOf(session: "sr-nw0001", ask: "k2")])
-        #expect(finished.asksLeft == [AskOf(session: "sr-nw0001", ask: "k1")])
+        #expect(resolved.asksLeft == [ItemOf(session: "sr-nw0001", item: "k2")])
+        #expect(finished.asksLeft == [ItemOf(session: "sr-nw0001", item: "k1")])
     }
 
     /// A line whose projects are missing, or do not read, says nothing of its asks: no banner goes for one still
@@ -90,7 +90,7 @@ struct AsksLeftTests {
         _ = last.hear(.line(Lines.watch[1]), at: Self.noon.addingTimeInterval(120))
 
         #expect(last.isRunsFirst)
-        #expect(last.asksLeft == [AskOf(session: "sr-m4h6qe", ask: "k1"), AskOf(session: "sr-m4h6qe", ask: "k3")])
+        #expect(last.asksLeft == [ItemOf(session: "sr-m4h6qe", item: "k1"), ItemOf(session: "sr-m4h6qe", item: "k3")])
     }
 
     /// An ask that came in, or still waits, leaves nothing.

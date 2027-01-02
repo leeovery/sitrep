@@ -9,7 +9,7 @@ import {
   closingReply,
   heldSnooze,
   isOpen,
-  resolvedAsks,
+  resolvedItems,
   type Ask,
   type Filed,
   type FolderKey,
@@ -21,14 +21,13 @@ import type {
   SitrepInFlight,
   SitrepPane,
   SitrepPlace,
-  SitrepProject,
   SitrepPulse,
   SitrepQueued,
   SitrepScroll,
   SitrepSent,
   SitrepSnooze,
 } from '../types'
-import { hereOf, sessionOf } from './board'
+import { hereOf, sessionOf, type KeptProject } from './board'
 import { logFailure, type Host } from './host'
 import { C, pulseOf } from './look'
 
@@ -48,7 +47,7 @@ export type Scene = {
   /** Where the board is looking: this session, unless Lee went elsewhere. */
   place: SitrepPlace
   /** The projects around the held session, as last read. */
-  projects: readonly SitrepProject[]
+  projects: readonly KeptProject[]
   /** The other sessions the board draws in full, by id. */
   others: ReadonlyMap<string, Filed>
   /** Ready to send: every session's replies, and the comments on no item, in the order queued. */
@@ -174,9 +173,9 @@ const isLingering = (ask: Ask, now: number) =>
 export const shownAsks = (session: Session, now: number) =>
   session.asks.filter(ask => isOpen(ask) || isLingering(ask, now)).reverse()
 
-/** The asks closed earlier than that, ignored ones aside, the newest closed first. */
+/** What Resolved lists: the asks closed earlier than that, ignored ones aside, and the briefings closed, however each was, the newest closed first. */
 export const resolvedEarlier = (session: Session, now: number) =>
-  resolvedAsks(session).filter(ask => !isLingering(ask, now))
+  resolvedItems(session).filter(item => item.type !== 'ask' || !isLingering(item, now))
 
 /** Whether an ask is one of those pulsing as new; with no ask, whether any is. Only the held session's asks pulse. */
 export const isPulsing = ({ pulse, session }: Scene, ask?: Ask) =>

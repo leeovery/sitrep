@@ -5,11 +5,16 @@ import SitRepCore
 /// A click on a session, from any surface: the jump to its window, and, where none shows it, the window opened for it
 /// next, apart from the jump; one at a time, the latest click winning (`OneJump`). A click on the same session before
 /// either says it is still under way joins it, so a quick second click opens the same window, never a second. A jump
-/// or an opening that fails posts its banner, once however many clicks joined it.
+/// or an opening that fails posts its banner, once however many clicks joined it, in a click's own words where one has
+/// any (`Telling`).
 @MainActor
 final class Clicks {
     /// Opens a window, as a jump found one could be.
     typealias Open = @Sendable () async -> JumpAnswer
+
+    /// The banner a click posts where its jump opens nothing, in place of the jump's own, as a Brief me's, which says
+    /// too what becomes of what it sent (`BriefMe`).
+    typealias Telling = @MainActor (JumpAnswer) async -> Banner?
 
     /// What a click's jump came to: an answer; or a window to open.
     enum Reached: Sendable {
@@ -25,6 +30,8 @@ final class Clicks {
     private let logger = Logger(sitrep: "jump")
     /// The window each session's last jump found could be opened, until its opening ends.
     private var openables: [String: Open] = [:]
+    /// The words of the clicks on the jump just ended, for its one banner: each click hears before the jump's own news.
+    private var telling: Telling?
 
     /// `jump` makes the jump to a session's window at the click, as Settings then stand; `post` posts a failure's
     /// banner.
@@ -35,17 +42,38 @@ final class Clicks {
         self.oneJump = oneJump
         self.jump = jump
         oneJump.heard = { [weak self] news in
-            if case let .ended(answer) = news, let banner = answer.banner {
-                post(banner)
+            if case let .ended(answer) = news {
+                self?.tell(of: answer, post)
             }
             self?.heard(news)
         }
     }
 
+    /// The banner of a jump or an opening just ended posted, where it has one: in a click's own words, once it has
+    /// them.
+    private func tell(of answer: JumpAnswer, _ post: @escaping (Banner) -> Void) {
+        let telling = telling
+
+        self.telling = nil
+        guard let banner = answer.banner else {
+            return
+        }
+        guard let telling else {
+            return post(banner)
+        }
+
+        Task {
+            await telling(answer).map(post)
+        }
+    }
+
     /// Jumps to the session's window, or, where none shows it, opens one. Tells `answered` how it ended, and hands
-    /// the front back, `handBack`, where nothing of SitRep's comes forward: refused, as its banner says, or a window
-    /// already opening.
-    func click(_ session: String, answered: @escaping (JumpAnswer) -> Void, handBack: @escaping () -> Void) {
+    /// the front back, `handBack`, where nothing of SitRep's comes forward: refused, as its banner says, in the words
+    /// `telling` gives it where it has any, or a window already opening.
+    func click(
+        _ session: String, telling: Telling? = nil, answered: @escaping (JumpAnswer) -> Void,
+        handBack: @escaping () -> Void
+    ) {
         let found = Found()
         let jumping = jump(session)
 
@@ -64,12 +92,13 @@ final class Clicks {
                 return
             }
 
+            self.telling = telling ?? self.telling
             // The click that ran the jump hears first, so a click that joined it opens the same window.
             if let open = found.take(), answer == .openable {
                 openables[session] = open
             }
             if answer == .openable, let open = openables[session] {
-                self.open(open, for: session, answered: answered, handBack: handBack)
+                self.open(open, for: session, telling: telling, answered: answered, handBack: handBack)
             } else {
                 Self.tell(answer, answered, handBack)
             }
@@ -79,17 +108,18 @@ final class Clicks {
     /// Opens the window the jump found could be opened. A click on the same session before the opening says it is
     /// still under way joins it; any other stops it, as a jump is stopped.
     private func open(
-        _ open: @escaping Open, for session: String, answered: @escaping (JumpAnswer) -> Void,
+        _ open: @escaping Open, for session: String, telling: Telling?, answered: @escaping (JumpAnswer) -> Void,
         handBack: @escaping () -> Void
     ) {
         oneJump.run(to: session, isOpening: true, { [logger] in
             await logged("Opening for \(session)", stopped: "An opening", by: logger, open)
         }, told: { [weak self] news in
-            guard case let .ended(answer) = news else {
+            guard case let .ended(answer) = news, let self else {
                 return
             }
 
-            self?.openables[session] = nil
+            self.telling = telling ?? self.telling
+            openables[session] = nil
             Self.tell(answer, answered, handBack)
         })
     }

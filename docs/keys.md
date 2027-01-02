@@ -14,8 +14,8 @@ Press `z` on a session to snooze it, `o` to go to its window, and `1` to answer 
 - **Pointing gives the panel the keys.** The panel takes the keys as your pointer opens it, and chooses the row under the pointer. Off the rows, `↓` chooses the first row. The first key the panel doesn't use goes to the window in front, and the panel lets go until the pointer moves.
 - **The shortcut gives the panel every key.** Opened with ⌃⌥S, the panel holds them until it closes. `esc` closes a menu, then the asks panel, then the panel. `⏎`, `o` and ⌃⌥S close the panel too.
 - **`⏎` goes there, and the arrow keys look closer.** `⏎` and `o` jump to the window. The arrow key pointing away from the notch opens the asks panel, then pages on. The other arrow key pages back, then closes the asks panel.
-- **Numbers choose what is open.** In the asks panel, `1` to `9` answer, and each answer row shows its number in a keycap. On a multi-choice ask, keys tick and send, `⏎` included: see [Ticking several options](multi-choice.md).
-- **The pane presses buttons by key.** `1` to `9` press the answers of an opened ask in order. `x` presses `✕ ignore` or `✕ drop`, and `z` presses `snooze` for that ask only. The pane has no `e`: press `? explain`.
+- **Numbers choose what is open.** In the asks panel, `1` to `9` answer, and each answer row shows its number in a keycap. On a briefing, `1` is Brief me: it goes at once, with no undo, then jumps to the window. `2` is Seen it. On a multi-choice ask, keys tick and send, `⏎` included: see [Ticking several options](multi-choice.md).
+- **The pane presses buttons by key.** `1` to `9` press the answers of an opened ask in order. On a briefing, `1` presses `Brief me` and `2` presses `Seen it`. `x` presses `✕ ignore` or `✕ drop`, and `z` presses `snooze` for that ask only. The pane has no `e`: press `? explain`.
 
 ## Good to know
 
@@ -44,18 +44,18 @@ In the asks panel:
 |---|---|
 | `1`–`9` | Answer with that row |
 | `x` | Ignore |
-| `e` | Explain, then jump |
-| `z` | Open the **Snooze ▾** menu |
+| `e` | Explain the ask, then jump |
+| `z` | Open the ask's **Snooze ▾** menu |
 | `⏎`, `o` | **Open in Claude ↗**; `⏎` ticks on a multi-choice |
-| `→` | Show the next ask |
-| `←` | Show the ask before, or close |
+| `→` | Show the next ask or briefing |
+| `←` | Show the ask or briefing before, or close |
 | `⌘Z` | Undo, while an answer sends |
 
 In both Snooze menus, `1` to `9` choose and `z` closes. There, `k` `j` move like `↑` `↓`.
 
 The terminal view keeps its own list, in [The board in any terminal](terminal.md). On a row's asks, three keys differ:
 
-- `⏎` opens and closes them, but ticks on a multi-choice ask.
+- `⏎` opens and closes the asks, but ticks on a multi-choice ask.
 - `←` `→` only page; `esc` closes.
 - `u` undoes an answer, because a terminal passes no ⌘ keys.
 

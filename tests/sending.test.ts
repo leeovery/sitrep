@@ -627,7 +627,7 @@ test('a send in flight never holds back the replies it carries for its own answe
   expect(
     leftOut(META.id, read, unsentTo([carried], [], held, META.id)),
     "another's answer bars it",
-  ).toEqual(['answered'])
+  ).toEqual([{ verdict: 'yes', why: 'answered' }])
 })
 
 test('a send leaves out a reply to an ask of a session finished, which no reply reaches; from the window holding that session, it carries it', () => {
@@ -636,7 +636,7 @@ test('a send leaves out a reply to an ask of a session finished, which no reply 
   const read = { folded: new Map([[session.id, session]]), filedUnder: () => undefined }
 
   expect(sendable('sr-other1', read, [yes]), 'from another window').toEqual([])
-  expect(leftOut('sr-other1', read, [yes])).toEqual(['finished'])
+  expect(leftOut('sr-other1', read, [yes])).toEqual([{ verdict: 'yes', why: 'finished' }])
   expect(sendable(META.id, read, [yes]), 'from the window holding it').toEqual([yes])
   expect(leftOut(META.id, read, [yes])).toEqual([])
 })
@@ -657,15 +657,15 @@ test("a send holds back a pick-up of what another session parked while that sess
 
   expect(
     leftOut(META.id, filed({ [META.id]: NORTHWIND.key, [LEDGER.id]: ELSEWHERE.key }), [pickUp]),
-  ).toEqual(['moved'])
+  ).toEqual([{ verdict: 'pickup', why: 'moved' }])
   expect(
     leftOut(META.id, filed({ [META.id]: NORTHWIND.key }), [pickUp]),
     'its session not read',
-  ).toEqual(['unread'])
+  ).toEqual([{ verdict: 'pickup', why: 'unread' }])
   expect(
     leftOut(META.id, filed({ [LEDGER.id]: NORTHWIND.key }), [pickUp]),
     'the held one not read',
-  ).toEqual(['unread'])
+  ).toEqual([{ verdict: 'pickup', why: 'unread' }])
   expect(
     sendable(META.id, filed({ [META.id]: NORTHWIND.key, [LEDGER.id]: NORTHWIND.key }), [pickUp]),
   ).toEqual([pickUp])

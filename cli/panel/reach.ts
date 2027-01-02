@@ -20,7 +20,7 @@
  *   it does is theirs. `{tty}` is the device only while its Claude runs
  *   there, the device its own.
  */
-import type { Checked, Feed, FeedWindow, LastWindow } from '../../core'
+import { briefMeComes, type Feed, type FeedWindow, type LastWindow } from '../../core'
 import { filledOf, type Typed } from './command'
 
 /** The window a pick carries a session on from: its writer, folder and device, whether a live window holds the session, and whether that device is still its conversation's. */
@@ -99,16 +99,40 @@ export const reachOf = (session: string, feed: Feed): Reach => {
     : fromLast(name, feed.projects.flatMap(project => project.sessions).find(each => each.id === session)?.lastWindow)
 }
 
-/** Why the default would resume beside the session's Claude, in words naming it. */
-const ALIVE = {
-  seen: (name: string) => `${name}'s Claude is still running: set a resume command that can reach it, in SitRep's Settings.`,
-  held: (name: string) => `${name}'s window has just stopped answering: try again in a moment.`,
+/** Whether the session's Claude runs on the device it ran on; undefined where its window gave none to look on, or `ps` gave no answer. */
+export const isClaudeThere = ({ device, ownsDevice }: Resume, there: ClaudeThere) =>
+  device === undefined || there === 'unknown' ? undefined : there === 'running' && ownsDevice
+
+/**
+ * What becomes of a Brief me whose session doesn't open (`briefMeComes`),
+ * said before why it doesn't, since Claude gets it all the same. Whether a
+ * Claude is there, `hasClaude`, is what the pick found, since a window just
+ * gone still reads as live; where it didn't look, or couldn't tell, a live
+ * window says so.
+ */
+export const briefMeSent = (session: string, feed: Feed, hasClaude = feed.windows.some(window => window.session === session)) =>
+  `Brief me sent: ${briefMeComes(hasClaude)}`
+
+/** Why a pick runs nothing: in full, and, where that ends by asking Lee to try again, without it, for a press not to be made again. */
+export type Refusal = { ok: false; error: string; reason?: string }
+
+/** What a pick runs, or why it runs nothing. */
+export type Runs<T> = { ok: true; value: T } | Refusal
+
+/** Why the default would resume beside the session's Claude, in words naming it: seen running, or held by a window with none seen there. */
+const ALIVE: Record<'seen' | 'held', (name: string) => Refusal> = {
+  seen: name => ({ ok: false, error: `${name}'s Claude is still running: set a resume command that can reach it, in SitRep's Settings.` }),
+  held: name => {
+    const why = `${name}'s window has just stopped answering`
+
+    return { ok: false, error: `${why}: try again in a moment.`, reason: `${why}.` }
+  },
 }
 
 /** The line a pick runs, the command, typed already, filled for the window it resumes from; or why none runs, given what runs on that window's device. */
-export const carriedOn = (resume: Resume, there: ClaudeThere, typed: Typed): Checked<string> => {
-  const { name, claude, dir, device, isHeld, ownsDevice } = resume
-  const isSeen = there === 'running' && ownsDevice
+export const carriedOn = (resume: Resume, there: ClaudeThere, typed: Typed): Runs<string> => {
+  const { name, claude, dir, device, isHeld } = resume
+  const isSeen = isClaudeThere(resume, there) === true
   const alive = isSeen ? 'seen' : isHeld ? 'held' : undefined
 
   if (there === 'unknown') {
@@ -120,7 +144,7 @@ export const carriedOn = (resume: Resume, there: ClaudeThere, typed: Typed): Che
   }
 
   if (alive !== undefined && typed.isDefault) {
-    return { ok: false, error: ALIVE[alive](name) }
+    return ALIVE[alive](name)
   }
 
   return filledOf(typed, { claude, ...(dir === undefined ? {} : { dir }), tty: isSeen ? (device ?? '') : '', isHeld }, name)

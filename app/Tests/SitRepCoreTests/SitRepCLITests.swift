@@ -200,11 +200,21 @@ struct SitRepCLITests {
         ])
     }
 
+    /// A briefing's answer is its flag alone, before `--` and the briefing, with no `--wants`, which it takes none of.
+    @Test(arguments: [(BriefingAnswer.brief, "--brief"), (.putAway(.seen), "--seen"), (.putAway(.ignore), "--ignore")])
+    func aBriefingsAnswerRunsAnswerWithItsFlagAndNoWants(_ answer: BriefingAnswer, flag: String) async {
+        let (cli, programs) = Self.cli(Self.exited(0))
+
+        #expect(await cli.answer(Answering(answer, briefing: "b1", of: "sr-4t2kq8")) == .written)
+        #expect(programs.all.map(\.arguments) == [["answer", "--session", "sr-4t2kq8", flag, "--", "b1"]])
+        #expect(programs.all.map(\.limit) == [10])
+    }
+
     /// An explain is no answer: no words, and no `--wants`, as every ask takes one whatever it wants.
     @Test func anExplainRunsAnswerOfTheAskWithExplainAndNoWords() async {
         let (cli, programs) = Self.cli(Self.exited(0))
 
-        #expect(await cli.explain(AskOf(session: "sr-4t2kq8", ask: "k1")) == .written)
+        #expect(await cli.explain(ItemOf(session: "sr-4t2kq8", item: "k1")) == .written)
         #expect(programs.all.map(\.arguments) == [["answer", "--session", "sr-4t2kq8", "--explain", "--", "k1"]])
         #expect(programs.all.map(\.limit) == [10])
     }
@@ -212,7 +222,7 @@ struct SitRepCLITests {
     @Test func anExplainRefusedGivesTheCLIsWords() async {
         let (cli, _) = Self.cli(Self.exited(1, stderr: "sitrep: That ask is closed already.\n"))
 
-        #expect(await cli.explain(AskOf(session: "sr-4t2kq8", ask: "k1")) == .refused("That ask is closed already."))
+        #expect(await cli.explain(ItemOf(session: "sr-4t2kq8", item: "k1")) == .refused("That ask is closed already."))
     }
 
     @Test func anAnswerRefusedGivesTheCLIsWords() async {

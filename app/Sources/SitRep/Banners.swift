@@ -81,8 +81,8 @@ final class Banners {
     }
 
     /// The banners of an ask that waits on Lee no more go.
-    func clear(_ ask: AskOf) {
-        deliver(.cleared(ask: ask.ask, session: ask.session))
+    func clear(_ ask: ItemOf) {
+        deliver(.cleared(ask: ask.item, session: ask.session))
     }
 
     /// What macOS lets SitRep do with notifications; nil when the helper does not answer in time.

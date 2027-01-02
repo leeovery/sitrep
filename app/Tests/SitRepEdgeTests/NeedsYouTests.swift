@@ -34,7 +34,7 @@ struct NeedsYouTests {
     }
 
     /// The boards these lines make, heard in turn by one run, each its own, with these pulses.
-    private static func boards(_ lines: [[WatchLine.Row]], pulses: Set<Need> = [.ask]) -> [PanelBoard] {
+    private static func boards(_ lines: [[WatchLine.Row]], pulses: Set<Announced> = [.ask]) -> [PanelBoard] {
         var last = LastBoard()
 
         return lines.map { rows in
@@ -112,7 +112,7 @@ struct NeedsYouTests {
     // MARK: The pulse
 
     /// What the notch is told, board by board, each after the one before, the first after none.
-    private static func told(_ lines: [[WatchLine.Row]], pulses: Set<Need>) -> [[String]] {
+    private static func told(_ lines: [[WatchLine.Row]], pulses: Set<Announced>) -> [[String]] {
         let shown = boards(lines, pulses: pulses)
 
         return zip([PanelBoard()] + shown, shown).map { last, board in
@@ -125,8 +125,8 @@ struct NeedsYouTests {
 
     /// A session moving into Lee's turn from working pulses the notch while that pulse is on; with it off, the turn
     /// lights the notch with no pulse.
-    @Test(arguments: [(Set<Need>([.turn]), "newAsk"), (Set<Need>([.ask]), "needsLeeQuietly")])
-    func aSessionMovingIntoLeesTurnPulsesTheNotchWhileThatPulseIsOn(pulses: Set<Need>, told: String) {
+    @Test(arguments: [(Set<Announced>([.turn]), "newAsk"), (Set<Announced>([.ask]), "needsLeeQuietly")])
+    func aSessionMovingIntoLeesTurnPulsesTheNotchWhileThatPulseIsOn(pulses: Set<Announced>, told: String) {
         #expect(Self.told([[Self.working("sr-t")], [Self.turn()]], pulses: pulses) == [[], [told]])
     }
 
@@ -143,8 +143,8 @@ struct NeedsYouTests {
     }
 
     /// A new ask pulses the notch while its pulse is on, as it always did; off, it lights the notch with none.
-    @Test(arguments: [(Set<Need>([.ask]), "newAsk"), (Set<Need>(), "needsLeeQuietly")])
-    func aNewAskPulsesTheNotchWhileItsPulseIsOn(pulses: Set<Need>, told: String) {
+    @Test(arguments: [(Set<Announced>([.ask]), "newAsk"), (Set<Announced>(), "needsLeeQuietly")])
+    func aNewAskPulsesTheNotchWhileItsPulseIsOn(pulses: Set<Announced>, told: String) {
         let notch = Told()
         var last = LastBoard()
 

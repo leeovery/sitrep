@@ -7,6 +7,17 @@ import SitRepCore
 public enum JumpOutcome: Sendable {
     case answered(JumpAnswer)
     case openable(Opening)
+
+    /// The same, whether the jump found the session's Claude running kept on its answer, or on the opening's.
+    func finding(claude hasClaude: Bool?) -> JumpOutcome {
+        switch self {
+        case let .answered(answer):
+            return .answered(answer.finding(claude: hasClaude))
+        case var .openable(opening):
+            opening.hasClaude = hasClaude
+            return .openable(opening)
+        }
+    }
 }
 
 /// How SitRep opens a window for a session no terminal on this Mac shows, as Lee sets it in Settings: the terminal it
@@ -44,12 +55,18 @@ public struct Opening: Sendable {
     let workspace: any Workspace
     let clock: any JumpClock
     let openings: RecentOpenings
+    /// Whether the jump found the session's Claude running (`JumpReason.hasClaude`), which a failure here carries on.
+    var hasClaude: Bool?
 
     /// Opens the window, once its terminal is known to be running, within `limit`: opened; refused in plain words;
     /// stopped, as its task is cancelled; or given up at the limit, where, once the window was asked for, one may yet
     /// come. The opening is remembered as it begins and again as the window is asked for, and forgotten only where it
     /// failed before then, so a window asked for is never opened twice.
     public func open() async -> JumpAnswer {
+        await opened().finding(claude: hasClaude)
+    }
+
+    private func opened() async -> JumpAnswer {
         guard await driver.canOpen() else {
             return .unopened(notRunning)
         }
@@ -66,7 +83,7 @@ public struct Opening: Sendable {
         let gaveUp = "SitRep gave up waiting for \(terminal.name) to open a window for \(name) after "
             + "\(Self.limit.components.seconds) seconds"
 
-        return Task.isCancelled ? .stopped : .unopened(asked.isAsked ? gaveUp + "; one may still appear." : gaveUp + ".")
+        return Task.isCancelled ? .stopped : .unopened("\(gaveUp)\(asked.isAsked ? "; one may still appear" : "").")
     }
 
     /// The app in front read as the opening begins, as a jump reads it, so the one it keeps the front from is never
@@ -84,13 +101,14 @@ public struct Opening: Sendable {
             return .opened
         } catch {
             asked.forgetUnasked()
-            return error is CancellationError ? .stopped : .unopened(String(describing: error))
+            return error is CancellationError ? .stopped : .unopened("\(error)")
         }
     }
 
-    private var notRunning: String {
-        "SitRep opens a window only in a \(terminal.name) already running. Open \(terminal.name), then click \(name) "
-            + "again."
+    private var notRunning: JumpReason {
+        let why = "SitRep opens a window only in a \(terminal.name) already running."
+
+        return JumpReason("\(why) Open \(terminal.name), then click \(name) again.", once: why)
     }
 }
 

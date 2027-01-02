@@ -30,6 +30,7 @@ import {
 } from './data'
 import {
   beat,
+  briefing,
   choiceAsk,
   delivered,
   file,
@@ -58,6 +59,7 @@ type Board = {
   v: number
   project: { key: string; name: string }
   session: { id: string; name: string; isOpen: boolean }
+  briefings: { snoozedUntil: number | null }[]
   history: { text: string }[]
   resolved: { title: string }[]
 }
@@ -77,7 +79,7 @@ type Step = (() => void) | { atOnce: () => void }
 type Printed = {
   at: number
   version: string | null
-  head: { needYou: number; sessions: number }
+  head: { needYou: number; briefings: number; sessions: number }
   rows: {
     session: string
     project: string
@@ -286,10 +288,10 @@ test('the first line is the board as every surface shows it, with nothing new, n
   expect({ exit, err }).toEqual({ exit: EXIT.done, err: '' })
   expect(lines).toEqual([
     {
-      v: 3,
+      v: 4,
       at: NOW,
       version: PLUGIN_VERSION,
-      head: { needYou: 1, sessions: 1 },
+      head: { needYou: 1, briefings: 0, sessions: 1 },
       rows: [
         {
           session: META.id,
@@ -303,11 +305,14 @@ test('the first line is the board as every surface shows it, with nothing new, n
               key: `ask:${META.id}:k1`,
               is: 'ask',
               ask: 'k1',
+              briefing: null,
               writer: null,
               first: { lead: 'Review round 1', mono: null, subject: null, more: null, until: null },
               since: T0,
             },
           ],
+          briefings: 0,
+          turn: null,
           second: 'Northwind · Help desk redesign',
           since: T0,
         },
@@ -321,6 +326,7 @@ test('the first line is the board as every surface shows it, with nothing new, n
           open: 1,
           waiting: 1,
           snoozed: 0,
+          briefings: 0,
           parked: 0,
           updatedAt: T0,
           sessions: [
@@ -333,6 +339,7 @@ test('the first line is the board as every surface shows it, with nothing new, n
               isOpen: true,
               waiting: 1,
               snoozed: 0,
+              briefings: 0,
               parked: 0,
               created: META.created,
               updatedAt: T0,
@@ -367,6 +374,7 @@ test('the first line is the board as every surface shows it, with nothing new, n
                   untilItMoves: false,
                 },
               ],
+              briefingItems: [],
               parkedItems: [],
               lastWindow: null,
             },
@@ -598,7 +606,7 @@ test("a line gives a multi-choice ask's wants as multi and its recommended as a 
     ['multi', ['Inbox', 'Reports', 'Settings'], ['Inbox', 'Reports']],
     ['single', ['Drop it', 'Keep it'], 'Drop it'],
   ])
-  expect((lines[0] as unknown as { v: number }).v).toBe(3)
+  expect((lines[0] as unknown as { v: number }).v).toBe(4)
 })
 
 test('a post is a line at the next look, its board carried; a new ask is new on that line alone', async () => {
@@ -637,10 +645,10 @@ test("an answer going into the session's inbox is a line, its ask on its way, ne
   )
 
   expect(lines.map(line => [line.at, keys(line), line.head, carried(line)])).toEqual([
-    [NOW, [`ask:${META.id}:k1`], { needYou: 1, sessions: 1 }, []],
-    [NOW, [`ask:${META.id}:k1`], { needYou: 1, sessions: 1 }, [META.id]],
-    [NOW + POLL_MS, [`turn:${META.id}`], { needYou: 0, sessions: 1 }, [META.id]],
-    [NOW + 3 * POLL_MS, [`turn:${META.id}`], { needYou: 0, sessions: 1 }, [META.id]],
+    [NOW, [`ask:${META.id}:k1`], { needYou: 1, briefings: 0, sessions: 1 }, []],
+    [NOW, [`ask:${META.id}:k1`], { needYou: 1, briefings: 0, sessions: 1 }, [META.id]],
+    [NOW + POLL_MS, [`turn:${META.id}`], { needYou: 0, briefings: 0, sessions: 1 }, [META.id]],
+    [NOW + 3 * POLL_MS, [`turn:${META.id}`], { needYou: 0, briefings: 0, sessions: 1 }, [META.id]],
   ])
   expect(replies).toEqual([
     [null],
@@ -730,7 +738,7 @@ test('a snooze running out is a line the moment it does, though no file changed:
     [NOW, [], [k1, turn], [], [META.id]],
     [wakes, [k1], [], [k1], [META.id]],
   ])
-  expect(lines[0]?.snoozed, "the row as DESIGN's example prints it").toEqual([
+  expect(lines[0]?.snoozed, "the row as DESIGN's example prints it, no briefing of it").toEqual([
     {
       session: META.id,
       isAway: false,
@@ -742,6 +750,7 @@ test('a snooze running out is a line the moment it does, though no file changed:
           key: k1,
           is: 'ask',
           ask: 'k1',
+          briefing: null,
           first: { lead: 'Review round 1', mono: null, subject: null, more: null, until: null },
           since: T0,
           wakesAt: wakes,
@@ -750,6 +759,7 @@ test('a snooze running out is a line the moment it does, though no file changed:
           key: turn,
           is: 'yourTurn',
           ask: null,
+          briefing: null,
           first: { lead: META.summary, mono: null, subject: null, more: null, until: null },
           since: T0,
           wakesAt: wakes,
@@ -764,6 +774,107 @@ test('a snooze running out is a line the moment it does, though no file changed:
     wakes,
     null,
   ])
+})
+
+const B1_KEY = `briefing:${META.id}:b1`
+
+/** A line's words as `watch` prints them, `lead` alone. */
+const words = (lead: string) => ({ lead, mono: null, subject: null, more: null, until: null })
+
+test('a briefing posted is a line, its session a row of it with its turn beside it and its briefing whole in its project, nothing new; an ask after it is the row, counting it; his Brief me on its way is another, counting it no more', async () => {
+  const { t, paths } = held([[T0, status(['Pick the palette'])]])
+  const posted = NOW + POLL_MS
+  const { lines } = await watched(t, [
+    () => post(t, paths, briefing('b1', 'Load test results landed')),
+    () => post(t, paths, yesAsk('k1', 'Review round 1')),
+    () => appendTo(t, paths.letters('cli'), reply('r1', 'b1', 'brief')),
+    still,
+  ])
+  const listed = {
+    id: 'b1',
+    title: 'Load test results landed',
+    ref: 'docs/load-test.md',
+    state: 'waiting',
+    at: posted,
+    openedAt: posted,
+    reply: null,
+    snoozedUntil: null,
+    untilItMoves: false,
+  }
+  const named = { session: META.id, isAway: false, briefings: 1 }
+
+  expect(lines.map(line => [line.head, line.new])).toEqual([
+    [{ needYou: 0, briefings: 0, sessions: 1 }, []],
+    [{ needYou: 0, briefings: 1, sessions: 1 }, []],
+    [{ needYou: 1, briefings: 1, sessions: 1 }, [`ask:${META.id}:k1`]],
+    [{ needYou: 1, briefings: 0, sessions: 1 }, []],
+  ])
+  expect(lines[1]?.rows).toMatchObject([
+    {
+      ...named,
+      section: 'briefing',
+      lines: [
+        {
+          key: B1_KEY,
+          is: 'briefing',
+          ask: null,
+          briefing: 'b1',
+          writer: null,
+          first: words('Load test results landed'),
+          since: posted,
+        },
+      ],
+      turn: {
+        key: `turn:${META.id}`,
+        is: 'yourTurn',
+        ask: null,
+        briefing: null,
+        writer: W1,
+        first: words('Pick the palette'),
+        since: T0,
+      },
+      since: posted,
+    },
+  ])
+  expect(lines[1]?.projects).toMatchObject([
+    { briefings: 1, sessions: [{ state: 'yourTurn', since: T0, briefings: 1, briefingItems: [listed] }] },
+  ])
+  expect(lines[2]?.rows).toMatchObject([
+    { ...named, section: 'needsYou', lines: [{ is: 'ask', ask: 'k1', briefing: null }], turn: null },
+  ])
+  expect(lines[3]?.rows).toMatchObject([{ section: 'needsYou', briefings: 0 }])
+  expect(lines[3]?.projects).toMatchObject([
+    {
+      briefings: 0,
+      sessions: [
+        { briefings: 0, briefingItems: [{ ...listed, reply: { is: 'onItsWay', isAnswer: true } }] },
+      ],
+    },
+  ])
+})
+
+test('a snooze of a session with only briefings running out prints its board the moment it does, though no file changed, its briefing waiting again: it goes from Snoozed to a row of its own, nothing new', async () => {
+  const wakes = NOW + 2_500
+  const t = terminal()
+
+  t.project(PROJECT.key, { name: PROJECT.name, directory: REPO, created: T0, by: W1 })
+  t.seed(META, {
+    lines: [
+      [T0, briefing('b1', 'Load test results landed')],
+      [T0 + MIN, snoozeSession(wakes)],
+    ],
+  })
+  follow(t, META.id)
+
+  const { lines } = await watched(t, looks(4))
+  const briefings = lines.map(line => line.boards[META.id]?.briefings.map(each => each.snoozedUntil))
+
+  expect(lines.map(line => [line.at, keys(line), asleep(line), line.new])).toEqual([
+    [NOW, [], [B1_KEY], []],
+    [NOW, [], [B1_KEY], []],
+    [wakes, [B1_KEY], [], []],
+  ])
+  expect(briefings).toEqual([undefined, [wakes], [null]])
 })
 
 test('a snooze posted is a line, its ask and its turn in Snoozed and nothing new; woken by Lee, it is back in Needs you, nothing new either', async () => {
@@ -822,7 +933,7 @@ test("an old line's snooze of a turn is a line, its row leaving the rows for Sno
     [['working'], [turn], [], []],
     [['yourTurn'], [turn], [], []],
   ])
-  expect(lines[1]?.snoozed, 'a turn snoozed until it moves, as DESIGN prints it').toEqual([
+  expect(lines[1]?.snoozed, 'a turn snoozed until it moves, as DESIGN prints it, no briefing of it').toEqual([
     {
       session: META.id,
       isAway: false,
@@ -834,6 +945,7 @@ test("an old line's snooze of a turn is a line, its row leaving the rows for Sno
           key: turn,
           is: 'yourTurn',
           ask: null,
+          briefing: null,
           first: { lead: META.summary, mono: null, subject: null, more: null, until: null },
           since: T0,
           wakesAt: null,

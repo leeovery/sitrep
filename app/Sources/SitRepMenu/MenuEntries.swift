@@ -122,18 +122,20 @@ public struct MenuChanges: Equatable, Sendable {
 }
 
 /// A row's first line as the menu sets it (`Session.headline`): its words in the menu's font, a plain subject or a
-/// wake's countdown among them, its subject in mono after them, and its count; a working row's, or one on its own work,
-/// fainter than the rest, since it needs nothing.
+/// wake's countdown among them, its subject in mono after them, its count, and its briefings'; a working row's, or one
+/// on its own work, fainter than the rest, since it needs nothing.
 public struct MenuTitle: Equatable, Sendable {
     public let words: String
     public let mono: String?
     public let more: String?
+    public let landed: String?
     public let isFaint: Bool
 
-    public init(words: String, mono: String?, more: String?, isFaint: Bool) {
+    public init(words: String, mono: String?, more: String?, landed: String? = nil, isFaint: Bool) {
         self.words = words
         self.mono = mono
         self.more = more
+        self.landed = landed
         self.isFaint = isFaint
     }
 }
@@ -143,7 +145,42 @@ extension Session {
     public func menuLine(at now: Double) -> MenuTitle {
         MenuTitle(
             words: title + (subject(at: now) ?? ""), mono: code, more: more.map { " \($0)" },
-            isFaint: kind == .working || kind == .onItsWork
+            landed: landed.map { " \($0)" }, isFaint: kind == .working || kind == .onItsWork
         )
+    }
+
+    /// Its first line where nothing tells its counts apart by colour, a plain title or a tooltip: as `menuLine` has it,
+    /// but one counting briefings says what each count is of, "Help desk redesign: 2 asks, 3 briefings".
+    public func wordedLine(at now: Double) -> MenuTitle {
+        landed == nil ? menuLine(at: now) : menuLine(at: now, waitingFor: countsInWords)
+    }
+
+    /// Its first line where nothing shows its mark, as VoiceOver reads it: as `menuLine` has it, and what it waits on Lee
+    /// for, which the mark's colour says, "Help desk redesign: 1 ask", "Try the sign-in: your turn".
+    public func spokenLine(at now: Double) -> String {
+        switch need {
+        case .ask, .briefing: menuLine(at: now, waitingFor: countsInWords).plain
+        case .turn: menuLine(at: now, waitingFor: "your turn").plain
+        case nil: menuLine(at: now).plain
+        }
+    }
+
+    private func menuLine(at now: Double, waitingFor what: String) -> MenuTitle {
+        let line = menuLine(at: now)
+
+        return MenuTitle(words: line.words, mono: line.mono, more: ": " + what, isFaint: line.isFaint)
+    }
+
+    /// Each count above zero: its asks, the permission prompts and the questions its windows are stopped on, then its
+    /// briefings.
+    private var countsInWords: String {
+        let stops = { (stop: Stop) in lines.count { $0.stop == stop } }
+        let counts = [
+            (asks.count, "ask"), (stops(.permission), "permission prompt"), (stops(.question), "question"),
+            (briefings, "briefing"),
+        ]
+
+        return counts.filter { $0.0 > 0 }.map { count, word in "\(count) \(word)\(count == 1 ? "" : "s")" }
+            .joined(separator: ", ")
     }
 }

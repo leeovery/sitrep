@@ -4,13 +4,14 @@
  * in DESIGN.md), and what decides when it does.
  *
  * - The rows, a session each, in the panel's order, and the head (rows.ts);
- *   and, apart from them, the Snoozed rows, a session each, its asks and its
- *   turn that Lee put off, soonest to wake first.
+ *   and, apart from them, the Snoozed rows, a session each, what Lee put off
+ *   of it, soonest to wake first.
  * - Each project with a current session or something parked, counting
  *   what is parked in it from every session filed under it, and its current
  *   sessions, away ones among them and never a finished one, each with its
  *   state, what it is doing as the line under its name says it, its open
- *   asks, as `board --json` lists them (`openAsks`), and what it parked.
+ *   asks and briefings, as `board --json` lists them (`openAsks`,
+ *   `openBriefings`), and what it parked.
  *   They are in the SitRep window's order, the rows': a session where its
  *   row sits, those with none after, the latest updated first; a project
  *   where its first session sits. An away one carries its last window, for
@@ -20,15 +21,16 @@
  *   the order a jump tries its session's windows (windows.ts).
  * - What is new: a line needing Lee the watch has not shown, or not within a
  *   day of its own time; or one it showed asleep, in Snoozed, back as its
- *   snooze ran out.
+ *   snooze ran out. A briefing never is: it lands quietly.
  * - When the board next changes by time alone: a heartbeat going stale, or
  *   a snooze running out, changes no file; and when a session's fold does,
  *   for a window's look around, which keeps each session's (reading.ts).
  */
+import { newestOpened, openBriefings } from './briefings'
 import { isLive, STALE_MS } from './presence'
 import type { Project } from './project'
 import { needsReload } from './release'
-import { snoozedAsks } from './replies'
+import { snoozedAsks, snoozedUntilOf } from './replies'
 import {
   doingOf,
   headOf,
@@ -52,6 +54,7 @@ import { compareText } from './text'
 import {
   UNTIL_IT_MOVES,
   type Ask,
+  type Briefing,
   type Parked,
   type Session,
   type WindowState,
@@ -75,12 +78,14 @@ export type ProjectRead = { project: Project; sessions: readonly Session[] }
 
 export type FeedSession = SessionSummary & {
   state: SessionState
-  /** When its state began: its row's oldest line's, as Needs you's first line came; with no row, its latest line's. */
+  /** When its state began: its row's oldest line's, as Needs you's first line came; with no row, its latest line's. Its briefings aside, as they change no state. */
   since: number
   /** What it is doing, as the line under its name says it. */
   doing: Doing
   /** Its open asks, oldest first: waiting, on Lee or on a reply of Lee's going in, or replied, Claude's to act on. */
   asks: Ask[]
+  /** Its open briefings, the newest opened first, as a row's lines: waiting, on Lee or on his Brief me going in. */
+  briefingItems: Briefing[]
   /** What it parked, oldest first. */
   parkedItems: Parked[]
   /** With no window holding it, the window it was last in (windows.ts); none while one holds it, where none ever did, or where its conversation would take up another. */
@@ -120,17 +125,20 @@ export type Feed = {
 /** The place of a session with no row: after every one that has. */
 const NO_ROW = Number.MAX_SAFE_INTEGER
 
-/** Each session's row, and where it sits among the rows, by the session's id. */
-type Places = ReadonlyMap<string, { place: number; row: Row }>
+/** Where each session's row sits among the rows, by the session's id. */
+type Places = ReadonlyMap<string, number>
 
 const placesOf = (rows: readonly Row[]): Places =>
-  new Map(rows.map((row, place) => [row.session, { place, row }]))
+  new Map(rows.map((row, place) => [row.session, place]))
 
-const placeOf = (places: Places, id: string | undefined) => places.get(id ?? '')?.place ?? NO_ROW
+const placeOf = (places: Places, id: string | undefined) => places.get(id ?? '') ?? NO_ROW
 
-/** When a session's state began: its row's oldest line, as a row's own time is its newest's; with no row, its latest line. */
-const sinceOf = (row: Row | undefined, session: Session) =>
-  row === undefined ? session.updatedAt : oldestOf(row)
+/** When a session's state began: the oldest line of the row it has without its briefings, which change no state, as a row's own time is its newest's; with no such row, its latest line. */
+const sinceOf = (project: Project, session: Session, now: number) => {
+  const row = rowOf(project, { ...session, briefings: [] }, now)
+
+  return row === undefined ? session.updatedAt : oldestOf(row)
+}
 
 /** A project's current sessions as the feed holds them, where their rows sit, those with none after, the latest updated first, an away one with its last window, read against every session on the `board`; and what is parked in it, from every session. */
 const feedProject = (
@@ -145,9 +153,10 @@ const feedProject = (
     .map(({ session, summary }): FeedSession => ({
       ...summary,
       state: sessionState(session, now),
-      since: sinceOf(places.get(session.id)?.row, session),
+      since: sinceOf(project, session, now),
       doing: doingOf(project, session, now),
       asks: openAsks(session),
+      briefingItems: openBriefings(session).sort(newestOpened),
       parkedItems: session.parked,
       lastWindow: lastWindowOf(session, board, now),
     }))
@@ -240,7 +249,7 @@ export const FORGET_MS = 24 * 60 * 60_000
 /** How a watch has shown an ask's line in Snoozed: asleep, kept however long it sleeps. */
 export const ASLEEP = 'asleep'
 
-/** Whether a Snoozed line is an ask's, which will need Lee as it wakes; a turn's never does. */
+/** Whether a Snoozed line is an ask's, which will need Lee as it wakes; a briefing's and a turn's never do. */
 const isAsk = (line: SnoozedLine) => line.is === 'ask'
 
 /** How a watch has shown a line needing Lee: when it went, in its own time; undefined while it is on the board; or asleep, in Snoozed. */
@@ -252,11 +261,12 @@ export type Shown = ReadonlyMap<string, Seen>
 /**
  * What is new on the board at `at`, the watch's own time: the keys of its
  * lines needing Lee that the watch has not shown, or not since FORGET_MS
- * before, a new ask or a window's new stop, in the rows' order; and what it
- * has shown with this board. Nothing is new on the first board, before which
- * nothing was shown. A line shown asleep is new only once its snooze's time
- * wakes it, as its line says (`woke`): woken by Lee, it comes as shown. One
- * gone from Snoozed, as when Lee replies to it, is gone as any line is.
+ * before, a new ask or a window's new stop, in the rows' order, and never a
+ * briefing; and what it has shown with this board. Nothing is new on the
+ * first board, before which nothing was shown. A line shown asleep is new
+ * only once its snooze's time wakes it, as its line says (`woke`): woken by
+ * Lee, it comes as shown. One gone from Snoozed, as when Lee replies to it,
+ * is gone as any line is.
  */
 export const newRows = (shown: Shown | undefined, feed: Feed, at: number) => {
   const lines = feed.rows.filter(needsYou).flatMap(row => row.lines)
@@ -301,16 +311,18 @@ const earliestAfter = (instants: readonly (number | undefined)[], now: number) =
 /**
  * When a session's part of the board next changes by time alone, after
  * `now`: the earliest one of its live heartbeats goes stale, Lee's snooze
- * of its asks or its turn runs out, or it drops out of the views, idle.
- * None changes a file. A heartbeat goes stale as the session was folded: aged only while
- * its reader ran (pauses.ts); a snooze runs out on the wall clock.
- * Undefined while none will.
+ * of its asks, its turn or the session, its briefings with it, runs out, or
+ * it drops out of the views, idle. None changes a file. A heartbeat goes
+ * stale as the session was folded: aged only while its reader ran
+ * (pauses.ts); a snooze runs out on the wall clock. Undefined while none
+ * will.
  */
 export const nextBoardChange = (session: Session, now: number) =>
   earliestAfter(
     [
       ...session.presence.filter(each => isLive(each, now)).map(each => each.seenAt + STALE_MS + 1),
       ...snoozedAsks(session).map(ask => ask.snoozedUntil),
+      snoozedUntilOf(session, now),
       snoozedTurnOf(session, now)?.wakesAt,
       isAging(session) ? session.updatedAt + CURRENT_MS + 1 : undefined,
     ],
@@ -320,16 +332,17 @@ export const nextBoardChange = (session: Session, now: number) =>
 /**
  * When a session folded at `now` is next to be folded again, no file
  * changed: as its part of the board changes, and as Lee's snooze standing
- * on its asks runs out. That counts the snoozes the board leaves out: over an
- * ask Lee's reply is on its way to, or in a finished session, an ask still
- * goes from `snoozedUntil` to `wokeAt`; and his snooze of the session set
- * aside, which stands again as it runs out. Undefined while none will.
+ * on its asks or its briefings runs out. That counts the snoozes the board
+ * leaves out: over an ask Lee's reply is on its way to, or in a finished
+ * session, an ask still goes from `snoozedUntil` to `wokeAt`, and a briefing
+ * loses its own; and his snooze of the session set aside, which stands again
+ * as it runs out. Undefined while none will.
  */
 export const nextFoldChange = (session: Session, now: number) =>
   earliestAfter(
     [
       nextBoardChange(session, now),
-      ...session.asks.map(ask => ask.snoozedUntil),
+      ...[...session.asks, ...session.briefings].map(each => each.snoozedUntil),
       session.asideUntil,
     ],
     now,

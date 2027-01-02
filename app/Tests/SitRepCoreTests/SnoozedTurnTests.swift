@@ -18,7 +18,7 @@ struct SnoozedTurnTests {
         let line = try #require(rows.first?.lines.first)
 
         #expect(rows.map(\.id) == ["turn:sr-ctnbd2", "turn:sr-nx7bky"])
-        expectEvery(rows) { $0.isTurn }
+        expectEvery(rows) { $0.kind == .yourTurn }
         #expect(rows.map(\.name) == ["Onboarding flow", "Ledger export"])
         #expect(rows.map { $0.lines.count } == [1, 1])
         #expect(line.key == "turn:sr-ctnbd2")
@@ -66,17 +66,8 @@ struct SnoozedTurnTests {
         let row = try #require(try Board.read(line).snoozed.first)
 
         #expect(row.lines.map(\.kind) == [.ask, .ask, .yourTurn])
-        #expect(!row.isTurn)
+        #expect(row.kind == .ask)
         #expect(row.id == "sr-4t2kq8")
         #expect(row.wakesAt == at(1_792_741_532_000))
-    }
-
-    /// A CLI from before a turn could be snoozed said nothing of what a Snoozed line is: each is an ask.
-    @Test func snoozedLinesFromBeforeTurnsAreAsks() throws {
-        let row = try #require(try Board.read(Lines.snoozed[0]).snoozed.first)
-
-        #expect(row.lines.map(\.kind) == [.ask, .ask])
-        #expect(!row.isTurn)
-        #expect(row.id == "sr-4t2kq8")
     }
 }

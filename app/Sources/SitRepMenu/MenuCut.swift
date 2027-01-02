@@ -97,20 +97,20 @@ public struct MenuCut: Sendable {
 }
 
 extension MenuTitle {
-    /// The title cut to the menu's width: its words and subject at their tail, its count kept whole after them, as
-    /// it says how many wait.
+    /// The title cut to the menu's width: its words and subject at their tail, its counts kept whole after them, as
+    /// they say how many wait.
     public func cut(by cut: MenuCut) -> MenuTitle {
         let runs = [MenuRun(words, .words)] + (mono.map { [MenuRun($0, .mono)] } ?? [])
-        let tail = more.map { [MenuRun($0, .words)] } ?? []
+        let tail = [more, landed].compactMap { $0 }.map { MenuRun($0, .words) }
         let fitted = cut.fit(runs, keeping: tail).dropLast(tail.count)
         let words = fitted.first { $0.face == .words }?.text ?? ""
         let mono = fitted.first { $0.face == .mono }?.text
 
-        return MenuTitle(words: words, mono: mono, more: more, isFaint: isFaint)
+        return MenuTitle(words: words, mono: mono, more: more, landed: landed, isFaint: isFaint)
     }
 
-    /// As one plain line, for a menu that shows no attributed titles with a subtitle.
+    /// All it says, as one plain line.
     public var plain: String {
-        words + (mono ?? "") + (more ?? "")
+        words + [mono, more, landed].compactMap(\.self).joined()
     }
 }

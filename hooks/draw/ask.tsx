@@ -37,7 +37,6 @@ import {
   standingComment,
   VERDICTS,
   waitsOnLee,
-  wakeWords,
   yesOf,
   type Ask,
   type ProjectKey,
@@ -45,18 +44,22 @@ import {
   type Verdict,
 } from '../../core'
 import type { SitrepItemRef, SitrepQueuedReply } from '../../types'
+import { atOnceKey } from '../atonce'
 import { C, GLYPH } from '../look'
-import { addressed, canReach, itemKey, type AskedAt } from '../places'
+import { canReach, itemKey, type AskedAt } from '../places'
 import { isCarried, queuedOn } from '../queue'
 import { askMark, isPulsing } from '../scene'
 import {
   ANSWERING,
   answeredByTheHook,
   answeringOf,
+  asleepWords,
+  countsWords,
   drawOnItsWay,
   drawQuestion,
   drawQueued,
   drawRow,
+  drawStandingReply,
   drawWrite,
   emptyLine,
   heading,
@@ -96,17 +99,6 @@ const SNOOZE_WORDS: Record<SnoozeChoice, string> = {
 
 /** What opens an ask's question of when to snooze it, in place of its buttons: this, then its address. */
 const snoozeKey = (key: string) => `snooze:${key}`
-
-/**
- * What opens the key of an ask's `? explain`, its address after it. Its
- * press is answered by the `ui.press` hook, inside the press itself, so its
- * submit carries it, as send's does.
- */
-export const EXPLAIN = 'explain:'
-
-/** The ask a press of `? explain` names, by the button's key; none for any other key. */
-export const explainedAt = (element: string) =>
-  element.startsWith(EXPLAIN) ? addressed(element.slice(EXPLAIN.length)) : undefined
 
 /** The ask as the item a reply answers. */
 const refOf = ({ at, ask }: AskedAt): SitrepItemRef<ProjectKey> => ({ ...at, item: ask.id })
@@ -238,7 +230,7 @@ const buttonsFor = (d: Drawing, ask: Ask, standing: Standing, verdict: Verdict, 
       return waitsOnLee(ask) && explainOnItsWay(ask) === undefined
         ? [
             <Button
-              key={`${EXPLAIN}${key}`}
+              key={atOnceKey('explain', key)}
               dimColor
               label="? explain"
               onPress={answeredByTheHook}
@@ -246,6 +238,7 @@ const buttonsFor = (d: Drawing, ask: Ask, standing: Standing, verdict: Verdict, 
           ]
         : []
     case 'pickup':
+    case 'brief':
       return []
   }
 }
@@ -317,17 +310,8 @@ const isTickingHere = (ask: Ask, standing: Standing) =>
   standing.isTicking && isAnswerable(ask, standing) && !isAskingWhen(standing)
 
 /** Lee's reply as the branch the ask's row keeps, opened or not: waiting to be sent, or on its way; or, just closed, with Claude. */
-const replyBranch = (d: Drawing, ask: Ask, { queued, sent, isClosed }: Standing) => {
-  if (queued !== undefined) {
-    return drawQueued(d, ask, queued)
-  }
-
-  if (sent !== undefined) {
-    return drawOnItsWay(d, ask, sent)
-  }
-
-  return isClosed && 'sent, and Claude has it'
-}
+const replyBranch = (d: Drawing, ask: Ask, { at, isClosed }: Standing) =>
+  drawStandingReply(d, at, ask) ?? (isClosed && 'sent, and Claude has it')
 
 /** When a snoozed ask wakes, worded at the board's now, and the press that wakes it now. */
 const drawAsleep = (d: Drawing, { at, key }: Standing, until: number) => {
@@ -335,7 +319,7 @@ const drawAsleep = (d: Drawing, { at, key }: Standing, until: number) => {
 
   return (
     <Box flexDirection="row" columnGap={1}>
-      <Text color={C.grey}>{`snoozed until ${wakeWords(until, d.scene.now)}`}</Text>
+      <Text color={C.grey}>{asleepWords(until, d.scene.now)}</Text>
       <Button key={`wake:${key}`} plain dimColor label="wake now" onPress={() => d.act.wake(at)} />
     </Box>
   )
@@ -504,27 +488,38 @@ const drawAsk = (d: Drawing, asked: AskedAt, isLast: boolean, isNamed: boolean) 
   })
 }
 
-/** What Asks lists: how many of its asks wait, and how many are snoozed, whether this session's are among them, and whether each names its session. */
-export type AsksListed = { waiting: number; snoozed: number; isHome: boolean; isNamed: boolean }
-
-/** How many asks wait, how many are snoozed where any are, and how many were left open, their session finished, no reply reaching them: `1 waiting · 2 snoozed`, `nothing waiting · 2 left open`. */
-const countsOf = ({ waiting, snoozed }: AsksListed, left: number) => {
-  const words = waiting > 0 ? `${waiting} waiting` : 'nothing waiting'
-  const asides = [
-    ...(snoozed > 0 ? [`${snoozed} snoozed`] : []),
-    ...(left > 0 ? [`${left} left open`] : []),
-  ]
-
-  return [words, ...asides].join(' · ')
+/** What Asks lists: how many of its asks wait, and how many are snoozed, whether this session's are among them, and whether each names its session; and how many briefings wait beside them, under Asks. */
+export type AsksListed = {
+  waiting: number
+  snoozed: number
+  briefings: number
+  isHome: boolean
+  isNamed: boolean
 }
 
-/** Asks' few words: new while one of this session's asks pulses there, else how many wait, sleep, or were left open. */
+/** What Asks says of none waiting, in its heading and with none listed: that nothing waits on Lee, or, while a briefing does, no more than that no ask does. */
+const noneWaiting = ({ briefings }: AsksListed) =>
+  briefings > 0
+    ? { note: 'none waiting', line: 'No asks waiting.' }
+    : { note: 'nothing waiting', line: 'Nothing waiting on you.' }
+
+/** Asks' few words: new while one of this session's asks pulses there, else how many wait, sleep, or were left open, their session finished, no reply reaching them. */
 const noteOf = (d: Drawing, listing: AsksListed, left: number) => {
   if (listing.isHome && isPulsing(d.scene)) {
     return { note: '✦ new', color: askMark(d.scene).color }
   }
 
-  return { note: countsOf(listing, left), color: C.grey }
+  const { waiting, snoozed } = listing
+
+  return {
+    note: countsWords(
+      waiting,
+      noneWaiting(listing).note,
+      [snoozed, 'snoozed'],
+      [left, 'left open'],
+    ),
+    color: C.grey,
+  }
 }
 
 /** How many of the asks listed were left open, their session finished, no reply reaching them (`canReach`). */
@@ -544,7 +539,7 @@ export const drawAsks = (d: Drawing, asked: readonly AskedAt[], listing: AsksLis
       element: (
         <Box flexDirection="column">
           {heading(d, 'ASKS', C.ask, note, color)}
-          {asked.length === 0 && emptyLine(d, 'Nothing waiting on you.')}
+          {asked.length === 0 && emptyLine(d, noneWaiting(listing).line)}
           {left > 0 && (
             <Text color={C.faint} wrap="wrap">
               {FINISHED_LINE}

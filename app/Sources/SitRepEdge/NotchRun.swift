@@ -84,7 +84,10 @@ public final class NotchRun: Framed {
         /// point on the stage.
         case snooze(ask: String, of: String, at: CGPoint)
         /// Explain on the asks panel: the ask it shows, to explain, and the jump its row makes, as `jump`'s.
-        case explain(AskOf, jumping: Session, to: String, click: Int)
+        case explain(ItemOf, jumping: Session, to: String, click: Int)
+        /// A briefing's Brief me on the asks panel: the answer to send at once, and the jump its row makes, as
+        /// `jump`'s.
+        case brief(Answering, jumping: Session, to: String, click: Int)
         /// `z` on a Needs you row: its session, to snooze from a menu beside the row, which stands in this box on the
         /// stage.
         case snoozeRow(Session, row: CGRect)
@@ -139,8 +142,11 @@ public final class NotchRun: Framed {
     /// The Mac heard the pointer move since the moments last gave it, though it may stand where it was felt
     /// (`pointerMoved`).
     var movedSinceFelt = false
-    /// When the pointer last moved, as felt, while the panel was in, closing or pouring, and the shortcut has opened
-    /// none since: a panel coming open within `hoverWindow` of it is the hover's, whose hold starts then.
+    /// Whether the panel was open at the moment the keys' hold was last read for (`holdKeys`).
+    var wasOpen = false
+    /// When the pointer last moved, as felt, while the panel was in, closing or pouring, the move it came open at
+    /// among them, and the shortcut has opened none since: a panel coming open within `hoverWindow` of it is the
+    /// hover's, whose hold starts then.
     var lastMoveIn: Double?
     /// How soon after the pointer's last move a panel coming open is the hover's, ms: one the notch's swell, return
     /// or restyle opens under a pointer parked longer takes no keys until it moves.
@@ -418,7 +424,7 @@ public final class NotchRun: Framed {
         let midnight = WakeTime.changes(after: Date(timeIntervalSince1970: now / 1000), in: calendar)
 
         let rows = rows.shown.map { $0.isSnoozed ? midnight.timeIntervalSince1970 * 1000 : $0.changes(after: now) }
-        let asked = asking.shown.map { $0.ask.ageChanges(after: now) }
+        let asked = asking.shown.map { $0.item.ageChanges(after: now) }
 
         return (rows + [asked].compactMap { $0 }).min()
     }

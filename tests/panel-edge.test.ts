@@ -205,17 +205,19 @@ const world = ({ command, env = { ...ENV, SHELL: '/bin/zsh' }, ps = { exit: 1, o
   return { t, screen }
 }
 
-test('a pick readied hands the filled line to the login shell, `$SHELL -l -c <line>`, the saved command filled', async () => {
+test('a pick readied hands the filled line to the login shell, `$SHELL -l -c <line>`, the saved command filled, and says whether a Claude was found there', async () => {
   const byDefault = world()
   const own = world({ command: 'attach {tty} {dir} {claude}', ps: { exit: 0, out: 'S+   claude\n', err: '' } })
 
   expect(await readied(byDefault.t.io, byDefault.screen.terminal, AWAY)).toEqual({
     ok: true,
     value: ['/bin/zsh', '-l', '-c', `cd '${FOLDER}' && claude --resume '${W1}'`],
+    hasClaude: false,
   })
   expect(await readied(own.t.io, own.screen.terminal, AWAY)).toEqual({
     ok: true,
     value: ['/bin/zsh', '-l', '-c', `attach '/dev/ttys041' '${FOLDER}' '${W1}'`],
+    hasClaude: true,
   })
 })
 
@@ -225,8 +227,25 @@ test('a pick refused is readied as its words, with nothing handed', async () => 
   expect(await readied(running.t.io, running.screen.terminal, AWAY)).toEqual({
     ok: false,
     error: `${NAME}'s Claude is still running: set a resume command that can reach it, in SitRep's Settings.`,
+    hasClaude: true,
   })
   expect(running.screen.handed()).toEqual([])
+})
+
+test('a window that gave no device leaves unsaid whether a Claude was found there, `ps` not asked: the command run, or refused as held', async () => {
+  const { device: _, ...nowhere } = AWAY
+  const { t, screen } = world()
+
+  expect(await readied(t.io, screen.terminal, nowhere)).toEqual({
+    ok: true,
+    value: ['/bin/zsh', '-l', '-c', `cd '${FOLDER}' && claude --resume '${W1}'`],
+  })
+  expect(await readied(t.io, screen.terminal, { ...nowhere, isHeld: true })).toEqual({
+    ok: false,
+    error: `${NAME}'s window has just stopped answering: try again in a moment.`,
+    reason: `${NAME}'s window has just stopped answering.`,
+  })
+  expect(screen.runs()).toEqual([])
 })
 
 test('a command not fit to fill refuses in its own words before `ps` is asked: empty, unknown, with a placeholder in quotes, or past plain syntax', async () => {

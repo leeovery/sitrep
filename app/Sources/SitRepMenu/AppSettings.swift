@@ -20,7 +20,8 @@ public struct AppSettings: SavedValue {
     public var sound = "Glass"
     /// On by default, as the notch swelled for every new ask before it was a setting.
     public var pulsesNewAsks = true
-    /// Lee's turn's, each off by default: the notch's light, blue while a turn waits, says it already.
+    /// Lee's turn's, each off by default: the notch's light, blue while a turn waits, says it already. A briefing has
+    /// none of these (`Announced`).
     public var notifiesTurns = false
     public var playsTurnSound = false
     /// Another sound than a new ask's, so the two are told apart by ear.
@@ -71,18 +72,18 @@ public struct AppSettings: SavedValue {
     }
 
     /// What pulses the notch as it comes, as Lee set it.
-    public var pulses: Set<Need> {
-        Set(Need.allCases.filter { $0 == .ask ? pulsesNewAsks : pulsesTurns })
+    public var pulses: Set<Announced> {
+        Set(Announced.allCases.filter { $0 == .ask ? pulsesNewAsks : pulsesTurns })
     }
 
     /// Whether a new ask, or Lee's turn, sends a notification, as he set it.
-    public func notifies(_ need: Need) -> Bool {
-        need == .ask ? notifiesNewAsks : notifiesTurns
+    public func notifies(_ news: Announced) -> Bool {
+        news == .ask ? notifiesNewAsks : notifiesTurns
     }
 
     /// The sound a new ask, or Lee's turn, plays, as saved.
-    public func sound(for need: Need) -> String {
-        need == .ask ? sound : turnSound
+    public func sound(for news: Announced) -> String {
+        news == .ask ? sound : turnSound
     }
 
     /// The resume command as saved before it had a key of its own: none where it was empty, as it was until Lee gave one.

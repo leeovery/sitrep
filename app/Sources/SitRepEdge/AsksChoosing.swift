@@ -15,15 +15,15 @@ struct AsksChoosing {
         case send
     }
 
-    private var ticked: [AskOf: Set<String>] = [:]
+    private var ticked: [ItemOf: Set<String>] = [:]
     /// The asks whose answers are held or on their way, whose ticks neither the board nor a close lets go.
-    private var sending: Set<AskOf> = []
+    private var sending: Set<ItemOf> = []
     /// The stop the focus was last put on, and its ask; an ask it was put on none of starts on its first option.
-    private var focused: (ask: AskOf, stop: Stop)?
+    private var focused: (ask: ItemOf, stop: Stop)?
 
     /// An ask's rows ticked, by their places among its answers, in their order.
     func rows(of ask: PanelAsk, of session: String) -> [Int] {
-        let ticked = ticked[AskOf(session: session, ask: ask.id)] ?? []
+        let ticked = ticked[ItemOf(session: session, item: ask.id)] ?? []
 
         return ask.answers.indices.filter { ticked.contains(ask.answers[$0]) }
     }
@@ -35,7 +35,7 @@ struct AsksChoosing {
 
     /// The option at this row ticked, or unticked where it was, the focus taken there.
     mutating func tick(_ row: Int, of ask: PanelAsk, of session: String) {
-        let key = AskOf(session: session, ask: ask.id), option = ask.answers[row]
+        let key = ItemOf(session: session, item: ask.id), option = ask.answers[row]
         var options = ticked[key] ?? []
 
         if options.remove(option) == nil {
@@ -46,17 +46,17 @@ struct AsksChoosing {
     }
 
     /// An ask's answer held: its ticks are its answer's until it ends.
-    mutating func send(_ ask: AskOf) {
+    mutating func send(_ ask: ItemOf) {
         sending.insert(ask)
     }
 
     /// An ask's answer taken back or refused: its ticks are Lee's again, as they were, following the board.
-    mutating func unsend(_ ask: AskOf) {
+    mutating func unsend(_ ask: ItemOf) {
         sending.remove(ask)
     }
 
     /// An ask's ticks let go, as its answer is written.
-    mutating func forget(_ ask: AskOf) {
+    mutating func forget(_ ask: ItemOf) {
         sending.remove(ask)
         ticked[ask] = nil
     }
@@ -71,7 +71,7 @@ struct AsksChoosing {
     /// options kept where still offered. A sending answer's stay as they were sent.
     mutating func keep(to board: PanelBoard) {
         ticked = ticked.reduce(into: [:]) { kept, entry in
-            let ask = board.asks[entry.key.session]?.first { $0.id == entry.key.ask }
+            let ask = board.asks[entry.key.session]?.first { $0.id == entry.key.item }
             let offered = ask.map { $0.isMulti ? entry.value.intersection($0.answers) : [] } ?? []
             let stays = sending.contains(entry.key) ? entry.value : offered
 
@@ -103,7 +103,7 @@ struct AsksChoosing {
             return nil
         }
 
-        let was = focused.flatMap { $0.ask == AskOf(session: session, ask: ask.id) ? $0.stop : nil }
+        let was = focused.flatMap { $0.ask == ItemOf(session: session, item: ask.id) ? $0.stop : nil }
         let stop = if let was, stops.contains(was) {
             was
         } else if was == .send {
@@ -119,7 +119,7 @@ struct AsksChoosing {
     /// stops.
     mutating func focus(_ part: AsksPart, on ask: PanelAsk, of session: String) {
         if let stop = Self.stop(part, of: ask), stops(of: ask, of: session).contains(stop) {
-            focused = (AskOf(session: session, ask: ask.id), stop)
+            focused = (ItemOf(session: session, item: ask.id), stop)
         }
     }
 
@@ -128,7 +128,7 @@ struct AsksChoosing {
         let stops = stops(of: ask, of: session)
 
         if let stop = last ? stops.last : stops.first {
-            focused = (AskOf(session: session, ask: ask.id), stop)
+            focused = (ItemOf(session: session, item: ask.id), stop)
         }
     }
 
@@ -143,7 +143,7 @@ struct AsksChoosing {
             return false
         }
 
-        focused = (AskOf(session: session, ask: ask.id), stops[at + step])
+        focused = (ItemOf(session: session, item: ask.id), stops[at + step])
         return true
     }
 

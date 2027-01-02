@@ -72,13 +72,13 @@ struct AsksAnswerLinesTests {
         let ask = PanelAsk(
             id: "k1", title: "Shadow?", wants: .single, answers: [words, "Flat"], recommended: [words], since: 0
         )
-        let layout = AsksLayout(ask, measure: .drawn)
+        let layout = AsksLayout(.ask(ask), measure: .drawn)
         let session = Session(
             id: "sr-nw0001", project: "Northwind", name: "Help desk redesign", kind: .needs, title: "",
             sub: "Northwind", since: 0
         )
         let asks = AsksShown(
-            row: "needs:sr-nw0001", session: session, ask: ask, page: 0, pages: 1, layout: layout,
+            row: "needs:sr-nw0001", session: session, item: .ask(ask), page: 0, needs: [.ask], layout: layout,
             frame: CGRect(origin: .zero, size: layout.size), sending: nil, hover: nil
         )
         let shown = AsksPanelParts.answerLines(0, of: asks)

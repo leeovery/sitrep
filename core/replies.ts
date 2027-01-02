@@ -16,12 +16,12 @@ import {
   type AskState,
   type Barred,
   type Body,
+  type Briefing,
   type ClosedBy,
   type DeliveredBody,
   type Delivery,
   type EditBody,
   type Item,
-  type Parked,
   type Reply,
   type ReplyBody,
   type Verdict,
@@ -47,22 +47,23 @@ type ToItem<T> = Exclude<T, { verdict: AddedComment['verdict'] }>
 export const isToItem = <T extends { verdict: string }>(said: T): said is ToItem<T> =>
   !isAdded(said)
 
-/** The verdicts each item takes, as its buttons offer them: by what an ask wants back, its explain whatever that is. */
-export const VERDICTS: Record<Wants | 'park', readonly Verdict[]> = {
+/** The verdicts each item takes, as its buttons offer them: by what an ask wants back, its explain whatever that is. A briefing's Seen it and Ignore are no replies: each is a line of its own. */
+export const VERDICTS: Record<Wants | 'park' | 'briefing', readonly Verdict[]> = {
   yes: ['yes', 'comment', 'ignore', 'explain'],
   single: ['choose', 'comment', 'ignore', 'explain'],
   multi: ['tick', 'comment', 'ignore', 'explain'],
   words: ['answer', 'ignore', 'explain'],
   park: ['pickup'],
+  briefing: ['brief'],
 }
 
 /** The verdicts an ask of a kind took, which replies written to it then keep: a decide's a single choice's, the rest a yes's. */
 const kindVerdicts = (kind: AskKind) => VERDICTS[kind === 'decide' ? 'single' : 'yes']
 
 /** The verdicts an item takes: an ask its shape's, and, read from its kind, the kind's too. */
-const takenBy = (item: Ask | Parked) => {
-  if (item.type === 'park') {
-    return VERDICTS.park
+const takenBy = (item: Item) => {
+  if (item.type !== 'ask') {
+    return VERDICTS[item.type]
   }
 
   return item.kind === undefined
@@ -71,16 +72,22 @@ const takenBy = (item: Ask | Parked) => {
 }
 
 /** Whether an item takes a verdict at all, whatever goes with it. */
-export const takes = (item: Ask | Parked, verdict: Verdict) => takenBy(item).includes(verdict)
+export const takes = (item: Item, verdict: Verdict) => takenBy(item).includes(verdict)
 
 /** The verdicts that carry words of Lee's, and fit only with some. */
 const WORDED: readonly Verdict[] = ['answer', 'comment']
+
+/** The verdicts that carry nothing of Lee's with them, and fit only so: each asks Claude for something in the chat. */
+const BARE: readonly Verdict[] = ['explain', 'brief']
 
 /** The verdicts that answer an ask whatever it was read from. */
 const ANSWERS: readonly Verdict[] = ['yes', 'choose', 'tick', 'answer', 'ignore']
 
 /** A pick-up, in the board's words. */
 const PICK_UP = 'pick it up'
+
+/** A Brief me, in the board's words. */
+const BRIEF_ME = 'brief me'
 
 /** What opens Lee's message carrying replies. */
 export const FROM_THE_BOARD = 'From the board:'
@@ -106,14 +113,15 @@ const isChoiceOf = (item: Item, option: string | undefined) =>
  * Whether a reply fits its item: a verdict the item offers, with the option,
  * the options ticked or the words that verdict needs, a choice's and a
  * tick's among the item's options. A yes, a choice or a tick fits with a
- * comment as its note, or without one; an explain only with none of them.
+ * comment as its note, or without one; an explain or a Brief me only with
+ * none of them.
  */
 export const fits = (item: Item, reply: ReplyFields) =>
   takes(item, reply.verdict) &&
   (reply.verdict !== 'choose' || isChoiceOf(item, reply.option)) &&
   (reply.verdict !== 'tick' || isTickOf(item, reply.ticked)) &&
   (!WORDED.includes(reply.verdict) || Boolean(reply.note)) &&
-  (!isExplain(reply) || (!reply.option && !reply.ticked && !reply.note))
+  (!BARE.includes(reply.verdict) || (!reply.option && !reply.ticked && !reply.note))
 
 export const isOpen = (ask: Ask) => ask.state === 'waiting' || ask.state === 'replied'
 
@@ -153,13 +161,19 @@ export const isHandedBack = (edited: Ask, changes: EditBody['changes']) =>
  * Whether a verdict is Lee's answer to an item, which closes it once
  * delivered: a yes, a choice, a tick, an answer or an ignore to an ask, and a
  * comment to one read from its kind as a decide, whose comment was its
- * answer; a pick-up to a parked item. Any other comment leaves its ask open,
- * for Claude to act on.
+ * answer; a pick-up to a parked item; a Brief me to a briefing. Any other
+ * comment leaves its ask open, for Claude to act on.
  */
-export const isAnswer = (item: Ask | Parked, verdict: Verdict) =>
-  item.type === 'park'
-    ? verdict === 'pickup'
-    : ANSWERS.includes(verdict) || (verdict === 'comment' && item.kind === 'decide')
+export const isAnswer = (item: Item, verdict: Verdict) => {
+  switch (item.type) {
+    case 'ask':
+      return ANSWERS.includes(verdict) || (verdict === 'comment' && item.kind === 'decide')
+    case 'park':
+      return verdict === 'pickup'
+    case 'briefing':
+      return verdict === 'brief'
+  }
+}
 
 /** Where Lee's answer leaves an open ask: an ignore ignored, any other answer closed; a comment leaves it replied, Claude's to act on. */
 export const askAfter = (ask: Ask, verdict: Verdict): AskState => {
@@ -174,7 +188,7 @@ export const askAfter = (ask: Ask, verdict: Verdict): AskState => {
 export const closingReply = (ask: Ask) => (ask.closedBy === 'answer' ? ask.answer : undefined)
 
 /** The reply an item waits on Claude with, sent from a board into its session's inbox, or in a live window's message to it from the claim: Lee's answer, else the latest comment. An explain on its way leaves it waiting on Lee. */
-export const replyOnItsWay = (item: Ask | Parked) =>
+export const replyOnItsWay = (item: Item) =>
   item.answerOnItsWay ?? item.replies.findLast(isMovingOnItsWay)
 
 /** Why an item closed each way takes no reply. */
@@ -183,9 +197,10 @@ const BARRED_BY: Record<ClosedBy, Barred> = {
   ignore: 'answered',
   claude: 'resolved',
   drop: 'dropped',
+  seen: 'seen',
 }
 
-/** Why a closed item takes no reply: `answered` where Lee's answer or ignore closed it, `resolved` where Claude did, `dropped` where Lee dropped it. */
+/** Why a closed item takes no reply: `answered` where Lee's answer or ignore closed it, `resolved` where Claude did, `dropped` where Lee dropped it, `seen` where he marked it so. */
 export const closedReason = (item: Pick<Item, 'closedBy'>): Barred =>
   BARRED_BY[item.closedBy ?? 'answer']
 
@@ -194,7 +209,7 @@ export const closedReason = (item: Pick<Item, 'closedBy'>): Barred =>
  * undefined while it takes one. A closed item takes none; an open one, no
  * second answer while Lee's is on its way.
  */
-export const barredBy = (item: Ask | Parked, verdict: Verdict): Barred | undefined => {
+export const barredBy = (item: Item, verdict: Verdict): Barred | undefined => {
   if (item.closedBy !== undefined) {
     return closedReason(item)
   }
@@ -207,21 +222,22 @@ export const barredBy = (item: Ask | Parked, verdict: Verdict): Barred | undefin
  * item: a comment, which is no answer, alone. An answer or an explain goes
  * void with the close.
  */
-export const outlivesAnswer = (item: Ask | Parked, verdict: Verdict) =>
+export const outlivesAnswer = (item: Item, verdict: Verdict) =>
   verdict === 'comment' && !isAnswer(item, verdict)
 
 /**
  * What settles a reply on its way, so it goes in no more, as its item
  * stands: the item edited so the reply fits it no more; closed by Claude,
- * whatever the reply; dropped; or closed by Lee's answer delivered first,
- * where the reply is an answer or an explain, a comment going in all the
- * same unless Claude resolved the item since, which voids the comments on
- * their way, as the fold does. Undefined while the item stands to take it,
- * and for an answer barred only by another still on its way: the fold sorts
- * those two out, and should the other go void, this one stands.
+ * whatever the reply; dropped; marked seen; or closed by Lee's answer
+ * delivered first, where the reply is an answer or an explain, a comment
+ * going in all the same unless Claude resolved the item since, which voids
+ * the comments on their way, as the fold does. Undefined while the item
+ * stands to take it, and for an answer barred only by another still on its
+ * way: the fold sorts those two out, and should the other go void, this one
+ * stands.
  */
 export const settledBy = (
-  item: Ask | Parked,
+  item: Item,
   reply: ReplyFields & Pick<ReplyBody, 'id'>,
 ): Exclude<Voided, 'finished'> | undefined => {
   if (!fits(item, reply)) {
@@ -238,13 +254,14 @@ export const settledBy = (
 }
 
 /**
- * Whether an ask waits on Lee: open as posted, with no reply of Lee's on
- * its way to it, an answer or a comment, in its session's inbox or in a
- * live window's message from the claim. One Lee replied to waits on a
- * window to deliver the reply, and counts nowhere as needing Lee; his
- * explain on its way leaves it waiting on him.
+ * Whether an ask or a briefing waits on Lee: open as posted, with no reply
+ * of Lee's on its way to it, an answer or a comment, in its session's inbox
+ * or in a live window's message from the claim. One Lee replied to waits on
+ * a window to deliver the reply, and counts nowhere as waiting on Lee; his
+ * explain on its way leaves its ask waiting on him.
  */
-export const waitsOnLee = (ask: Ask) => ask.state === 'waiting' && replyOnItsWay(ask) === undefined
+export const waitsOnLee = (item: Ask | Briefing) =>
+  item.state === 'waiting' && replyOnItsWay(item) === undefined
 
 /**
  * Whether a reply can reach an item of `session` from the window holding the
@@ -252,17 +269,26 @@ export const waitsOnLee = (ask: Ask) => ask.state === 'waiting' && replyOnItsWay
  * files: a parked item's pick-up always, since it goes to the window's own
  * Claude; an ask's where its session is not finished, its inbox letting the
  * reply in, or is the one held, finished or not, where a reply goes in that
- * window's own message, to the Claude right there. The one rule every
- * reply goes by: the board's presses, its sends and the fold's.
+ * window's own message, to the Claude right there; a briefing's only where
+ * its session is not finished, held or not, since none waits in one that is.
+ * The one rule every reply goes by: the board's presses, its sends and the
+ * fold's.
  */
 export const reaches = (
   held: string | undefined,
   session: { id: string; isFinished: boolean },
-  item: Ask | Parked,
-) => item.type === 'park' || session.id === held || !session.isFinished
+  item: Item,
+) =>
+  item.type === 'park' || !session.isFinished || (item.type === 'ask' && session.id === held)
+
+/** What is snoozed, and when it wakes. */
+type Snoozed<T> = T & { snoozedUntil: number }
 
 /** An ask snoozed, and when it wakes. */
-export type SnoozedAsk = Ask & { snoozedUntil: number }
+export type SnoozedAsk = Snoozed<Ask>
+
+/** A briefing its session's snooze keeps quiet, and when it wakes. */
+export type SnoozedBriefing = Snoozed<Briefing>
 
 /** When Lee's snooze of a session wakes, while it holds at `now`; none once it has run out, or the session is finished. */
 export const snoozedUntilOf = (
@@ -278,13 +304,13 @@ export const isUntilItMoves = (session: Pick<Session, 'snooze' | 'finished'>) =>
   session.finished === undefined && session.snooze?.until === UNTIL_IT_MOVES
 
 /**
- * Whether an ask is snoozed, on Lee's side: waiting on Lee, with Lee's
- * snooze of it, or of its session, holding on it. One Lee's reply is on
- * its way to waits on Lee no more, and is no longer snoozed either, though
- * the snooze stands.
+ * Whether an ask or a briefing is snoozed, on Lee's side: waiting on Lee,
+ * with Lee's snooze of it, or of its session, holding on it. One Lee's reply
+ * is on its way to waits on Lee no more, and is no longer snoozed either,
+ * though the snooze stands.
  */
-export const isSnoozed = (ask: Ask): ask is SnoozedAsk =>
-  waitsOnLee(ask) && ask.snoozedUntil !== undefined
+export const isSnoozed = <T extends Ask | Briefing>(item: T): item is Snoozed<T> =>
+  waitsOnLee(item) && item.snoozedUntil !== undefined
 
 /** A session's asks waiting on Lee, those snoozed aside, the oldest first; none once it is finished. */
 export const waitingOnLee = (session: Pick<Session, 'asks' | 'finished'>): Ask[] =>
@@ -296,16 +322,16 @@ export const waitingOnLee = (session: Pick<Session, 'asks' | 'finished'>): Ask[]
 export const snoozedAsks = (session: Pick<Session, 'asks' | 'finished'>): SnoozedAsk[] =>
   session.finished === undefined ? session.asks.filter(isSnoozed) : []
 
-/** When an ask wakes, where it is snoozed in its session, as `snoozedAsks` has it: none once the session is finished. */
-export const snoozedUntilIn = (session: { isFinished: boolean }, ask: Ask) =>
-  !session.isFinished && isSnoozed(ask) ? ask.snoozedUntil : undefined
+/** When an ask or a briefing wakes, where it is snoozed in its session (`isSnoozed`): none once the session is finished. */
+export const snoozedUntilIn = (session: { isFinished: boolean }, item: Ask | Briefing) =>
+  !session.isFinished && isSnoozed(item) ? item.snoozedUntil : undefined
 
 /**
- * Where Lee's reply to an ask stands: on its way, in its session's inbox
- * until a window of the session delivers it, or in a live window's message
- * until it is written down; delivered, Claude having it;
- * or not delivered, Claude having closed the ask first. `since` is when it
- * was sent, delivered, or left.
+ * Where Lee's reply to an ask or a briefing stands: on its way, in its
+ * session's inbox until a window of the session delivers it, or in a live
+ * window's message until it is written down; delivered, Claude having it;
+ * or not delivered, Claude having closed it first. `since` is when it was
+ * sent, delivered, or left.
  */
 export type ReplyState = {
   is: 'onItsWay' | 'delivered' | 'notDelivered'
@@ -319,7 +345,7 @@ export type ReplyState = {
 const movedAt = (reply: Reply) => reply.deliveredAt ?? reply.voidedAt ?? reply.at
 
 const standing = (
-  ask: Ask,
+  item: Ask | Briefing,
   is: ReplyState['is'],
   reply: Reply | undefined,
 ): ReplyState | undefined =>
@@ -328,27 +354,27 @@ const standing = (
     : {
         is,
         reply,
-        isAnswer: is === 'onItsWay' ? reply === ask.answerOnItsWay : isAnswer(ask, reply.verdict),
+        isAnswer: is === 'onItsWay' ? reply === item.answerOnItsWay : isAnswer(item, reply.verdict),
         since: movedAt(reply),
       }
 
-/** Where Lee's reply to an ask stands, from those not history to it, his explains aside, which are never its reply; on one still open, an answer Claude has may be one an edit left unfit. */
-export const replyState = (ask: Ask): ReplyState | undefined => {
-  if (ask.closedBy === 'answer' || ask.closedBy === 'ignore') {
-    return standing(ask, 'delivered', ask.answer)
+/** Where Lee's reply to an ask or a briefing stands, from those not history to it, his explains aside, which are never its reply; on one still open, an answer Claude has may be one an edit left unfit. */
+export const replyState = (item: Ask | Briefing): ReplyState | undefined => {
+  if (item.closedBy === 'answer' || item.closedBy === 'ignore') {
+    return standing(item, 'delivered', item.answer)
   }
 
-  const since = ask.replies.filter(reply => !reply.isHistory && !isExplain(reply))
+  const since = item.replies.filter(reply => !reply.isHistory && !isExplain(reply))
   const had = since.findLast(
-    reply => reply.deliveredAt !== undefined && isAnswer(ask, reply.verdict),
+    reply => reply.deliveredAt !== undefined && isAnswer(item, reply.verdict),
   )
   const left = since.findLast(reply => reply.voided === 'resolved')
 
-  if (ask.closedBy === 'claude') {
-    return standing(ask, 'delivered', had) ?? standing(ask, 'notDelivered', left)
+  if (item.closedBy === 'claude') {
+    return standing(item, 'delivered', had) ?? standing(item, 'notDelivered', left)
   }
 
-  return standing(ask, 'onItsWay', replyOnItsWay(ask)) ?? standing(ask, 'delivered', had)
+  return standing(item, 'onItsWay', replyOnItsWay(item)) ?? standing(item, 'delivered', had)
 }
 
 const quoted = (note: string) => `“${note}”`
@@ -450,6 +476,8 @@ const words = (ask: Ask, { verdict, option, ticked = [], note }: ReplyFields, wo
       return PICK_UP
     case 'explain':
       return 'explain'
+    case 'brief':
+      return BRIEF_ME
   }
 }
 
@@ -462,9 +490,13 @@ const MARKED: Partial<Record<Verdict, string>> = { yes: '→', choose: '→', ti
  * an explain as its button reads, an answer as its words, each note, a
  * pick-up's too, by its first line.
  */
-export const answerOf = (item: Ask | Parked, reply: ReplyFields) => {
+export const answerOf = (item: Item, reply: ReplyFields) => {
   if (item.type === 'park') {
     return `${PICK_UP}${withNote(reply.note, onTheBoard)}`
+  }
+
+  if (item.type === 'briefing') {
+    return BRIEF_ME
   }
 
   if (reply.verdict === 'answer') {
@@ -478,7 +510,7 @@ export const answerOf = (item: Ask | Parked, reply: ReplyFields) => {
 }
 
 /** A reply on one row as Lee sees it, each saved attachment its note names shown short (`shownWords`); Claude's reading and the CLI's JSON keep `answerOf`'s path. */
-export const shownAnswerOf = (item: Ask | Parked, reply: ReplyFields) =>
+export const shownAnswerOf = (item: Item, reply: ReplyFields) =>
   answerOf(item, reply.note === undefined ? reply : { ...reply, note: shownWords(reply.note) })
 
 /** A comment on no item on one row as Lee sees it: its first line, quoted, each saved attachment it names shown short. */
@@ -498,10 +530,16 @@ const parkedBy = (name: string | undefined) => (name === undefined ? '' : `, ${n
  * their own. A pick-up of an item another session of the project parked
  * names that session, `elsewhere`.
  */
-export const replyLine = (item: Ask | Parked, reply: ReplyFields, elsewhere?: string) =>
-  item.type === 'park'
-    ? `- Pick up from parked${parkedBy(elsewhere)}: ${item.title}${reply.note ? `.${PICK_UP_NOTE(reply.note)}` : ''}`
-    : `- ${item.title} → ${words(item, reply, IN_A_MESSAGE)}`
+export const replyLine = (item: Item, reply: ReplyFields, elsewhere?: string) => {
+  switch (item.type) {
+    case 'ask':
+      return `- ${item.title} → ${words(item, reply, IN_A_MESSAGE)}`
+    case 'park':
+      return `- Pick up from parked${parkedBy(elsewhere)}: ${item.title}${reply.note ? `.${PICK_UP_NOTE(reply.note)}` : ''}`
+    case 'briefing':
+      return `- ${item.title} → ${BRIEF_ME}`
+  }
+}
 
 /** What Claude is told a message leaves an ask as: closed, with nothing more to do; closed by an answer of Lee's sent apart from it; or open, Claude's to act on and resolve, or to reword back to Lee. */
 const LEFT_AS = {
@@ -541,8 +579,12 @@ const leftAs = (ask: Ask, verdicts: readonly Verdict[]) => {
 const explainAsked = (isWaiting: boolean) =>
   `  ${USER.opening} wants this ask explained: say in the chat what it needs and why, as the work stands now, then put it to ${USER.name} again there. The ask stays on the board${isWaiting ? `, waiting on ${USER.name}` : ''}: don't post it again; reword it with edit if its words were the trouble. If it no longer stands, resolve it and say so in a line.`
 
+/** What Claude is asked under Lee's Brief me: to give the briefing in the chat, where Lee is, from where its detail is written down; the briefing is done with. */
+const briefingAsked = ({ ref }: Briefing) =>
+  `  ${USER.opening} is here and wants this briefing now: give it in the chat from what its ref names (${ref}), its point first, ready to discuss. This closes the briefing: nothing more to do with it on the board.`
+
 /** A reply a message carries, the item it answers, that item's address, and the reply's line. */
-type Carried<R> = { reply: R; item: Ask | Parked; key: string; line: string }
+type Carried<R> = { reply: R; item: Item; key: string; line: string }
 
 /** Where an ask's replies fall in a message: its first explain, and its last reply that moves it, with the verdicts of those that do. */
 type Placed = { explain?: number; moving?: number; verdicts: Verdict[] }
@@ -574,7 +616,7 @@ const placed = <R extends ReplyFields>(carried: readonly Carried<R>[]) => {
  * reply that moves it, where the message leaves it; none under any other.
  * Undefined for a later explain, which rides on the first's line.
  */
-const linesUnder = (ask: Ask, place: Placed, reply: ReplyFields, at: number) => {
+const askLinesUnder = (ask: Ask, place: Placed, reply: ReplyFields, at: number) => {
   const left = leftAs(ask, place.verdicts)
 
   if (!isExplain(reply)) {
@@ -590,14 +632,21 @@ const linesUnder = (ask: Ask, place: Placed, reply: ReplyFields, at: number) => 
   return [explainAsked(left === undefined), ...stands]
 }
 
+/** The lines under the line of a reply, at `at` in a message: an ask's as `askLinesUnder` has them; under a Brief me, what Claude is asked; none under a pick-up's, which says it all. */
+const linesUnder = (item: Item, place: Placed | undefined, reply: ReplyFields, at: number) => {
+  if (item.type === 'briefing') {
+    return [briefingAsked(item)]
+  }
+
+  return item.type === 'ask' && place !== undefined ? askLinesUnder(item, place, reply, at) : []
+}
+
 /** A message's lines, one for each reply, each with the lines under it (`linesUnder`): empty for a later explain to an ask, which rides on the first's. */
 const messageLines = <R extends ReplyFields>(carried: readonly Carried<R>[]) => {
   const places = placed(carried)
 
   return carried.map(({ item, key, line, reply }, at) => {
-    const place = places.get(key)
-    const under =
-      item.type === 'ask' && place !== undefined ? linesUnder(item, place, reply, at) : []
+    const under = linesUnder(item, places.get(key), reply, at)
 
     return under === undefined ? '' : [line, ...under].join('\n')
   })
@@ -631,10 +680,10 @@ export const messageText = (
  * parked, but an explain of an ask the message carries Lee's answer to;
  * undefined when none does. Under its last reply to each ask that moves it,
  * a line says where the message leaves the ask, on that reply's line; under
- * an explain, what Claude is asked. Several explains to one ask go as the
- * first's line, the rest's empty, so a press made twice asks once. The
- * comments on no item come after every reply, whatever their place among
- * those given, and none is ever left out.
+ * an explain or a Brief me, what Claude is asked. Several explains to one
+ * ask go as the first's line, the rest's empty, so a press made twice asks
+ * once. The comments on no item come after every reply, whatever their place
+ * among those given, and none is ever left out.
  */
 export const boardMessage = <R extends ReplyFields | AddedComment>(
   session: Session,

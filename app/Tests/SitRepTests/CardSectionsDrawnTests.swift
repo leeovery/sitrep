@@ -27,14 +27,10 @@ struct CardSectionsDrawnTests {
     }
 
     /// Its brightest red, green and blue in `rect`, as stored.
-    private static func colour(_ drawn: Drawn, in rect: CGRect) -> [CGFloat] {
-        let step = 1 / drawn.scale
-        let points = stride(from: rect.minY, to: rect.maxY, by: step).flatMap { y in
-            stride(from: rect.minX, to: rect.maxX, by: step).map { CGPoint(x: $0, y: y) }
-        }
-        let brightest = points.compactMap(drawn.stored).max { $0.lightness < $1.lightness }
+    private static func colour(_ drawn: Drawn, in rect: CGRect) throws -> [CGFloat] {
+        let brightest = try drawn.brightestStored(in: rect)
 
-        return brightest.map { [$0.redComponent, $0.greenComponent, $0.blueComponent] } ?? []
+        return [brightest.redComponent, brightest.greenComponent, brightest.blueComponent]
     }
 
     private static func isClose(_ colour: [CGFloat], to wanted: [CGFloat], within: CGFloat = 3 / 255) -> Bool {
@@ -42,6 +38,12 @@ struct CardSectionsDrawnTests {
     }
 
     private static let orange: [CGFloat] = [0xE9, 0x64, 0x3D].map { CGFloat($0) / 255 }
+    /// A briefing's, from the one place it is set.
+    private static let briefings: [CGFloat] = {
+        let body = LiveLight.Palette.briefing.body
+
+        return [body.r, body.g, body.b].map { $0 / 255 }
+    }()
 
     private static func white(_ alpha: CGFloat) -> [CGFloat] { [alpha, alpha, alpha] }
 
@@ -59,7 +61,7 @@ struct CardSectionsDrawnTests {
 
         #expect((10 ... 11).contains(name.minX))
         #expect(name.minY >= 7 && name.maxY <= 21)
-        #expect(Self.isClose(Self.colour(drawn, in: CGRect(x: 10, y: 7, width: named, height: 14)), to: Self.white(0.55)))
+        #expect(try Self.isClose(Self.colour(drawn, in: CGRect(x: 10, y: 7, width: named, height: 14)), to: Self.white(0.55)))
 
         let count = try #require(drawn.drawnBox(in: CGRect(x: 10 + named + 2, y: 0, width: 40, height: 28), ground: Self.ground))
 
@@ -71,34 +73,44 @@ struct CardSectionsDrawnTests {
     func anEyebrowsCountIsOrangeForNeedsYouElseFaint(section: BoardSection, isOrange: Bool) throws {
         let drawn = try Self.black(Self.eyebrow(section))
         let named = TextLine.width(TextLine.text(section.title, EdgeStyle.eyebrowTitle, EdgeStyle.eyebrow))
-        let count = Self.colour(drawn, in: CGRect(x: 10 + named + 4, y: 7, width: 20, height: 14))
+        let count = try Self.colour(drawn, in: CGRect(x: 10 + named + 4, y: 7, width: 20, height: 14))
 
         #expect(Self.isClose(count, to: isOrange ? Self.orange : Self.white(0.30)))
     }
 
-    private static func needsYou(asks: Int, stopped: Int) -> Eyebrow {
-        let counts = [Eyebrow.Count(asks, need: .ask), Eyebrow.Count(stopped, need: .turn)].filter { $0.value > 0 }
+    /// Needs you's eyebrow, open, counting so many asks, briefings and stopped.
+    private static func needsYou(_ asks: Int, _ briefings: Int, _ stopped: Int) -> Eyebrow {
+        let counts = [Eyebrow.Count].waiting { need in
+            switch need {
+            case .ask: asks
+            case .briefing: briefings
+            case .turn: stopped
+            }
+        }
 
         return Eyebrow(section: .needsYou, counts: counts, isFolded: false, above: 0)
     }
 
-    /// Needs you's two counts side by side, 6 after its name and 6 apart, its asks in orange then its stopped in blue,
-    /// each only above zero, each gap measured from the figures before it: 2 and 8, 24 and 305, asks alone and stopped
-    /// alone.
-    @Test(arguments: [(2, 8), (24, 305), (2, 0), (0, 8)])
-    func needsYousCountsAreItsAsksInOrangeThenItsStoppedInBlue(asks: Int, stopped: Int) throws {
-        let drawn = try Self.black(Self.needsYou(asks: asks, stopped: stopped))
+    /// Needs you's counts side by side, 6 after its name and 6 apart, its asks in orange, its briefings in their own
+    /// colour, then its stopped in blue, each only above zero, each gap measured from the figures before it: all three, in one
+    /// figure and in several, and each alone or with one of the others.
+    @Test(arguments: [(2, 4, 8), (24, 11, 305), (2, 0, 8), (2, 4, 0), (0, 4, 8), (2, 0, 0), (0, 4, 0), (0, 0, 8)])
+    func needsYousCountsAreItsAsksItsBriefingsThenItsStoppedEachInItsColour(
+        asks: Int, briefings: Int, stopped: Int
+    ) throws {
+        let drawn = try Self.black(Self.needsYou(asks, briefings, stopped))
         let named = TextLine.width(TextLine.text("Needs you", EdgeStyle.eyebrowTitle, EdgeStyle.eyebrow))
-        let wanted = [(asks, Self.orange), (stopped, Self.rgb(0x3F93FB))].filter { $0.0 > 0 }
+        let wanted = [(asks, Self.orange), (briefings, Self.briefings), (stopped, Self.rgb(0x3F93FB))]
+            .filter { $0.0 > 0 }
         var start = 10 + named + 6
 
         for (value, colour) in wanted {
-            let wide = TextLine.width(TextLine.text("\(value)", EdgeStyle.eyebrowFigures, EdgeStyle.orange))
+            let wide = TextLine.width(TextLine.text("\(value)", EdgeStyle.eyebrowFigures, EdgeStyle.colour(of: .ask)))
             let lane = CGRect(x: start - 2, y: 0, width: wide + 3, height: 28)
             let figure = try #require(drawn.drawnBox(in: lane, ground: Self.ground))
 
             #expect(abs(figure.minX - start) <= 1)
-            #expect(Self.isClose(Self.colour(drawn, in: figure), to: colour))
+            #expect(try Self.isClose(Self.colour(drawn, in: figure), to: colour))
             start += wide + 6
         }
 
@@ -119,7 +131,7 @@ struct CardSectionsDrawnTests {
         #expect(abs(chevron.width - wide) <= 1.5 && abs(chevron.height - tall) <= 1.5)
         #expect(abs(chevron.midY - 14) <= 0.5)
         #expect(abs(chevron.midX - (Self.width - 15)) <= 0.5)
-        #expect(Self.isClose(Self.colour(drawn, in: chevron), to: Self.white(0.25)))
+        #expect(try Self.isClose(Self.colour(drawn, in: chevron), to: Self.white(0.25)))
     }
 
     // MARK: Rows, black
@@ -179,7 +191,7 @@ struct CardSectionsDrawnTests {
         let dot = try #require(drawn.pixel(at: CGPoint(x: 16, y: 15)))
         let glow = try #require(drawn.pixel(at: CGPoint(x: 16, y: 10.5)))
 
-        #expect(Self.isClose(Self.colour(drawn, in: CGRect(x: 14, y: 13, width: 4, height: 4)), to: Self.orange))
+        #expect(try Self.isClose(Self.colour(drawn, in: CGRect(x: 14, y: 13, width: 4, height: 4)), to: Self.orange))
         #expect(dot.redComponent > 0.75 && dot.blueComponent < 0.35)
         #expect(glow.lightness > 0.05)
     }
@@ -199,9 +211,9 @@ struct CardSectionsDrawnTests {
         #expect((32 ... 33.5).contains(title.minX))
         #expect(title.width <= medium + 0.5 && title.width >= medium - 3)
         #expect(title.width - regular.width > 1)
-        #expect(Self.isClose(Self.colour(drawn, in: title), to: Self.rgb(0xF5F5F7)))
+        #expect(try Self.isClose(Self.colour(drawn, in: title), to: Self.rgb(0xF5F5F7)))
         #expect(abs(count.minX - (32 + medium + SessionRowLayout.countGap)) <= 1.5)
-        #expect(Self.isClose(Self.colour(drawn, in: count), to: Self.rgb(0x98989F)))
+        #expect(try Self.isClose(Self.colour(drawn, in: count), to: Self.rgb(0x98989F)))
     }
 
     /// Its project in the lane at the right, faint, never cut while its name is; its time in the 36 lane.
@@ -216,7 +228,7 @@ struct CardSectionsDrawnTests {
 
         #expect(abs(drawnProject.maxX - 288) <= 1 && abs(drawnProject.width - whole) <= 1.5)
         #expect(words.maxX <= 288 - whole - 12 + 0.5)
-        #expect(Self.isClose(Self.colour(drawn, in: drawnProject), to: Self.rgb(0x5C5C63)))
+        #expect(try Self.isClose(Self.colour(drawn, in: drawnProject), to: Self.rgb(0x5C5C63)))
         #expect((332.5 ... 334.5).contains(age.maxX))
     }
 
@@ -227,7 +239,7 @@ struct CardSectionsDrawnTests {
         let dot = try #require(drawn.pixel(at: CGPoint(x: 16, y: 15)))
         let glow = try #require(drawn.pixel(at: CGPoint(x: 16, y: 10.5)))
 
-        #expect(Self.isClose(Self.colour(drawn, in: CGRect(x: 14, y: 13, width: 4, height: 4)), to: Self.rgb(0x3F93FB)))
+        #expect(try Self.isClose(Self.colour(drawn, in: CGRect(x: 14, y: 13, width: 4, height: 4)), to: Self.rgb(0x3F93FB)))
         #expect(dot.blueComponent > 0.75 && dot.redComponent < 0.35)
         #expect(glow.lightness > 0.05)
     }
@@ -244,9 +256,9 @@ struct CardSectionsDrawnTests {
 
         #expect((32 ... 33.5).contains(box.minX))
         #expect(box.width <= regular + 0.5 && box.width >= regular - 3)
-        #expect(Self.isClose(Self.colour(drawn, in: box), to: Self.rgb(0xF5F5F7)))
-        #expect(Self.isClose(Self.colour(drawn, in: lane), to: Self.rgb(0x5C5C63)))
-        #expect(Self.isClose(Self.colour(drawn, in: age), to: Self.rgb(0x5C5C63)))
+        #expect(try Self.isClose(Self.colour(drawn, in: box), to: Self.rgb(0xF5F5F7)))
+        #expect(try Self.isClose(Self.colour(drawn, in: lane), to: Self.rgb(0x5C5C63)))
+        #expect(try Self.isClose(Self.colour(drawn, in: age), to: Self.rgb(0x5C5C63)))
     }
 
     /// Its arc 11 across in the mark lane on the row's middle, at 16 by 15.
@@ -270,8 +282,8 @@ struct CardSectionsDrawnTests {
         #expect(abs(lead.width - verb) <= 1.5)
         #expect(abs(subject.minX - (32 + verb + LineTitle.gap)) <= 1.5)
         #expect(abs(subject.width - set) <= 1.5)
-        #expect(Self.isClose(Self.colour(drawn, in: lead), to: Self.rgb(0xB4B4BA)))
-        #expect(Self.isClose(Self.colour(drawn, in: subject), to: Self.rgb(0x8E8E95)))
+        #expect(try Self.isClose(Self.colour(drawn, in: lead), to: Self.rgb(0xB4B4BA)))
+        #expect(try Self.isClose(Self.colour(drawn, in: subject), to: Self.rgb(0x8E8E95)))
     }
 
     /// A command after the verb is set in mono at 12, 6 after it.
@@ -299,7 +311,7 @@ struct CardSectionsDrawnTests {
         #expect(abs(drawnProject.maxX - 288) <= 1)
         #expect(abs(drawnProject.width - whole) <= 1.5)
         #expect(words.maxX <= 288 - whole - 12 + 0.5)
-        #expect(Self.isClose(Self.colour(drawn, in: drawnProject), to: Self.rgb(0x5C5C63)))
+        #expect(try Self.isClose(Self.colour(drawn, in: drawnProject), to: Self.rgb(0x5C5C63)))
     }
 
     @Test func aWorkingRowsTimeIsInItsLane() throws {

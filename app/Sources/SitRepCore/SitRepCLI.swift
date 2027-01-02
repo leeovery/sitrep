@@ -8,11 +8,12 @@ public enum WriteAnswer: Sendable, Equatable {
 }
 
 /// Lee's answer to an ask: a yes, one of a single choice's options or a words ask's words, as the CLI takes them; a
-/// multi-choice's options he ticked; or his ignore, which any ask takes.
+/// multi-choice's options he ticked; his ignore, which any ask takes; or his answer to a briefing.
 public enum Answer: Sendable, Hashable {
     case words(String)
     case ticked([String])
     case ignore
+    case briefing(BriefingAnswer)
 }
 
 /// The plugin's CLI, `<plugin>/bin/sitrep`, run as a child with Lee's PATH.
@@ -64,18 +65,22 @@ public struct SitRepCLI: Sendable {
     /// as the CLI reads a `--name` word before it as a flag, and `-h` or `--help` as a call for its help, so words such
     /// as `--force` or `ls -h` arrive whole. The answer's words, which can be anything Lee typed, are never logged.
     /// `--wants` says what the ask wanted as Lee saw it, so one Claude reshaped since is refused, never answered. Each
-    /// option ticked goes as `--tick=<option>`, one word, so none is read as another flag or as a call for help.
+    /// option ticked goes as `--tick=<option>`, one word, so none is read as another flag or as a call for help. A
+    /// briefing's answer is its flag alone, with no `--wants`, which a briefing takes none of.
     public func answer(_ answering: Answering) async -> WriteAnswer {
-        let flags = ["answer", "--session", answering.session, "--wants", answering.wants.rawValue]
+        let wants = answering.wants.map { ["--wants", $0.rawValue] } ?? []
+        let flags = ["answer", "--session", answering.session] + wants
         let ended = switch answering.answer {
         case let .words(given):
-            await sitrep(flags + ["--", answering.ask], unlogged: [given], limit: Self.sessionLimit)
+            await sitrep(flags + ["--", answering.item], unlogged: [given], limit: Self.sessionLimit)
         case let .ticked(options):
             await sitrep(
-                flags, unlogged: options.map { "--tick=\($0)" }, then: ["--", answering.ask], limit: Self.sessionLimit
+                flags, unlogged: options.map { "--tick=\($0)" }, then: ["--", answering.item], limit: Self.sessionLimit
             )
         case .ignore:
-            await sitrep(flags + ["--ignore", "--", answering.ask], limit: Self.sessionLimit)
+            await sitrep(flags + ["--ignore", "--", answering.item], limit: Self.sessionLimit)
+        case let .briefing(answer):
+            await sitrep(flags + [answer.flag, "--", answering.item], limit: Self.sessionLimit)
         }
 
         return written(ended, by: "answer")
@@ -84,8 +89,8 @@ public struct SitRepCLI: Sendable {
     /// Asks Claude, through the session's inbox, to explain an ask of the session in the chat, or to resolve it where
     /// it no longer stands: no answer, so the ask still waits on Lee. With an explain on its way to it already, the CLI
     /// writes nothing and exits 0. The ask comes after `--`, as an answer's does.
-    public func explain(_ ask: AskOf) async -> WriteAnswer {
-        let words = ["answer", "--session", ask.session, "--explain", "--", ask.ask]
+    public func explain(_ ask: ItemOf) async -> WriteAnswer {
+        let words = ["answer", "--session", ask.session, "--explain", "--", ask.item]
 
         return written(await sitrep(words, limit: Self.sessionLimit), by: "answer")
     }

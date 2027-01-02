@@ -5,6 +5,7 @@
 import type {
   Ask,
   AskBody,
+  Briefing,
   Feed,
   FeedProject,
   FolderKey,
@@ -218,6 +219,18 @@ export const EXPLAIN_ASKED_BESIDE =
 /** The explain's line, as it follows the explain in Lee's message. */
 export const EXPLAINS = `\n${EXPLAIN_ASKED}`
 
+/** A briefing's title, and where its detail is written down. */
+export const LANDED = 'Load test results landed'
+export const REF = 'docs/load-test.md'
+
+/** Lee's message carrying his Brief me to the briefing `title`, and what Claude is asked under it: to give it from its ref, and that it is closed. */
+export const briefMe = (title = LANDED) =>
+  [
+    'From the board:',
+    `- ${title} → brief me`,
+    `  The user is here and wants this briefing now: give it in the chat from what its ref names (${REF}), its point first, ready to discuss. This closes the briefing: nothing more to do with it on the board.`,
+  ].join('\n')
+
 /** The section a row of each kind of line sits in. */
 export const SECTIONS: Record<RowKind, Row['section']> = {
   ask: 'needsYou',
@@ -226,6 +239,14 @@ export const SECTIONS: Record<RowKind, Row['section']> = {
   working: 'working',
   onItsWork: 'working',
   yourTurn: 'yourTurn',
+  briefing: 'briefing',
+}
+
+/** What a line in Snoozed is keyed by, before its session. */
+const SNOOZED_KEYS: Record<SnoozedKind, string> = {
+  ask: 'ask',
+  briefing: 'briefing',
+  yourTurn: 'turn',
 }
 
 /** A made-up row beyond its session: Northwind's, named and saying as its session, here, unless told. */
@@ -254,10 +275,11 @@ export const boardRow = (
     first: made.first ?? { lead: session },
     since: since - at * MIN,
   })),
+  briefings: is === 'briefing' ? lines : 0,
   since,
 })
 
-/** A session's row in Snoozed, of lines of the kinds given, keyed as their lines in Needs you are, waking at `wakesAt`. */
+/** A session's row in Snoozed, of lines of the kinds given, keyed as their lines among the rows are, waking at `wakesAt`. */
 export const snoozedRow = (
   session: string,
   kinds: SnoozedKind[],
@@ -265,7 +287,7 @@ export const snoozedRow = (
 ): SnoozedRow => ({
   ...named(session, made),
   lines: kinds.map((is, at) => ({
-    key: `${is === 'ask' ? 'ask' : 'turn'}:${session}:${at}`,
+    key: `${SNOOZED_KEYS[is]}:${session}:${at}`,
     is,
     first: made.first ?? { lead: session },
     since: T0,
@@ -289,8 +311,24 @@ export const boardAsk = (id: string, title: string, wanting: Wanting, at = T0): 
   replies: [],
 })
 
-/** A project of its own holding the session `session`, and its open asks, as the feed lists them. */
-const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => ({
+/** A board briefing waiting on Lee, posted at `at`. */
+export const boardBriefing = (id: string, title: string, at = T0, ref = REF): Briefing => ({
+  type: 'briefing',
+  id,
+  by: W1,
+  at,
+  openedAt: at,
+  title,
+  ref,
+  state: 'waiting',
+  replies: [],
+})
+
+/** What a session holds on the board, as the tests give it. */
+type Holding = { asks?: readonly Ask[]; briefings?: readonly Briefing[] }
+
+/** A project of its own holding the session `session`, and its open asks and briefings, as the feed lists them. */
+const projectHolding = (session: string, { asks = [], briefings = [] }: Holding): FeedProject => ({
   key: `of-${session}`,
   name: 'Northwind',
   sessions: [
@@ -305,6 +343,8 @@ const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => (
       waiting: asks.length,
       snoozed: 0,
       asked: asks.length,
+      briefings: briefings.length,
+      unbriefed: briefings.length,
       parked: 0,
       created: T0,
       updatedAt: T0,
@@ -312,6 +352,7 @@ const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => (
       since: T0,
       doing: { is: 'away', line: { lead: session }, since: T0 },
       asks: [...asks],
+      briefingItems: [...briefings],
       parkedItems: [],
     },
   ],
@@ -319,15 +360,24 @@ const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => (
   waiting: asks.length,
   snoozed: 0,
   asked: asks.length,
+  briefings: briefings.length,
+  unbriefed: briefings.length,
   parked: 0,
   updatedAt: T0,
 })
 
-/** A feed of these rows and Snoozed rows, in the order given, as core would give them, and each session's open asks on the board, by its id. */
-export const feedOfRows = (rows: Row[], snoozed: SnoozedRow[] = [], asks: Readonly<Record<string, readonly Ask[]>> = {}): Feed => ({
-  head: { needYou: 0, sessions: rows.length },
+/** A feed of these rows and Snoozed rows, in the order given, as core would give them, and each session's open asks and briefings on the board, by its id. */
+export const feedOfRows = (
+  rows: Row[],
+  snoozed: SnoozedRow[] = [],
+  asks: Readonly<Record<string, readonly Ask[]>> = {},
+  briefings: Readonly<Record<string, readonly Briefing[]>> = {},
+): Feed => ({
+  head: { needYou: 0, briefings: 0, sessions: rows.length },
   rows,
   snoozed,
-  projects: Object.entries(asks).map(([session, held]) => projectHolding(session, held)),
+  projects: [...new Set([...Object.keys(asks), ...Object.keys(briefings)])].map(session =>
+    projectHolding(session, { asks: asks[session], briefings: briefings[session] }),
+  ),
   windows: [],
 })

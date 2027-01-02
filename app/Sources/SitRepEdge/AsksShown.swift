@@ -3,16 +3,18 @@ import SitRepCore
 import SitRepPanel
 
 /// The asks panel as a frame shows it (DESIGN, "Answering from the panel"), for the drawing: beside which row, one ask
-/// of the row's session and its page among them, laid out, where it stands on the stage, the answer held for that ask,
-/// what the pointer is on, and whether its answers show their keycaps.
+/// of the row's session, or one briefing, and its page among them, laid out, where it stands on the stage, the answer
+/// held for that ask, what the pointer is on, and whether its answers show their keycaps.
 public struct AsksShown: Equatable, Sendable {
     /// The row it opened beside, by its key: lit, its arrow lit, while it is open.
     public let row: String
     public let session: Session
-    public let ask: PanelAsk
-    /// The ask's place among the session's, and how many it has: its page dots.
+    /// The ask or the briefing its page is of.
+    public let item: PanelItem
+    /// Its page's place among the session's, its asks then its briefings.
     public let page: Int
-    public let pages: Int
+    /// What each of the session's pages waits for, which its dot's colour says as it is the one shown.
+    public let needs: [Need]
     public let layout: AsksLayout
     /// Where it stands on the stage.
     public private(set) var frame: CGRect
@@ -44,11 +46,14 @@ public struct AsksShown: Equatable, Sendable {
     /// and its rows ticked.
     public struct Beside: Equatable, Sendable {
         public let page: Int
-        public let ask: PanelAsk
+        public let item: PanelItem
         public let layout: AsksLayout
         public let sending: Sending?
         public var ticked: [Int] = []
     }
+
+    /// How many pages the session has: its page dots.
+    public var pages: Int { needs.count }
 
     /// How far its ask has slid of the way to the ask beside, from 0 at rest to 1 as the ask beside takes its place.
     public var share: Double { beside == nil ? 0 : min(1, abs(slid) / AsksLayout.width) }
@@ -61,6 +66,20 @@ public struct AsksShown: Equatable, Sendable {
 
     /// Its page dots in its own frame, by their asks' places, as far as its asks have slid, lying as its asks lie.
     public var dots: [CGRect] { layout.dots(at: progress, of: pages, pointsLeft: pointsLeft) }
+
+    /// What of a foot differs from that of the page beside it, for the two to cross-fade as they slide: nothing; its
+    /// middle, Snooze ▾ and Explain, which an ask's has and a briefing's hasn't; or the whole, a sending line's.
+    public enum FootChange: Equatable, Sendable {
+        case none, middle, whole
+    }
+
+    public var footChange: FootChange {
+        guard let beside else {
+            return .none
+        }
+
+        return sending != nil || beside.sending != nil ? .whole : beside.item.need == item.need ? .none : .middle
+    }
 
     /// How far across its own frame its ask's page stands as its asks slide: back toward the notch as it slides toward
     /// the next ask, so the next comes in from the side away from the notch, as the dots lie.
@@ -78,9 +97,9 @@ public struct AsksShown: Equatable, Sendable {
     public var shownBeside: AsksShown? {
         beside.map { beside in
             AsksShown(
-                row: row, session: session, ask: beside.ask, page: beside.page, pages: pages, layout: beside.layout,
-                frame: CGRect(origin: .zero, size: beside.layout.size), sending: beside.sending, hover: nil,
-                ticked: beside.ticked, keycaps: keycaps, pointsLeft: pointsLeft
+                row: row, session: session, item: beside.item, page: beside.page, needs: needs,
+                layout: beside.layout, frame: CGRect(origin: .zero, size: beside.layout.size), sending: beside.sending,
+                hover: nil, ticked: beside.ticked, keycaps: keycaps, pointsLeft: pointsLeft
             )
         }
     }
@@ -144,41 +163,53 @@ public struct AsksShown: Equatable, Sendable {
 
 /// An answer held, as the sending line shows it, counting down.
 public struct Sending: Equatable, Sendable {
-    /// The answer's rows, by their places among the ask's answers: a choice's one, a multi-choice's ticked; none for an
-    /// ignore.
+    /// The answer's rows, by their places among the ask's answers: a choice's one, a multi-choice's ticked; a
+    /// briefing's Seen it; none for an ignore.
     public let rows: [Int]
-    /// The answer's words, after "Sending", a multi-choice's options joined by `, `; nil for an ignore, "Ignoring".
+    /// What it does, before the answer's words: "Sending", or "Ignoring", or a briefing's "Marking".
+    public let lead: String
+    /// The answer's words, a multi-choice's options joined by `, `; nil for an ignore.
     public let words: String?
     /// When it was held, and when it goes, ms on the wall clock: the countdown's.
     public let heldAt: Double
     public let goesAt: Double
 
-    public init(rows: [Int], words: String?, heldAt: Double, goesAt: Double) {
+    public init(rows: [Int], lead: String? = nil, words: String?, heldAt: Double, goesAt: Double) {
         self.rows = rows
+        self.lead = lead ?? (words == nil ? Self.ignoring : "Sending")
         self.words = words
         self.heldAt = heldAt
         self.goesAt = goesAt
     }
 
-    /// The answer held, where it is one to this ask.
-    init?(_ held: HeldAnswer, to ask: PanelAsk, of session: String) {
-        guard held.answering.ask == ask.id, held.answering.session == session else {
+    static let ignoring = "Ignoring"
+
+    /// The answer held, where it is one to this ask or this briefing; none for a Brief me, which goes at once.
+    init?(_ held: HeldAnswer, to item: PanelItem, of session: String) {
+        guard held.answering.item == item.id, held.answering.session == session else {
             return nil
         }
 
+        let (rows, lead, words): ([Int], String?, String?)
+
         switch held.answering.answer {
-        case let .words(words):
-            rows = ask.answers.firstIndex(of: words).map { [$0] } ?? []
-            self.words = words
+        case let .words(answer):
+            (rows, lead, words) = (item.answers.firstIndex(of: answer).map { [$0] } ?? [], nil, answer)
         case let .ticked(options):
-            rows = ask.answers.indices.filter { options.contains(ask.answers[$0]) }
+            (rows, lead) = (item.answers.indices.filter { options.contains(item.answers[$0]) }, nil)
             words = options.joined(separator: ", ")
         case .ignore:
-            rows = []
-            words = nil
+            (rows, lead, words) = ([], nil, nil)
+        case let .briefing(.putAway(answer)):
+            (rows, lead, words) = (answer.rows, answer.putting.lead, answer.putting.words)
+        case .briefing(.brief):
+            return nil
         }
-        heldAt = held.heldAt.timeIntervalSince1970 * 1000
-        goesAt = held.goesAt.timeIntervalSince1970 * 1000
+
+        self.init(
+            rows: rows, lead: lead, words: words, heldAt: held.heldAt.timeIntervalSince1970 * 1000,
+            goesAt: held.goesAt.timeIntervalSince1970 * 1000
+        )
     }
 
     /// How much of the countdown is left at this time on the wall clock, from 1 as it is held to 0 as it goes.

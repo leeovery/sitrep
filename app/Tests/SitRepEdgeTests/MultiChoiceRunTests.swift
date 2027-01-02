@@ -14,76 +14,12 @@ import Testing
 /// shown or comes back, an edit keeping those on options still offered, and Undo brings them back as they were. A
 /// single choice has no focus, its keys as they were.
 @Suite(.backstop)
-struct MultiChoiceRunTests {
-    private static let stage = Stage(height: 982, visibleTop: 24, visibleBottom: 982, notchY: 491)
-    private static let frameMS = 1000.0 / 60
-    private static let helpDesk = "needs:\(AsksBoard.helpDesk)", shifts = "needs:\(AsksBoard.shifts)"
-    private static let board = AsksBoard.board(first: AsksBoard.reports)
+struct MultiChoiceRunTests: AsksRunSuite {
+    static let board = AsksBoard.board(first: AsksBoard.reports)
     private static let options = AsksBoard.reports.options
-
-    private static func setting(takesKeys: Bool = true) -> NotchRun.Setting {
-        NotchRun.Setting(stage: stage, mirror: .identity, style: .meniscus, reducesMotion: false, takesKeys: takesKeys)
-    }
-
-    private static func at(_ run: NotchRun, _ pointer: CGPoint?, _ setting: NotchRun.Setting) -> NotchRun.Moment {
-        NotchRun.Moment(time: run.time + frameMS, pointer: pointer, setting: setting)
-    }
-
-    /// The run holding the keys, the pointer on the row `key`'s words, its asks panel opened by `→`.
-    private static func asksOpen(
-        _ key: String = helpDesk, board: PanelBoard = board
-    ) throws -> (run: NotchRun, pointer: CGPoint) {
-        let setting = setting(), folding = Folding()
-
-        folding.set(.snoozed, folded: false)
-
-        let run = NotchRun(at: 1000, in: setting, folding: folding), notch = CGPoint(x: 3, y: run.notchY)
-
-        _ = run.show(board, at(run, nil, setting))
-        while run.time < 4000, run.phase != .open || run.frame.isMoving {
-            run.step(at(run, notch, setting))
-        }
-
-        let panel = try #require(run.frame.panel), index = try #require(run.list.index(of: key))
-        let row = run.list.content.laidFrame(index)
-        let pointer = CGPoint(x: panel.frame.minX + row.minX + 60, y: panel.frame.minY + row.midY - run.scroll)
-
-        run.step(at(run, pointer, setting))
-        try #require(run.holdsKeys)
-        try #require(run.key(.right, at(run, pointer, setting)) == .asks)
-        try #require(run.asksShown?.row == key)
-        return (run, pointer)
-    }
-
-    /// The middle of a part of the asks panel as it shows, on the stage.
-    private static func part(_ part: AsksPart, _ run: NotchRun) throws -> CGPoint {
-        let asks = try #require(run.asksShown), layout = asks.layout
-        let own = try #require(
-            layout.box(of: part, progress: asks.progress, of: asks.pages, pointsLeft: false, ticked: asks.ticked.count)
-        )
-
-        return CGPoint(x: asks.frame.minX + own.midX, y: asks.frame.minY + own.midY)
-    }
-
-    @discardableResult
-    private static func press(
-        _ key: PanelKey, _ run: NotchRun, _ pointer: CGPoint, ending: Int? = nil
-    ) -> NotchRun.Press? {
-        run.key(key, ending: ending, at(run, pointer, setting()))
-    }
-
-    private static func click(_ part: AsksPart, _ run: NotchRun) throws -> NotchRun.Press? {
-        run.press(at(run, try Self.part(part, run), setting()))
-    }
 
     private static func ticked(_ options: [String]) -> Answering {
         Answering(.ticked(options), to: "k1", of: AsksBoard.helpDesk, wanting: .multi)
-    }
-
-    private static func held(_ answering: Answering) -> AnswerNews {
-        let now = Date(timeIntervalSince1970: Double(AsksBoard.at) / 1000)
-
-        return .held(HeldAnswer(answering: answering, heldAt: now, goesAt: now.addingTimeInterval(2)))
     }
 
     // MARK: Ticking
@@ -91,7 +27,7 @@ struct MultiChoiceRunTests {
     /// Its options as rows, Claude's picks first and recommended, with its Send line under them; nothing ticked, the
     /// focus on its first option.
     @Test func itShowsItsOptionsTheFocusOnTheFirst() throws {
-        let (run, _) = try Self.asksOpen(), asks = try #require(run.asksShown)
+        let (run, _) = try Self.asksOpenByKey(), asks = try #require(run.asksShown)
 
         #expect(asks.ask.answers == Self.options && asks.ask.recommended == Array(Self.options.prefix(2)))
         #expect(asks.layout.send != nil && asks.ticked.isEmpty && asks.focus == .answer(0))
@@ -99,7 +35,7 @@ struct MultiChoiceRunTests {
 
     /// A click on an option ticks it, a second unticks it, sending nothing, whatever it ticked before.
     @Test func aClickOnAnOptionTicksItAndSendsNothing() throws {
-        let (run, _) = try Self.asksOpen()
+        let (run, _) = try Self.asksOpenByKey()
 
         #expect(try Self.click(.answer(2), run) == .asks)
         #expect(try Self.click(.answer(0), run) == .asks)
@@ -110,7 +46,7 @@ struct MultiChoiceRunTests {
 
     /// A digit ticks or unticks its option and takes the focus there; one past its options does nothing.
     @Test func aDigitTicksItsOptionAndTakesTheFocus() throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         #expect(Self.press(.digit(3), run, pointer) == .asks)
         #expect(run.asksShown?.ticked == [2] && run.asksShown?.focus == .answer(2))
@@ -123,7 +59,7 @@ struct MultiChoiceRunTests {
     /// on a multi-choice `⏎` never opens in Claude.
     @Test(arguments: [PanelKey.space, .enter])
     func spaceOrReturnTicksTheFocusedOption(_ key: PanelKey) throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         Self.press(.down, run, pointer)
         #expect(Self.press(key, run, pointer) == .asks)
@@ -134,7 +70,7 @@ struct MultiChoiceRunTests {
 
     /// `o` is Open in Claude on a multi-choice too.
     @Test func oStillOpensInClaude() throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         guard case .jump? = Self.press(.open, run, pointer, ending: 1) else {
             Issue.record("o did not open in Claude")
@@ -149,8 +85,8 @@ struct MultiChoiceRunTests {
     /// ticked in, wanting multi.
     @Test func sendHoldsTheOptionsTickedInTheAsksOrder() throws {
         let answer = Self.ticked([Self.options[0], Self.options[2]])
-        let (clicked, onRow) = try Self.asksOpen(), (keyed, pointer) = try Self.asksOpen()
-        let (spaced, resting) = try Self.asksOpen()
+        let (clicked, onRow) = try Self.asksOpenByKey(), (keyed, pointer) = try Self.asksOpenByKey()
+        let (spaced, resting) = try Self.asksOpenByKey()
 
         for (run, at) in [(clicked, onRow), (keyed, pointer), (spaced, resting)] {
             Self.press(.digit(3), run, at)
@@ -168,7 +104,7 @@ struct MultiChoiceRunTests {
     /// With nothing ticked Send takes no click, and `⌘⏎`, still the panel's, does nothing: the asks panel stays as it
     /// was, holding the keys.
     @Test func withNothingTickedSendDoesNothing() throws {
-        let (run, pointer) = try Self.asksOpen(), asks = try #require(run.asksShown)
+        let (run, pointer) = try Self.asksOpenByKey(), asks = try #require(run.asksShown)
         let pill = try #require(asks.layout.sendPill(ticked: 0, keys: true))
         let middle = CGPoint(x: asks.frame.minX + pill.midX, y: asks.frame.minY + pill.midY)
 
@@ -182,7 +118,7 @@ struct MultiChoiceRunTests {
     /// A single choice's `⏎` while its answer sends, which the tap took ending no hold as `⌘Z` was the panel's, reaches
     /// the run as Space, and does nothing still.
     @Test func returnWhileASingleChoiceSendsStillDoesNothing() throws {
-        let (run, pointer) = try Self.asksOpen(board: AsksBoard.board()), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(board: AsksBoard.board()), setting = Self.setting()
         let threaded = Answering(.words("Threaded"), to: "k1", of: AsksBoard.helpDesk, wanting: .single)
 
         #expect(Self.press(.digit(1), run, pointer) == .answer(threaded))
@@ -195,7 +131,7 @@ struct MultiChoiceRunTests {
     /// Held, its ticked rows send and the rest take no click, nor a digit, nor `⌘⏎`; the sending line names them. Undo
     /// takes it back, the ticks as they were, though the asks panel closed meanwhile.
     @Test func sendingHoldsTheTicksAndUndoBringsThemBack() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
         let answer = Self.ticked([Self.options[0], Self.options[2]])
 
         Self.press(.digit(1), run, pointer)
@@ -218,7 +154,7 @@ struct MultiChoiceRunTests {
     /// A refusal brings the ask back with its ticks, though the asks panel closed while its answer was held.
     @Test(arguments: [false, true])
     func aRefusalKeepsTheTicks(closing: Bool) throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
         let answer = Self.ticked([Self.options[1]])
 
         Self.press(.digit(2), run, pointer)
@@ -241,7 +177,7 @@ struct MultiChoiceRunTests {
     /// a refusal finds them as they were once the row needs him again; written, they are gone.
     @Test(arguments: [false, true])
     func aSentAnswersTicksLastUntilItEnds(written: Bool) throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
         let answer = Self.ticked([Self.options[1]])
         let away = AsksBoard.board(without: ["k1", "k2"], first: AsksBoard.reports)
 
@@ -261,7 +197,7 @@ struct MultiChoiceRunTests {
 
     /// Paging away from a multi-choice and back starts its focus on its first option again, wherever it was.
     @Test func pagingOntoAMultiChoiceStartsOnItsFirstOption() throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         Self.press(.digit(4), run, pointer)
         Self.press(.down, run, pointer)
@@ -275,7 +211,7 @@ struct MultiChoiceRunTests {
     /// Send with the focus on it, an edit taking away its one option ticked: the focus falls back to the last option,
     /// and `↓` goes on to the next row.
     @Test func sendGoneTheFocusFallsBackToTheLastOption() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
         var edited = AsksBoard.reports
 
         Self.press(.digit(3), run, pointer)
@@ -291,7 +227,7 @@ struct MultiChoiceRunTests {
     /// `↓` walks the options, then Send once something is ticked, then on to the next row's first ask.
     @Test(arguments: [false, true])
     func downWalksTheOptionsThenSendThenTheNextRow(ticking: Bool) throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         if ticking {
             Self.press(.space, run, pointer)
@@ -312,7 +248,7 @@ struct MultiChoiceRunTests {
     /// option; from the first option it goes on to the row above, here none, where it does nothing.
     @Test(arguments: [false, true])
     func upArrivesOnTheLastStop(ticking: Bool) throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         if ticking {
             Self.press(.digit(1), run, pointer)
@@ -337,7 +273,7 @@ struct MultiChoiceRunTests {
         line.projects[1].sessions[0].asks = [views]
         _ = last.hear(.line(line.text), at: Date(timeIntervalSince1970: Double(AsksBoard.at) / 1000))
 
-        let (run, pointer) = try Self.asksOpen(Self.shifts, board: PanelBoard(last))
+        let (run, pointer) = try Self.asksOpenByKey(Self.shifts, board: PanelBoard(last))
 
         Self.press(.down, run, pointer)
         Self.press(.down, run, pointer)
@@ -352,7 +288,7 @@ struct MultiChoiceRunTests {
 
     /// The focus follows the pointer onto an option or Send, and stays where the keys put it while the pointer rests.
     @Test func theFocusFollowsThePointer() throws {
-        let (run, _) = try Self.asksOpen(), setting = Self.setting()
+        let (run, _) = try Self.asksOpenByKey(), setting = Self.setting()
         let third = try Self.part(.answer(2), run)
 
         run.step(Self.at(run, third, setting))
@@ -387,7 +323,7 @@ struct MultiChoiceRunTests {
     /// Paging to another ask and back, or walking to another row and back, finds the ticks; the asks panel closing
     /// lets them go.
     @Test func ticksLastWhileTheAskIsShownOrComesBack() throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         Self.press(.digit(1), run, pointer)
         Self.press(.right, run, pointer)
@@ -407,7 +343,7 @@ struct MultiChoiceRunTests {
     /// An edit keeps the ticks on options still offered, and the focus on its option; one making it a single choice
     /// lets them go, so making it multi again finds none.
     @Test func anEditKeepsTheTicksOnOptionsStillOffered() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
         var edited = AsksBoard.reports, single = AsksBoard.reports
 
         edited.options.remove(at: 1)
@@ -428,8 +364,8 @@ struct MultiChoiceRunTests {
 
     /// The tap is told while a multi-choice shows, so it takes Space and `⌘⏎` and `⏎` ticks; not on a single choice.
     @Test func theTapIsToldWhileAMultiChoiceShows() throws {
-        let (multi, _) = try Self.asksOpen()
-        let (single, _) = try Self.asksOpen(board: AsksBoard.board())
+        let (multi, _) = try Self.asksOpenByKey()
+        let (single, _) = try Self.asksOpenByKey(board: AsksBoard.board())
 
         #expect(multi.keySnapshot == .panel(hold: 1, explains: true, ticks: true))
         #expect(single.keySnapshot == .panel(hold: 1, explains: true))
@@ -438,7 +374,7 @@ struct MultiChoiceRunTests {
     /// The tap is told no more once the asks panel pages to another ask, or `esc` closes it.
     @Test(arguments: [PanelKey.right, .escape])
     func theTapIsToldNoMoreAwayFromAMultiChoice(_ key: PanelKey) throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         try #require(run.keySnapshot == .panel(hold: 1, explains: true, ticks: true))
         Self.press(key, run, pointer)
@@ -447,7 +383,7 @@ struct MultiChoiceRunTests {
 
     /// Closed, it shows no multi-choice, before anything places it again.
     @Test func closedItShowsNoMultiChoice() throws {
-        let (run, _) = try Self.asksOpen()
+        let (run, _) = try Self.asksOpenByKey()
 
         run.asking.close()
         #expect(run.asking.shown != nil && !run.asking.showsMulti)
@@ -455,7 +391,7 @@ struct MultiChoiceRunTests {
 
     /// A single choice has no focus: `↓` moves the lit row as before, and Space does nothing.
     @Test func aSingleChoiceHasNoFocus() throws {
-        let (run, pointer) = try Self.asksOpen(board: AsksBoard.board())
+        let (run, pointer) = try Self.asksOpenByKey(board: AsksBoard.board())
 
         #expect(run.asksShown?.focus == nil)
         #expect(Self.press(.space, run, pointer) == nil)

@@ -33,10 +33,8 @@ import {
   newAddedId,
   newItemId,
   reaches,
-  type Ask,
   type Barred,
   type Item,
-  type Parked,
   type Random,
   type ProjectKey,
   type Reply,
@@ -53,6 +51,7 @@ import type {
   SitrepSent,
   SitrepSessionRef,
 } from '../types'
+import { isAtOnce } from './atonce'
 import { random } from './host'
 import { addressed, canReach, itemKey, projectOf } from './places'
 import type { Scene } from './scene'
@@ -235,18 +234,26 @@ export const isCarried = (flights: Flights, reply: Pick<SitrepQueued, 'session' 
 export const unsent = (queue: Queue, flights: Flights) =>
   queue.filter(each => !isCarried(flights, each))
 
-/** What bars a reply from its item: its item closed, or holding another answer of Lee's (`barredBy`); or, for an explain, Lee's explain on its way there already, since an ask takes no second. */
-export type Barring = Barred | 'explaining'
+/** What bars a reply from its item: its item closed, or holding another answer of Lee's (`barredBy`); or, for one that goes at once, another such on its way there already, since no item takes a second. */
+export type Barring = Barred | 'onItsWay'
+
+/** Lee's explain on its way to an ask, or his Brief me to a briefing: what bars a second of it. */
+export const atOnceOnItsWay = (item: Item) => {
+  switch (item.type) {
+    case 'ask':
+      return explainOnItsWay(item)
+    case 'briefing':
+      return item.answerOnItsWay
+    case 'park':
+      return undefined
+  }
+}
 
 /** What bars a reply from its item (`Barring`), as the item stands. */
-const barring = (item: Ask | Parked, verdict: Verdict): Barring | undefined => {
-  const barred = barredBy(item, verdict)
+const barring = (item: Item, verdict: Verdict): Barring | undefined => {
+  const isSecond = isAtOnce({ verdict }) && atOnceOnItsWay(item) !== undefined
 
-  if (barred !== undefined || verdict !== 'explain' || item.type !== 'ask') {
-    return barred
-  }
-
-  return explainOnItsWay(item) === undefined ? undefined : 'explaining'
+  return item.closedBy === undefined && isSecond ? 'onItsWay' : barredBy(item, verdict)
 }
 
 /** What holds a queued reply back from a send: a pick-up's, its item's session filed under another project than the held session's, or not read (`pickedElsewhere`); its item's session finished, no reply reaching it (`reaches`); else what bars it from its item (`Barring`). */
@@ -255,7 +262,7 @@ export type HeldBack = Elsewhere | 'finished' | Barring
 /** What holds a queued reply back from a send, as the board reads it (`pickedElsewhere`, `reaches`, `barring`); nothing for one a send in flight carries. */
 export const heldBack = (
   scene: Scene,
-  item: Ask | Parked,
+  item: Item,
   reply: SitrepQueuedReply,
 ): HeldBack | undefined => {
   if (isCarried(scene.inFlight, reply)) {
@@ -302,8 +309,8 @@ export const destinations = (replies: readonly SitrepSessionRef[]): SitrepSessio
   ...new Map(replies.map(({ project, session }) => [session, { project, session }])).values(),
 ]
 
-/** The ask or parked item a reply answers, as the session has it, while the reply fits it. */
-export const answered = (session: Session, reply: SitrepQueuedReply): Ask | Parked | undefined => {
+/** The item a reply answers, as the session has it, while the reply fits it. */
+export const answered = (session: Session, reply: SitrepQueuedReply): Item | undefined => {
   const item = session.items.get(reply.item)
 
   return item !== undefined && fits(item, reply) ? item : undefined
@@ -312,15 +319,18 @@ export const answered = (session: Session, reply: SitrepQueuedReply): Ask | Park
 /** Why a send leaves a queued reply in Ready to send: its item changed past it, or is gone; or, as Ready to send says it (`HeldBack`), a pick-up's session filed under another project, its session finished, no reply reaching it, or the item holding another answer of Lee's, or closed. */
 export type LeftOut = 'changed' | HeldBack
 
+/** A reply a send left in Ready to send: what it says, and why it was left. */
+export type Left = { verdict: SitrepQueued['verdict']; why: LeftOut }
+
 /** Whether Lee's answer on its way to an item is one `own`, a message claimed with a reply to it, carries: its writer's, by its id. */
-const isOwnAnswer = (item: Ask | Parked, own: SitrepInFlight) => {
+const isOwnAnswer = (item: Item, own: SitrepInFlight) => {
   const ahead = item.answerOnItsWay
 
   return ahead?.by === own.writer && own.replies.some(each => each.id === ahead.id)
 }
 
 /** An item as it stands but for Lee's answer on its way there where `own`, a message claimed with a reply to it, carries that answer. */
-export const apartFrom = (item: Ask | Parked, own: SitrepInFlight | undefined): Ask | Parked =>
+export const apartFrom = (item: Item, own: SitrepInFlight | undefined): Item =>
   own !== undefined && isOwnAnswer(item, own) ? { ...item, answerOnItsWay: undefined } : item
 
 /**
@@ -394,9 +404,13 @@ export const sendable = <Q extends SitrepQueued>(
 ) =>
   replies.filter(reply => whyLeftIn(held, read, reply) === undefined)
 
-/** Why a send from the window holding `held` leaves each of its replies it does not carry. */
-export const leftOut = (held: string, read: AsRead, replies: Queue): LeftOut[] =>
-  replies.flatMap(reply => whyLeftIn(held, read, reply) ?? [])
+/** Each of its replies a send from the window holding `held` does not carry, and why. */
+export const leftOut = (held: string, read: AsRead, replies: Queue): Left[] =>
+  replies.flatMap(reply => {
+    const why = whyLeftIn(held, read, reply)
+
+    return why === undefined ? [] : [{ verdict: reply.verdict, why }]
+  })
 
 /**
  * Why a message claimed with a reply leaves it out, its item read again in

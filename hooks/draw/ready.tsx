@@ -24,15 +24,15 @@
 import type { RenderElement } from 'claude-code'
 import {
   deliveryOf,
-  type Ask,
   isAdded,
   type Delivery,
   type Filed,
-  type Parked,
+  type Item,
   type Reply,
   type Voided,
 } from '../../core'
 import type { SitrepAdded, SitrepInFlight, SitrepQueued, SitrepQueuedReply } from '../../types'
+import { rowWords } from '../atonce'
 import { agoWords, C, counted, GLYPH, wrapped } from '../look'
 import { briefOf, filedAt, itemKey, sessionLabel } from '../places'
 import {
@@ -78,14 +78,19 @@ const TAKE_BACK_LABEL = '↺ take back'
 /** The label of the button sending now what the window holds while Lee has stopped Claude's turn. */
 const SEND_NOW_LABEL = '↑ send now'
 
-/** Why a sent reply never went in: its item changed under it, took another answer of Lee's first, or Claude closed it, or Lee dropped it; or its session was finished. */
+/** Why a sent reply never went in: its item changed under it, took another answer of Lee's first, or Claude closed it, or Lee dropped it or marked it seen; or its session was finished. */
 const NOT_DELIVERED: Record<Voided, string> = {
-  changed: '· not delivered: it changed since',
-  answered: '· not delivered: already answered',
-  resolved: '· not delivered: Claude closed it',
-  dropped: '· not delivered: you dropped it',
-  finished: '· not delivered: the session was finished',
+  changed: 'it changed since',
+  answered: 'already answered',
+  resolved: 'Claude closed it',
+  dropped: 'you dropped it',
+  seen: 'you marked it seen',
+  finished: 'the session was finished',
 }
+
+/** Why a sent reply never went in (`NOT_DELIVERED`), in words of its own where it has them. */
+const notDelivered = (sent: Reply, voided: Voided) =>
+  `· not delivered: ${rowWords(sent, voided) ?? NOT_DELIVERED[voided]}`
 
 /**
  * What a sent reply Claude has that settled nothing says after when it went
@@ -97,6 +102,7 @@ const UNSETTLED: Record<Voided, string> = {
   answered: ', but it was reopened since',
   resolved: ', but it was reopened since',
   dropped: ', but it was reopened since',
+  seen: ', but it was reopened since',
   finished: ', but it was reopened since',
 }
 
@@ -171,7 +177,7 @@ const BOX_SIDES = 4
 const BUTTONS_ROWS = 1
 
 /** A reply waiting for a send, or carried by one on its way, the item it answers, and what holds it back from a send, if anything does. */
-type QueuedReply = { item: Ask | Parked; queued: SitrepQueuedReply; barred?: HeldBack }
+type QueuedReply = { item: Item; queued: SitrepQueuedReply; barred?: HeldBack }
 
 /** An added comment waiting for a send, or carried by one on its way: on no item, and held back by nothing. */
 type QueuedAdded = { item?: undefined; queued: SitrepAdded; barred?: undefined }
@@ -179,7 +185,7 @@ type QueuedAdded = { item?: undefined; queued: SitrepAdded; barred?: undefined }
 type Queued = QueuedReply | QueuedAdded
 
 /** A reply sent into its session's inbox, and the item it answers. */
-type Sent = { item: Ask | Parked; sent: Reply }
+type Sent = { item: Item; sent: Reply }
 
 type Listed = Queued | Sent
 
@@ -578,7 +584,7 @@ const drawQueuedEntry = (d: Drawing, entry: Queued) => {
 /** Whether Claude has a sent reply, and since when; one that settled nothing says why. */
 const sentWords = (now: number, sent: Reply) => {
   if (sent.deliveredAt === undefined) {
-    return sent.voided === undefined ? '· on its way' : NOT_DELIVERED[sent.voided]
+    return sent.voided === undefined ? '· on its way' : notDelivered(sent, sent.voided)
   }
 
   const unsettled = sent.voided === undefined ? '' : UNSETTLED[sent.voided]

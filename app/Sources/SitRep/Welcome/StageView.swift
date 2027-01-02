@@ -97,7 +97,7 @@ private struct EdgeHost: NSViewRepresentable {
 /// at a time.
 private struct StageMenuBar: View {
     private static let ink = Color(hex: 0x1D1D1F)
-    private static let lit = MenuImages.glyph(.lit, ink: NSColor(ink))
+    private static let lit = MenuImages.glyph(.lit(.ask), ink: NSColor(ink))
     private static let rest = MenuImages.glyph(.rest)
 
     let isLit: Bool

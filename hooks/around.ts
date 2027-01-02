@@ -63,13 +63,12 @@ import type {
   SitrepOther,
   SitrepPane,
   SitrepPlace,
-  SitrepProject,
   SitrepQueued,
   SitrepSent,
   SitrepSessionRef,
 } from '../types'
 import { settleAnswering } from './answering'
-import { boardOf, hereOf, sessionOf } from './board'
+import { boardOf, hereOf, sessionOf, type KeptProject } from './board'
 import { fromTheTop } from './clip'
 import { fileOne, filingWith, projectNames, type FiledIn, type InFolder } from './filing'
 import { folderKeys } from './folders'
@@ -510,7 +509,7 @@ const projectsOf = (
   keys: readonly ProjectKey[],
   read: ReadonlyMap<string, Filed>,
   now: number,
-): SitrepProject[] =>
+): KeptProject[] =>
   keys.flatMap(key => {
     const filed = [...read.values()]
       .filter(({ project }) => project === key)

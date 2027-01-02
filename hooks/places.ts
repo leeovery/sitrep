@@ -2,13 +2,14 @@
  * The board as a tree, with this session as home: a session sits in its
  * project, and every project under All projects. Home and All projects are
  * the tabs; anywhere else is also a step back up. Also what each place
- * shows: its sessions, its old sessions, its asks, what is parked in its
- * project, and what was taken off its project's Parked.
+ * shows: its sessions, its old sessions, its asks, its briefings, what is
+ * parked in its project, and what was taken off its project's Parked.
  */
 import {
   allProjects,
   brief,
   compareText,
+  newestOpened,
   NOTHING_PARKED,
   parkedBy,
   pickedUpTo,
@@ -18,9 +19,12 @@ import {
   snoozedUntilIn,
   summariseProject,
   takenOffBy,
+  waitingBriefings,
   waitsOnLee,
   type Ask,
+  type Briefing,
   type Filed,
+  type Item,
   type Listing,
   type Parked,
   type Parking,
@@ -29,7 +33,8 @@ import {
   type Session,
   type SessionBrief,
 } from '../core'
-import type { SessionKey, SitrepPlace, SitrepProject, SitrepSessionRef } from '../types'
+import type { SessionKey, SitrepPlace, SitrepSessionRef } from '../types'
+import type { KeptProject } from './board'
 import { shownAsks, type Scene } from './scene'
 
 /** A session as a view draws it: by the project it shows it in, which a press keeps by its folder (actions.ts). */
@@ -59,19 +64,32 @@ export type AskedAt = {
   snoozedUntil?: number
 }
 
-type SnoozedAt = AskedAt & { snoozedUntil: number }
+/**
+ * A briefing a view lists, none in a finished session, where none waits: the
+ * session it is on, that session's name, and when it wakes while Lee's
+ * snooze of that session holds.
+ */
+export type BriefingAt = { at: DrawnRef; name: string; briefing: Briefing; snoozedUntil?: number }
 
-const isAsleep = (asked: AskedAt): asked is SnoozedAt => asked.snoozedUntil !== undefined
+/** What a view lists that may be snoozed: an ask or a briefing, each where it is. */
+type Listed = AskedAt | BriefingAt
 
-/** Asks as a view lists them: those not snoozed in the order given, then those snoozed, the soonest to wake first, then the newest, then by session. */
-const snoozedLast = (asked: readonly AskedAt[]): AskedAt[] => [
-  ...asked.filter(each => !isAsleep(each)),
-  ...asked
+const isAsleep = <T extends Listed>(listed: T): listed is T & { snoozedUntil: number } =>
+  listed.snoozedUntil !== undefined
+
+/** The time a view orders what it lists by: an ask's posting, and a briefing's last opening, as `newestOpened` has it. */
+const listedFrom = (listed: Listed) =>
+  'ask' in listed ? listed.ask.at : listed.briefing.openedAt
+
+/** Asks or briefings as a view lists them: those not snoozed in the order given, then those snoozed, the soonest to wake first, then the newest, then by session. */
+const snoozedLast = <T extends Listed>(listed: readonly T[]): T[] => [
+  ...listed.filter(each => !isAsleep(each)),
+  ...listed
     .filter(isAsleep)
     .sort(
       (a, b) =>
         a.snoozedUntil - b.snoozedUntil ||
-        b.ask.at - a.ask.at ||
+        listedFrom(b) - listedFrom(a) ||
         compareText(a.at.session, b.at.session),
     ),
 ]
@@ -155,7 +173,7 @@ const isFinishedAt = (scene: Scene, session: string) => {
 }
 
 /** Whether a reply can reach an item of `session` from this window, the session as the board reads it: core's rule (`reaches`), bound to the scene. */
-export const canReach = (scene: Scene, session: string, item: Ask | Parked) =>
+export const canReach = (scene: Scene, session: string, item: Item) =>
   reaches(scene.session.id, { id: session, isFinished: isFinishedAt(scene, session) }, item)
 
 /**
@@ -171,6 +189,9 @@ export const waitingAt = (scene: Scene, session: Session) =>
 
 /** How many of this session's asks wait on Lee, as every count of this window's says (`waitingAt`): its band, its tabs and its views. */
 export const waitingHere = (scene: Scene) => waitingAt(scene, scene.session)
+
+/** How many of this session's briefings wait on Lee. */
+export const briefingsHere = (scene: Scene) => waitingBriefings(scene.session).length
 
 /** Sessions in the order given, but the held one first. */
 export const hereFirst = <T extends { id: string }>(scene: Scene, sessions: readonly T[]) => [
@@ -240,7 +261,7 @@ const takenOffAt = (scene: Scene, key: ProjectKey, taken: readonly ProjectParked
   })
 
 /** Whether the look filed a session under a project as one around: its `names` are the project's own sessions, the held one aside. */
-const isFiledAround = (read: SitrepProject | undefined, id: string) =>
+const isFiledAround = (read: KeptProject | undefined, id: string) =>
   read?.names?.[id] !== undefined
 
 /**
@@ -317,6 +338,12 @@ export const waitingElsewhere = (scene: Scene) =>
     .flatMap(project => project.sessions)
     .reduce((sum, session) => sum + session.waiting, 0)
 
+/** How many briefings wait on Lee in every session, this one among them, in every project. */
+export const briefingsEverywhere = (scene: Scene) =>
+  scene.projects
+    .flatMap(project => project.sessions)
+    .reduce((sum, session) => sum + session.briefings, briefingsHere(scene))
+
 const refOf = ({ project, session }: Filed): DrawnRef => ({ project, session: session.id })
 
 /** An ask as a view lists it, with when it wakes where it is snoozed in its session. */
@@ -359,12 +386,12 @@ const briefAsked = (scene: Scene, key: ProjectKey, session: SessionBrief): Asked
     : askedOf(scene, filed)
 }
 
-/** Asks the newest first; of the same moment, this session's first, then the rest by session. */
+/** Asks or briefings the newest first; of the same moment, this session's first, then the rest by session. */
 const newestFirst = (scene: Scene) => {
-  const isHere = (asked: AskedAt) => Number(asked.at.session === scene.session.id)
+  const isHere = (listed: Listed) => Number(listed.at.session === scene.session.id)
 
-  return (a: AskedAt, b: AskedAt) =>
-    b.ask.at - a.ask.at || isHere(b) - isHere(a) || compareText(a.at.session, b.at.session)
+  return (a: Listed, b: Listed) =>
+    listedFrom(b) - listedFrom(a) || isHere(b) - isHere(a) || compareText(a.at.session, b.at.session)
 }
 
 /** A project's Asks: every current session's asks, the newest first; then those snoozed. */
@@ -372,6 +399,29 @@ export const askedIn = (scene: Scene, key: ProjectKey): AskedAt[] =>
   snoozedLast(
     briefsIn(scene, key)
       .flatMap(session => briefAsked(scene, key, session))
+      .sort(newestFirst(scene)),
+  )
+
+/** A session's briefings still open, the newest opened first, as its row's lines are: one his Brief me is on its way to among them; none once it is finished. */
+const briefingsListed = (project: ProjectKey, session: SessionBrief): BriefingAt[] =>
+  session.isFinished
+    ? []
+    : [...session.briefingItems].sort(newestOpened).map(briefing => ({
+        at: { project, session: session.id },
+        name: session.name,
+        briefing,
+        snoozedUntil: snoozedUntilIn(session, briefing),
+      }))
+
+/** A session's Briefings: its briefings still open, the newest first; then those snoozed with it. */
+export const briefingsOf = ({ project, session }: Filed): BriefingAt[] =>
+  snoozedLast(briefingsListed(project, brief(session)))
+
+/** A project's Briefings: every current session's, the newest first; then those snoozed. */
+export const briefingsIn = (scene: Scene, key: ProjectKey): BriefingAt[] =>
+  snoozedLast(
+    briefsIn(scene, key)
+      .flatMap(session => briefingsListed(key, session))
       .sort(newestFirst(scene)),
   )
 

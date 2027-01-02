@@ -25,6 +25,7 @@ export type SitrepVerdict =
   | 'ignore'
   | 'pickup'
   | 'explain'
+  | 'brief'
 
 export type SitrepDelivery = 'delivered' | 'waiting' | 'closed' | 'void'
 
@@ -53,7 +54,7 @@ export type SitrepReply = {
   deliveredAt?: number
   voidedAt?: number
   /** Why it went void, as core's `Voided` says. */
-  voided?: 'changed' | 'finished' | 'answered' | 'resolved' | 'dropped'
+  voided?: 'changed' | 'finished' | 'answered' | 'resolved' | 'dropped' | 'seen'
   /** Settled while its item stood closed, which has reopened since: core's `isHistory`. */
   isHistory?: boolean
 }
@@ -65,7 +66,7 @@ export type SitrepPosted = {
   openedAt: number
   closedAt?: number
   /** Who closed it: core's `ClosedBy`. */
-  closedBy?: 'answer' | 'ignore' | 'claude' | 'drop'
+  closedBy?: 'answer' | 'ignore' | 'claude' | 'drop' | 'seen'
   /** When Claude resolved it after Lee closed it: core's `Posted`'s. */
   alsoResolvedAt?: number
   editedAt?: number
@@ -106,7 +107,21 @@ export type SitrepParked = SitrepPosted & {
   replies: SitrepReply[]
 }
 
-export type SitrepItem = SitrepAsk | SitrepParked
+/** A briefing: core's `Briefing`. */
+export type SitrepBriefing = SitrepPosted & {
+  type: 'briefing'
+  title: string
+  ref: string
+  state: 'waiting' | 'briefed' | 'seen' | 'ignored' | 'closed'
+  answer?: SitrepReply
+  /** Lee's Brief me on its way to it: core's `answerOnItsWay`. */
+  answerOnItsWay?: SitrepReply
+  replies: SitrepReply[]
+  /** When Lee's snooze of its session wakes, while it holds: core's `snoozedUntil`. */
+  snoozedUntil?: number
+}
+
+export type SitrepItem = SitrepAsk | SitrepParked | SitrepBriefing
 
 /** A change of a session's status: core's `StatusLine`. */
 export type SitrepStatusLine = {
@@ -202,6 +217,8 @@ export type SitrepBoard = {
   status: SitrepStatus
   asks: SitrepAsk[]
   parked: SitrepParked[]
+  /** None from a load before briefings. */
+  briefings?: SitrepBriefing[]
   /** Every item, in the order posted. */
   items: SitrepItem[]
   replies: SitrepReply[]
@@ -383,6 +400,9 @@ export type SitrepSummary = {
   waiting: number
   snoozed: number
   asked: number
+  /** Briefings waiting on Lee, and those waiting as posted; neither from a load before briefings. */
+  briefings?: number
+  unbriefed?: number
   parked: number
   created: number
   updatedAt: number
@@ -392,6 +412,8 @@ export type SitrepSummary = {
 export type SitrepBrief = SitrepSummary & {
   parkedItems: SitrepParked[]
   asks: SitrepAsk[]
+  /** None from a load before the pane drew briefings. */
+  briefingItems?: SitrepBriefing[]
 }
 
 /** A parked item of a project's, and the session that parked it, by its id and its name: core's `ProjectParked`. */

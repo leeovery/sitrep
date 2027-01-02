@@ -8,11 +8,18 @@
 import type { Checked } from '../core'
 
 /**
- * An argument, by the field a check reads it as, and the flags any of which
- * may be given in its place. The last, `isMany`, takes the words left as a
- * list, one each, not as one text.
+ * An argument, by the field a check reads it as, its word in the help where
+ * that is not its field's, and the flags any of which may be given in its
+ * place. The last, `isMany`, takes the words left as a list, one each, not
+ * as one text.
  */
-export type Arg = { field: string; about: string; or?: readonly string[]; isMany?: true }
+export type Arg = {
+  field: string
+  word?: string
+  about: string
+  or?: readonly string[]
+  isMany?: true
+}
 
 /**
  * A flag: the field a check reads it as, and its form: one value, a value

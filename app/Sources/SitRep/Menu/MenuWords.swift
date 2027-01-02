@@ -4,7 +4,8 @@ import SitRepPanel
 
 /// The words of the menu's items, as the status menu sets them: a session's row, a warning, a reload. Each title and
 /// line under it is cut to what the menu's width leaves it (`MenuChrome`), its whole words its tooltip where either
-/// was cut.
+/// was cut, or where a colour alone tells its counts apart; and a row says all of it to VoiceOver, its mark's colour and
+/// its counts' in words.
 @MainActor
 enum MenuWords {
     static let cut = MenuCut(title: MenuChrome.title, subtitle: MenuChrome.subtitle) { text, face in
@@ -16,14 +17,33 @@ enum MenuWords {
     static func row(
         _ item: NSMenuItem, _ session: Session, age: String, now: Double, isHighlighted: Bool, turn frame: Int = 0
     ) {
-        item.image = MenuImages.mark(session, turn: frame)
+        item.show(inLane: MenuImages.mark(session, turn: frame))
         item.badge = NSMenuItemBadge(string: age)
         describe(item, session, now: now, isHighlighted: isHighlighted)
     }
 
+    /// A row's time as its badge, where it reads differently.
+    static func time(_ item: NSMenuItem, _ session: Session, age: String, now: Double) {
+        guard item.badge?.stringValue != age else {
+            return
+        }
+
+        item.badge = NSMenuItemBadge(string: age)
+        speak(item, session, now: now)
+    }
+
+    /// A row as VoiceOver reads it: its line in words, its time and the line under it, in the order macOS reads a menu
+    /// item's own. Set as the item's accessibility title, which is what it reads: macOS keeps its own there, bare counts
+    /// and all, beside a label.
+    private static func speak(_ item: NSMenuItem, _ session: Session, now: Double) {
+        let words = [session.spokenLine(at: now), item.badge?.stringValue, session.sub].compactMap(\.self)
+
+        item.setAccessibilityTitle(words.joined(separator: ", "))
+    }
+
     /// A row's words at this time on the wall clock, ms: its first line, its subject in mono, a working row's fainter
-    /// and an away row's in the disabled ink, as macOS draws a disabled item's, but under the pointer, where the
-    /// highlight's ink takes over.
+    /// and an away row's in the disabled ink, as macOS draws a disabled item's, its briefings' count last, in their
+    /// colour, dimmed with an away row; but under the pointer, where the highlight's ink takes over.
     static func describe(_ item: NSMenuItem, _ session: Session, now: Double, isHighlighted: Bool) {
         let line = session.menuLine(at: now).cut(by: cut)
         let ink: NSColor? = isHighlighted ? nil
@@ -45,7 +65,22 @@ enum MenuWords {
         if let ink {
             title.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: title.length))
         }
-        describe(item, title, plain: line.plain, of: session.menuTitle(at: now), subtitle: session.sub)
+        if let landed = line.landed {
+            title.append(NSAttributedString(
+                string: landed, attributes: briefings(isAway: session.away, isHighlighted: isHighlighted)
+            ))
+        }
+        describe(
+            item, title, plain: session.wordedLine(at: now).cut(by: cut).plain, of: session.menuTitle(at: now),
+            subtitle: session.sub
+        )
+        speak(item, session, now: now)
+    }
+
+    private static func briefings(isAway: Bool, isHighlighted: Bool) -> [NSAttributedString.Key: Any] {
+        let colour = MenuImages.colour(of: .briefing).withAlphaComponent(Away.dimming(isAway))
+
+        return [.font: MenuFonts.words].merging(isHighlighted ? [:] : [.foregroundColor: colour]) { $1 }
     }
 
     /// What is wrong, and why, in bold and the label's ink.
@@ -53,8 +88,14 @@ enum MenuWords {
         let shown = cut.fit(words, in: .bold)
         let title = NSAttributedString(string: shown, attributes: [.font: MenuFonts.bold, .foregroundColor: NSColor.labelColor])
 
-        item.image = MenuImages.symbol("exclamationmark.triangle")
+        item.show(inLane: MenuImages.symbol("exclamationmark.triangle"))
         describe(item, title, plain: shown, of: words, subtitle: subtitle)
+    }
+
+    /// A command's, or a choice of Show's: its title, with its image, a symbol or a tick, in the lane.
+    static func command(_ item: NSMenuItem, _ title: String, _ image: NSImage) {
+        item.title = title
+        item.show(inLane: image)
     }
 
     /// A plain title, cut, its whole words its tooltip where it was.
@@ -64,21 +105,22 @@ enum MenuWords {
     }
 
     /// Its title and the line under it. An item with an attributed title shows no subtitle before macOS 15, so before
-    /// it the title is plain, and before 14.4, which has no subtitles, the line is its tooltip.
+    /// it the title is plain, and before 14.4, which has no subtitles, the line is its tooltip. Its tooltip says what
+    /// the title shown does not: words cut, or what its counts are of.
     private static func describe(_ item: NSMenuItem, _ title: NSAttributedString, plain: String, of whole: String, subtitle line: String) {
         let subtitle = cut.fit(line, in: .subtitle)
         let all = "\(whole)\n\(line)"
-        let isCut = plain != whole || subtitle != line
+        let isWhole = { (shown: String) in shown == whole && subtitle == line }
 
         if #available(macOS 15, *) {
             retitle(item, subtitle: subtitle, isSame: item.attributedTitle == title) { $0.attributedTitle = title }
-            item.toolTip = isCut ? all : nil
+            item.toolTip = isWhole(title.string) ? nil : all
         } else if #available(macOS 14.4, *) {
             retitle(item, subtitle: subtitle, isSame: item.attributedTitle == nil && item.title == plain) {
                 $0.attributedTitle = nil
                 $0.title = plain
             }
-            item.toolTip = isCut ? all : nil
+            item.toolTip = isWhole(plain) ? nil : all
         } else {
             item.attributedTitle = nil
             item.title = plain
@@ -149,7 +191,7 @@ enum MenuChrome {
         let row = NSMenuItem(title: "", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
 
         menu.showsStateColumn = false
-        row.image = MenuImages.tick(false)
+        row.show(inLane: MenuImages.tick(false))
         row.badge = NSMenuItemBadge(string: widestAge)
         words(row)
         menu.addItem(row)

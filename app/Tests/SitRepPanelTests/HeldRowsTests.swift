@@ -100,19 +100,22 @@ struct HeldRowsTests {
         #expect(HeldRows.Part(rows.shown[2]) == HeldRows.Part(Self.by("s3")[0]))
     }
 
-    /// The parts' order: Needs you's asks, then its turns, then Working, on its own work among it, then Snoozed, its
-    /// asks and turns as one.
+    /// The parts' order: Needs you's asks, then its briefings, then its turns, then Working, on its own work among it,
+    /// then Snoozed, its asks, briefings and turns as one.
     @Test func aRowsPlaceIsHeldInItsPart() {
-        var waiting = Self.by("s4")[0], asleep = Self.by("s3")[0], askAsleep = Self.by("s1")[0]
-        waiting.kind = .onItsWork
-        asleep.kind = .snoozedTurn
-        askAsleep.kind = .snoozed
-        let parts = Self.by("s1", "s3", "s4").map(HeldRows.Part.init)
+        let part = { (kind: Session.Kind) in
+            var session = Self.by("s1")[0]
 
-        #expect(parts.map(\.section) == [.needsYou, .needsYou, .working] && parts.map(\.isTurn) == [false, true, false])
-        #expect(parts == parts.sorted())
-        #expect(HeldRows.Part(waiting) == parts[2])
-        #expect(HeldRows.Part(asleep) == HeldRows.Part(askAsleep))
+            session.kind = kind
+            return HeldRows.Part(session)
+        }
+        let parts = [Session.Kind.needs, .briefing, .turn, .working, .snoozed].map(part)
+
+        #expect(parts.map(\.section) == [.needsYou, .needsYou, .needsYou, .working, .snoozed])
+        #expect(parts.map(\.need) == [.ask, .briefing, .turn, nil, nil])
+        #expect(parts == parts.reversed().sorted())
+        #expect(part(.onItsWork) == part(.working))
+        #expect(part(.snoozedBriefing) == part(.snoozed) && part(.snoozedTurn) == part(.snoozed))
         #expect(BoardSection.allCases.sorted() == [.needsYou, .working, .snoozed])
     }
 
@@ -207,6 +210,70 @@ struct HeldRowsTests {
 
         #expect(Self.ids(rows) == ["s1", "s7", "s2", "s3"])
         #expect(Self.needsYouIsTogether(rows))
+    }
+
+    // MARK: An ask and a briefing
+
+    private static func row(_ id: String, _ kind: Session.Kind, beside briefings: Int = 0) -> Session {
+        Session(
+            id: id, project: "Northwind", kind: kind,
+            lines: [Session.Line(ask: kind == .needs ? "k1" : nil, title: "\(id) says so", since: 0)],
+            briefingsBeside: briefings, sub: "Northwind"
+        )
+    }
+
+    /// Two asks, two briefings and a turn.
+    private static let waiting = [
+        row("a1", .needs, beside: 1), row("a2", .needs), row("b1", .briefing), row("b2", .briefing), row("t1", .turn),
+    ]
+
+    /// Closed and opened again, the rows as the panel's order has them.
+    private static func reopened(_ rows: HeldRows) -> [String] {
+        var rows = rows
+
+        rows.hold(false)
+        rows.hold(true)
+        return ids(rows)
+    }
+
+    /// Its last ask gone with a briefing waiting, a row stays where it is, a briefing's now, rows between it and its new
+    /// place; the next opening has it in its place.
+    @Test func whileItIsOutARowWhoseLastAskGoesKeepsItsPlaceUntilThePanelCloses() {
+        let asks = Self.waiting, now = Self.row("a1", .briefing)
+        let rows = Self.held(asks, taking: [asks[1], now] + asks[2...])
+
+        #expect(rows.shown == [now] + asks[1...])
+        #expect(Self.reopened(rows) == ["a2", "a1", "b1", "b2", "t1"])
+    }
+
+    /// An ask landing on a row of briefings, it stays where it is, an ask's now.
+    @Test func whileItIsOutARowOfBriefingsAnAskLandsOnKeepsItsPlaceUntilThePanelCloses() {
+        let was = Self.waiting, now = Self.row("b2", .needs, beside: 1)
+        let rows = Self.held(was, taking: [now] + was[...2] + [was[4]])
+
+        #expect(rows.shown == was[...2] + [now, was[4]])
+        #expect(Self.reopened(rows) == ["b2", "a1", "a2", "b1", "t1"])
+    }
+
+    /// A row held among the asks though a briefing's now, a new ask still comes in among them and a new briefing among
+    /// the briefings, below every row held among the asks; and the held row stays as later boards come.
+    @Test func whileItIsOutNewRowsComeInAmongTheirOwnBesideARowHeldAmongOthers() {
+        let was = Self.waiting, held = Self.row("a1", .briefing)
+        let ask = Self.row("a3", .needs), briefing = Self.row("b3", .briefing)
+        var rows = Self.held(was, taking: [was[1], held] + was[2...])
+
+        rows.take([was[1], ask, briefing, held] + was[2...])
+        #expect(Self.ids(rows) == ["a1", "a2", "a3", "b3", "b1", "b2", "t1"])
+        rows.take([ask, was[1], held, briefing] + was[2...])
+        #expect(Self.ids(rows) == ["a1", "a2", "a3", "b3", "b1", "b2", "t1"])
+    }
+
+    /// Its turn's row is another than its ask's or its briefing's, so it takes its place among the turns at once.
+    @Test func whileItIsOutABriefingsRowThatComesToItsTurnTakesItsPlaceAmongTheTurns() {
+        let was = Self.waiting
+        let rows = Self.held(was, taking: was[...1] + [was[3], Self.row("b1", .turn), was[4]])
+
+        #expect(Self.ids(rows) == ["a1", "a2", "b2", "b1", "t1"])
     }
 
     @Test func whileItIsOutARowGoneLeaves() {

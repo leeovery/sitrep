@@ -113,6 +113,7 @@ test('list --json: the project the CLI runs in, and each project with its curren
         open: 1,
         waiting: 2,
         snoozed: 0,
+        briefings: 0,
         parked: 1,
         updatedAt: T0,
         sessions: [
@@ -125,6 +126,7 @@ test('list --json: the project the CLI runs in, and each project with its curren
             isOpen: true,
             waiting: 1,
             snoozed: 0,
+            briefings: 0,
             parked: 1,
             created: META.created,
             updatedAt: T0,
@@ -138,6 +140,7 @@ test('list --json: the project the CLI runs in, and each project with its curren
             isOpen: false,
             waiting: 0,
             snoozed: 0,
+            briefings: 0,
             parked: 0,
             created: LOBBY.created,
             updatedAt: T0,
@@ -151,6 +154,7 @@ test('list --json: the project the CLI runs in, and each project with its curren
             isOpen: false,
             waiting: 1,
             snoozed: 0,
+            briefings: 0,
             parked: 0,
             created: OLD_WAITING.created,
             updatedAt: OLD_WAITING.created,
@@ -221,6 +225,7 @@ test('list --project gives only that project, its name matched as start matches 
         open: 0,
         waiting: 0,
         snoozed: 0,
+        briefings: 0,
         parked: 0,
         updatedAt: 0,
         sessions: [],
@@ -290,6 +295,7 @@ test('list names the project the CLI runs in even with nothing current in it, an
       open: 0,
       waiting: 0,
       snoozed: 0,
+      briefings: 0,
       parked: 0,
       updatedAt: 0,
       sessions: [],
@@ -297,7 +303,7 @@ test('list names the project the CLI runs in even with nothing current in it, an
   ])
 })
 
-test('board --json: the session as list gives it, its open asks, what it parked, its latest status changes and its resolved asks', async () => {
+test('board --json: the session as list gives it, its open asks and briefings, what it parked, its latest status changes and what it resolved', async () => {
   const t = terminal()
 
   t.seed(META, {
@@ -328,6 +334,7 @@ test('board --json: the session as list gives it, its open asks, what it parked,
       isOpen: true,
       waiting: 2,
       snoozed: 0,
+      briefings: 0,
       parked: 1,
       created: META.created,
       updatedAt: T0 + 4,
@@ -366,6 +373,7 @@ test('board --json: the session as list gives it, its open asks, what it parked,
         untilItMoves: false,
       },
     ],
+    briefings: [],
     parked: [{ id: 'p1', title: 'A priority badge', where: null, ref: null, at: T0 + 2 }],
     history: [
       {
@@ -401,6 +409,7 @@ test('board --json: the session as list gives it, its open asks, what it parked,
         reason: null,
       },
     ],
+    resolvedBriefings: [],
   })
 })
 
@@ -456,6 +465,7 @@ test("list --json: a project's parked counts every item parked in it, finished a
       open: 0,
       waiting: 0,
       snoozed: 0,
+      briefings: 0,
       parked: 1,
       updatedAt: STALE_SESSION.created,
       sessions: [],

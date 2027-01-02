@@ -29,7 +29,10 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
     var onAnswer: (Answering) -> Void = { _ in }
     var onUndo: () -> Void = {}
     /// The asks panel's Explain: the ask it shows, to explain, as it jumps to its session.
-    var onExplain: (AskOf) -> Void = { _ in }
+    var onExplain: (ItemOf) -> Void = { _ in }
+    /// The asks panel's Brief me: the answer to send at once as it jumps to its session, and what to tell once the jump
+    /// answers.
+    var onBriefMe: (Answering, @escaping (JumpAnswer) -> Void) -> Void = { _, _ in }
     /// A drag let the notch go: the settings with its new place.
     var onMoved: (EdgeMove) -> Void = { _ in }
     /// Each frame drawn, with whether the pointer is over the notch, or its panel.
@@ -62,20 +65,24 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
     /// Where AppKit has the pointer, in screen coordinates: settable only for the tests, which hold it on the screen
     /// they made.
     var mouseLocation: () -> CGPoint = { NSEvent.mouseLocation }
+    /// The time now, ms, on the clock the run's frames and all that comes between them are timed by.
+    private let clock: () -> Double
 
     /// The slow refresh the light breathes on while frames are idle.
     private static let lightRate = CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30)
 
     /// On its display, its card's sections folded as `folding` has them, its keys read through `keys`, each row's
-    /// Snooze offering what `snoozeSettings` gives as its menu opens.
+    /// Snooze offering what `snoozeSettings` gives as its menu opens. Its `clock` is the display's, which its links run
+    /// on, but in a test that steps the frames itself, which hands it the one they step by.
     init(
         _ settings: EdgeSettings, on display: Display, folding: Folding, keys: KeysMac,
-        snoozeSettings: @escaping () -> SnoozeSettings
+        clock: @escaping () -> Double = { Displays.now }, snoozeSettings: @escaping () -> SnoozeSettings
     ) {
         self.settings = settings
         self.snoozeSettings = snoozeSettings
+        self.clock = clock
         edge = ScreenEdge(display, settings)
-        run = NotchRun(at: Displays.now, in: .on(edge, settings), folding: folding, measure: AsksMeasure.drawn)
+        run = NotchRun(at: clock(), in: .on(edge, settings), folding: folding, measure: AsksMeasure.drawn)
         window = EdgeWindow.onScreen(frame: edge.window, view: surface)
         self.keys = NotchKeys(keys)
         super.init()
@@ -151,14 +158,16 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
             return
         }
 
-        step(at: Displays.now)
+        step(at: clock())
     }
 
     /// Now, as the run takes an input: the time, the pointer, whether the notch shows, and what it runs in.
-    private func moment(at time: Double = Displays.now, pointer: CGPoint? = nil) -> NotchRun.Moment {
-        NotchRun.Moment(
-            time: time, pointer: pointer ?? edge.stagePoint(mouseLocation()), pointerAt: Displays.now,
-            isShown: isShown, setting: setting
+    private func moment(at time: Double? = nil, pointer: CGPoint? = nil) -> NotchRun.Moment {
+        let now = clock()
+
+        return NotchRun.Moment(
+            time: time ?? now, pointer: pointer ?? edge.stagePoint(mouseLocation()), pointerAt: now, isShown: isShown,
+            setting: setting
         )
     }
 
@@ -381,8 +390,8 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
         took()
     }
 
-    /// What a press or a key came to: a jump, an answer held or taken back, an explain and its jump, a snooze menu, an
-    /// ask's or a row's, or a row's wake.
+    /// What a press or a key came to: a jump, an answer held or taken back, an explain or a Brief me and its jump, a
+    /// snooze menu, an ask's or a row's, or a row's wake.
     private func act(on press: NotchRun.Press?) {
         switch press {
         case let .jump(session, to: target, click: click)?:
@@ -394,6 +403,8 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
         case let .explain(ask, jumping: session, to: target, click: click)?:
             onExplain(ask)
             jump(from: session, to: target, click: click)
+        case let .brief(answering, jumping: session, to: _, click: click)?:
+            jump(from: session, click: click) { onBriefMe(answering, $0) }
         case let .snooze(ask, of: session, at: pressed)?:
             snooze(ask, of: session, pressed: pressed)
         case let .snoozeRow(session, row: row)?:
@@ -471,8 +482,13 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
 
     /// A row pressed in jumps to its session; the caption says where once the jump has jumped.
     private func jump(from session: Session, to target: String, click: Int) {
+        jump(from: session, click: click) { onJump(target, $0) }
+    }
+
+    /// A row pressed in jumps as `jumping` has it, told how it ended.
+    private func jump(from session: Session, click: Int, _ jumping: (@escaping (JumpAnswer) -> Void) -> Void) {
         caption.jumping(to: session.project)
-        onJump(target) { [weak self] in self?.answered($0, click: click) }
+        jumping { [weak self] in self?.answered($0, click: click) }
     }
 
     /// A right-click on a row, away or not: its menu (`RowMenu`), which holds the card open while it shows. It snoozes
@@ -571,7 +587,7 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
 
     /// A scroll: a swipe on the asks panel pages it; anywhere else on the panel, the list scrolls. Internal only for
     /// the tests, which give its time and the pointer on the stage.
-    func scroll(_ scroll: Scroll, at time: Double = Displays.now, pointer: CGPoint? = nil) {
+    func scroll(_ scroll: Scroll, at time: Double? = nil, pointer: CGPoint? = nil) {
         run.scroll(scroll, moment(at: time, pointer: pointer))
         took()
     }

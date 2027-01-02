@@ -59,7 +59,7 @@ struct LastBoardTests {
         let last = Self.after(.line(Lines.pretty), .line(#"{"v": 1}"#))
 
         #expect(last.board == (try Board.read(Lines.pretty)))
-        #expect(last.stale?.description == "sitrep watch gave output version 1, and this SitRep reads version 3.")
+        #expect(last.stale?.description == "sitrep watch gave output version 1, and this SitRep reads version 4.")
     }
 
     @Test func aLineThatReadsAfterOneThatDidNotIsTheBoardNoLongerStale() throws {

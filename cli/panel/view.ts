@@ -20,19 +20,27 @@
  *   `answerableAsks`), each with the answers its digits send or tick: a yes
  *   its yes; a single or multi-choice its options, Claude's picks first; a
  *   words ask none. Each is aged as its line on the row is.
- * - The band's row's asks, open under it, say which is shown, and whether
- *   Snooze offers a time for it, as the row's snooze menu decides. A
+ * - A Needs you row with briefings waiting carries them too, those of an
+ *   ask's row after its asks: each where its detail is written down, and its
+ *   two answers, Brief me and Seen it. Its count of them stands apart from
+ *   its asks': beside an ask's lines always, on a row of them, whose words
+ *   are the newest's, where there is more than one.
+ * - The band's row's pages, open under it, an ask's or a briefing's each,
+ *   say which is shown, and whether Snooze offers a time for it, as the
+ *   row's snooze menu decides, never for a briefing. A
  *   multi-choice shown says which of its options are ticked, and which
  *   stop of its walk has the focus: an option, or Send once one is ticked.
  * - An answer sending says its ask and its answer, or the options ticked,
  *   and its ring, which fills a quarter each half second of its two: `◔`
  *   `◑` `◕` `●`.
- * - An ask whose answer has gone leaves its row's asks at once, until the
- *   board no longer lists it or the command refuses the answer.
+ * - An ask or a briefing whose answer has gone leaves its row's pages at
+ *   once, until the board no longer lists it or the command refuses the
+ *   answer.
  */
 import {
   ago,
   answerableAsks,
+  answerableBriefings,
   clockOf,
   inUnits,
   oneLine,
@@ -43,8 +51,11 @@ import {
   wakeWords,
   yesOf,
   type Ask,
+  type Briefing,
+  type BriefingAnswer,
   type Feed,
   type PanelSection,
+  type PutAway,
   type Row,
   type RowAsk,
   type RowLine,
@@ -71,6 +82,20 @@ export type PanelAsk = {
   age: string
 }
 
+/** A briefing the view answers, in its words: what landed, where its detail is written down, its two answers, and how long since it landed, as its line on the row reads. */
+export type PanelBriefing = {
+  id: string
+  title: string
+  ref: string
+  answers: string[]
+  /** Each answer as `sitrep answer` takes it, in the same order. */
+  sends: BriefingAnswer[]
+  age: string
+}
+
+/** What opens under a row, one at a time: an ask, or a briefing. */
+export type PanelPage = PanelAsk | PanelBriefing
+
 /** A multi-choice shown: its answers ticked, by their places, and the stop of its walk with the focus, its answers' count for Send. */
 export type Ticking = { ticked: number[]; focus: number }
 
@@ -79,21 +104,28 @@ export type Focus = 'send' | { option: string; at: number }
 
 export type PanelRow = {
   session: string
-  mark: 'ask' | 'turn' | 'working' | 'onItsWork'
+  mark: 'ask' | 'briefing' | 'turn' | 'working' | 'onItsWork'
   isAway: boolean
   isSnoozed: boolean
   isNew: boolean
   name: string
+  /** How many lines it has beside its briefings, where more than one. */
   count?: number
+  /** How many briefings it says it has: any beside an ask's lines, more than one on a row of them. */
+  briefings?: number
   project: string
   status: StatusWords
   /** Each of its lines' words, its status line first: what the chosen row shows expanded. */
   lines: StatusWords[]
+  /** The words of those of its lines that are a window's stops, a permission prompt or a question each; absent where none is. */
+  stops?: StatusWords[]
   time: string
-  /** The asks a snooze of it names, those it shows, none on a turn's row; absent where it can't be snoozed: a row of a window's stops alone, a working one, or one in Snoozed, which wakes. */
+  /** The asks a snooze of it names, those it shows, none on a turn's row or one of briefings; absent where it can't be snoozed: a row of a window's stops alone, a working one, or one in Snoozed, which wakes. */
   asks?: string[]
   /** The asks the view answers, in the row's order, newest first; absent where it has none. */
   answerable?: PanelAsk[]
+  /** The briefings the view answers, newest first; absent where it has none. */
+  landed?: PanelBriefing[]
 }
 
 export type PanelView = {
@@ -108,10 +140,10 @@ export type PanelView = {
   expanded?: string
   /** The snooze menu, open under the chosen row: its choices, the one picked, and the first drawn as the layout last kept it. */
   menu?: Pick<Menu, 'row' | 'options' | 'at' | 'top'>
-  /** The chosen row's asks, open under it: the row's key, the ask shown by its place among them, whether Snooze offers a time, and, on a multi-choice, its ticks. */
-  asking?: { row: string; at: number; offersSnooze: boolean; ticking?: Ticking }
-  /** The answer sending: its row's key, its ask, the answer's words as shown and as they send, none for an ignore, and its ring as it stands. */
-  sending?: { row: string; ask: string; answer?: HeldWords; ring: string }
+  /** The chosen row's pages, open under it: the row's key, the one shown by its place among them, whether Snooze offers a time for it, and, on a multi-choice, its ticks. */
+  paging?: { row: string; at: number; offersSnooze: boolean; ticking?: Ticking }
+  /** The answer sending: its row's key, its page, what it sends, and its ring as it stands. */
+  sending?: { row: string; page: string; ring: string } & Sending
   top: number
   answer?: string
   board: 'looking' | 'read' | 'stale'
@@ -122,20 +154,24 @@ export type PanelView = {
 /** An answer held, its words as shown, and as `sitrep answer` takes it: one answer, or the options of a multi-choice ticked, in its answers' order. */
 export type HeldWords = { words: string } & ({ sends: string } | { ticks: readonly string[] })
 
+/** What an ask's answer held sends, none for its ignore. */
+type Answering = { answer?: HeldWords; putAway?: undefined }
+
+/** What a briefing's answer held does: puts it away, seen or ignored. */
+type PuttingAway = { putAway: PutAway; answer?: undefined }
+
+/** What an answer held sends. */
+export type Sending = Answering | PuttingAway
+
+/** What a page's answer, taken, holds: what it sends, with what its ask wanted as shown. */
+export type Holding = ({ wants: Wants } & Answering) | PuttingAway
+
 /**
- * An answer held for its two seconds before it goes, on the asks of the row
- * `row`: its session and ask, what the ask wanted as shown, and the
- * answer's words as shown and as it sends them, none for an ignore; and
- * when it was held.
+ * An answer held for its two seconds before it goes, on the pages of the
+ * row `row`: its session, its page, an ask or a briefing by its id, what it
+ * holds, and when it was held.
  */
-export type HeldAnswer = {
-  row: string
-  session: string
-  ask: string
-  wants: Wants
-  answer?: HeldWords
-  at: number
-}
+export type HeldAnswer = { row: string; session: string; page: string; at: number } & Holding
 
 /** What the view reads of the panel's state. */
 export type ViewState = {
@@ -145,13 +181,13 @@ export type ViewState = {
   expanded?: string
   /** The snooze menu, open under the chosen row: never another row's. */
   menu?: Menu
-  /** The chosen row's asks, open under it, by its key, at the ask shown, by its id: never another row's. On a multi-choice, the stop of its walk with the focus, the first option where none is given. */
-  asking?: { row: string; ask: string; focus?: Focus }
-  /** The options ticked on each multi-choice, by `askKey`, in the board's own words, while the asks stay open. */
+  /** The chosen row's pages, open under it, by its key, at the one shown, an ask or a briefing by its id, as `sitrep answer` takes either: never another row's. On a multi-choice, the stop of its walk with the focus, the first option where none is given. */
+  paging?: { row: string; page: string; focus?: Focus }
+  /** The options ticked on each multi-choice, by `pageKey`, in the board's own words, while the pages stay open. */
   ticks?: ReadonlyMap<string, ReadonlySet<string>>
   /** The answer held, sending. */
   sending?: HeldAnswer
-  /** The asks whose answers have gone, by `askKey`, left out of their rows' asks. */
+  /** The asks and the briefings whose answers have gone, by `pageKey`, left out of their rows' pages. */
   sent?: ReadonlySet<string>
   /** Snooze's choices as Lee set them in SitRep; core's defaults where none were read. */
   snoozeSettings?: SnoozeSettings
@@ -173,6 +209,15 @@ export type ViewState = {
 export const rowKey = (row: PanelRow): string =>
   row.isSnoozed ? `snoozed:${row.session}` : row.session
 
+/** Whether a page is a briefing's, not an ask's. */
+export const isBriefing = (page: PanelPage): page is PanelBriefing => 'ref' in page
+
+/** What opens under the row: its asks the view answers, then its briefings. */
+export const pagesOf = ({ answerable = [], landed = [] }: PanelRow): PanelPage[] => [...answerable, ...landed]
+
+/** Whether a window's stop, a permission prompt or a question, waits on the row with no ask of it left to answer, so nothing but the window takes what it waits for. */
+export const isBlocked = ({ stops, answerable }: PanelRow) => stops !== undefined && answerable === undefined
+
 /** How long a line new to Needs you stays new from its first showing. */
 export const NEW_MS = 2_000
 
@@ -185,8 +230,8 @@ const RING = ['◔', '◑', '◕', '●'] as const
 /** How long each of the ring's quarters stands. */
 export const RING_MS = SEND_MS / RING.length
 
-/** An ask's key among every session's: its session, then its id. */
-export const askKey = (session: string, ask: string) => `${session}/${ask}`
+/** A page's key among every session's, an ask's or a briefing's: its session, then its id. */
+export const pageKey = (session: string, page: string) => `${session}/${page}`
 
 const MIN = 60_000
 
@@ -215,14 +260,28 @@ const statusOf = (line: RowLine, isPermission: boolean, now: number): StatusWord
 
 const isSnoozedRow = (row: Row | SnoozedRow): row is SnoozedRow => !('section' in row)
 
+/** Whether a row lists briefings: every line of it is one, or none is. */
+const isOfBriefings = ([line]: Row['lines'] | SnoozedRow['lines']) => line?.is === 'briefing'
+
+/** What a Snoozed row is of: its asks, its turn beside them or not; or its briefings alone; or its turn alone. */
+const asleepMark = ({ lines }: SnoozedRow): PanelRow['mark'] => {
+  if (lines.some(line => line.is === 'ask')) {
+    return 'ask'
+  }
+
+  return isOfBriefings(lines) ? 'briefing' : 'turn'
+}
+
 const markOf = (row: Row | SnoozedRow): PanelRow['mark'] => {
   if (isSnoozedRow(row)) {
-    return row.lines.every(line => line.is === 'yourTurn') ? 'turn' : 'ask'
+    return asleepMark(row)
   }
 
   switch (row.section) {
     case 'needsYou':
       return 'ask'
+    case 'briefing':
+      return 'briefing'
     case 'yourTurn':
       return 'turn'
     case 'working':
@@ -247,7 +306,7 @@ const isNewAt = (row: Row | SnoozedRow, arrivals: ViewState['arrivals'], now: nu
     return shownAt !== undefined && now - shownAt < NEW_MS
   })
 
-/** The asks a snooze of the row names, those it shows, none on a turn's row; none at all where the notch offers no Snooze: a row of a window's stops alone, a working one, or one in Snoozed, which wakes. */
+/** The asks a snooze of the row names, those it shows, none on a turn's row or one of briefings; none at all where the notch offers no Snooze: a row of a window's stops alone, a working one, or one in Snoozed, which wakes. */
 const asksOf = (row: Row | SnoozedRow) => {
   if (isSnoozedRow(row) || row.section === 'working') {
     return {}
@@ -255,7 +314,20 @@ const asksOf = (row: Row | SnoozedRow) => {
 
   const asks = row.lines.flatMap(line => (line.ask === undefined ? [] : [line.ask]))
 
-  return row.section === 'yourTurn' || asks.length > 0 ? { asks } : {}
+  return row.section !== 'needsYou' || asks.length > 0 ? { asks } : {}
+}
+
+/** The row's counts: its lines, where more than one, as briefings where they are; and the briefings beside an ask's lines, however few. */
+const countsOf = (row: Row | SnoozedRow): Pick<PanelRow, 'count' | 'briefings'> => {
+  const count = row.lines.length
+
+  if (isOfBriefings(row.lines)) {
+    return count > 1 ? { briefings: count } : {}
+  }
+
+  const beside = isSnoozedRow(row) ? 0 : row.briefings
+
+  return { ...(count > 1 ? { count } : {}), ...(beside > 0 ? { briefings: beside } : {}) }
 }
 
 /** What an ask's digits send or tick: a yes its yes; a single or multi-choice its options, Claude's picks first; none for words. */
@@ -294,18 +366,44 @@ const askOf = ({ ask, since }: RowAsk, now: number): PanelAsk => ({
   age: ago(now, since),
 })
 
-/** What the view adds to a row of the board's: the asks it answers, where it has any. */
-type Answerable = ReadonlyMap<string, RowAsk[]>
+/** A briefing's answers under its digits, as the pane's buttons name them, each as `sitrep answer` takes it. */
+const BRIEFING_ANSWERS: readonly { words: string; sends: BriefingAnswer }[] = [
+  { words: 'Brief me', sends: 'brief' },
+  { words: 'Seen it', sends: 'seen' },
+]
 
-/** The asks the view answers on the row, those whose answers have gone left out; none where none is left. */
-const answerableOf = (row: Row | SnoozedRow, answerable: Answerable, sent: ReadonlySet<string>, now: number) => {
-  const asks = (isSnoozedRow(row) ? undefined : answerable.get(row.session))?.filter(each => !sent.has(askKey(row.session, each.ask.id)))
+const briefingOf = ({ id, title, ref, openedAt }: Briefing, now: number): PanelBriefing => ({
+  id,
+  title: cleaned(title),
+  ref: cleaned(ref),
+  answers: BRIEFING_ANSWERS.map(each => each.words),
+  sends: BRIEFING_ANSWERS.map(each => each.sends),
+  age: ago(now, openedAt),
+})
 
-  return asks === undefined || asks.length === 0 ? {} : { answerable: asks.map(each => askOf(each, now)) }
+/** What the view adds to the board's rows: the asks and the briefings it answers, by their sessions. */
+type Answerable = { asks: ReadonlyMap<string, RowAsk[]>; briefings: ReadonlyMap<string, Briefing[]> }
+
+/** The asks and the briefings the view answers on the row, those whose answers have gone left out; none of either where none is left. */
+const answerableOf = (row: Row | SnoozedRow, answerable: Answerable, sent: ReadonlySet<string>, now: number): Pick<PanelRow, 'answerable' | 'landed'> => {
+  if (isSnoozedRow(row)) {
+    return {}
+  }
+
+  const isLeft = ({ id }: Ask | Briefing) => !sent.has(pageKey(row.session, id))
+  const asks = (answerable.asks.get(row.session) ?? []).filter(each => isLeft(each.ask))
+  const briefings = (answerable.briefings.get(row.session) ?? []).filter(isLeft)
+
+  return {
+    ...(asks.length === 0 ? {} : { answerable: asks.map(each => askOf(each, now)) }),
+    ...(briefings.length === 0 ? {} : { landed: briefings.map(each => briefingOf(each, now)) }),
+  }
 }
 
 const rowOf = (row: Row | SnoozedRow, { arrivals, sent = new Set() }: ViewState, answerable: Answerable, now: number): PanelRow => {
-  const lines = row.lines.map(line => statusOf(line.first, line.is === 'permission', now))
+  const worded = row.lines.map(line => ({ is: line.is, words: statusOf(line.first, line.is === 'permission', now) }))
+  const lines = worded.map(line => line.words)
+  const stops = worded.filter(({ is }) => is === 'permission' || is === 'question').map(line => line.words)
 
   return {
     session: row.session,
@@ -314,10 +412,11 @@ const rowOf = (row: Row | SnoozedRow, { arrivals, sent = new Set() }: ViewState,
     isSnoozed: isSnoozedRow(row),
     isNew: isNewAt(row, arrivals, now),
     name: cleaned(row.name),
-    ...(row.lines.length > 1 ? { count: row.lines.length } : {}),
+    ...countsOf(row),
     project: cleaned(row.projectName),
     status: lines[0] ?? { text: '' },
     lines,
+    ...(stops.length === 0 ? {} : { stops }),
     time: timeOf(row, now),
     ...asksOf(row),
     ...answerableOf(row, answerable, sent, now),
@@ -334,7 +433,7 @@ const sectionsOf = (
     return []
   }
 
-  const answerable = answerableAsks(feed)
+  const answerable = { asks: answerableAsks(feed), briefings: answerableBriefings(feed) }
 
   return panelSections(feed, notHere).map(({ kind, counts, rows }) => ({
     kind,
@@ -348,8 +447,8 @@ const sectionsOf = (
 const stopsOf = (ask: PanelAsk, ticked: number) => ask.answers.length + (ticked > 0 ? 1 : 0)
 
 /** The focus on the stop at `stop`: Send past the answers, else the option there, by its words. */
-export const focusOn = (ask: PanelAsk, stop: number): Focus => {
-  const option = ask.sends[stop]
+export const focusOn = (page: Pick<PanelPage, 'sends'>, stop: number): Focus => {
+  const option = page.sends[stop]
 
   return option === undefined ? 'send' : { option, at: stop }
 }
@@ -371,34 +470,44 @@ const stopAt = (ask: PanelAsk, stops: number, focus: Focus | undefined) => {
   return within(found === -1 ? focus.at : found)
 }
 
-/** A multi-choice's ticks as shown on the row of `session`: its answers ticked, and the stop `focus` holds; none for any other ask. */
-const tickingOf = (ask: PanelAsk, session: string, ticks: ViewState['ticks'], focus: Focus | undefined): { ticking?: Ticking } => {
-  if (ask.wants !== 'multi') {
+/** A multi-choice's ticks as shown on the row of `session`: its answers ticked, and the stop `focus` holds; none for any other page. */
+const tickingOf = (page: PanelPage, session: string, ticks: ViewState['ticks'], focus: Focus | undefined): { ticking?: Ticking } => {
+  if (isBriefing(page) || page.wants !== 'multi') {
     return {}
   }
 
-  const on = ticks?.get(askKey(session, ask.id)) ?? new Set()
-  const ticked = ask.sends.flatMap((sends, index) => (on.has(sends) ? [index] : []))
+  const on = ticks?.get(pageKey(session, page.id)) ?? new Set()
+  const ticked = page.sends.flatMap((sends, index) => (on.has(sends) ? [index] : []))
 
-  return { ticking: { ticked, focus: stopAt(ask, stopsOf(ask, ticked.length), focus) } }
+  return { ticking: { ticked, focus: stopAt(page, stopsOf(page, ticked.length), focus) } }
 }
 
-/** The asks open under the chosen row, the one shown by its place; none where the state's ask is not among the row's. */
-const askingOf = (sections: PanelView['sections'], { asking, ticks, snoozeSettings = SNOOZE_DEFAULTS }: ViewState, now: number) => {
-  const row = sections.flatMap(section => section.rows).find(each => rowKey(each) === asking?.row)
-  const at = row?.answerable?.findIndex(ask => ask.id === asking?.ask) ?? -1
-  const ask = row?.answerable?.[at]
+/** The pages open under the chosen row, the one shown by its place; none where the state's is not among the row's. */
+const pagingOf = (sections: PanelView['sections'], { paging, ticks, snoozeSettings = SNOOZE_DEFAULTS }: ViewState, now: number) => {
+  const row = sections.flatMap(section => section.rows).find(each => rowKey(each) === paging?.row)
+  const pages = row === undefined ? [] : pagesOf(row)
+  const at = pages.findIndex(page => page.id === paging?.page)
+  const page = pages[at]
 
-  return asking === undefined || row === undefined || ask === undefined
+  return paging === undefined || row === undefined || page === undefined
     ? {}
     : {
-        asking: {
-          row: asking.row,
+        paging: {
+          row: paging.row,
           at,
-          offersSnooze: snoozeChoicesAt(now, snoozeSettings).length > 0,
-          ...tickingOf(ask, row.session, ticks, asking.focus),
+          offersSnooze: !isBriefing(page) && snoozeChoicesAt(now, snoozeSettings).length > 0,
+          ...tickingOf(page, row.session, ticks, paging.focus),
         },
       }
+}
+
+/** What an answer held sends, as its page draws it. */
+export const sendingIn = ({ answer, putAway }: Sending): Sending => {
+  if (putAway !== undefined) {
+    return { putAway }
+  }
+
+  return answer === undefined ? {} : { answer }
 }
 
 /** The answer sending, its ring as it stands at `now`: a quarter more filled each `RING_MS`, full for the last. */
@@ -407,10 +516,10 @@ const sendingOf = ({ sending }: ViewState, now: number) => {
     return {}
   }
 
-  const { row, ask, answer, at } = sending
+  const { row, page, at } = sending
   const ring = RING.reduce((shown, next, quarter) => (now - at >= quarter * RING_MS ? next : shown))
 
-  return { sending: { row, ask, ...(answer === undefined ? {} : { answer }), ring } }
+  return { sending: { row, page, ...sendingIn(sending), ring } }
 }
 
 /**
@@ -432,7 +541,7 @@ export const viewOf = (
     ...(band === undefined ? {} : { band }),
     ...(expanded === undefined ? {} : { expanded }),
     ...(menu === undefined ? {} : { menu: { row: menu.row, options: menu.options, at: menu.at, top: menu.top } }),
-    ...askingOf(sections, state, now),
+    ...pagingOf(sections, state, now),
     ...sendingOf(state, now),
     top,
     ...(answer === undefined ? {} : { answer: cleaned(answer) }),

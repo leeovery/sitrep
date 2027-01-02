@@ -121,10 +121,9 @@ struct BoardAsksTests {
         #expect(board.asks(of: "sr-nw0001").map(\.waitsOnLee) == [true, true, false, false])
     }
 
-    /// The real CLI's line of 20 October 2026 (`Lines.twoAsks`), from before the watch said an ask's reply or what
-    /// Claude recommends.
-    @Test func anAskFromALineBeforeItsReplyAndItsRecommendationHasNeither() throws {
-        let ask = try #require(try Board.read(Lines.twoAsks).ask("k1ap", of: "sr-n0tch1"))
+    /// One Lee has not replied to, recommending nothing (`Lines.pretty`).
+    @Test func anAskWithNoReplyAndNoRecommendationHasNeither() throws {
+        let ask = try #require(try Board.read(Lines.pretty).ask("k1hs", of: "sr-7p4wd2"))
 
         #expect(ask.reply == nil)
         #expect(ask.recommended.isEmpty)

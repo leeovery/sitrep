@@ -11,7 +11,11 @@ import Testing
 @MainActor
 @Suite(.backstop)
 struct ClicksTests {
-    private nonisolated static let notRunning =
+    /// An opening's refusal as the jump gives it, its click asked for again, and its Claude found running.
+    private nonisolated static let notRunning = JumpAnswer.unopened(JumpReason(
+        notRunningWords, once: "SitRep opens a window only in a Ghostty already running."
+    )).finding(claude: true)
+    private nonisolated static let notRunningWords =
         "SitRep opens a window only in a Ghostty already running. Open Ghostty, then click Trey Research again."
 
     @Test func aJumpThatJumpedIsToldSoAndHandsNothingBack() async {
@@ -52,13 +56,13 @@ struct ClicksTests {
     }
 
     @Test func aWindowNotOpenedPostsItsBannerAndHandsTheFrontBack() async {
-        let world = World { _ in .openable(.unopened(Self.notRunning)) }
+        let world = World { _ in .openable(Self.notRunning) }
 
         world.click("sr-a")
         await until(turns: 100_000) { world.handBacks == 1 }
 
-        #expect(world.answers["sr-a"] == [.unopened(Self.notRunning)])
-        #expect(world.banners == [.unopened(Self.notRunning)])
+        #expect(world.answers["sr-a"] == [Self.notRunning])
+        #expect(world.banners == [.unopened(Self.notRunningWords)])
     }
 
     /// A window opened for the session a moment ago comes forward of itself, if at all: the front is handed back, and
@@ -67,10 +71,10 @@ struct ClicksTests {
     /// front left with the window, as for any jump that landed.
     @Test func aJumpLandingWithAWordPostsItAndHandsNothingBack() async {
         let said = "Wingtip is suspended in this window: type fg to bring it back."
-        let world = World { _ in .answered(.jumpedSaying(said)) }
+        let world = World { _ in .answered(.jumpedSaying(JumpReason(said))) }
 
         world.click("sr-a")
-        await until(turns: 100_000) { world.answers["sr-a"] == [.jumpedSaying(said)] }
+        await until(turns: 100_000) { world.answers["sr-a"] == [.jumpedSaying(JumpReason(said))] }
 
         #expect(world.banners == [.startedNothing(said)])
         #expect(world.handBacks == 0)
@@ -121,7 +125,7 @@ struct ClicksTests {
     /// Two clicks joined on an opening that failed: one banner, each click told.
     @Test func aFailedOpeningTwoClicksJoinedPostsOneBanner() async {
         let opening = Latch()
-        let world = World(opening: opening) { _ in .openable(.unopened(Self.notRunning)) }
+        let world = World(opening: opening) { _ in .openable(Self.notRunning) }
 
         world.click("sr-a")
         await until(turns: 100_000) { world.opened == ["sr-a"] }
@@ -129,8 +133,8 @@ struct ClicksTests {
         opening.open()
         await until(turns: 100_000) { world.handBacks == 2 }
 
-        #expect(world.answers["sr-a"] == [.unopened(Self.notRunning), .unopened(Self.notRunning)])
-        #expect(world.banners == [.unopened(Self.notRunning)])
+        #expect(world.answers["sr-a"] == [Self.notRunning, Self.notRunning])
+        #expect(world.banners == [.unopened(Self.notRunningWords)])
     }
 
     /// An opening with no answer two seconds on says it is still opening, where a jump says it is still jumping.

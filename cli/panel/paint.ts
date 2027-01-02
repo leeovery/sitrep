@@ -7,7 +7,9 @@
  *   `FORCE_COLOR` asks for, or none where it says `0`.
  * - A light background, said by `COLORFGBG` or by the terminal's own
  *   answer, draws in the terminal's 16, the palette being drawn for dark
- *   ones.
+ *   ones. A briefing's pink is bright magenta in the 16, and plain magenta
+ *   on a light background, either way it is said, where the bright one is
+ *   too pale to read.
  * - Names and the keys are in the terminal's own ink, never a hex.
  * - Three things mix toward the background: an away row's words, a Snoozed
  *   row's mark, and a new ask's wash. They mix only with both of the
@@ -36,8 +38,8 @@ export type Ink = { rgb: Rgb } | { ansi: number }
 
 export type Pen = { fg?: Ink; bg?: Ink; bold?: boolean; faint?: boolean; reverse?: boolean }
 
-/** What the terminal said: the level it draws at, and its foreground and background where it answered. */
-export type Paint = { level: Level; fg?: Rgb; bg?: Rgb }
+/** What the terminal said: the level it draws at, whether its environment says its background is light, and its foreground and background where it answered. */
+export type Paint = { level: Level; isLight?: boolean; fg?: Rgb; bg?: Rgb }
 
 export const rgbOf = (hex: string): Rgb => [
   Number.parseInt(hex.slice(1, 3), 16),
@@ -45,9 +47,10 @@ export const rgbOf = (hex: string): Rgb => [
   Number.parseInt(hex.slice(5, 7), 16),
 ]
 
-/** The inks round 4 was drawn and picked in, and round 5's for Claude's pick: Claude Code's suggestion lilac, and its tag's. */
+/** The inks round 4 was drawn and picked in; round 5's for Claude's pick: Claude Code's suggestion lilac, and its tag's; and a briefing's, the pane's own pink (`C.briefing`). */
 export const PALETTE = {
   orange: rgbOf('#D77757'),
+  briefing: rgbOf('#E17EB9'),
   blue: rgbOf('#7AA2F7'),
   soft: rgbOf('#A9B1D6'),
   grey: rgbOf('#7A82AB'),
@@ -86,6 +89,7 @@ export type Style = { tone: Tone; bold?: boolean; isMeta?: boolean }
 const SIXTEEN: Record<Tone, number | undefined> = {
   ink: undefined,
   orange: 3,
+  briefing: 13,
   blue: 4,
   soft: undefined,
   grey: 8,
@@ -93,6 +97,9 @@ const SIXTEEN: Record<Tone, number | undefined> = {
   pick: 12,
   pickTag: 4,
 }
+
+/** The same on a light background. */
+const SIXTEEN_ON_LIGHT: typeof SIXTEEN = { ...SIXTEEN, briefing: 5 }
 
 /** The tones drawn faint at 16 colours, where their own 16 is too loud: the rule, and the pick's tag. */
 const FAINT_AT_16: ReadonlySet<Tone> = new Set(['rule', 'pickTag'])
@@ -227,6 +234,9 @@ export const levelOf = (env: ColourEnv): Level => {
   return level !== 'none' && isLightByEnv(env) ? '16' : level
 }
 
+/** What the environment says of the terminal's colours, before it has answered: the level, and a light background where `COLORFGBG` says one. */
+export const paintFrom = (env: ColourEnv): Paint => ({ level: levelOf(env), ...(isLightByEnv(env) ? { isLight: true } : {}) })
+
 /** The pens a frame draws in, from what the terminal said. */
 export type Pens = {
   of: (style: Style) => Pen
@@ -246,19 +256,19 @@ export type Pens = {
   isColoured: boolean
 }
 
-/** The level the palette draws at: the terminal's 16 on a light background. */
-const levelFor = (paint: Paint): Level =>
-  (paint.level === 'truecolor' || paint.level === '256') && paint.bg !== undefined && isLight(paint.bg)
-    ? '16'
-    : paint.level
+/** Whether the background is light, as the environment or the terminal's answer says. */
+const isOnLight = (paint: Paint) => paint.isLight === true || (paint.bg !== undefined && isLight(paint.bg))
 
-const inkAt = (tone: Tone, level: Level): Ink | undefined => {
+/** The level the palette draws at: the terminal's 16 on a light background. */
+const levelFor = (paint: Paint): Level => ((paint.level === 'truecolor' || paint.level === '256') && isOnLight(paint) ? '16' : paint.level)
+
+const inkAt = (tone: Tone, level: Level, sixteen: typeof SIXTEEN): Ink | undefined => {
   if (level === 'none' || tone === 'ink') {
     return undefined
   }
 
   if (level === '16') {
-    const ansi = SIXTEEN[tone]
+    const ansi = sixteen[tone]
 
     return ansi === undefined ? undefined : { ansi }
   }
@@ -280,13 +290,15 @@ export const pensOf = (paint: Paint): Pens => {
   const level = levelFor(paint)
   const { fg, bg } = paint
   const canMix = (level === 'truecolor' || level === '256') && fg !== undefined && bg !== undefined
-  const of = (style: Style) => penOf(inkAt(style.tone, level), style.bold === true, isFaintAt(style, level))
+  const sixteen = isOnLight(paint) ? SIXTEEN_ON_LIGHT : SIXTEEN
+  const inkOf = (tone: Tone) => inkAt(tone, level, sixteen)
+  const of = (style: Style) => penOf(inkOf(style.tone), style.bold === true, isFaintAt(style, level))
 
   const bandGround = bandOn(bg ?? DARK, fg)
 
   const dimmedOver = (ground: Rgb | undefined) => (style: Style) => {
     if (!canMix || ground === undefined) {
-      return penOf(inkAt(style.tone, level), style.bold === true, style.bold !== true)
+      return penOf(inkOf(style.tone), style.bold === true, style.bold !== true)
     }
 
     const ink = style.tone === 'ink' ? fg : PALETTE[style.tone]

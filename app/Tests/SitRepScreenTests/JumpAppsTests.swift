@@ -153,8 +153,8 @@ struct JumpAppsTests {
     @Test func whatStoppedGhosttyAtTheMostWantedPlaceIsWhatTheJumpIsRefusedForOnceNoPlaceIsLeft() async {
         let cases: [(Jumping, JumpAnswer)] = [
             (Self.ghosttyThenTerminal(terminals: [], forward: false), noneAnswered("\(JumpWorld.window), /dev/ttys031 and /dev/ttys030", "Ghostty or Terminal")),
-            (Self.ghosttyThenTerminal(failing: .noAnswer, forward: false), .refused(GhosttyFailure.noAnswer.description)),
-            (Self.ghosttyThenTerminal(failing: .tooOld, forward: false), .refused(GhosttyFailure.tooOld.description)),
+            (Self.ghosttyThenTerminal(failing: .noAnswer, forward: false), .refused(JumpReason(GhosttyFailure.noAnswer.description))),
+            (Self.ghosttyThenTerminal(failing: .tooOld, forward: false), .refused(JumpReason(GhosttyFailure.tooOld.description))),
             (Self.ghosttyThenTerminal(failing: .gave(-1743, said: nil), forward: false), .refused("Not authorized to send Apple events to Ghostty. (-1743)")),
         ]
 

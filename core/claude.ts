@@ -7,20 +7,23 @@
  * on its way still waits on the user here, or stays snoozed. A snoozed ask says
  * until when, whole and local, so the words change only as the snooze does.
  */
+import { briefingsWords, latestSeen, openBriefings } from './briefings'
 import { answerOf, isOpen, reaches, yesOf } from './replies'
 import { wholeTime } from './snooze'
 import {
   UNTIL_IT_MOVES,
   type Ask,
+  type Briefing,
   type Finished,
   type Finisher,
+  type Item,
   type Parked,
   type Session,
 } from './types'
 import { USER } from './user'
 import { summarise, type ProjectParked, type ProjectSummary, type SessionSummary } from './views'
 
-/** Where an open ask stands, as Claude reads it. */
+/** Where an open item stands, as Claude reads it. */
 const STANDING: Record<'waiting' | 'replied' | 'finished', string> = {
   waiting: `waiting on ${USER.name}`,
   replied: `${USER.name} replied, yours to act on, then resolve, or reword with edit to hand it back`,
@@ -30,6 +33,10 @@ const STANDING: Record<'waiting' | 'replied' | 'finished', string> = {
 /** A heading, and its lines as a list; `none` when it has none. */
 const section = (heading: string, lines: readonly string[]) =>
   [`${heading}:`, ...(lines.length === 0 ? ['none'] : lines).map(line => `- ${line}`)].join('\n')
+
+/** A section, where it has lines: one left out while empty reads as the board did before it could hold any, so no Claude is told of a change that is none. */
+const sectionIfAny = (heading: string, lines: readonly string[]) =>
+  lines.length === 0 ? [] : [section(heading, lines)]
 
 /** A line's head, then each extra it has, labelled. */
 const withExtras = (head: string, extras: Record<string, string | undefined>) =>
@@ -52,6 +59,14 @@ const wantsWords = (ask: Ask) => {
   }
 }
 
+/** Whether no reply reaches an item of the session, read where a window holds it or none does, as `isHeld` says: once the session is finished, a briefing's always, and an ask's where no window holds it. */
+const isBeyondReach = (item: Item, session: Session, isHeld: boolean) =>
+  !reaches(
+    isHeld ? session.id : undefined,
+    { id: session.id, isFinished: session.finished !== undefined },
+    item,
+  )
+
 /**
  * Where an open ask stands for Claude, read where a window holds the session
  * or none does, as `isHeld` says: replied, with the user's reply; in a finished
@@ -63,9 +78,7 @@ const standingOf = (ask: Ask, session: Session, isHeld: boolean) => {
     return `${STANDING.replied} (${answerOf(ask, ask.answer)})`
   }
 
-  const held = isHeld ? session.id : undefined
-
-  if (!reaches(held, { id: session.id, isFinished: session.finished !== undefined }, ask)) {
+  if (isBeyondReach(ask, session, isHeld)) {
     return STANDING.finished
   }
 
@@ -93,6 +106,14 @@ const askLine = (ask: Ask, session: Session, isHeld: boolean) => {
   return `${ask.id} wants ${wantsWords(ask)}, ${standingOf(ask, session, isHeld)}: ${text}`
 }
 
+/** An open briefing's line, marked as an ask's is where no answer reaches it. */
+const briefingLine = (briefing: Briefing, session: Session, isHeld: boolean) => {
+  const { id, title, ref } = briefing
+  const mark = isBeyondReach(briefing, session, isHeld) ? `, ${STANDING.finished}` : ''
+
+  return `${id}${mark}: ${withExtras(title, { ref })}`
+}
+
 const parkedText = (parked: Parked) =>
   withExtras(parked.title, { where: parked.where, ref: parked.ref })
 
@@ -104,11 +125,15 @@ const parkedElsewhereLine = (parked: ProjectParked) =>
 
 /**
  * A session's open items with their ids, for Claude to check against what
- * it knows and repair. Parked lists what the session parked, then what the
- * project's other sessions parked, of `projectParked`, the project's.
+ * it knows and repair. A briefing waiting reads the same while the session
+ * is snoozed, or Lee's Brief me is on its way to it; those he marked seen
+ * latest follow, by their titles, since Claude can take him to have their
+ * news. Parked lists what the session parked, then what the project's other
+ * sessions parked, of `projectParked`, the project's.
  * `isHeld` says whether a window holds the session, where a reply to a
- * finished session's ask still goes in: so the window that reads it does,
- * and the CLI reads whether a live one is attached.
+ * finished session's ask still goes in, though none to its briefing does: so
+ * the window that reads it does, and the CLI reads whether a live one is
+ * attached.
  */
 export const boardText = (
   session: Session,
@@ -127,31 +152,48 @@ export const boardText = (
       'Open asks',
       session.asks.filter(isOpen).map(ask => askLine(ask, session, isHeld)),
     ),
+    ...sectionIfAny(
+      `Briefings for ${USER.name}`,
+      openBriefings(session).map(briefing => briefingLine(briefing, session, isHeld)),
+    ),
+    ...sectionIfAny(
+      `Briefings ${USER.name} has seen, the latest first`,
+      latestSeen(session).map(briefing => briefing.title),
+    ),
     section('Parked', [...session.parked.map(parkedLine), ...elsewhere.map(parkedElsewhereLine)]),
   ].join('\n')
 }
 
+/** How many of these Lee's snooze holds, his reply on its way to one or not. */
+const asleepAmong = (items: readonly (Ask | Briefing)[]) =>
+  items.filter(item => item.snoozedUntil !== undefined).length
+
 /**
  * A session in brief as Claude knows it, for the first message's listing:
- * its asks waiting as posted count, a reply of the user's on its way to one or
- * not, as its board text lists them, since Claude has not been told that
- * reply; those snoozed apart from the rest.
+ * its asks and its briefings waiting as posted count, a reply of the user's
+ * on its way to one or not, as its board text lists them, since Claude has
+ * not been told that reply; the asks snoozed apart from the rest, and no
+ * briefing while the session is.
  */
 export const toldSummary = (session: Session): SessionSummary => {
   const summary = summarise(session)
-  const snoozed =
-    session.finished === undefined
-      ? session.asks.filter(ask => ask.snoozedUntil !== undefined).length
-      : 0
+  const snoozed = session.finished === undefined ? asleepAmong(session.asks) : 0
+  const quiet = session.finished === undefined ? asleepAmong(session.briefings) : 0
 
-  return { ...summary, waiting: summary.asked - snoozed, snoozed }
+  return {
+    ...summary,
+    waiting: summary.asked - snoozed,
+    snoozed,
+    briefings: summary.unbriefed - quiet,
+  }
 }
 
-/** What waits on the user in a session, as the listing says it: those waiting, then those snoozed. */
-const waitingWords = ({ waiting, snoozed }: SessionSummary) =>
+/** What waits on the user in a session, as the listing says it: the asks waiting, those snoozed, then the briefings. */
+const waitingWords = ({ waiting, snoozed, briefings }: SessionSummary) =>
   [
     ...(waiting === 0 ? [] : [`, ${waiting} waiting on ${USER.name}`]),
     ...(snoozed === 0 ? [] : [`, ${snoozed} snoozed by ${USER.name}`]),
+    ...(briefings === 0 ? [] : [`, ${briefingsWords(briefings)} for ${USER.name}`]),
   ].join('')
 
 /** A session's line on the board: its project, its id and name, and what waits on the user. */
@@ -178,9 +220,10 @@ const GUIDE = [
   `- As it goes: set the status when what's under way changes; post an ask whenever you need something only ${USER.name} can do or decide, and resolve it yourself when ${USER.name} answers it in the chat; resolve what's done; when the session is complete, with nothing left on it, finish it: what it parked stays its project's, and holds no finish back.`,
   `- A turn that ends on a decision or a question for ${USER.name}, or that leaves ${USER.name} something to do, such as a release, a merge or a command to run, even said as a statement ("It's ready for you to release"), posts it as an ask, so the board shows it waiting on ${USER.name}, never only in the status. Plain conversation needs none.`,
   `- An ask is only for what ${USER.name} can act on now, so post it once your work toward it is done. If an open ask comes to wait on other work, such as a fix to merge before a release, resolve it, saying why, and put what it waits on in the status's next line; post it again once it can be done. Never edit a condition into an open ask: ${USER.name} reads an open ask as "do this now".`,
+  `- Post a briefing for news ${USER.name} asked for, such as the result of work set going, even in the same turn, or would be surprised not to have been told, such as a broken main branch you came across, whatever the chat has said: it may be unread. It is not for an answer in conversation or work going to plan (a merge, a passing test run, docs brought up to date). News ${USER.name} must act on or decide goes in the ask alone. One waiting a subject; resolve it only once ${USER.name} takes it up in the chat, an ask carries it or it's untrue.`,
   `- In the chat, give an ask's question and steps whole, and never point ${USER.name} to the board: no "it's on the board", no "check the board". Saying you parked something is fine, as is naming the asks still open now and then, when several wait, though not at every turn's end. An ask ${USER.name} hasn't answered that you still need, raise again in the chat.`,
   `- Every board call of a turn comes before your closing message to ${USER.name}, never after it. Before any tool call, write ${USER.name} a line at most: longer words before a tool call can reach ${USER.name} as a short summary, or not at all. What ${USER.name} must read goes after the turn's last tool call. If your words already said it in full, earlier in the turn or in your last message, they reached ${USER.name} unless a tool call's result says they didn't: give again only what such a result says was lost, and for an ask they put whole, a line naming it is enough.`,
-  `- Item and session ids are yours alone: ${USER.name} sees none of them on the board or in the app, so never name one in the chat. Name an ask, a parked item or a session by its words.`,
+  `- Item and session ids are yours alone: ${USER.name} sees none of them on the board or in the app, so never name one in the chat. Name an ask, a briefing, a parked item or a session by its words.`,
 ].join('\n')
 
 /** What a conversation starts knowing of the board: how to keep it, every current session by project, and the one this window already holds. */

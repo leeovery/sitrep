@@ -31,20 +31,20 @@ import {
   unsentTo,
   withSent,
   type FiledUnder,
-  type LeftOut,
+  type Left,
   type Sending,
 } from './queue'
 import { ownText } from './reader'
 import { attached, serially } from './window'
 
-/** What went to one session: its name, and how many replies. */
-export type Went = { name: string; count: number }
+/** What went to one session: its name, whether a window has it open to take them in, and how many replies. */
+export type Went = { name: string; isOpen: boolean; count: number }
 
 /** What a send did for one session: what went there, if any did, and why it left each reply it did not carry. */
-type SentTo = { went?: Went; left: readonly LeftOut[] }
+type SentTo = { went?: Went; left: readonly Left[] }
 
 /** What a send did for every session but the held one: what went to each, and why it left each reply it did not carry. */
-export type Lettered = { went: readonly Went[]; left: readonly LeftOut[] }
+export type Lettered = { went: readonly Went[]; left: readonly Left[] }
 
 /** No session filed: letters read none, as a pick-up never goes as one (`goesTo`). */
 const unfiled: FiledUnder = () => undefined
@@ -79,7 +79,7 @@ const take = async (host: Host, held: SitrepAttachment, session: Session, sendin
   const flights = await host.state.inFlight.read()
   const folded = new Map([[session.id, session]])
   let taken: SitrepQueuedReply[] = []
-  let left: LeftOut[] = []
+  let left: Left[] = []
 
   await host.state.queue.update(waiting => {
     const replies = unsentTo(waiting, flights, held, session.id).filter(isToItem).filter(sending)
@@ -134,7 +134,10 @@ const sendTo = async (
     ),
   )
 
-  return { went: { name: session.status.name, count: replies.length }, left }
+  return {
+    went: { name: session.status.name, isOpen: session.isOpen, count: replies.length },
+    left,
+  }
 }
 
 /** Sends Ready to send's replies of `sending` to sessions other than the held one, each into its session's inbox. */
@@ -148,7 +151,7 @@ export const sendLetters = async (host: Host, sending: Sending): Promise<Lettere
   const queue = await host.state.queue.read()
   const to = destinations(queue.filter(sending).map(reply => goesTo(held, reply)))
   const went: Went[] = []
-  const left: LeftOut[] = []
+  const left: Left[] = []
 
   for (const other of to.filter(each => each.session !== held.session)) {
     const one = await serially(() => sendTo(host, held, other, sending))

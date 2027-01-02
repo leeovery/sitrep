@@ -13,6 +13,11 @@ import {
   boardText,
   checkAnswer,
   checkAsk,
+  checkBriefing,
+  checkBriefingAnswer,
+  checkBriefingIn,
+  checkBringBack,
+  checkPutAway,
   checkDrop,
   checkExplain,
   checkEdit,
@@ -41,9 +46,10 @@ import {
   type Checked,
 } from '../core'
 import { summarisedLine } from '../hooks/summarised'
-import { MIN, PERSON, SENDER, T0, W1 } from './data'
+import { LANDED, MIN, PERSON, REF, SENDER, T0, W1 } from './data'
 import {
   beat,
+  briefing,
   choiceAsk,
   delivered,
   drop,
@@ -51,6 +57,7 @@ import {
   finish,
   fold,
   kindAsk,
+  markSeen,
   park,
   reply,
   resolve,
@@ -62,7 +69,7 @@ import {
 const NOW = T0 + 10 * MIN
 const LATER = NOW + 60 * MIN
 
-/** A session holding an ask waiting, one replied to, one with an answer on its way, a words ask, a parked item, and one closed. */
+/** A session holding an ask waiting, one replied to, one with an answer on its way, a words ask, a parked item, one closed, a briefing waiting, one Lee's Brief me is on its way to, and one he marked seen. */
 const SESSION = fold(
   {
     logs: {
@@ -74,12 +81,21 @@ const SESSION = fold(
         [T0, kindAsk('k5', 'decide', 'Which palette?')],
         [T0, yesAsk('k9', 'Run the apply', 'Done')],
         [T0, park('p1', 'Later')],
+        [T0, briefing('b1', LANDED)],
+        [T0, briefing('b2', 'Import dry run landed')],
+        [T0, briefing('b3', 'Palette study landed')],
         [T0 + MIN, resolve('k9')],
         [T0 + MIN, reply('r1', 'k3', 'comment', { note: 'It fails' })],
         [T0 + MIN, delivered('r1')],
+        [T0 + MIN, markSeen('b3')],
       ),
     },
-    inbox: { [SENDER]: file([T0 + MIN, reply('r2', 'k2', 'choose', { option: 'Keep it' })]) },
+    inbox: {
+      [SENDER]: file(
+        [T0 + MIN, reply('r2', 'k2', 'choose', { option: 'Keep it' })],
+        [T0 + MIN, reply('r4', 'b2', 'brief')],
+      ),
+    },
   },
   NOW,
 )
@@ -103,7 +119,15 @@ const UNTIL_IT_MOVES = fold(
 )
 
 const FINISHED = fold(
-  { logs: { [W1]: file([T0, yesAsk('k1', 'Review round 1')], [T0 + MIN, finish('lee')]) } },
+  {
+    logs: {
+      [W1]: file(
+        [T0, yesAsk('k1', 'Review round 1')],
+        [T0, briefing('b1', LANDED)],
+        [T0 + MIN, finish('lee')],
+      ),
+    },
+  },
   NOW,
 )
 
@@ -124,7 +148,12 @@ const QUIET = fold({ logs: { [W1]: file([T0, park('p1', 'Later')]) } }, NOW)
 /** A session whose delivering window says no version, behind any the CLI gives. */
 const OLD = fold(
   {
-    logs: { [W1]: file([T0, yesAsk('k1', 'Review round 1')]) },
+    logs: {
+      [W1]: file(
+        [T0, yesAsk('k1', 'Review round 1')],
+        [T0, briefing('b1', LANDED)],
+      ),
+    },
     presence: { [W1]: beat(W1, { attachedAt: T0, seenAt: NOW }) },
   },
   NOW,
@@ -148,6 +177,8 @@ test('the board text, in every standing, held or not, names the user and no pron
   expect(texts.join('\n')).toContain('the user replied, yours to act on')
   expect(texts.join('\n')).toContain('snoozed by the user until')
   expect(texts.join('\n')).toContain("can't be answered (the session is finished)")
+  expect(texts.join('\n')).toContain('Briefings for the user:')
+  expect(texts.join('\n')).toContain('Briefings the user has seen, the latest first:')
   expect(texts.join('\n')).not.toMatch(PERSON)
 })
 
@@ -158,6 +189,7 @@ test("a board message's lines, each way it leaves an ask, name no person and gue
     { item: 'k3', verdict: 'comment', note: 'Still fails' },
     { item: 'k4', verdict: 'explain' },
     { item: 'p1', verdict: 'pickup' },
+    { item: 'b1', verdict: 'brief' },
   ])?.text
 
   expect(message).toContain('This closes the ask: nothing more to do with it.')
@@ -170,6 +202,7 @@ test("a board message's lines, each way it leaves an ask, name no person and gue
   expect(message).toContain(
     'This leaves the ask open: act on it, then resolve it, or reword it with edit to hand it back to the user.',
   )
+  expect(message).toContain('The user is here and wants this briefing now:')
   expect(message).not.toMatch(PERSON)
 })
 
@@ -189,10 +222,11 @@ test('the narration line, either way, a reopened session, either finisher, and t
 
 test('the listing and the line naming the session a window holds name the user and no pronoun', () => {
   const held = toldSummary(SNOOZED)
-  const projects = [summariseProject('northwind', [summarise(SESSION), held])]
+  const projects = [summariseProject('northwind', [toldSummary(SESSION), held])]
   const listing = [onBoardText(projects), startText(projects, held)].join('\n')
 
   expect(listing).toContain('waiting on the user')
+  expect(listing).toContain('2 briefings for the user')
   expect(listing).toContain('This window already holds')
   expect(listing).not.toMatch(PERSON)
 })
@@ -249,6 +283,7 @@ test("every refusal core's checks give names no person and guesses at no pronoun
     checkEdit(SESSION, { item: 'k1', text: 'One', title: 'Two' }),
     checkEdit(SESSION, { item: 'p1', yes: 'Go' }),
     checkEdit(SESSION, { item: 'k1', title: ' ' }),
+    checkEdit(SESSION, { item: 'b3', title: 'Both landed' }),
     checkFinish(FINISHED, 'claude'),
     checkAnswer(FINISHED, { ask: 'k1', answer: 'Approve' }),
     checkAnswer(OLD, { ask: 'k1', answer: 'Approve' }, '9.9.9'),
@@ -275,6 +310,28 @@ test("every refusal core's checks give names no person and guesses at no pronoun
     checkDrop(SESSION, 'k1'),
     checkDrop(DROPPED, 'p1'),
     checkDrop(DROPPED, 'p2'),
+    checkBriefing({ ref: REF }),
+    checkBriefing({ title: LANDED }),
+    checkBriefing({ title: 'Load test results landed: linear', ref: REF }),
+    checkBriefingIn(FINISHED, { title: LANDED, ref: REF }, 'claude'),
+    checkBriefingIn(FINISHED, { title: LANDED, ref: REF }, 'script'),
+    checkReopen(FINISHED, { item: 'b1' }),
+    checkEdit(FINISHED, { item: 'b1', title: LANDED }),
+    spokenTo(checkBriefing({ title: 'I landed the results', ref: REF })),
+    checkFinish(SESSION, 'claude'),
+    checkBriefingAnswer(FINISHED, { ask: 'b1', seen: true }),
+    checkBriefingAnswer(OLD, { ask: 'b1', brief: true }, '9.9.9'),
+    checkBriefingAnswer(SESSION, {}),
+    checkBriefingAnswer(SESSION, { ask: 'k1', seen: true }),
+    checkBriefingAnswer(SESSION, { ask: 'b1' }),
+    checkBriefingAnswer(SESSION, { ask: 'b2', seen: true }),
+    checkBriefingAnswer(SESSION, { ask: 'b3', brief: true }),
+    checkPutAway(FINISHED, 'b1', 'seen'),
+    checkPutAway(SESSION, 'b2', 'seen'),
+    checkPutAway(SESSION, 'b3', 'ignore'),
+    checkBringBack(FINISHED, 'b1'),
+    checkBringBack(SESSION, 'k1'),
+    checkBringBack(SESSION, 'b1'),
   ].map(refusalOf)
 
   expect(refusals).toContain('This session is finished: its asks wait on you no more.')
@@ -286,7 +343,7 @@ test("every refusal core's checks give names no person and guesses at no pronoun
     "A project's name is one line, as the user would say it, with a letter or a digit.",
   )
   expect(refusals).toContain('you dropped it already.')
-  expect(refusals.filter(each => each.includes('speaks to the user'))).toHaveLength(3)
+  expect(refusals.filter(each => each.includes('speaks to the user'))).toHaveLength(4)
   expect(refusals).toEqual(
     expect.arrayContaining([
       'That ask is closed already.',

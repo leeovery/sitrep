@@ -3,13 +3,15 @@ import { expect, test, tier, type Engine } from './kit'
 import { C } from '../hooks/look'
 import { NAMES_KEPT } from '../hooks/tools'
 import { glyphColors, rowsOf } from './drawn'
-import { PROJECT, REVIEW, reviewRound } from './data'
+import { LANDED, PROJECT, REF, REVIEW, reviewRound } from './data'
 import { asked, startedId, world, type World } from './world'
 
 tier('user')
 
 /** Another session Claude starts in the conversation, which the window then holds. */
 const INBOX_PAGE = { name: 'Inbox page', summary: 'Draw the inbox page', project: PROJECT.name }
+
+const BRIEFING = { title: LANDED, ref: REF }
 
 const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
 
@@ -79,6 +81,7 @@ const LINES: [tool: string, input: { [key: string]: unknown }, line: string][] =
   ['start', { name: 'Help desk redesign', summary: 'Redesign it' }, 'started: Help desk redesign'],
   ['status', { now: ['Drawing Inbox'] }, '● status set'],
   ['ask', REVIEW, 'asked: Review Tickets & Replies, round 1'],
+  ['brief', BRIEFING, 'briefing: Load test results landed'],
   ['park', { title: 'A priority badge' }, 'parked: A priority badge'],
   ['finish', { reason: 'Shipped' }, '✓ finished a session'],
   ['project', { name: 'Trey Research' }, 'project renamed: Trey Research'],
@@ -107,11 +110,12 @@ test("each of Claude's sitrep calls is one dim line saying what it did, on every
   }
 })
 
-test("an ask's row and a park's open with the mark the board gives what they posted, in its colour, before their dim words, on every surface", async ($, on) => {
+test("an ask's row, a briefing's and a park's open with the mark the board gives what they posted, in its colour, before their dim words, on every surface", async ($, on) => {
   engineRows(on)
 
   const marked: [tool: string, input: { [key: string]: unknown }, row: string, color: string][] = [
     ['ask', REVIEW, '● asked: Review Tickets & Replies, round 1', C.ask],
+    ['brief', BRIEFING, '● briefing: Load test results landed', C.briefing],
     ['park', { title: 'A priority badge' }, '● parked: A priority badge', C.parked],
   ]
 

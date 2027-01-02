@@ -157,8 +157,8 @@ struct MenuBoardTests {
     }
 
     @Test func theGlyphLightsWhileAnythingNeedsLee() {
-        #expect(Self.board.glyph == .lit)
-        #expect(Self.menu(heard([.line(Watched.line(rows: [Watched.rows[3]]))])).glyph == .turn)
+        #expect(Self.board.glyph == .lit(.ask))
+        #expect(Self.menu(heard([.line(Watched.line(rows: [Watched.rows[3]]))])).glyph == .lit(.turn))
         #expect(Self.menu(heard([.line(Watched.line(rows: [Watched.rows[4]]))])).glyph == .rest)
         #expect(Self.menu(LastBoard()).glyph == .rest)
     }
@@ -166,6 +166,6 @@ struct MenuBoardTests {
     @Test func theGlyphKeepsTheLastBoardsWordWhileItIsStale() {
         let menu = Self.menu(heard([.line(Watched.line()), .exited(.status(1), stderr: "")]))
 
-        #expect(menu.glyph == .lit)
+        #expect(menu.glyph == .lit(.ask))
     }
 }

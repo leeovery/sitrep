@@ -20,11 +20,13 @@ import {
   type Session,
   type SessionFiles,
 } from '../core'
-import { CLI, META, MIN, T0, W1, W2 } from './data'
+import { CLI, META, MIN, SENDER, T0, W1, W2 } from './data'
 import {
+  briefing,
   delivered,
   file,
   finish,
+  markSeen,
   park,
   reply,
   resolve,
@@ -50,7 +52,7 @@ const sessionOf = (id: string, project: string, files: Partial<SessionFiles>, cr
   return session
 }
 
-/** A project summary with these counts, the rest empty; its asks waiting as posted count those waiting on Lee, as a project's do. */
+/** A project summary with these counts, the rest empty; its asks and briefings waiting as posted count those waiting on Lee, as a project's do. */
 const project = (key: string, counts: Partial<ProjectSummary> = {}): ProjectSummary => ({
   key,
   name: key,
@@ -59,6 +61,8 @@ const project = (key: string, counts: Partial<ProjectSummary> = {}): ProjectSumm
   waiting: 0,
   snoozed: 0,
   asked: counts.waiting ?? 0,
+  briefings: 0,
+  unbriefed: counts.briefings ?? 0,
   parked: 0,
   updatedAt: T0,
   ...counts,
@@ -91,6 +95,8 @@ test('a session in brief: what it is doing, whether a window has it, what it hol
     waiting: 2,
     snoozed: 0,
     asked: 2,
+    briefings: 0,
+    unbriefed: 0,
     parked: 1,
     created: T0,
     updatedAt: T0 + 4 * MIN,
@@ -418,6 +424,22 @@ test('a brief carries what the session has parked', () => {
 
   expect(briefed.parkedItems.map(each => each.id)).toEqual(['p1'])
   expect(briefed.parked).toBe(1)
+})
+
+test('a brief carries the briefings still open, one a Brief me is on its way to among them, and none closed', () => {
+  const session = sessionOf('sr-aaaaaa', 'northwind', {
+    logs: {
+      [W1]: file(
+        [T0, briefing('b1', 'Load tests landed')],
+        [T0 + MIN, briefing('b2', 'The export is fixed')],
+        [T0 + 2 * MIN, briefing('b3', 'The badge is drawn')],
+        [T0 + 3 * MIN, markSeen('b1')],
+      ),
+    },
+    inbox: { [SENDER]: file([T0 + 3 * MIN, reply('r1', 'b2', 'brief')]) },
+  })
+
+  expect(brief(session).briefingItems.map(each => each.id)).toEqual(['b2', 'b3'])
 })
 
 test('a brief carries the asks still open, a replied one among them, and none closed', () => {

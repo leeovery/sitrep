@@ -21,7 +21,7 @@ List your sessions, then print one of them:
 ```console
 $ sitrep list
 Northwind
-  sr-nw0001  Help desk redesign (2 waiting, 1 parked)
+  sr-nw0001  Help desk redesign (2 waiting, 1 briefing, 1 parked)
   sr-nw0002  Invoice ledger
 Contoso
   sr-ct0001  Shift schedules (1 waiting)
@@ -34,6 +34,8 @@ Next: The replies page
 Open asks:
 - xsaq wants one of its options, waiting on the user: Thread replies, or keep them flat?; options: Threaded | Flat; recommended: Threaded
 - 7way wants a yes (Approve), waiting on the user: Review the ticket page
+Briefings for the user:
+- m4rd: Three slowest tests found; ref: docs/slow-tests.md
 Parked:
 - dbp3: Dark mode for the help desk
 ```
@@ -43,6 +45,7 @@ The list gives each session id. The brackets count what the session holds:
 - `open`: a window is running the session.
 - `waiting`: asks waiting on you.
 - `snoozed`: asks snoozed, with their session or alone.
+- `1 briefing`: news from Claude that waits on you.
 - `parked`: items the session parked, which never wait on you.
 
 A project with nothing current but parked items shows `no current sessions (1 parked)`. The board names each item by a short id, such as `xsaq`. Other commands take these ids.
@@ -52,11 +55,12 @@ A project with nothing current but parked items shows `no current sessions (1 pa
 | Command | What it does |
 |---|---|
 | `list` | Lists the sessions in each project, with their ids |
-| `board` | Prints a session: status, open asks, and the project's parked items |
+| `board` | Prints a session: status, open asks and briefings, and the project's parked items |
 | `status` | Sets where a session stands, giving only what changed |
 | `ask <title>` | Posts an ask, and prints its id |
+| `brief <title>` | Posts a briefing, and prints its id |
 | `park <title>` | Parks an item on the session's project, and prints its id |
-| `answer <ask> <answer>` | Answers an ask, the way you would on the board |
+| `answer <item> <answer>` | Answers an ask or a briefing, the way you would on the board |
 | `snooze <ask>...` | Snoozes a session, or one ask with `--ask` |
 | `wake` | Wakes a snoozed session now |
 | `finish` | Finishes a session no window is running |
@@ -127,6 +131,19 @@ Every word that isn't a flag goes into the title. Quote the title if it holds a 
 - `--where <words>` says in words where to look.
 - `--ref <ref>` points to your own record of the item.
 
+## Posting a briefing
+
+A briefing takes a title and `--ref`, and both are required. The title names the news, and `--ref` says where the detail is written down:
+
+```console
+$ sitrep brief "Load test results are in" \
+    --ref docs/load-test.md \
+    --session sr-nw0001
+828e
+```
+
+Claude reads the detail from that place when you ask for the briefing. A title that runs on into the news is refused, such as "Load test results: 20% faster". So is a briefing for a finished session, because it would show nowhere. See [Briefings: what Claude has to tell you](briefings.md).
+
 ## Other flags
 
 - **`status`** takes `--name`, `--summary`, `--now` and `--next`. Give `--now` once for each line under way: together they replace the whole list. `--now ""` empties it, and `--next ""` clears it.
@@ -146,7 +163,13 @@ Every word that isn't a flag goes into the title. Quote the title if it holds a 
   `--ignore`, in place of an answer, ignores any ask. A comment needs the Claude Code prompt. The answer goes into the session's inbox. The session's Claude Code window sends it to Claude as your own message, now or once a window takes the session up.
 
   `--explain`, in place of an answer, sends an explain: Claude explains the ask in the chat, or resolves the ask if it no longer stands. The ask still waits on you. If an explain is on its way to that ask already, `--explain` writes nothing. The asks panel and the terminal view send an explain this way.
-- **`snooze`** names every ask waiting on you in the session, so none is snoozed unseen. A session at your turn with no asks takes no ids. `--until <ms>` sets the wake time, in milliseconds since the epoch. Without it, the session sleeps until it moves. In the terminal view, `z` writes the same line, and its menu works out the time.
+
+  A briefing takes one of three flags, and no words:
+
+  - `--brief` has Claude give the briefing in the chat. It goes into the inbox, as an answer does.
+  - `--seen` closes the briefing because you know already.
+  - `--ignore` closes it because you don't need the detail.
+- **`snooze`** names every ask waiting on you in the session, so none is snoozed unseen. A session with no asks takes no ids, if it is at your turn or has a briefing waiting. `--until <ms>` sets the wake time, in milliseconds since the epoch. Without it, the session sleeps until it moves. In the terminal view, `z` writes the same line, and its menu works out the time.
 
   `--ask <id>` in place of the ids snoozes only that ask, and needs `--until`. The other asks stay waiting. The asks panel snoozes one ask this way. The pane writes the same line through its own window.
 - **`list`** shows the current sessions. Projects whose directory holds your current folder come first. `--project <name>` lists only that project.
@@ -167,9 +190,18 @@ sitrep snooze xsaq \
 | Command | What the JSON holds |
 |---|---|
 | `list --json` | Every project listed, with counts and each session |
-| `board --json` | One session: open asks, the items it parked itself, the latest status changes, and resolved asks |
+| `board --json` | One session: open asks and briefings, the items it parked itself, the latest status changes, and resolved asks and briefings |
+| `watch` | The whole board, one line of JSON at each change |
 
 The text form of `board` lists every item parked in the project, not only this session's.
+
+These fields carry the briefings:
+
+- `briefings` counts them, on each session and project, in `head`, and on each row of `watch`.
+- `briefings` in `board --json` lists the open ones, each with its `title` and `ref`. In `watch`, a session's list is `briefingItems`.
+- `resolvedBriefings` in `board --json` lists the closed ones. `state` says how each closed: `briefed`, `seen`, `ignored`, or `closed` by Claude. `resolved` holds only asks.
+
+`watch` prints version 4 of its shape. A row's `section` can be `briefing`: a session with briefings waiting, and no ask or permission prompt. That row's `turn` holds what its windows are doing, or `null`.
 
 In `board --json` and `watch`, `wants` names the shape as `--wants` does, such as `multi`. A single or multi-choice ask lists the options Claude recommends first, then the rest in Claude's order. The text form keeps Claude's order. `recommended` is one option or `null`. On a multi-choice ask, it is a list, empty if Claude recommends none.
 

@@ -40,7 +40,7 @@ import {
   type WindowState,
   type Work,
 } from '../core'
-import { CLI, META, MIN, T0, W1, W2, W3 } from './data'
+import { CLI, META, MIN, SECTIONS, T0, W1, W2, W3 } from './data'
 import {
   beat,
   delivered,
@@ -227,6 +227,7 @@ test("a session with an ask is a row in Needs you, the ask a line of it, its tit
         since: T0 + MIN,
       },
     ],
+    briefings: 0,
     second: 'Northwind · Help desk redesign',
     since: T0 + MIN,
   })
@@ -299,7 +300,7 @@ test("a session at Lee's turn with asks waiting is one row, in Needs you, counte
   expect(feed.rows.map(row => [row.session, row.section, row.lines.map(each => each.key)])).toEqual([
     [META.id, 'needsYou', [`ask:${META.id}:k2`, `ask:${META.id}:k1`]],
   ])
-  expect(feed.head).toEqual({ needYou: 2, sessions: 1 })
+  expect(feed.head).toEqual({ needYou: 2, briefings: 0, sessions: 1 })
 })
 
 test('a reopened ask waits since its reopening; a closed one is no row', () => {
@@ -619,7 +620,7 @@ test("an ask with Lee's answer on its way needs Lee no more: no row, no count, n
   expect([sessionState(away, NOW), rowFor(away)]).toEqual(['away', undefined])
   expect(sessionState(held, NOW)).toBe('yourTurn')
   expect(lines(held).map(each => each.key)).toEqual([`turn:${META.id}`])
-  expect(feed.head).toEqual({ needYou: 0, sessions: 0 })
+  expect(feed.head).toEqual({ needYou: 0, briefings: 0, sessions: 0 })
   expect(feed.projects).toMatchObject([
     { waiting: 0, sessions: [{ state: 'away', waiting: 0, asks: [{ id: 'k1' }] }] },
   ])
@@ -674,15 +675,6 @@ test('an away session with nothing waiting has no row, nor has a finished one, w
   ).toBeUndefined()
 })
 
-const SECTIONS: Record<RowKind, Row['section']> = {
-  ask: 'needsYou',
-  permission: 'needsYou',
-  question: 'needsYou',
-  working: 'working',
-  onItsWork: 'working',
-  yourTurn: 'yourTurn',
-}
-
 /** A session's row in its section, of lines of the kind given at these times, its time the newest's; the rest made up. */
 const row = (session: string, is: RowKind, since: number | number[], isAway = false): Row => {
   const times = [since].flat()
@@ -695,6 +687,7 @@ const row = (session: string, is: RowKind, since: number | number[], isAway = fa
     name: 's',
     projectName: 'P',
     lines: times.map(at => ({ key: `${is}:${session}:${at}`, is, first: { lead: session }, since: at })),
+    briefings: 0,
     second: 'P · s',
     since: Math.max(...times),
   }
@@ -753,8 +746,8 @@ test('the head counts the lines needing Lee, away ones among them, and the rows,
       row('stopped', 'permission', T0),
       row('working', 'working', T0),
     ]),
-  ).toEqual({ needYou: 5, sessions: 4 })
-  expect(headOf([row('turn', 'yourTurn', T0)])).toEqual({ needYou: 0, sessions: 1 })
+  ).toEqual({ needYou: 5, briefings: 0, sessions: 4 })
+  expect(headOf([row('turn', 'yourTurn', T0)])).toEqual({ needYou: 0, briefings: 0, sessions: 1 })
 })
 
 /** Three sessions of Northwind and one of Contoso, each in a state of its own. */
@@ -800,7 +793,7 @@ const board = (now = NOW): ProjectRead[] => [
 test('the feed: each project with its current sessions in the rows order, a finished one never, an away one after those with rows', () => {
   const feed = feedOf(board(), NOW, '0.2.0')
 
-  expect(feed.head).toEqual({ needYou: 1, sessions: 2 })
+  expect(feed.head).toEqual({ needYou: 1, briefings: 0, sessions: 2 })
   expect(feed.rows.map(each => [each.session, each.section])).toEqual([
     ['sr-dddddd', 'needsYou'],
     ['sr-aaaaaa', 'working'],
@@ -1406,7 +1399,7 @@ test('a session Lee snoozed needs Lee no more: its asks and its turn are one row
   const feed = feedAt(NOW, held)
 
   expect([held.waiting, sessionState(held, NOW), rowFor(held)]).toEqual([0, 'yourTurn', undefined])
-  expect([feed.rows, feed.head]).toEqual([[], { needYou: 0, sessions: 0 }])
+  expect([feed.rows, feed.head]).toEqual([[], { needYou: 0, briefings: 0, sessions: 0 }])
   expect(feed.projects).toMatchObject([
     { waiting: 0, snoozed: 1, sessions: [{ waiting: 0, snoozed: 1, asks: [{ id: 'k1' }] }] },
   ])

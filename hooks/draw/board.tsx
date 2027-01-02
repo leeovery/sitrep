@@ -17,6 +17,8 @@ import type { Actions } from '../actions'
 import type { Clip } from '../clip'
 import { C, clip as clipText, CLOSE, GLYPH } from '../look'
 import {
+  briefingsEverywhere,
+  briefingsHere,
   EVERY_PROJECT,
   everyProject,
   filedAt,
@@ -32,6 +34,7 @@ import type { Back, Block, Drawing, Els } from './kit'
 import { drawProjectView } from './project'
 import { drawReady, readyOf, readyRows } from './ready'
 import { drawSessionView } from './session'
+import type { Waiting } from './waiting'
 
 const NO_SESSION =
   'This window holds no session. Ask Claude to start one on the sitrep board, or to join one by its id.'
@@ -44,10 +47,11 @@ type Tab = {
   glyph: string
   /** Its words after the glyph, the press. */
   label: (scene: Scene) => string
-  /** Whether its label is cut short to leave the other tabs their full width. */
+  /** Whether its label is cut short to leave the other tabs theirs whole. */
   isFitted?: boolean
   color: string
-  count: (scene: Scene) => number
+  /** What waits on Lee there. */
+  count: (scene: Scene) => Waiting
   /** Where the tab takes the board. */
   to: (scene: Scene) => SitrepPlace<ProjectKey>
   isLit: (scene: Scene) => boolean
@@ -60,7 +64,7 @@ const TABS: readonly Tab[] = [
     label: scene => scene.session.status.name,
     isFitted: true,
     color: C.now,
-    count: waitingHere,
+    count: scene => ({ waiting: waitingHere(scene), briefings: briefingsHere(scene) }),
     to: homeOf,
     isLit: isHome,
   },
@@ -69,7 +73,10 @@ const TABS: readonly Tab[] = [
     glyph: GLYPH.every,
     label: () => 'All projects',
     color: C.parked,
-    count: scene => everyProject(scene).projects.reduce((sum, project) => sum + project.waiting, 0),
+    count: scene => ({
+      waiting: everyProject(scene).projects.reduce((sum, project) => sum + project.waiting, 0),
+      briefings: briefingsEverywhere(scene),
+    }),
     to: () => EVERY_PROJECT,
     isLit: scene => !isHome(scene),
   },
@@ -86,47 +93,127 @@ const ruleUnder = (d: Drawing, key: string, cells: number, lit?: string) => {
   )
 }
 
-/** A tab's words: its glyph, its label, and its count where anything waits. */
-const wordsOf = (tab: Tab, label: string, waiting: number) => [
+/** A tab's words: its glyph, its label where it has one, and its counts of asks and of briefings, each where any waits. */
+const wordsOf = (tab: Tab, label: string | undefined, { waiting, briefings }: Waiting) => [
   tab.glyph,
-  label,
-  ...(waiting > 0 ? [String(waiting)] : []),
+  ...(label === undefined ? [] : [label]),
+  ...[waiting, briefings].filter(count => count > 0).map(String),
 ]
 
 /** A tab's cells: its padding each side, and its words a cell apart. */
 const tabWidth = (words: readonly string[]) => 2 + words.join(' ').length
 
-/** A tab as drawn: its label, cut short where it gives way, what waits there, whether it is lit, and its cells. */
-type LaidTab = { tab: Tab; label: string; waiting: number; isOn: boolean; cells: number }
+/** A tab as drawn: its label, cut short where it gives way, none where its glyph stands alone, what waits there, whether it is lit, and its cells. */
+type LaidTab = { tab: Tab; label?: string; count: Waiting; isOn: boolean; cells: number }
 
-const layTab = (scene: Scene, tab: Tab, label = tab.label(scene)): LaidTab => {
-  const waiting = tab.count(scene)
+const layTab = (scene: Scene, tab: Tab, label?: string): LaidTab => {
+  const count = tab.count(scene)
 
   return {
     tab,
     label,
-    waiting,
+    count,
     isOn: tab.isLit(scene),
-    cells: tabWidth(wordsOf(tab, label, waiting)),
+    cells: tabWidth(wordsOf(tab, label, count)),
   }
 }
 
 /** The cells the board's close takes at the end of the tab row: inline only. */
 const closeCells = (d: Drawing) => (d.isDock ? 0 : `[ ${CLOSE.label} ]`.length)
 
-/** A fitted tab, its label cut short to the cells the rest of the row leaves it. */
-const fitTab = (d: Drawing, { tab, label, waiting }: LaidTab, others: number) =>
-  layTab(d.scene, tab, clipText(label, d.width - others - tabWidth(wordsOf(tab, '', waiting))))
+/** The cells the tabs and the close leave of the row. */
+const cellsLeft = (d: Drawing, laid: readonly LaidTab[]) =>
+  laid.reduce((left, { cells }) => left - cells, d.width - closeCells(d))
 
-/** The tabs across the board, a fitted one taking what the others and the close leave. */
-const layTabs = (d: Drawing): LaidTab[] => {
-  const laid = TABS.map(tab => layTab(d.scene, tab))
-  const others = laid.reduce(
-    (sum, each) => sum + (each.tab.isFitted ? 0 : each.cells),
-    closeCells(d),
+/** The fewest cells of a label cut short that still say what it is: below them its glyph alone says as much. */
+const LABEL_LEAST = 5
+
+/** Which tabs keep their labels as the row runs out of room, the first that fits: every one; then this session's gone, the view's own line naming it; then All projects', this session's back in its room; then none. */
+const LABELLED: readonly ((tab: Tab) => boolean)[] = [
+  () => true,
+  tab => tab.isFitted !== true,
+  tab => tab.isFitted === true,
+  () => false,
+]
+
+/** The tabs with the labels `isLabelled` keeps, the fitted one's cut short to the room the rest of the row and the close leave it. */
+const laidWith = (d: Drawing, isLabelled: (tab: Tab) => boolean): LaidTab[] => {
+  const { scene } = d
+  const laid = TABS.map(tab =>
+    layTab(scene, tab, isLabelled(tab) && !tab.isFitted ? tab.label(scene) : undefined),
+  )
+  // A cell apart from its glyph.
+  const room = cellsLeft(d, laid) - 1
+
+  return laid.map(each =>
+    each.tab.isFitted && isLabelled(each.tab)
+      ? layTab(scene, each.tab, clipText(each.tab.label(scene), room))
+      : each,
+  )
+}
+
+/** Whether the tabs leave the close its room, and no label is cut too short to say anything. */
+const isLegible = (d: Drawing, laid: readonly LaidTab[]) =>
+  cellsLeft(d, laid) >= 0 &&
+  laid.every(
+    ({ tab, label }) =>
+      label === undefined || label.length >= Math.min(LABEL_LEAST, tab.label(d.scene).length),
   )
 
-  return laid.map(each => (each.tab.isFitted ? fitTab(d, each, others) : each))
+/** The tabs across the board: with a count of briefings to show, as many of their labels kept as the row has room for (`LABELLED`), the counts and the close always; with none, every label. */
+const layTabs = (d: Drawing): LaidTab[] => {
+  const labelled = laidWith(d, () => true)
+
+  return labelled.some(({ count }) => count.briefings > 0)
+    ? (LABELLED.map(isLabelled => laidWith(d, isLabelled)).find(laid => isLegible(d, laid)) ??
+        laidWith(d, () => false))
+    : labelled
+}
+
+/** What waits at a tab: its asks' count, grey where it is not lit, then its briefings', always in their colour, which alone tells it from the asks'. */
+const drawTabCounts = (d: Drawing, { count: { waiting, briefings }, isOn }: LaidTab) => {
+  const { Text } = d.els
+
+  return [
+    ...(waiting > 0 ? [<Text color={isOn ? C.ask : C.grey}>{waiting}</Text>] : []),
+    ...(briefings > 0 ? [<Text color={C.briefing}>{briefings}</Text>] : []),
+  ]
+}
+
+/** A tab: its glyph, its label the press, and what waits there; or, with no label, its glyph the press, the cell each side with it, wide enough to tap. */
+const drawTab = (d: Drawing, laid: LaidTab) => {
+  const { Box, Text, Button } = d.els
+  const { tab, label, isOn, cells } = laid
+  const isBare = label === undefined
+  const counts = drawTabCounts(d, laid)
+
+  return (
+    <Box
+      key={`${tab.key}:box`}
+      width={cells}
+      flexShrink={0}
+      paddingX={isBare ? undefined : 1}
+      flexDirection="row"
+      gap={isBare ? undefined : 1}
+      backgroundColor={isOn ? C.tab : undefined}
+    >
+      {!isBare && <Text color={isOn ? tab.color : C.grey}>{tab.glyph}</Text>}
+      <Button
+        key={tab.key}
+        plain
+        dimColor={!isOn}
+        label={label ?? ` ${tab.glyph} `}
+        onPress={() => d.act.go(tab.to(d.scene))}
+      />
+      {isBare ? (
+        <Box flexDirection="row" gap={1}>
+          {counts}
+        </Box>
+      ) : (
+        counts
+      )}
+    </Box>
+  )
 }
 
 /** Inline, the board's own close at the right end of the tab row, wide enough to tap: on the phone the band, and its close, is not shown while the board is. */
@@ -145,34 +232,14 @@ const drawClose = (d: Drawing) => {
 
 /** The tabs, the current one lit, each with what waits there, then inline the close, over their rule running on to the edge. */
 const drawTabs = (d: Drawing) => {
-  const { Box, Text, Button } = d.els
+  const { Box } = d.els
   const tabs = layTabs(d)
   const used = tabs.reduce((sum, tab) => sum + tab.cells, 0)
 
   return (
     <Box flexDirection="column">
       <Box flexDirection="row">
-        {tabs.map(({ tab, label, waiting, isOn, cells }) => (
-          <Box
-            key={`${tab.key}:box`}
-            width={cells}
-            flexShrink={0}
-            paddingX={1}
-            flexDirection="row"
-            gap={1}
-            backgroundColor={isOn ? C.tab : undefined}
-          >
-            <Text color={isOn ? tab.color : C.grey}>{tab.glyph}</Text>
-            <Button
-              key={tab.key}
-              plain
-              dimColor={!isOn}
-              label={label}
-              onPress={() => d.act.go(tab.to(d.scene))}
-            />
-            {waiting > 0 && <Text color={isOn ? C.ask : C.grey}>{waiting}</Text>}
-          </Box>
-        ))}
+        {tabs.map(laid => drawTab(d, laid))}
         {drawClose(d)}
       </Box>
       <Box flexDirection="row">

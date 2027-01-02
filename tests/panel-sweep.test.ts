@@ -6,17 +6,18 @@ import type { Paint } from '../cli/panel/paint'
 import { rowKey, type PanelRow, type PanelView } from '../cli/panel/view'
 
 /**
- * The layout's rules held over boards drawn at random from a fixed seed:
+ * The layout's rules held over boards drawn at random from fixed seeds:
  * every kind of board, every section, Snoozed open and folded, wide names,
  * answers from none to taller than the frame, `top` from 0 past the last
  * (0, 1, one at random, the last, and two past it), and the band anywhere,
  * at heights 8 to 24 and widths 24 to 45. Each frame is held to every rule,
- * and the first frame breaking each is named. Sized to run in a second or
- * two under the kit; it caught each of the layout's last three bugs.
+ * and the first frame breaking each is named. A test for each seed, so each
+ * keeps well within the kit's time on a loaded machine; the sweep caught
+ * each of the layout's last three bugs.
  */
 
-const SEED = 20261119
-const BOARDS = 100
+const SEEDS = Array.from({ length: 10 }, (_, at) => 20261119 + at)
+const BOARDS_A_SEED = 10
 const SIZES_A_BOARD = 2
 
 /** Mulberry32, seeded: the same boards on every run. A plain linear congruential generator taken modulo a small number repeats in its low bits, and draws too few kinds of board. */
@@ -56,7 +57,7 @@ const ANSWERS = [
 ]
 const WAKES = ['tomorrow 09:00', 'until it moves', 'Sat 09:00', '14:00']
 /** A row's first line: a mark at the margin. */
-const MARKED = /^ [●○✻◌◉]/u
+const MARKED = /^ [●○◆◇✻◌◉]/u
 
 type Random = ReturnType<typeof randomFrom>
 
@@ -73,7 +74,8 @@ const rowsOf = (random: Random, count: number, marks: readonly PanelRow['mark'][
       isSnoozed,
       isNew: !isSnoozed && mark === 'ask' && random(5) === 0,
       name: pick(random, NAMES),
-      ...(random(3) === 0 ? { count: 2 + random(30) } : {}),
+      ...(mark !== 'briefing' && random(3) === 0 ? { count: 2 + random(30) } : {}),
+      ...((mark === 'ask' || mark === 'briefing') && random(3) === 0 ? { briefings: 1 + random(12) } : {}),
       project: pick(random, PROJECTS),
       status: { text: pick(random, STATUSES), ...more },
       time: isSnoozed ? pick(random, WAKES) : pick(random, ['now', '12m', '3d']),
@@ -87,7 +89,7 @@ const boardOf = (random: Random, id: { next: number }): PanelView => {
   const [needs, working, snoozed] = [random(6), random(7), random(4)]
 
   if (needs > 0) {
-    sections.push({ kind: 'needsYou', rows: rowsOf(random, needs, ['ask', 'turn'], false, id), counts: [{ value: needs, need: 'ask' }], isOpen: true })
+    sections.push({ kind: 'needsYou', rows: rowsOf(random, needs, ['ask', 'briefing', 'turn'], false, id), counts: [{ value: needs, need: 'ask' }, { value: 1 + random(12), need: 'briefing' }], isOpen: true })
   }
 
   if (working > 0) {
@@ -95,7 +97,7 @@ const boardOf = (random: Random, id: { next: number }): PanelView => {
   }
 
   if (snoozed > 0) {
-    sections.push({ kind: 'snoozed', rows: rowsOf(random, snoozed, ['ask', 'turn'], true, id), counts: [{ value: snoozed }], isOpen: random(2) === 0 })
+    sections.push({ kind: 'snoozed', rows: rowsOf(random, snoozed, ['ask', 'briefing', 'turn'], true, id), counts: [{ value: snoozed }], isOpen: random(2) === 0 })
   }
 
   const answer = pick(random, ANSWERS)
@@ -176,6 +178,12 @@ const brokenIn = (view: PanelView, size: Size, layout: Layout, lines: string[]):
   return broken
 }
 
+/** Whether a briefing's mark is `◆`, or `◇` away, on its rows without colour, and neither is drawn anywhere in colour. */
+const marksBriefings = (layout: Layout, lines: string[], { level }: Paint) =>
+  level === 'none'
+    ? layout.placed.every(each => each.kind !== 'row' || (each.row.mark === 'briefing') === lines[each.y]?.startsWith(each.row.isAway && !each.row.isSnoozed ? ' ◇' : ' ◆'))
+    : !lines.some(line => /[◆◇]/u.test(line))
+
 /** Each row a `top` from `topFor` can't show whole, from the first and the last `top`. */
 const unreachedIn = (view: PanelView, size: Size, layout: Layout) =>
   keysOf(view).flatMap(key =>
@@ -188,13 +196,14 @@ const unreachedIn = (view: PanelView, size: Size, layout: Layout) =>
     }),
   )
 
-test('every frame of boards drawn at random keeps the layout rules', () => {
-  const random = randomFrom(SEED)
+/** The first frame breaking each rule, by the rule, over the boards drawn from a seed. */
+const firstsBroken = (seed: number) => {
+  const random = randomFrom(seed)
   const id = { next: 0 }
   const firsts = new Map<string, string>()
   const paints: Paint[] = [{ level: 'none' }, { level: 'truecolor', fg: [205, 206, 207], bg: [46, 52, 64] }]
 
-  for (let at = 0; at < BOARDS; at++) {
+  for (let at = 0; at < BOARDS_A_SEED; at++) {
     const board = boardOf(random, id)
     const keys = keysOf(board)
 
@@ -212,7 +221,9 @@ test('every frame of boards drawn at random keeps the layout rules', () => {
         for (const paint of top === 0 ? paints : paints.slice(0, 1)) {
           const lines = text(draw(view, size, paint)).split('\n').slice(0, -1)
 
-          for (const rule of brokenIn(view, size, layout, lines)) {
+          const marked = marksBriefings(layout, lines, paint) ? [] : ["a briefing's mark its own without colour, and the dot in any"]
+
+          for (const rule of [...brokenIn(view, size, layout, lines), ...marked]) {
             firsts.set(rule, firsts.get(rule) ?? named(top))
           }
         }
@@ -226,5 +237,11 @@ test('every frame of boards drawn at random keeps the layout rules', () => {
     }
   }
 
-  expect(Object.fromEntries(firsts)).toEqual({})
-})
+  return Object.fromEntries(firsts)
+}
+
+for (const seed of SEEDS) {
+  test(`every frame of the boards drawn at random from ${seed} keeps the layout rules`, () => {
+    expect(firstsBroken(seed)).toEqual({})
+  })
+}

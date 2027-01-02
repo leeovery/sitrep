@@ -16,7 +16,8 @@
  * - Each row of asks holds them on the board, in its project, so the view
  *   answers them: round 5's asks (design/paper/round5) where it drew them,
  *   the multi-choice of design/terminal-ui.md's frame, else words asks of
- *   its lines' titles.
+ *   its lines' titles. Each briefing a row counts is on the board the same
+ *   way, beside its asks or as a row of its own.
  * - The clock is London's: `check.ts` runs in its zone, so a Snoozed wake
  *   reads the same on any machine.
  */
@@ -25,6 +26,7 @@ import {
   inPanelOrder,
   inSnoozedOrder,
   type Ask,
+  type Briefing,
   type Feed,
   type FeedProject,
   type FeedSession,
@@ -85,6 +87,9 @@ const NO_COLOR: Paint = { level: 'none', ...NORDFOX }
 
 const SIXTEEN: Paint = { level: '16', ...NORDFOX }
 
+/** A light terminal's ink and ground, which draws in its own 16. */
+const LIGHT: Paint = { level: 'truecolor', fg: rgbOf('#1F2328'), bg: rgbOf('#FFFFFF') }
+
 /** Each project's letters in its sessions' ids. */
 const CODES: Record<string, string> = {
   Northwind: 'nw',
@@ -106,8 +111,11 @@ const idFor = (project: string) => `sr-${CODES[project] ?? 'xx'}${String(++issue
 /** Where a session is away from: its Claude ended, or no terminal on this Mac shows it. */
 type Away = 'ended' | 'elsewhere'
 
-/** A session as a world holds it: its row in a section or in Snoozed, whether this Mac shows it, where its live window is, if it says, and the asks its row's lines are. */
-type Seat = { row: Row; away?: Away; where?: Where; asks?: readonly Ask[] } | { snoozed: SnoozedRow }
+/** What a session's row holds on the board: the asks its lines are, and the briefings it counts. */
+type Held = { asks: readonly Ask[]; briefings: readonly Briefing[] }
+
+/** A session as a world holds it: its row in a section or in Snoozed, whether this Mac shows it, where its live window is, if it says, and what its row holds. */
+type Seat = { row: Row; away?: Away; where?: Where; held?: Held } | { snoozed: SnoozedRow }
 
 const named = (name: string, project: string, isAway: boolean) => ({
   session: idFor(project),
@@ -122,22 +130,25 @@ const SECTIONS = {
   ask: 'needsYou',
   permission: 'needsYou',
   question: 'needsYou',
+  briefing: 'briefing',
   yourTurn: 'yourTurn',
   working: 'working',
   onItsWork: 'working',
 } as const satisfies Record<RowKind, Row['section']>
 
 /** How a row is made: its lines, and the words of each after the first where they differ; whether it is away, its wake, and where its window is. */
-type Made = { count?: number; more?: readonly string[]; away?: Away; wakeAt?: number; where?: Where }
+type Made = { count?: number; more?: readonly string[]; away?: Away; wakeAt?: number; where?: Where; landed?: readonly Landing[] }
 
 /** The window a stop or a turn comes from. */
 const WRITER = 'w1'
 
-/** A row's line, keyed as core keys it: an ask by its session and id, a window's stop by its window and when it showed, a turn by its session. */
+/** A row's line, keyed as core keys it: an ask or a briefing by its session and id, a window's stop by its window and when it showed, a turn by its session. */
 const lineOf = (is: RowKind, session: string, at: number, first: RowLine, since: number): Row['lines'][number] => {
   switch (is) {
     case 'ask':
       return { key: `ask:${session}:k${at + 1}`, is, ask: `k${at + 1}`, first, since }
+    case 'briefing':
+      return { key: `briefing:${session}:b${at + 1}`, is, briefing: `b${at + 1}`, first, since }
     case 'permission':
     case 'question':
       return { key: `stop:${session}:${WRITER}:${since}`, is, writer: WRITER, first, since }
@@ -146,9 +157,9 @@ const lineOf = (is: RowKind, session: string, at: number, first: RowLine, since:
   }
 }
 
-/** A row of `count` lines saying `first`, or each its own of `more`, the newest `minutes` old, each older a minute before it. */
+/** A row of `count` lines saying `first`, or each its own of `more`, the newest `minutes` old, each older a minute before it, and the briefings `landed` beside them. */
 const seat = (is: RowKind, name: string, project: string, first: RowLine, minutes: number, made: Made = {}): Seat => {
-  const { count = 1, away, wakeAt, where, more = [] } = made
+  const { count = 1, away, wakeAt, where, more = [], landed = [] } = made
   const since = NOW - minutes * MINUTE_MS
   const base = named(name, project, away === 'ended')
   const saying = (at: number): RowLine => {
@@ -160,11 +171,17 @@ const seat = (is: RowKind, name: string, project: string, first: RowLine, minute
     ...base,
     section: SECTIONS[is],
     lines: Array.from({ length: count }, (_, at) => lineOf(is, base.session, at, saying(at), since - at * MINUTE_MS)),
+    briefings: landed.length,
     since,
     ...(wakeAt === undefined ? {} : { wakeAt }),
   }
 
-  return { row, ...(away === undefined ? {} : { away }), ...(where === undefined ? {} : { where }) }
+  return {
+    row,
+    ...(landed.length === 0 ? {} : { held: { asks: [], briefings: landed.map(boardBriefing) } }),
+    ...(away === undefined ? {} : { away }),
+    ...(where === undefined ? {} : { where }),
+  }
 }
 
 /** A board ask a row of asks holds: its title, how many minutes ago it was asked, and what it wants. */
@@ -206,13 +223,40 @@ const boardAsk = (asking: Asking, at: number): Ask => ({
   replies: [],
 })
 
-/** A row of these asks, the newest first, each line its ask's title, aged as its ask. */
-const asking = (name: string, project: string, asks: readonly Asking[], { away, where }: Made = {}): Seat => {
+/** A briefing a row holds: what landed, how many minutes ago, and where its detail is written down. */
+type Landing = { title: string; minutes: number; ref: string }
+
+const landedAt = ({ minutes }: Landing) => NOW - minutes * MINUTE_MS
+
+/** The board's briefing of a landing, `b1` the first, waiting on Lee since it landed. */
+const boardBriefing = (landing: Landing, at: number): Briefing => ({
+  type: 'briefing',
+  id: `b${at + 1}`,
+  by: WRITER,
+  at: landedAt(landing),
+  openedAt: landedAt(landing),
+  title: landing.title,
+  ref: landing.ref,
+  state: 'waiting',
+  replies: [],
+})
+
+/** A row of these asks, the newest first, each line its ask's title, aged as its ask, and these briefings beside them. */
+const asking = (name: string, project: string, asks: readonly Asking[], { away, where, landed = [] }: Made = {}): Seat => {
   const base = named(name, project, away === 'ended')
   const lines = asks.map((each, at) => lineOf('ask', base.session, at, { lead: each.title }, askedAt(each)))
-  const row: Row = { ...base, section: 'needsYou', lines, since: lines[0]?.since ?? NOW }
+  const row: Row = { ...base, section: 'needsYou', lines, briefings: landed.length, since: lines[0]?.since ?? NOW }
 
-  return { row, asks: asks.map(boardAsk), ...(away === undefined ? {} : { away }), ...(where === undefined ? {} : { where }) }
+  return { row, held: { asks: asks.map(boardAsk), briefings: landed.map(boardBriefing) }, ...(away === undefined ? {} : { away }), ...(where === undefined ? {} : { where }) }
+}
+
+/** A row of these briefings alone, the newest first, each line what landed, aged as it landed. */
+const briefed = (name: string, project: string, landed: readonly Landing[], { away }: Made = {}): Seat => {
+  const base = named(name, project, away === 'ended')
+  const lines = landed.map((each, at) => lineOf('briefing', base.session, at, { lead: each.title }, landedAt(each)))
+  const row: Row = { ...base, section: 'briefing', lines, briefings: lines.length, since: lines[0]?.since ?? NOW }
+
+  return { row, held: { asks: [], briefings: landed.map(boardBriefing) }, ...(away === undefined ? {} : { away }) }
 }
 
 /** A row of `count` words asks titled `status`, or each its own of `more`, the newest `minutes` old, each older a minute before it. */
@@ -224,8 +268,8 @@ const ask = (name: string, project: string, status: string, minutes: number, { c
     made,
   )
 
-const permission = (name: string, project: string, tool: string, what: string, minutes: number) =>
-  seat('permission', name, project, { lead: `Allow ${tool}`, mono: what }, minutes)
+const permission = (name: string, project: string, tool: string, what: string, minutes: number, made?: Made) =>
+  seat('permission', name, project, { lead: `Allow ${tool}`, mono: what }, minutes, made)
 
 const turn = (name: string, project: string, status: string, minutes: number, made?: Made) =>
   seat('yourTurn', name, project, { lead: status }, minutes, made)
@@ -243,6 +287,13 @@ const waking = (name: string, project: string, inMinutes: number, minutes: numbe
   return seat('onItsWork', name, project, { lead: 'Wakes', until }, minutes, { wakeAt: until })
 }
 
+/** What names a Snoozed row's one line: an ask's or a briefing's id, or its session's turn. */
+const ASLEEP: Record<SnoozedKind, (session: string) => { key: string; ask?: string; briefing?: string }> = {
+  ask: session => ({ key: `ask:${session}:k1`, ask: 'k1' }),
+  briefing: session => ({ key: `briefing:${session}:b1`, briefing: 'b1' }),
+  yourTurn: session => ({ key: `turn:${session}` }),
+}
+
 /** A session's row in Snoozed, of one line, waking at `wakesAt`. */
 const snoozed = (is: SnoozedKind, name: string, project: string, status: string, wakesAt: number): Seat => {
   const base = named(name, project, false)
@@ -252,8 +303,7 @@ const snoozed = (is: SnoozedKind, name: string, project: string, status: string,
       ...base,
       lines: [
         {
-          key: is === 'ask' ? `ask:${base.session}:k1` : `turn:${base.session}`,
-          ...(is === 'ask' ? { ask: 'k1' } : {}),
+          ...ASLEEP[is](base.session),
           is,
           first: { lead: status },
           since: NOW - 3 * HOUR_MINUTES * MINUTE_MS,
@@ -265,8 +315,8 @@ const snoozed = (is: SnoozedKind, name: string, project: string, status: string,
   }
 }
 
-/** A row's session as its project lists it on the board, with the asks its lines are. */
-const feedSessionOf = ({ session, name, projectName, since }: Row, asks: readonly Ask[]): FeedSession => ({
+/** A row's session as its project lists it on the board, with the asks and the briefings its row holds. */
+const feedSessionOf = ({ session, name, projectName, since }: Row, { asks, briefings }: Held): FeedSession => ({
   id: session,
   name,
   summary: '',
@@ -277,6 +327,8 @@ const feedSessionOf = ({ session, name, projectName, since }: Row, asks: readonl
   waiting: asks.length,
   snoozed: 0,
   asked: asks.length,
+  briefings: briefings.length,
+  unbriefed: briefings.length,
   parked: 0,
   created: since,
   updatedAt: since,
@@ -284,18 +336,21 @@ const feedSessionOf = ({ session, name, projectName, since }: Row, asks: readonl
   since,
   doing: { is: 'away', line: { lead: name }, since },
   asks: [...asks],
+  briefingItems: [...briefings],
   parkedItems: [],
 })
 
-/** The project of a row of asks, holding its session alone. */
-const projectOf = (row: Row, asks: readonly Ask[]): FeedProject => ({
+/** The project of a row of asks or briefings, holding its session alone. */
+const projectOf = (row: Row, held: Held): FeedProject => ({
   key: row.project,
   name: row.projectName,
-  sessions: [feedSessionOf(row, asks)],
+  sessions: [feedSessionOf(row, held)],
   open: 1,
-  waiting: asks.length,
+  waiting: held.asks.length,
   snoozed: 0,
-  asked: asks.length,
+  asked: held.asks.length,
+  briefings: held.briefings.length,
+  unbriefed: held.briefings.length,
   parked: 0,
   updatedAt: row.since,
 })
@@ -321,7 +376,7 @@ const worldOf = (seats: readonly Seat[]): World => {
       head: headOf(rows),
       rows,
       snoozed: inSnoozedOrder(seats.flatMap(each => ('snoozed' in each ? [each.snoozed] : []))),
-      projects: seats.flatMap(each => ('asks' in each && each.asks !== undefined ? [projectOf(each.row, each.asks)] : [])),
+      projects: seats.flatMap(each => ('held' in each && each.held !== undefined ? [projectOf(each.row, each.held)] : [])),
       windows: seats.flatMap(each => ('where' in each && each.where !== undefined ? [windowOf(each.row, each.where)] : [])),
     },
     notHere: new Set(seats.flatMap(each => ('row' in each && each.away === 'elsewhere' ? [each.row.session] : []))),
@@ -384,6 +439,34 @@ const DOCS: readonly Seat[] = [
   snoozed('ask', 'Onboarding flow', 'Tailspin', 'Pick the onboarding steps', nineOn(19)),
 ]
 
+const SPEED_TEST: Landing = { title: 'Search speed test results landed', minutes: 12, ref: 'docs/search-speed.md' }
+
+const LOAD_TEST: Landing = { title: 'Load test results landed', minutes: 9, ref: 'docs/load-test.md, under 500 users' }
+
+const INDEX_REBUILT: Landing = { title: 'Index rebuild finished overnight', minutes: 7 * HOUR_MINUTES, ref: 'PR #82' }
+
+/** Briefings each way a row holds them: beside two asks, two of one session, one of a session whose Claude ended, and one asleep. */
+const LANDED: readonly Seat[] = [
+  asking('Help desk redesign', 'Northwind', [THREAD, OFFICE], { landed: [SPEED_TEST] }),
+  asking('Shift schedules', 'Contoso', [ROTA]),
+  briefed('Search index', 'Wingtip', [LOAD_TEST, INDEX_REBUILT]),
+  briefed('Tax rates', 'Litware', [{ title: 'Rates for April checked', minutes: 50, ref: 'notes/rates.md' }], { away: 'ended' }),
+  turn('Release notes', 'Tailspin', 'Drafted the 2.4 release notes', 31),
+  working('Mobile app', 'Woodgrove', 'Running npm test', 6),
+  snoozed('ask', 'Onboarding flow', 'Contoso', 'Pick the onboarding steps', nineOn(19)),
+  snoozed('briefing', 'Survey results', 'Woodgrove', 'Survey answers sorted', nineOn(23)),
+]
+
+/** One briefing beside what else waits on its row: a permission prompt, whose words its page keeps, and one ask; above a row of two asks, and one of a briefing alone. */
+const BESIDE: readonly Seat[] = [
+  permission('Data import', 'Litware', 'Bash', 'npm run build && npm run deploy', 1, { landed: [LOAD_TEST] }),
+  asking('Shift schedules', 'Contoso', [ROTA], { landed: [SPEED_TEST] }),
+  asking('Help desk redesign', 'Northwind', [THREAD, OFFICE]),
+  briefed('Search index', 'Wingtip', [INDEX_REBUILT]),
+  turn('Release notes', 'Tailspin', 'Drafted the 2.4 release notes', 31),
+  working('Mobile app', 'Woodgrove', 'Running npm test', 6),
+]
+
 const NEW_ASK = ask('Room bookings', 'Woodgrove', 'Can a room be booked twice?', 0)
 
 const BUSY: readonly Seat[] = [
@@ -432,6 +515,10 @@ const CROWDED = worldOf(BUSY)
 
 const QUIET = worldOf([])
 
+const BRIEFED = worldOf(LANDED)
+
+const ONE_BESIDE = worldOf(BESIDE)
+
 const FOR_DOCS = worldOf(DOCS)
 
 /** The docs world with a row the narrow width cuts short, of a long name and three of Claude Code's questions, which ⏎ expands: a row of asks the view answers opens them. */
@@ -455,7 +542,7 @@ const rowsOf = (world: World) =>
 /** Every name, project and status line the worlds' rows show: those a frame may cut. */
 export const NAMES: readonly string[] = [
   ...new Set(
-    [AT_REST, ARRIVED, CROWDED, FOR_DOCS, EXPANDING, CHOOSING].flatMap(world =>
+    [AT_REST, ARRIVED, CROWDED, FOR_DOCS, EXPANDING, CHOOSING, BRIEFED, ONE_BESIDE].flatMap(world =>
       rowsOf(world).flatMap(row => [row.name, row.project, row.status.text]),
     ),
   ),
@@ -489,7 +576,7 @@ const SNOOZED: Key = { kind: 'snoozed' }
 
 const RIGHT: Key = { kind: 'right' }
 
-/** The second answer's digit: Flat, of Help desk redesign's choice. */
+/** The second answer's digit: Flat, of Help desk redesign's choice, or a briefing's Seen it. */
 const TWO: Key = { kind: 'digit', n: 2 }
 
 /** The keys that tick Open tickets by queue and Customer satisfaction scores, the focus left on the second, as design/terminal-ui.md draws them. */
@@ -579,6 +666,16 @@ const SCREENS: Record<string, Screen> = {
     later: HELD_FOR,
     sizes: [[39, 27], [69, 46]],
   },
+  briefings: { world: BRIEFED, keys: [SNOOZED], sizes: [[39, 27], [69, 46]] },
+  nocolorbriefings: { world: BRIEFED, paint: NO_COLOR, keys: [SNOOZED], sizes: [[39, 27]] },
+  sixteenbriefings: { world: BRIEFED, paint: SIXTEEN, keys: [SNOOZED], sizes: [[39, 27]] },
+  lightbriefings: { world: BRIEFED, paint: LIGHT, keys: [SNOOZED], sizes: [[39, 27]] },
+  briefing: { world: BRIEFED, keys: [...downTo(BRIEFED, 'Search index'), ENTER], sizes: [[39, 27], [69, 46], [114, 45], [30, 27]] },
+  briefingafterasks: { world: BRIEFED, keys: [...downTo(BRIEFED, 'Help desk redesign'), ENTER, RIGHT, RIGHT], sizes: [[39, 27], [69, 46]] },
+  sendingseen: { world: BRIEFED, keys: [...downTo(BRIEFED, 'Search index'), ENTER, TWO], later: HELD_FOR, sizes: [[39, 27], [69, 46]] },
+  onebriefing: { world: ONE_BESIDE, sizes: [[39, 27], [69, 46]] },
+  nocoloronebriefing: { world: ONE_BESIDE, paint: NO_COLOR, sizes: [[39, 27]] },
+  promptbriefing: { world: ONE_BESIDE, keys: [...downTo(ONE_BESIDE, 'Data import'), ENTER], sizes: [[39, 27], [69, 46], [39, 9]] },
   nocolormulti: { world: CHOOSING, paint: NO_COLOR, keys: [...downTo(CHOOSING, 'Help desk redesign'), ENTER, ...TICKS], sizes: [[39, 27]] },
 }
 

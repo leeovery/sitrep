@@ -14,3 +14,6 @@ export const inWords = (things: readonly string[], conjunction = 'and') =>
   things.length < 2
     ? things.join('')
     : `${things.slice(0, -1).join(', ')} ${conjunction} ${things.at(-1)}`
+
+/** Each quoted, in plain words: `“a” and “b”`. */
+export const quotedAnd = (texts: readonly string[]) => inWords(texts.map(each => `“${each}”`))

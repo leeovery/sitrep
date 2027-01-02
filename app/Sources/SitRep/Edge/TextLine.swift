@@ -105,19 +105,38 @@ final class TextLine: CALayer {
 
     /// The text broken into lines as wide as `width` at most, where Core Text breaks them, `most` of them at most: the
     /// last holds the rest, for its line to cut short. Each line ends at its last word, the space Core Text breaks
-    /// after left off, so a line set at its right reaches its edge. None for no text.
-    static func wrapped(_ text: NSAttributedString, width: CGFloat, most: Int) -> [NSAttributedString] {
+    /// after left off, so a line set at its right reaches its edge. Core Text breaks after a hyphen or a slash too;
+    /// where it is to break `atSpaces`, it does so only in a word wider than a line. None for no text.
+    static func wrapped(
+        _ text: NSAttributedString, width: CGFloat, most: Int, atSpaces: Bool = false
+    ) -> [NSAttributedString] {
         let typesetter = CTTypesetterCreateWithAttributedString(text)
         var lines: [NSAttributedString] = [], start = 0
 
         while start < text.length {
             let rest = text.length - start
-            let count = lines.count == most - 1 ? rest : max(1, CTTypesetterSuggestLineBreak(typesetter, start, width))
+            let broken = max(1, CTTypesetterSuggestLineBreak(typesetter, start, width))
+            let count = lines.count == most - 1
+                ? rest : atSpaces ? backToSpace(from: broken, in: text.string as NSString, at: start) : broken
 
             lines.append(trimmedEnd(text.attributedSubstring(from: NSRange(location: start, length: count))))
             start += count
         }
         return lines
+    }
+
+    /// How long a line starting at `start` is, broken at the last space in its `count` characters; `count` where it
+    /// ends the text or has none.
+    private static func backToSpace(from count: Int, in text: NSString, at start: Int) -> Int {
+        guard start + count < text.length else {
+            return count
+        }
+
+        let space = text.rangeOfCharacter(
+            from: .whitespacesAndNewlines, options: .backwards, range: NSRange(location: start, length: count)
+        )
+
+        return space.location == NSNotFound ? count : NSMaxRange(space) - start
     }
 
     /// A line without the white space at its end.

@@ -51,7 +51,10 @@
  * - An explain, `e` on the asks, is written at once as `sitrep answer
  *   --explain` writes it, in the panel's own process, then its session is
  *   picked as `o` picks it, a refusal said in the answer and the pick going
- *   all the same; refused too, the pick says why after it.
+ *   all the same; refused too, the pick says why after it. A briefing's
+ *   Brief me goes the same way, as `sitrep answer --brief` writes it; gone,
+ *   with its session not opened, the answer says what becomes of it first,
+ *   so why nothing opened never reads as a Brief me refused.
  * - The writes go one after another, each reading what the last left, so a
  *   second explain pressed quickly sees the first on its way and writes
  *   nothing. A pick waits on the writes asked for before it, so whichever
@@ -97,9 +100,9 @@ import { COLOUR_QUERY, paintOf } from './colours'
 import { ansi, draw } from './draw'
 import { handed, readied } from './edge'
 import { keysOf, type Key } from './keys'
-import { levelOf, type Paint } from './paint'
+import { paintFrom } from './paint'
 import { noticesOf } from './notices'
-import { reachOf } from './reach'
+import { briefMeSent, reachOf } from './reach'
 import { ENTER, LEAVE, repaint } from './screen'
 import { opening, step, type PanelEvent, type Write } from './state'
 import { cleaned, NEW_MS, RING_MS, SEND_MS, viewOf } from './view'
@@ -110,6 +113,11 @@ export type Closed = 'done' | 'hungUp' | 'interrupted' | 'quit' | 'terminated'
 
 /** What the run's flags set: whether a new ask posts a notification, as it does unless `--no-notify` says not. */
 export type PanelOptions = { isNotifying: boolean }
+
+/** What there is to say of the write before a pick: why it was refused; or what becomes of it, gone, by whether the pick found the session's Claude, which is said only where nothing opens. */
+type Before = { refused?: string; gone?: (hasClaude?: boolean) => string }
+
+const isBriefMe = (write: Write | undefined) => write?.command === 'answerBriefing' && write.answer === 'brief'
 
 /** How long the first draw waits for the first look. */
 export const HOLD_MS = 300
@@ -206,7 +214,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
   const lookout: Lookout = { tty: terminal.device(), sshConnection: io.env.SSH_CONNECTION }
   const listening: (() => void)[] = []
   const waiting = new Set<() => void>()
-  let paint: Paint = { level: levelOf(io.env) }
+  let paint = paintFrom(io.env)
   let state = opening(sizeOf(terminal), io.now(), NOT_HERE)
   let isClosed = false
   let isHeld = true
@@ -221,7 +229,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
    * a SIGSTOP stops such a group, and nothing takes its terminal meanwhile.
    */
   let isWaking = false
-  /** A pick is under way, from `o` or `e` until it is answered or the program it ran ends. */
+  /** A pick is under way, from `o`, `e` or Brief me until it is answered or the program it ran ends. */
   let isPicking = false
   /** A program has the terminal. */
   let isHanded = false
@@ -403,7 +411,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     } else {
       frame()
       sending()
-      pickAfterWrites(open, writing(write))
+      pickAfterWrites(open, write)
     }
   }
 
@@ -482,9 +490,9 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
    * drawn with it: a SIGTERM or SIGHUP sent to the whole job as it ends, as a
    * shell's `kill %1` or a terminal closing sends it, closes the panel first.
    * The keyed signals stay the program's until then. What it leaves to say
-   * comes after `before`, why the write before the pick was refused.
+   * comes after what `before` says of the write before the pick.
    */
-  const handOver = async (argv: readonly string[], name: string, before: string | undefined) => {
+  const handOver = async (argv: readonly string[], name: string, before: Before, hasClaude: boolean | undefined) => {
     release()
     isHanded = true
 
@@ -493,21 +501,21 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     if (!isClosed) {
       later(0, () => {
         isHanded = false
-        state = step(state, { opened: saidAfter(before, said) }).state
+        state = step(state, { opened: saidAfter(before, said, hasClaude) }).state
         takeBack()
       })
     }
   }
 
-  /** What a pick leaves to say, after why the write before it was refused, where it was. */
-  const saidAfter = (before: string | undefined, said: string | undefined) =>
-    before === undefined || said === undefined ? (said ?? before) : `${before} ${said}`
+  /** What a pick leaves to say, after what there is to say of the write before it: why it was refused, or what becomes of it, said only with why nothing opened. */
+  const saidAfter = ({ refused: why, gone }: Before, said: string | undefined, hasClaude?: boolean) =>
+    said === undefined ? why : [why ?? gone?.(hasClaude), said].filter(each => each !== undefined).join(' ')
 
-  /** A pick refused, saying why, after why the write before it was refused, where it was. */
-  const refused = (answer: string, before: string | undefined) => guard(() => apply({ opened: saidAfter(before, answer) }))
+  /** A pick refused, saying why, after what `before` says of the write before it. */
+  const refused = (answer: string, before: Before, hasClaude?: boolean) => guard(() => apply({ opened: saidAfter(before, answer, hasClaude) }))
 
   /** The session picked opened, as the window it is carried on from reaches: refused, saying why, after `before`; or its resume command run, the terminal handed over. */
-  const picked = async (feed: Feed, session: string, before: string | undefined) => {
+  const picked = async (feed: Feed, session: string, before: Before) => {
     const reach = reachOf(session, feed)
 
     if ('answer' in reach) {
@@ -517,14 +525,14 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     const argv = await readied(io, terminal, reach.resume)
 
     if (!argv.ok) {
-      refused(argv.error, before)
+      refused(before.gone === undefined ? argv.error : (argv.reason ?? argv.error), before, argv.hasClaude)
     } else if (!isClosed) {
-      await handOver(argv.value, reach.resume.name, before)
+      await handOver(argv.value, reach.resume.name, before, argv.hasClaude)
     }
   }
 
-  /** The session `o` or `e` asks to open, if any, while no other pick is under way and the panel is open; a refusal said after `before`, the refusal of the write before it. */
-  const pick = (session: string | undefined, before?: string) => {
+  /** The session `o`, `e` or Brief me asks to open, if any, while no other pick is under way and the panel is open; a refusal said after what `before` says of the write before it. */
+  const pick = (session: string | undefined, before: Before = {}) => {
     const { feed } = state
 
     if (session === undefined || feed === undefined || isPicking || isClosed) {
@@ -537,7 +545,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     }, fail)
   }
 
-  /** The line the snooze menu, `z`, `e` or an answer going asks for, written after those before it as the command writes it (writes.ts); a refusal, or a failure the files threw, said in words, an answer's ask back, and given back. The board shows a write done at the next look. */
+  /** The line the snooze menu, `z`, `e`, Brief me or an answer going asks for, written after those before it as the command writes it (writes.ts); a refusal, or a failure the files threw, said in words, an answer's ask back, and given back. The board shows a write done at the next look. */
   const writing = async (write: Write | undefined): Promise<string | undefined> => {
     if (write === undefined) {
       return undefined
@@ -552,14 +560,27 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     return said
   }
 
+  /** What there is to say of `write`, before the pick of its session: why it was refused, `why`, or, of a Brief me gone, what becomes of it. */
+  const beforePick = (session: string, write: Write | undefined, why: string | undefined): Before => {
+    if (why !== undefined) {
+      return { refused: why }
+    }
+
+    const { feed } = state
+
+    return isBriefMe(write) && feed !== undefined ? { gone: hasClaude => briefMeSent(session, feed, hasClaude) } : {}
+  }
+
   /**
    * The session a key asks to open picked once every write asked for before
    * it has landed, so `e`'s explain is in the inbox before the session opens,
-   * whichever key opens it; its pick's refusal said after the refusal of
-   * `written`, the key's own write. At once with no write under way; never
+   * whichever key opens it; its pick's refusal said after what there is to
+   * say of `write`, the key's own. At once with no write under way; never
    * after `q`, Ctrl-C or Ctrl-Z.
    */
-  const pickAfterWrites = (session: string | undefined, written: Promise<string | undefined>) => {
+  const pickAfterWrites = (session: string | undefined, write: Write | undefined) => {
+    const written = writing(write)
+
     if (session === undefined || writesDue === 0) {
       pick(session)
 
@@ -568,10 +589,10 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
 
     const round = pickRound
 
-    void Promise.all([written, writes]).then(([said]) =>
+    void Promise.all([written, writes]).then(([why]) =>
       guard(() => {
         if (round === pickRound) {
-          pick(session, said)
+          pick(session, beforePick(session, write, why))
         }
       }),
     )
@@ -673,7 +694,7 @@ const live = (io: Io, terminal: Terminal, { isNotifying }: PanelOptions) => {
     const asking = terminal.ask(COLOUR_QUERY)
 
     void closing.closed.then(asking.cancel, asking.cancel)
-    paint = paintOf(paint.level, await asking)
+    paint = paintOf(paint, await asking)
 
     if (!isClosed) {
       listening.push(
