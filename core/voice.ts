@@ -1,7 +1,7 @@
 /**
  * Claude's own voice in a line the user reads: the first-person words that
- * would name Claude "I" or "me" where an ask or a parked item speaks to the
- * user (DESIGN.md, "Who's who in an ask").
+ * would name Claude "I" or "me" where an ask, a briefing or a parked item
+ * speaks to the user (DESIGN.md, "Who's who in an ask").
  */
 
 /** What a line quotes, left out of the scan: code in backticks, and words in double quotes, straight or curly. */

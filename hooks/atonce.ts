@@ -8,8 +8,9 @@
  * rests there. This file says which go so, how their presses are keyed, and
  * the words of each; what each does to its item is core's to say.
  */
-import { BRIEFING_TAKES_NONE, type Verdict } from '../core'
+import { BRIEFING_TAKES_NONE, briefMeComes, type Verdict } from '../core'
 import type { SitrepItemRef, SitrepQueuedReply } from '../types'
+import type { Went } from './letters'
 import { addressed } from './places'
 import type { Left, LeftOut } from './queue'
 
@@ -29,8 +30,8 @@ type Words = {
   refused: string
   /** Why it did, after that. */
   why: Record<Nowhere, string>
-  /** The toast once it is in another session's inbox, by that session's name. */
-  sent: (name: string) => string
+  /** The toast once it is in another session's inbox, by that session as the send read it. */
+  sent: (to: Went) => string
   /** Why one in Ready to send will not go, or never went in, as its row there says it, where that is not what any other reply's says. */
   row: Partial<Record<LeftOut, string>>
 }
@@ -56,7 +57,7 @@ const WORDS: Record<AtOnce, Words> = {
       seen: 'that ask is closed.',
       onItsWay: 'an explain is on its way to it already.',
     },
-    sent: name => `Explain sent to ${name}: Claude explains it in that session's window.`,
+    sent: ({ name }) => `Explain sent to ${name}: Claude explains it in that session's window.`,
     row: { onItsWay: 'an explain is on its way' },
   },
   brief: {
@@ -73,7 +74,7 @@ const WORDS: Record<AtOnce, Words> = {
       seen: BRIEFING_TAKES_NONE.seen.after,
       onItsWay: BRIEFING_TAKES_NONE.onItsWay.after,
     },
-    sent: name => `Brief me sent to ${name}: Claude will brief you in that session's chat.`,
+    sent: ({ name, isOpen }) => `Brief me sent to ${name}: ${briefMeComes(isOpen)}`,
     row: {
       answered: 'Claude has one already',
       onItsWay: 'a Brief me is on its way',
@@ -97,8 +98,8 @@ export const refusedWords = (verdict: AtOnce) => WORDS[verdict].refused
 export const nowhereWords = (verdict: AtOnce, why: Nowhere) =>
   `${refusedWords(verdict)}: ${WORDS[verdict].why[why]}`
 
-/** The toast of one gone into another session's inbox, by that session's name. */
-export const goneWords = (verdict: AtOnce, name: string) => WORDS[verdict].sent(name)
+/** The toast of one gone into another session's inbox, by that session as the send read it. */
+export const goneWords = (verdict: AtOnce, to: Went) => WORDS[verdict].sent(to)
 
 /** What of those a send left was left for one like it on its way already, each kind named once. */
 export const secondWords = (left: readonly Left[]) => {

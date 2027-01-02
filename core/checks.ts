@@ -9,7 +9,7 @@
  * ask, and his drop of a parked item. What posts and answers a briefing is
  * checked in briefings.ts.
  */
-import { editTooLate, finishHeldBack, titleRunsOn } from './briefings'
+import { editTooLate, finishHeldBack, takesNoBriefing, titleRunsOn } from './briefings'
 import {
   fieldsOf,
   line,
@@ -568,8 +568,16 @@ export const closedByLee = (session: Session, input: unknown): Item | undefined 
     : undefined
 }
 
-export const checkReopen = (session: Session, input: unknown): Checked<ReopenBody> =>
-  closeOrOpen('reopen', session, input)
+/** Why an item takes neither a reopen nor an edit of Claude's: a briefing in a finished session (`takesNoBriefing`). Undefined for any other. */
+const finishedWith = (session: Session, item: Item) =>
+  item.type === 'briefing' ? takesNoBriefing(session, 'claude') : undefined
+
+export const checkReopen = (session: Session, input: unknown): Checked<ReopenBody> => {
+  const item = target(session, fieldsOf(input))
+  const finished = item.ok ? finishedWith(session, item.value) : undefined
+
+  return finished === undefined ? closeOrOpen('reopen', session, input) : refuse(finished)
+}
 
 /** A text as one line, empty where it comes to nothing: what an edit clears a field with. */
 const clearable = (value: unknown) => (typeof value === 'string' ? oneLine(value) : undefined)
@@ -838,7 +846,9 @@ export const checkEdit = (session: Session, input: unknown): Checked<EditBody> =
     return item
   }
 
-  const tooLate = item.value.type === 'briefing' ? editTooLate(item.value) : undefined
+  const tooLate =
+    finishedWith(session, item.value) ??
+    (item.value.type === 'briefing' ? editTooLate(item.value) : undefined)
 
   if (tooLate !== undefined) {
     return refuse(tooLate)

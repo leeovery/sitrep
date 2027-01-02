@@ -871,7 +871,7 @@ test('help: every command in brief, how a session is named, and the exit codes',
     '  sitrep ask <title> --wants yes|single|multi|words [--yes <label>] [--option <option>]... [--recommended <option>]... [--needs <words>] [--where <words>] [--ref <ref>]\n',
   )
   expect(out).toContain(
-    '  sitrep answer <ask> (<answer> | --tick <option>... | --ignore | --explain | --brief | --seen) [--wants yes|single|multi|words]\n  sitrep snooze (<ask>... | --ask <id>) [--until <ms>]\n  sitrep wake\n  sitrep finish\n  sitrep move <project>\n',
+    '  sitrep answer <ask|briefing> (<answer> | --tick <option>... | --ignore | --explain | --brief | --seen) [--wants yes|single|multi|words]\n  sitrep snooze (<ask>... | --ask <id>) [--until <ms>]\n  sitrep wake\n  sitrep finish\n  sitrep move <project>\n',
   )
   expect(out).toContain('  sitrep list [--project <name>] [--json]\n  sitrep watch\n')
   expect(out).toContain('--session sr-xxxxxx, else $SITREP_SESSION')
@@ -905,7 +905,7 @@ test("answer's help gives --explain beside --ignore, either in place of an answe
   const help = (await terminal().run('answer', '--help')).out
 
   expect(help).toContain(
-    'Usage: sitrep answer <ask> (<answer> | --tick <option>... | --ignore | --explain | --brief | --seen) [--wants yes|single|multi|words] [--session <id>]\n',
+    'Usage: sitrep answer <ask|briefing> (<answer> | --tick <option>... | --ignore | --explain | --brief | --seen) [--wants yes|single|multi|words] [--session <id>]\n',
   )
   expect(help).toContain(
     'With --explain, Claude explains the ask in the chat, or resolves it if it no longer stands: no answer, so the ask still waits on the user; with an explain on its way to it already, it writes nothing.',
@@ -974,7 +974,7 @@ test("the help's one line for the board in this terminal comes before the comman
       '  sitrep brief <title> --ref <ref>',
       '  sitrep park <title> [--where <words>] [--ref <ref>]',
       '  sitrep status [--name <words>] [--summary <line>] [--now <line>]... [--next <line>]',
-      '  sitrep answer <ask> (<answer> | --tick <option>... | --ignore | --explain | --brief | --seen) [--wants yes|single|multi|words]',
+      '  sitrep answer <ask|briefing> (<answer> | --tick <option>... | --ignore | --explain | --brief | --seen) [--wants yes|single|multi|words]',
       '  sitrep snooze (<ask>... | --ask <id>) [--until <ms>]',
       '  sitrep wake',
       '  sitrep finish',

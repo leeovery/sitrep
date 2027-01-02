@@ -30,7 +30,7 @@ Each word below means one thing on every page of these docs. The words are group
 
 **project**: What a session is about, named by Claude the way you'd say it, such as Northwind. It is roughly a repository. The folder a window started in never decides it.
 
-**resolved**: An item that is done with: an ask your reply closed, a briefing you answered, or any item Claude closed. The pane lists the resolved asks and briefings of a session under RESOLVED. Asks you ignored don't show there. Briefings you ignored do, so you can bring one back.
+**resolved**: An item that is done with: an ask your reply closed, a briefing you answered, or any item Claude closed. The pane lists the resolved asks and briefings of a session under RESOLVED. Asks you ignored don't show there. Every closed briefing does, and the pane can bring it back.
 
 **session**: The board's record of one piece of work with Claude, with a status, asks and briefings. The items it parks belong to its project. It outlives its window. After `/clear`, or in a new window told to carry on, it is the same session.
 

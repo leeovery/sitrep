@@ -20,7 +20,7 @@
  *   it does is theirs. `{tty}` is the device only while its Claude runs
  *   there, the device its own.
  */
-import type { Feed, FeedWindow, LastWindow } from '../../core'
+import { briefMeComes, type Feed, type FeedWindow, type LastWindow } from '../../core'
 import { filledOf, type Typed } from './command'
 
 /** The window a pick carries a session on from: its writer, folder and device, whether a live window holds the session, and whether that device is still its conversation's. */
@@ -104,17 +104,14 @@ export const isClaudeThere = ({ device, ownsDevice }: Resume, there: ClaudeThere
   device === undefined || there === 'unknown' ? undefined : there === 'running' && ownsDevice
 
 /**
- * What becomes of a Brief me whose session doesn't open, said before why it
- * doesn't, since Claude gets it all the same: in the chat its window holds,
- * as the pane's toast says it (hooks/atonce.ts), or, with no Claude there,
- * once the session is carried on. Whether one is, `hasClaude`, is what the
- * pick found, since a window just gone still reads as live; where it didn't
- * look, or couldn't tell, a live window says so.
+ * What becomes of a Brief me whose session doesn't open (`briefMeComes`),
+ * said before why it doesn't, since Claude gets it all the same. Whether a
+ * Claude is there, `hasClaude`, is what the pick found, since a window just
+ * gone still reads as live; where it didn't look, or couldn't tell, a live
+ * window says so.
  */
 export const briefMeSent = (session: string, feed: Feed, hasClaude = feed.windows.some(window => window.session === session)) =>
-  hasClaude
-    ? "Brief me sent: Claude will brief you in that session's chat."
-    : 'Brief me sent: Claude will brief you once that session is carried on.'
+  `Brief me sent: ${briefMeComes(hasClaude)}`
 
 /** Why a pick runs nothing: in full, and, where that ends by asking Lee to try again, without it, for a press not to be made again. */
 export type Refusal = { ok: false; error: string; reason?: string }

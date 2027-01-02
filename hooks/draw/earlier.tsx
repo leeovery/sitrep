@@ -2,8 +2,8 @@
  * A session's RESOLVED, at the foot of its view: the asks closed earlier, and
  * the briefings closed, the newest closed first. An ask opens to how it
  * closed; a briefing's row says how it did, and opens to where its detail is
- * written down, one Lee marked seen or ignored with a press that brings it
- * back. It shows the latest few, and a press opens it to every one.
+ * written down, and the press that brings it back. It shows the latest few,
+ * and a press opens it to every one.
  */
 import {
   BRIEFING_CLOSED,
@@ -52,7 +52,7 @@ const endingOf = (item: Closed): string | undefined =>
 const detailOf = (item: Closed) =>
   item.type === 'ask' ? [howClosed(item)] : shown(item.reason, seeRef(item.ref, MARK.color))
 
-/** The press that brings back a briefing Lee put away, under its tree. */
+/** The press that brings a closed briefing back, under its tree. */
 const drawBringBack = (d: Drawing, { project, session }: Filed, item: Closed) => {
   const { Box, Button } = d.els
 

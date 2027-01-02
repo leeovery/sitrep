@@ -9,11 +9,13 @@ import {
   boardMessage,
   checkBriefing,
   checkBriefingAnswer,
+  checkBriefingIn,
   checkBringBack,
   checkEdit,
   checkFinish,
   checkParkedIn,
   checkPutAway,
+  checkReopen,
   checkResolve,
   closedByLee,
   parseEntries,
@@ -23,7 +25,7 @@ import {
   waitsOnLee,
   type Session,
 } from '../core'
-import { briefMe, CLI, LANDED, MIN, PLUGIN_VERSION, REF, SENDER, T0, W1 } from './data'
+import { briefMe, CLI, LANDED, MIN, PLUGIN_VERSION, REF, SENDER, T0, W1, W2 } from './data'
 import {
   beat,
   briefed,
@@ -464,24 +466,80 @@ test("a Brief me is refused while the window that would deliver it runs an older
   expect(answer(PLUGIN_VERSION, { brief: true }).ok).toBe(true)
 })
 
-test('Lee brings back a briefing he marked seen or ignored, by a reopen in his own file, and it waits on him as before', () => {
-  for (const line of [markSeen('b1'), drop('b1')]) {
-    const closed = briefed([[AT, line]])
+/** Each way a briefing closes, by the lines that close it. */
+const CLOSINGS: readonly [how: string, closing: readonly Line[]][] = [
+  ['briefed', [BRIEF_ME, [AT, delivered('r1')]]],
+  ['seen', [[AT, markSeen('b1')]]],
+  ['ignored', [[AT, drop('b1')]]],
+  ['closed by Claude', [[AT, resolve('b1', 'Given in the chat')]]],
+]
 
+for (const [how, closing] of CLOSINGS) {
+  test(`Lee brings back a briefing ${how} by a reopen in his own file: it waits on him from then, with no reason left on it, and his next Brief me closes it`, () => {
+    const closed = briefed(closing)
+    const back = (...after: Line[]) =>
+      only(
+        fold({
+          logs: {
+            [W1]: file([T0, briefing('b1', LANDED)], ...closing),
+            [CLI]: file([AT + MIN, reopen('b1')], ...after),
+          },
+        }),
+      )
+
+    expect(only(closed).state).not.toBe('waiting')
     expect(checkBringBack(closed, 'b1')).toEqual({
       ok: true,
       value: { type: 'reopen', item: 'b1' },
     })
-  }
-
-  const back = fold({
-    logs: {
-      [W1]: file([T0, briefing('b1', LANDED)]),
-      [CLI]: file([AT, markSeen('b1')], [AT + MIN, reopen('b1')]),
-    },
+    expect(back()).toMatchObject({ state: 'waiting', openedAt: AT + MIN, reason: undefined })
+    expect(waitsOnLee(back())).toBe(true)
+    expect(
+      back([AT + 2 * MIN, reply('r2', 'b1', 'brief')], [AT + 3 * MIN, delivered('r2')]),
+    ).toMatchObject({ state: 'briefed', answer: { id: 'r2' }, closedAt: AT + 3 * MIN })
   })
+}
 
-  expect(only(back).state).toBe('waiting')
+test('nothing of a briefing closed before closes it once brought back: a mark of its old Brief me arriving late, twice or after another window resolved it, or a second Brief me barred by the first', () => {
+  const late = [AT + 3, delivered('r1')] satisfies Line
+  const back = [AT + 2, reopen('b1')] satisfies Line
+  const ways: [how: string, here: Line[], there: Line[], inbox: Line[]][] = [
+    ['marked again by another window', [BRIEF_ME, [AT, delivered('r1')], back], [late], []],
+    ['resolved by another window, then marked', [back, late], [[AT + 1, resolve('b1')]], [BRIEF_ME]],
+    [
+      'two Brief mes, the barred one marked late',
+      [[AT + 1, delivered('r1')], back],
+      [[AT + 3, delivered('r2')]],
+      [BRIEF_ME, [AT, reply('r2', 'b1', 'brief')]],
+    ],
+  ]
+
+  for (const [how, here, there, inbox] of ways) {
+    const session = fold({
+      logs: { [W1]: file([T0, briefing('b1', LANDED)], ...here), [W2]: file(...there) },
+      inbox: inbox.length === 0 ? {} : { [SENDER]: file(...inbox) },
+    })
+
+    expect(only(session), how).toMatchObject({ state: 'waiting', openedAt: AT + 2 })
+    expect(waitsOnLee(only(session)), how).toBe(true)
+    expect(checkBriefingAnswer(session, { ask: 'b1', brief: true }).ok, how).toBe(true)
+  }
+})
+
+test('brought back from two windows at once it waits once, and a Brief me sent between the two stays on its way', () => {
+  const back = (...there: Line[]) =>
+    only(
+      fold({
+        logs: {
+          [W1]: file([T0, briefing('b1', LANDED)], [AT, resolve('b1')], [AT + 1, reopen('b1')]),
+          [W2]: file([AT + 3, reopen('b1')], ...there),
+        },
+        inbox: { [SENDER]: file([AT + 2, reply('r1', 'b1', 'brief')]) },
+      }),
+    )
+
+  expect(back()).toMatchObject({ state: 'waiting', answerOnItsWay: { id: 'r1' } })
+  expect(back([AT + 4, delivered('r1')]).state).toBe('briefed')
 })
 
 test('the board puts a briefing away as seen or ignored by the line the CLI writes, refused as the CLI refuses it, in words that follow the press', () => {
@@ -539,7 +597,7 @@ test("his Seen it and Ignore are refused for what any front end's are: a notch's
   )
 })
 
-test('no other item is his to bring back: a briefing waiting, briefed or closed by Claude, an ask, a parked item, one not there, or any in a finished session', () => {
+test('no other item is his to bring back: a briefing waiting, an ask, a parked item, one not there, or any in a finished session, however it closed', () => {
   const refused = (session: Session, id = 'b1') => {
     const checked = checkBringBack(session, id)
 
@@ -547,10 +605,6 @@ test('no other item is his to bring back: a briefing waiting, briefed or closed 
   }
 
   expect(refused(briefed())).toBe('it is waiting already.')
-  expect(refused(briefed([BRIEF_ME, [AT, delivered('r1')]]))).toBe(
-    'Claude has your Brief me for it already.',
-  )
-  expect(refused(briefed([[AT, resolve('b1')]]))).toBe('Claude closed it.')
   expect(refused(briefed([[AT, yesAsk('k1', 'Review round 1')]]), 'k1')).toBe(
     'it is no longer on the board.',
   )
@@ -558,9 +612,57 @@ test('no other item is his to bring back: a briefing waiting, briefed or closed 
     'it is no longer on the board.',
   )
   expect(refused(briefed(), 'zz')).toBe('it is no longer on the board.')
-  expect(refused(briefed([[AT, markSeen('b1')], [AT, finish('claude')]]))).toBe(
-    'its session is finished.',
-  )
+
+  for (const [how, closing] of CLOSINGS) {
+    expect(refused(briefed([...closing, [AT, finish('claude')]])), how).toBe(
+      'its session is finished.',
+    )
+  }
+})
+
+test("a finished session takes no briefing, by any hand, in words that suit who gives it: none posted, by Claude or a script, none of Claude's reopened or edited", () => {
+  const NOWHERE = 'This session is finished, so a briefing on it would show nowhere'
+  const FOR_CLAUDE = {
+    ok: false,
+    error: `${NOWHERE}: join it again, or start a session for the work.`,
+  }
+  const finished = briefed([[AT, finish('lee')]])
+  const news = { title: LANDED, ref: REF }
+
+  expect(checkBriefingIn(finished, news, 'claude')).toEqual(FOR_CLAUDE)
+  expect(checkBriefingIn(finished, news, 'script')).toEqual({
+    ok: false,
+    error: `${NOWHERE}: post it to a session that isn't finished.`,
+  })
+  expect(checkEdit(finished, { item: 'b1', title: 'Both landed' })).toEqual(FOR_CLAUDE)
+
+  for (const [how, closing] of CLOSINGS) {
+    const closed = briefed([...closing, [AT, finish('lee')]])
+
+    expect(checkReopen(closed, { item: 'b1' }), how).toEqual(FOR_CLAUDE)
+    expect(checkEdit(closed, { item: 'b1', title: 'Both landed' }), how).toEqual(FOR_CLAUDE)
+    expect(checkReopen(briefed(closing), { item: 'b1' }).ok, how).toBe(true)
+  }
+})
+
+test('a finished session still takes an ask and a parked item reopened or edited', () => {
+  const session = briefed([
+    [AT, yesAsk('k1', 'Review round 1')],
+    [AT, park('p1', 'A dark theme')],
+    [AT, yesAsk('k2', 'Review round 2')],
+    [AT, resolve('k2')],
+    [AT, park('p2', 'A light theme')],
+    [AT, resolve('p2')],
+    [AT, finish('lee')],
+  ])
+
+  for (const item of ['k1', 'p1']) {
+    expect(checkEdit(session, { item, title: 'Review round 3' }).ok, item).toBe(true)
+  }
+
+  for (const item of ['k2', 'p2']) {
+    expect(checkReopen(session, { item }).ok, item).toBe(true)
+  }
 })
 
 test("Claude's finish is refused while a briefing is open, naming each, one a Brief me is on its way to among them, unless it says the user asked; Lee's goes through", () => {

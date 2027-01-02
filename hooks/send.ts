@@ -227,7 +227,7 @@ export const sendAtOnce = async (
   const [went] = sent.went
 
   if (went !== undefined) {
-    host.ui.toast(goneWords(reply.verdict, went.name))
+    host.ui.toast(goneWords(reply.verdict, went))
   }
 
   if (isSent(sent)) {

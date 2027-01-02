@@ -5,7 +5,7 @@
  * goes nowhere leaves Ready to send, saying why; but it is an answer, which
  * bars the other two while on its way and closes the briefing once Claude
  * has it. Seen it and ignore close one at the press, in this window's own
- * file, with nothing sent to Claude, and Resolved brings it back. And a
+ * file, with nothing sent to Claude, and Resolved brings back any closed. And a
  * briefing landing calls for nothing: no toast, no pulse, no move.
  */
 import { expect, test, tier } from './kit'
@@ -91,14 +91,17 @@ const ledgerBeats = (w: World, version = PLUGIN_VERSION) => {
   w.beat(LEDGER.id, { writer: W2, attachedAt: now, seenAt: now, version })
 }
 
-/** The ledger, open in another window with a briefing of its own, and the board on its project's view, that briefing opened, a minute on. */
-const onLedgers = async (w: World) => {
+/** The ledger with a briefing of its own, open in another window unless told, and the board on its project's view, that briefing opened, a minute on. */
+const onLedgers = async (w: World, { isOpen = true }: { isOpen?: boolean } = {}) => {
   const ledger = w.elsewhere(LEDGER)
 
   ledger.write(briefing('b1', 'The ledger balances'))
   await w.begin()
   await w.clock.advance(MIN)
-  ledgerBeats(w)
+
+  if (isOpen) {
+    ledgerBeats(w)
+  }
 
   const ui = await w.opened()
   const key = `${LEDGER.id}:b1`
@@ -247,6 +250,19 @@ test("Brief me on another session's briefing goes into its inbox at once, a toas
   await w.clock.advance(AROUND_MS)
 
   expect(await rowsAt(ui, key)).toEqual([])
+})
+
+test("Brief me on a briefing whose session no window has open says it comes once that session is carried on, as Ready to send has it waiting", async ($, on) => {
+  const w = world($, on)
+  const { ui, key } = await onLedgers(w, { isOpen: false })
+
+  await ui.press({ key: `brief:${key}` })
+
+  expect(linesIn(w, LETTERS)).toEqual([['reply', 'b1']])
+  expect(w.toasts).toEqual([
+    'Brief me sent to Invoice ledger: Claude will brief you once that session is carried on.',
+  ])
+  expect(await readyRows(ui)).toContainEqual(expect.stringContaining('goes in when it reopens'))
 })
 
 test("two quick presses of Brief me on another session's briefing write one letter, and say nothing of the second", async ($, on) => {
@@ -549,6 +565,60 @@ for (const [name, press, line, state] of AWAY) {
     expect(refusals(w)).toEqual([
       `${press === 'seen' ? 'Not marked seen' : 'Not ignored'}: your Brief me for it is on its way to Claude.`,
     ])
+  })
+}
+
+const CLOSED_BY_CLAUDE: readonly [how: string, closing: Body[], ending: string][] = [
+  ['Claude gave', [reply('r1', 'b1', 'brief'), delivered('r1')], 'briefed'],
+  ['Claude resolved', [resolve('b1')], 'resolved by Claude'],
+]
+
+for (const [how, closing, ending] of CLOSED_BY_CLAUDE) {
+  test(`a briefing ${how} comes back from Resolved as one he put away does: waiting, dated from the press, told to Claude as waiting, and his Brief me goes in again and closes it`, async ($, on) => {
+    const w = world($, on)
+    const { paths, write, ui, key } = await onBriefing(w)
+    const told = async () => (await $.prompt.submit(PROMPT)).context?.[0]
+
+    write(...closing)
+    await w.clock.advance(WATCH_MS)
+    await told()
+
+    await ui.press({ key: `resolved:${key}` })
+    expect(rowsOf(await ui.find({ key: `closed:${key}` }))[0]).toBe(`● ${LANDED} · ${ending} now`)
+
+    await w.clock.advance(MIN)
+
+    const at = w.clock.now()
+
+    await ui.press({ key: `back:${key}` })
+    expect(linesIn(w, paths.log(W1))).toEqual([['reopen', 'b1']])
+    expect(w.state.board?.briefings).toMatchObject([{ state: 'waiting', openedAt: at }])
+    expect(await told()).toContain(`Briefings for the user:\n- b1: ${LANDED}; ref: ${REF}`)
+
+    await w.turnStarts(PROMPT.text)
+
+    const submitted = w.submitted.length
+
+    await ui.press({ key: `bpick:${key}` })
+    await ui.press({ key: `brief:${key}` })
+    await turnSettled(w)
+
+    expect(w.submitted.slice(submitted)).toEqual([briefMe()])
+    expect(stateOf(w)).toBe('briefed')
+  })
+
+  test(`a briefing ${how} in another session comes back there, in this window's own file`, async ($, on) => {
+    const w = world($, on)
+    const { ledger, ui, key } = await onLedgers(w)
+
+    ledger.write(...closing)
+    await w.clock.advance(AROUND_MS)
+    await ui.press({ key: `go:${LEDGER.id}` })
+    await ui.press({ key: `resolved:${key}` })
+    await ui.press({ key: `back:${key}` })
+
+    expect(linesIn(w, LEDGERS.log(W1))).toEqual([['reopen', 'b1']])
+    expect(await rowsAt(ui, key)).toHaveLength(1)
   })
 }
 

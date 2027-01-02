@@ -20,9 +20,13 @@ const flagUsage = ([name, flag]: [string, Flag]) => {
   return `${flag.isNeeded ? word : `[${word}]`}${manyOf(flag)}`
 }
 
+/** An argument's word, as the help gives it. */
+const argWord = ({ field, word = field }: Arg) => `<${word}>`
+
 /** An argument as its usage gives it: itself, one or more of it, or it or any flag given in its place, with its value. */
-const argUsage = ({ field, or = [], isMany }: Arg, flags: Grammar['flags']) => {
-  const word = `<${field}>${isMany ? '...' : ''}`
+const argUsage = (arg: Arg, flags: Grammar['flags']) => {
+  const { or = [], isMany } = arg
+  const word = `${argWord(arg)}${isMany ? '...' : ''}`
 
   if (or.length === 0) {
     return word
@@ -73,7 +77,7 @@ export const HELP = [
 /** One command's help: its usage, what it does, and each of its words, where it takes any. */
 export const commandHelp = (command: Command) => {
   const words = [
-    ...command.grammar.args.map((arg): [string, string] => [`<${arg.field}>`, arg.about]),
+    ...command.grammar.args.map((arg): [string, string] => [argWord(arg), arg.about]),
     ...Object.entries(command.grammar.flags).map(([name, flag]): [string, string] => [
       flagWord(name, flag),
       flag.about,

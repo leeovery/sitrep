@@ -416,6 +416,7 @@ test('Resolved lists closed briefings with the closed asks, the newest closed fi
       expect.stringMatching(/^● The rota · resolved by Claude +55m$/),
       '├ You took it up in the chat',
       '└ see docs/load-test.md',
+      '  [ bring it back ]',
     ],
     [expect.stringMatching(/^● The badge · ignored +56m$/)],
     [expect.stringMatching(/^● Review round 1 +57m$/)],
@@ -424,7 +425,7 @@ test('Resolved lists closed briefings with the closed asks, the newest closed fi
   ])
 })
 
-test('opened in Resolved, one seen or ignored has the press that brings it back; one briefed or closed by Claude has none, nor any in a finished session', async () => {
+test('opened in Resolved, a closed briefing has the press that brings it back, however it closed; none has it in a finished session', async () => {
   const offersBack = async (...lines: Line[1][]) => {
     const at = lines.map((line): Line => [T0 + MIN, line])
     const ui = drawn([ONE, ...at], { selected: `resolved:${heldItem('b1')}` })
@@ -434,11 +435,19 @@ test('opened in Resolved, one seen or ignored has the press that brings it back;
     return (await ui.find({ key: `back:${heldItem('b1')}`, text: 'bring it back' })) !== undefined
   }
 
-  expect(await offersBack(markSeen('b1'))).toBe(true)
-  expect(await offersBack(drop('b1'))).toBe(true)
-  expect(await offersBack(resolve('b1'))).toBe(false)
-  expect(await offersBack(reply('r1', 'b1', 'brief'), delivered('r1'))).toBe(false)
-  expect(await offersBack(markSeen('b1'), finish('lee'))).toBe(false)
+  const ways: Line[1][][] = [
+    [markSeen('b1')],
+    [drop('b1')],
+    [resolve('b1')],
+    [reply('r1', 'b1', 'brief'), delivered('r1')],
+  ]
+
+  for (const closing of ways) {
+    const how = closing.map(line => line.type).join(', ')
+
+    expect(await offersBack(...closing), how).toBe(true)
+    expect(await offersBack(...closing, finish('lee')), `${how}, finished`).toBe(false)
+  }
 })
 
 test("a Brief me taken back is held back in Ready to send once its session is finished, this window's own among them, and sends nothing", async () => {

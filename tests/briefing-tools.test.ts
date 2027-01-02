@@ -7,7 +7,7 @@ import { expect, test, tier } from './kit'
 import { parseEntries, startText, type Body } from '../core'
 import { SPECS } from '../hooks/tools'
 import { LANDED, REF, W1 } from './data'
-import { delivered, drop, markSeen, reply } from './lines'
+import { delivered, drop, markSeen, reply, resolve } from './lines'
 import { PROMPT, world, type World } from './world'
 
 tier('user')
@@ -167,6 +167,54 @@ test('brief is refused once the session is finished, writing nothing; joined aga
   await posted(w)
 })
 
+test('reopen and edit of a briefing are refused once its session is finished, writing nothing, however it closed or left open by the finish; joined again, they go through', async ($, on) => {
+  const w = world($, on)
+  const { id: session, paths } = await w.begin()
+  const write = w.writer(paths)
+  const close: ((id: string) => Body[])[] = [
+    id => [markSeen(id)],
+    id => [drop(id)],
+    id => [resolve(id)],
+    id => [reply('r1', id, 'brief'), delivered('r1')],
+  ]
+  const closed: string[] = []
+
+  for (const closing of close) {
+    const id = await posted(w)
+
+    write(...closing(id))
+    closed.push(id)
+  }
+
+  const left = await posted(w)
+
+  await w.call('finish', { asked: true })
+
+  const before = w.text(paths.log(W1))
+  const FINISHED =
+    'This session is finished, so a briefing on it would show nowhere: join it again, or start a session for the work.'
+
+  for (const item of closed) {
+    expect((await w.call('reopen', { item })).deny).toBe(FINISHED)
+  }
+
+  for (const item of [...closed, left]) {
+    expect((await w.call('edit', { item, title: 'Both load tests landed' })).deny).toBe(FINISHED)
+  }
+
+  expect(w.text(paths.log(W1)), 'nothing written').toBe(before)
+
+  await w.call('join', { session })
+
+  for (const item of closed) {
+    expect((await w.call('reopen', { item })).result).toBe(`Reopened ${item}.`)
+  }
+
+  expect((await w.call('edit', { item: left, title: 'Both load tests landed' })).result).toBe(
+    `Edited ${left}.`,
+  )
+})
+
 test("Claude's resolve of a briefing the user closed passes quietly, saying how, and writes nothing", async ($, on) => {
   const w = world($, on)
   const { paths } = await w.begin()
@@ -246,6 +294,7 @@ test("the brief tool's description alone says what gets in, what stays out, and 
     'Write the detail down first, and say where in ref',
     'Resolve it yourself only once the user takes it up in the chat instead, an ask takes its news over, or it stops being true.',
     "One gone that you didn't close was seen, ignored or given in another window on the session: reopen it, or post the same news again, only at the user's word.",
+    "One back that you didn't reopen, the user brought back: it waits again, so leave it until the user takes it up anew.",
     'Claude is "Claude", never "I", "me", "my" or "mine".',
   ]) {
     expect(brief?.description).toContain(rule)

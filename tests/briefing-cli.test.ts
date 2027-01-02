@@ -104,6 +104,18 @@ test('brief with no ref, an empty one, no title, or a title that runs on, posts 
   expect(t.files.has(paths.log(WRITER))).toBe(false)
 })
 
+test('brief on a finished session is refused, prints no id and posts nothing, telling a script to post it elsewhere', async () => {
+  const t = terminal()
+  const paths = t.seed(META, { lines: [[T0, finish('lee')]] })
+
+  expect(await t.run('brief', LANDED, '--ref', REF, ...SESSION)).toEqual({
+    exit: EXIT.refused,
+    out: '',
+    err: "sitrep: This session is finished, so a briefing on it would show nowhere: post it to a session that isn't finished.\n",
+  })
+  expect(t.files.has(paths.log(WRITER))).toBe(false)
+})
+
 test("--brief goes into the session's inbox as an answer does, and prints nothing: it waits on Lee no more, and its window gives Claude its line", async () => {
   const t = terminal()
   const paths = t.seed(META, { lines: POSTED, seenAt: NOW, version: PLUGIN_VERSION })
@@ -310,6 +322,9 @@ test("--brief wakes a snoozed session, as --explain on an ask it holds does; sno
   expect((await t.run('snooze', '--help')).out).toContain(
     "until a new ask, the user's reply to an ask it holds, a Brief me on one of its briefings, or a prompt typed in its window wakes it.",
   )
+  expect((await t.run('snooze', '--help')).out).toContain(
+    'none for a row of briefings, or of its turn alone\n',
+  )
 })
 
 test("brief's help gives its ref as needed, and answer's says what each of a briefing's answers does", async () => {
@@ -318,6 +333,7 @@ test("brief's help gives its ref as needed, and answer's says what each of a bri
   const answers = (await t.run('answer', '--help')).out
 
   expect(brief).toContain('Usage: sitrep brief <title> --ref <ref> [--session <id>]\n')
+  expect(answers).toMatch(/^ {2}<ask\|briefing> +the ask's id, or the briefing's, as the board lists it$/m)
   expect(answers).toContain(
     'A briefing takes --brief, --seen or --ignore alone: --brief goes into the inbox as an answer does, and has Claude give it in the chat; the other two close it at once,',
   )

@@ -37,8 +37,8 @@ import {
 import { ownText } from './reader'
 import { attached, serially } from './window'
 
-/** What went to one session: its name, and how many replies. */
-export type Went = { name: string; count: number }
+/** What went to one session: its name, whether a window has it open to take them in, and how many replies. */
+export type Went = { name: string; isOpen: boolean; count: number }
 
 /** What a send did for one session: what went there, if any did, and why it left each reply it did not carry. */
 type SentTo = { went?: Went; left: readonly Left[] }
@@ -134,7 +134,10 @@ const sendTo = async (
     ),
   )
 
-  return { went: { name: session.status.name, count: replies.length }, left }
+  return {
+    went: { name: session.status.name, isOpen: session.isOpen, count: replies.length },
+    left,
+  }
 }
 
 /** Sends Ready to send's replies of `sending` to sessions other than the held one, each into its session's inbox. */

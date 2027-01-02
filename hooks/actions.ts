@@ -100,7 +100,7 @@ export type Actions = {
   drop: (at: SitrepItemRef<ProjectKey>) => void
   /** Puts a briefing away, seen or ignored: closed at once, with nothing sent to Claude. */
   putAway: (at: SitrepItemRef<ProjectKey>, as: PutAway) => void
-  /** Brings back a briefing Lee marked seen or ignored, waiting on him as before. */
+  /** Brings back a closed briefing, however it closed, waiting on Lee as before. */
   bringBack: (at: SitrepItemRef<ProjectKey>) => void
 }
 
@@ -472,7 +472,7 @@ const putAway = async (host: Host, at: SitrepItemRef<ProjectKey>, as: PutAway) =
   await writeLee(host, at, NOT_PUT_AWAY[as], session => checkPutAway(session, at.item, as))
 }
 
-/** Lee's bringing back of a briefing he put away, closed in Resolved as it goes, checked and written as his drop is. */
+/** Lee's bringing back of a closed briefing, its row in Resolved closed as it goes, checked and written as his drop is. */
 const bringBack = async (host: Host, at: SitrepItemRef<ProjectKey>) => {
   await changePane(host, () => ({ selected: null }))
   await writeLee(host, at, 'Not brought back', session => checkBringBack(session, at.item))
