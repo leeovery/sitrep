@@ -16,14 +16,14 @@ You set Claude working, leave, and come back to a long chat with the result some
 - **`Seen it` says you know already.** Claude can't tell if you read its news in the chat, so the board can name news you've had. Seen it closes the briefing, and Claude starts no turn for it. At its next turn, Claude reads that you've seen it.
 - **`✕ ignore` closes a briefing you don't need.** Later briefings still come.
 - **A briefing arrives quietly.** It makes no sound, banner or toast, and the notch doesn't pulse. If no ask or permission prompt waits, the notch lights pink.
-- **You can change your mind.** In the pane, `Seen it` and `✕ ignore` act at once. The notch and the terminal view give you two seconds to undo. After that, the pane brings a briefing back, wherever you closed it. Open it under RESOLVED, and press `bring it back`.
+- **You can change your mind.** In the pane, `Seen it` and `✕ ignore` act at once. The notch and the terminal view give you two seconds to undo. After that, the pane brings back any closed briefing, even one Claude gave you. Open it under RESOLVED, and press `bring it back`.
 
 ## Good to know
 
 - **An ask needs you, and a briefing only tells you.** An ask waits for you to do or decide something. A briefing is news, and no work waits on it. If news needs something from you, Claude posts only an ask, with the news in it.
 - **Claude posts news, not progress.** A briefing is for what you asked to find out, or would be surprised not to hear. Work going to plan gets none, such as a merge or a passing test run.
 - **A briefing snoozes only with its session.** A new briefing doesn't wake a snoozed session. Pressing `Brief me` wakes it. See [Putting a session off](snooze.md).
-- **Claude leaves a session open while a briefing waits.** If you ask Claude to finish the session anyway, its briefings stop showing.
+- **Claude leaves a session open while a briefing waits.** If you ask Claude to finish the session anyway, its briefings stop showing. A finished session takes no briefing, new or brought back.
 
 ## Reference
 

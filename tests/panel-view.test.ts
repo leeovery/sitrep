@@ -1,5 +1,5 @@
 import { expect, test } from './kit'
-import { askKey, countdown, NEW_MS, rowKey, viewOf, type Focus, type HeldAnswer, type PanelRow, type ViewState } from '../cli/panel/view'
+import { pageKey, countdown, NEW_MS, rowKey, viewOf, type Focus, type HeldAnswer, type PanelRow, type ViewState } from '../cli/panel/view'
 import {
   feedOf as boardOf,
   foldSession,
@@ -393,12 +393,12 @@ test("a multi-choice shown says its answers ticked, by their places, and the sto
       {
         ...STATE,
         band: META.id,
-        asking: { row: META.id, ask, ...(focus === undefined ? {} : { focus }) },
-        ticks: new Map([[askKey(META.id, 'k1'), new Set(ticked)]]),
+        paging: { row: META.id, page: ask, ...(focus === undefined ? {} : { focus }) },
+        ticks: new Map([[pageKey(META.id, 'k1'), new Set(ticked)]]),
       },
       ASKED_NOW,
       NONE,
-    ).asking?.ticking
+    ).paging?.ticking
 
   expect(ticking('k1', undefined)).toEqual({ ticked: [], focus: 0 })
   expect(ticking('k1', 'send', 'Scores', 'Queues')).toEqual({ ticked: [0, 2], focus: 3 })
@@ -466,12 +466,12 @@ test("an ask's title and answers are cleaned of control characters, as the board
 
 test('an answer sending says its row, its ask and its answer, and its ring, a quarter more of it filled each half second of its two; an ignore says no answer', () => {
   const feed = boardWith(helpDesk([[T0, choiceAsk('k1', 'Which layout?', ['Flat', 'Threaded'])]]))
-  const sending: HeldAnswer = { row: META.id, session: META.id, ask: 'k1', wants: 'single', answer: { words: 'Threaded', sends: 'Threaded' }, at: ASKED_NOW }
+  const sending: HeldAnswer = { row: META.id, session: META.id, page: 'k1', wants: 'single', answer: { words: 'Threaded', sends: 'Threaded' }, at: ASKED_NOW }
   const at = (ms: number, held = sending) => viewOf(feed, { ...STATE, sending: held }, ASKED_NOW + ms, NONE).sending
 
-  expect(at(0)).toEqual({ row: META.id, ask: 'k1', answer: { words: 'Threaded', sends: 'Threaded' }, ring: '◔' })
+  expect(at(0)).toEqual({ row: META.id, page: 'k1', answer: { words: 'Threaded', sends: 'Threaded' }, ring: '◔' })
   expect([-1, 499, 500, 1_000, 1_499, 1_500, 1_999, 2_500].map(ms => at(ms)?.ring)).toEqual(['◔', '◔', '◑', '◕', '◕', '●', '●', '●'])
-  expect(at(0, { row: META.id, session: META.id, ask: 'k1', wants: 'single', at: ASKED_NOW })).toEqual({ row: META.id, ask: 'k1', ring: '◔' })
+  expect(at(0, { row: META.id, session: META.id, page: 'k1', wants: 'single', at: ASKED_NOW })).toEqual({ row: META.id, page: 'k1', ring: '◔' })
   expect(viewOf(feed, STATE, ASKED_NOW, NONE).sending).toBeUndefined()
 })
 
@@ -480,16 +480,16 @@ test("an ask whose answer has gone is left out of its row's asks; with none left
   const asks = (sent: string[]) => rowsOf(feed, { state: { ...STATE, sent: new Set(sent) } })[0]?.answerable?.map(ask => ask.id)
 
   expect(asks([])).toEqual(['k2', 'k1'])
-  expect(asks([askKey(META.id, 'k2')])).toEqual(['k1'])
-  expect(asks([askKey('sr-zz9999', 'k2')]), "another session's ask of the same id").toEqual(['k2', 'k1'])
-  expect(asks([askKey(META.id, 'k1'), askKey(META.id, 'k2')])).toBeUndefined()
+  expect(asks([pageKey(META.id, 'k2')])).toEqual(['k1'])
+  expect(asks([pageKey('sr-zz9999', 'k2')]), "another session's ask of the same id").toEqual(['k2', 'k1'])
+  expect(asks([pageKey(META.id, 'k1'), pageKey(META.id, 'k2')])).toBeUndefined()
 })
 
 test("the view says the band's asks open, by the ask shown's place, and whether Snooze offers a time; none where the ask is not the row's", () => {
   const feed = boardWith(helpDesk([[T0, yesAsk('k1', 'Ship it')], [T0 + MIN, yesAsk('k2', 'Tag it')]]))
   const allOff = snoozeSettingsOf('{"v":1,"hour":{"on":false},"later":{"on":false},"tonight":{"on":false},"tomorrow":{"on":false},"weekend":{"on":false},"week":{"on":false}}')
   const opened = (ask: string, snoozeSettings = SNOOZE_DEFAULTS) =>
-    viewOf(feed, { ...STATE, band: META.id, asking: { row: META.id, ask }, snoozeSettings }, ASKED_NOW, NONE).asking
+    viewOf(feed, { ...STATE, band: META.id, paging: { row: META.id, page: ask }, snoozeSettings }, ASKED_NOW, NONE).paging
 
   expect(opened('k1')).toEqual({ row: META.id, at: 1, offersSnooze: true })
   expect(opened('k2')).toEqual({ row: META.id, at: 0, offersSnooze: true })

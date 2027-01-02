@@ -46,7 +46,7 @@ import {
   type Checked,
 } from '../core'
 import { summarisedLine } from '../hooks/summarised'
-import { MIN, PERSON, SENDER, T0, W1 } from './data'
+import { LANDED, MIN, PERSON, REF, SENDER, T0, W1 } from './data'
 import {
   beat,
   briefing,
@@ -81,7 +81,7 @@ const SESSION = fold(
         [T0, kindAsk('k5', 'decide', 'Which palette?')],
         [T0, yesAsk('k9', 'Run the apply', 'Done')],
         [T0, park('p1', 'Later')],
-        [T0, briefing('b1', 'Load test results landed')],
+        [T0, briefing('b1', LANDED)],
         [T0, briefing('b2', 'Import dry run landed')],
         [T0, briefing('b3', 'Palette study landed')],
         [T0 + MIN, resolve('k9')],
@@ -123,7 +123,7 @@ const FINISHED = fold(
     logs: {
       [W1]: file(
         [T0, yesAsk('k1', 'Review round 1')],
-        [T0, briefing('b1', 'Load test results landed')],
+        [T0, briefing('b1', LANDED)],
         [T0 + MIN, finish('lee')],
       ),
     },
@@ -151,7 +151,7 @@ const OLD = fold(
     logs: {
       [W1]: file(
         [T0, yesAsk('k1', 'Review round 1')],
-        [T0, briefing('b1', 'Load test results landed')],
+        [T0, briefing('b1', LANDED)],
       ),
     },
     presence: { [W1]: beat(W1, { attachedAt: T0, seenAt: NOW }) },
@@ -310,11 +310,14 @@ test("every refusal core's checks give names no person and guesses at no pronoun
     checkDrop(SESSION, 'k1'),
     checkDrop(DROPPED, 'p1'),
     checkDrop(DROPPED, 'p2'),
-    checkBriefing({ ref: 'docs/load-test.md' }),
-    checkBriefing({ title: 'Load test results landed' }),
-    checkBriefing({ title: 'Load test results landed: linear', ref: 'docs/load-test.md' }),
-    checkBriefingIn(FINISHED, { title: 'Load test results landed', ref: 'docs/load-test.md' }),
-    spokenTo(checkBriefing({ title: 'I landed the results', ref: 'docs/load-test.md' })),
+    checkBriefing({ ref: REF }),
+    checkBriefing({ title: LANDED }),
+    checkBriefing({ title: 'Load test results landed: linear', ref: REF }),
+    checkBriefingIn(FINISHED, { title: LANDED, ref: REF }, 'claude'),
+    checkBriefingIn(FINISHED, { title: LANDED, ref: REF }, 'script'),
+    checkReopen(FINISHED, { item: 'b1' }),
+    checkEdit(FINISHED, { item: 'b1', title: LANDED }),
+    spokenTo(checkBriefing({ title: 'I landed the results', ref: REF })),
     checkFinish(SESSION, 'claude'),
     checkBriefingAnswer(FINISHED, { ask: 'b1', seen: true }),
     checkBriefingAnswer(OLD, { ask: 'b1', brief: true }, '9.9.9'),

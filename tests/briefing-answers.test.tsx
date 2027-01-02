@@ -5,7 +5,7 @@
  * goes nowhere leaves Ready to send, saying why; but it is an answer, which
  * bars the other two while on its way and closes the briefing once Claude
  * has it. Seen it and ignore close one at the press, in this window's own
- * file, with nothing sent to Claude, and Resolved brings it back. And a
+ * file, with nothing sent to Claude, and Resolved brings back any closed. And a
  * briefing landing calls for nothing: no toast, no pulse, no move.
  */
 import { expect, test, tier } from './kit'
@@ -13,12 +13,15 @@ import { parseEntries, sessionPaths, type Body } from '../core'
 import { AROUND_MS } from '../hooks/around'
 import { WATCH_MS } from '../hooks/window'
 import {
+  briefMe,
   CLOSES,
   ELSEWHERE,
+  LANDED,
   LEDGER,
   MIN,
   PLUGIN_VERSION,
   PROJECT,
+  REF,
   REVIEW,
   ROOT,
   SENDER,
@@ -44,6 +47,7 @@ import {
   DOCKED,
   INLINE,
   kindsIn,
+  landedHere,
   openAsk,
   pressYes,
   PROMPT,
@@ -56,13 +60,6 @@ import {
 
 tier('user')
 
-const LANDED = 'Load test results landed'
-const REF = 'docs/load-test.md'
-
-/** Lee's message carrying his Brief me to the briefing `title`. */
-const briefMe = (title = LANDED) =>
-  `From the board:\n- ${title} → brief me\n  The user is here and wants this briefing now: give it in the chat from what its ref names (${REF}), its point first, ready to discuss. This closes the briefing: nothing more to do with it on the board.`
-
 /** The line under a send held for Claude's turn, its take-back beside it. */
 const HELD = "⧗ Goes in after Claude's current step. ↺ take back"
 
@@ -73,17 +70,12 @@ const BUTTONS = '  [ Brief me ] [ Seen it ] [ ✕ ignore ]'
 const LEDGERS = sessionPaths(ROOT, PROJECT.key, LEDGER.id)
 const LETTERS = LEDGERS.letters(W1)
 
-/** This session holding what a second window on it wrote, `bodies`, a briefing first, and the board drawn with that opened. */
-const briefed = async (
+/** This session with a briefing landed in it, then `bodies` (`landedHere`), and the board drawn with that briefing opened. */
+const onBriefing = async (
   w: World,
   { bodies = [], props = DOCKED }: { bodies?: Body[]; props?: typeof DOCKED } = {},
 ) => {
-  const { paths } = await w.begin()
-  const write = w.writer(paths)
-
-  write(briefing('b1', LANDED, REF), ...bodies)
-  await w.clock.advance(WATCH_MS)
-
+  const { paths, write } = await landedHere(w, ...bodies)
   const ui = await w.opened(props)
   const key = w.item('b1')
 
@@ -99,14 +91,17 @@ const ledgerBeats = (w: World, version = PLUGIN_VERSION) => {
   w.beat(LEDGER.id, { writer: W2, attachedAt: now, seenAt: now, version })
 }
 
-/** The ledger, open in another window with a briefing of its own, and the board on its project's view, that briefing opened, a minute on. */
-const onLedgers = async (w: World) => {
+/** The ledger with a briefing of its own, open in another window unless told, and the board on its project's view, that briefing opened, a minute on. */
+const onLedgers = async (w: World, { isOpen = true }: { isOpen?: boolean } = {}) => {
   const ledger = w.elsewhere(LEDGER)
 
-  ledger.write(briefing('b1', 'The ledger balances', REF))
+  ledger.write(briefing('b1', 'The ledger balances'))
   await w.begin()
   await w.clock.advance(MIN)
-  ledgerBeats(w)
+
+  if (isOpen) {
+    ledgerBeats(w)
+  }
 
   const ui = await w.opened()
   const key = `${LEDGER.id}:b1`
@@ -133,7 +128,7 @@ const linesIn = (w: World, path: string) =>
 
 test("Brief me sends at once, on its own, to an idle Claude: it goes straight in, the approval queued before it stays for Lee's next send, and the briefing closes, leaving the section for Resolved", async ($, on) => {
   const w = world($, on)
-  const { paths, ui, key } = await briefed(w)
+  const { paths, ui, key } = await onBriefing(w)
   const id = await asked(w, REVIEW)
 
   await pressYes(ui, w.item(id))
@@ -156,7 +151,7 @@ test("Brief me sends at once, on its own, to an idle Claude: it goes straight in
 
 test("Brief me pressed mid-turn is sealed as any send: held for Claude's current step with its take-back, its buttons given way, and counted on Lee no more; it goes once the turn ends", async ($, on) => {
   const w = world($, on)
-  const { ui, key } = await briefed(w)
+  const { ui, key } = await onBriefing(w)
   const band = await w.band()
 
   expect(await band.find({ key: 'band:briefings', text: '1 briefing' })).toBeDefined()
@@ -190,7 +185,7 @@ test("Brief me pressed mid-turn is sealed as any send: held for Claude's current
 
 test('a Brief me taken back rests in Ready to send under its briefing, with its ✕ and no ✎; taken out, the buttons are back; sent, it goes', async ($, on) => {
   const w = world($, on)
-  const { ui, key } = await briefed(w)
+  const { ui, key } = await onBriefing(w)
   const takenBack = async () => {
     await ui.press({ key: `brief:${key}` })
     await ui.press({ key: w.takeBack() })
@@ -223,7 +218,7 @@ test('a Brief me taken back rests in Ready to send under its briefing, with its 
 
 test('Brief me on an inline board closes it once claimed, so Lee sees the chat', async ($, on) => {
   const w = world($, on)
-  const { ui, key } = await briefed(w, { props: INLINE })
+  const { ui, key } = await onBriefing(w, { props: INLINE })
 
   await ui.press({ key: `brief:${key}` })
 
@@ -255,6 +250,19 @@ test("Brief me on another session's briefing goes into its inbox at once, a toas
   await w.clock.advance(AROUND_MS)
 
   expect(await rowsAt(ui, key)).toEqual([])
+})
+
+test("Brief me on a briefing whose session no window has open says it comes once that session is carried on, as Ready to send has it waiting", async ($, on) => {
+  const w = world($, on)
+  const { ui, key } = await onLedgers(w, { isOpen: false })
+
+  await ui.press({ key: `brief:${key}` })
+
+  expect(linesIn(w, LETTERS)).toEqual([['reply', 'b1']])
+  expect(w.toasts).toEqual([
+    'Brief me sent to Invoice ledger: Claude will brief you once that session is carried on.',
+  ])
+  expect(await readyRows(ui)).toContainEqual(expect.stringContaining('goes in when it reopens'))
 })
 
 test("two quick presses of Brief me on another session's briefing write one letter, and say nothing of the second", async ($, on) => {
@@ -318,7 +326,7 @@ test('Brief me on a briefing whose session was moved to another project before t
 
 test("Brief me pressed while the inbox's message is in flight claims nothing behind it: it leaves Ready to send, its buttons back, and the toast says to press again", async ($, on) => {
   const w = world($, on)
-  const { paths, ui, key } = await briefed(w)
+  const { paths, ui, key } = await onBriefing(w)
   const id = await asked(w, REVIEW)
 
   await w.turnStarts('Carry on.')
@@ -338,7 +346,7 @@ test("Brief me pressed while the inbox's message is in flight claims nothing beh
 
 test('a send Claude Code refuses lets a Brief me and an explain held behind it go as well, each saying why: both leave Ready to send, the other reply comes back', async ($, on) => {
   const w = world($, on)
-  const { ui, key } = await briefed(w)
+  const { ui, key } = await onBriefing(w)
   const first = await asked(w, { ...REVIEW, title: 'Review round 1' })
   const second = await asked(w, { ...REVIEW, title: 'Review round 2' })
 
@@ -367,7 +375,7 @@ test('a send Claude Code refuses lets a Brief me and an explain held behind it g
 
 test("a Brief me taken back, while another of Lee's is on its way from the notch, says so, and send offers nothing", async ($, on) => {
   const w = world($, on)
-  const { paths, ui, key } = await briefed(w)
+  const { paths, ui, key } = await onBriefing(w)
 
   await w.turnStarts('Carry on.')
   await ui.press({ key: `brief:${key}` })
@@ -383,7 +391,7 @@ test("a Brief me taken back, while another of Lee's is on its way from the notch
 
 test('a Brief me held as the conversation ends for a resume is let go, back in Ready to send as a take-back leaves it, the briefing waiting still', async ($, on) => {
   const w = world($, on)
-  const { ui, key } = await briefed(w)
+  const { ui, key } = await onBriefing(w)
 
   await w.turnStarts('Carry on.')
   await ui.press({ key: `brief:${key}` })
@@ -398,7 +406,7 @@ test('a Brief me held as the conversation ends for a resume is let go, back in R
 
 test('a Brief me held as a /clear ends the conversation goes into the next, and closes its briefing once', async ($, on) => {
   const w = world($, on)
-  const { paths, ui, key } = await briefed(w)
+  const { paths, ui, key } = await onBriefing(w)
 
   await w.turnStarts('Carry on.')
   await ui.press({ key: `brief:${key}` })
@@ -420,7 +428,7 @@ const SECONDS = [
 for (const [named, verdicts] of SECONDS) {
   test(`send, where all it holds has one like it on its way from the notch, written since the board's look, names what was left: ${named}`, async ($, on) => {
     const w = world($, on)
-    const { paths, ui, key } = await briefed(w)
+    const { paths, ui, key } = await onBriefing(w)
     const id = await asked(w, REVIEW)
     const at = { brief: key, explain: w.item(id) }
     const letters = verdicts.map((verdict, i): Line => [
@@ -447,7 +455,7 @@ for (const [named, verdicts] of SECONDS) {
 
 test("a Brief me taken back, its briefing given Claude by another of Lee's since, says so of a briefing in Ready to send, not of an ask", async ($, on) => {
   const w = world($, on)
-  const { write, ui, key } = await briefed(w)
+  const { write, ui, key } = await onBriefing(w)
 
   await w.turnStarts('Carry on.')
   await ui.press({ key: `brief:${key}` })
@@ -462,9 +470,9 @@ test("a briefing Lee ignores elsewhere says so of his Brief me in Ready to send:
   const w = world($, on)
   const ledger = w.elsewhere(LEDGER)
 
-  ledger.write(briefing('b1', 'The ledger balances', REF))
+  ledger.write(briefing('b1', 'The ledger balances'))
 
-  const { write, ui, key } = await briefed(w)
+  const { write, ui, key } = await onBriefing(w)
 
   ledgerBeats(w)
   await w.turnStarts('Carry on.')
@@ -493,7 +501,7 @@ const AWAY = [
 for (const [name, press, line, state] of AWAY) {
   test(`${name} closes this session's briefing at the press, through the hold: no question, nothing to Claude or Ready to send; Resolved says ${state}, and its press there brings it back as it was`, async ($, on) => {
     const w = world($, on)
-    const { paths, ui, key } = await briefed(w)
+    const { paths, ui, key } = await onBriefing(w)
 
     await ui.press({ key: `${press}:${key}` })
 
@@ -560,14 +568,77 @@ for (const [name, press, line, state] of AWAY) {
   })
 }
 
-test("Claude reads of one seen from the board with Lee's next prompt, and its coming back with the one after", async ($, on) => {
+const CLOSED_BY_CLAUDE: readonly [how: string, closing: Body[], ending: string][] = [
+  ['Claude gave', [reply('r1', 'b1', 'brief'), delivered('r1')], 'briefed'],
+  ['Claude resolved', [resolve('b1')], 'resolved by Claude'],
+]
+
+for (const [how, closing, ending] of CLOSED_BY_CLAUDE) {
+  test(`a briefing ${how} comes back from Resolved as one he put away does: waiting, dated from the press, told to Claude as waiting, and his Brief me goes in again and closes it`, async ($, on) => {
+    const w = world($, on)
+    const { paths, write, ui, key } = await onBriefing(w)
+    const told = async () => (await $.prompt.submit(PROMPT)).context?.[0]
+
+    write(...closing)
+    await w.clock.advance(WATCH_MS)
+    await told()
+
+    await ui.press({ key: `resolved:${key}` })
+    expect(rowsOf(await ui.find({ key: `closed:${key}` }))[0]).toBe(`● ${LANDED} · ${ending} now`)
+
+    await w.clock.advance(MIN)
+
+    const at = w.clock.now()
+
+    await ui.press({ key: `back:${key}` })
+    expect(linesIn(w, paths.log(W1))).toEqual([['reopen', 'b1']])
+    expect(w.state.board?.briefings).toMatchObject([{ state: 'waiting', openedAt: at }])
+    expect(await told()).toContain(`Briefings for the user:\n- b1: ${LANDED}; ref: ${REF}`)
+
+    await w.turnStarts(PROMPT.text)
+
+    const submitted = w.submitted.length
+
+    await ui.press({ key: `bpick:${key}` })
+    await ui.press({ key: `brief:${key}` })
+    await turnSettled(w)
+
+    expect(w.submitted.slice(submitted)).toEqual([briefMe()])
+    expect(stateOf(w)).toBe('briefed')
+  })
+
+  test(`a briefing ${how} in another session comes back there, in this window's own file`, async ($, on) => {
+    const w = world($, on)
+    const { ledger, ui, key } = await onLedgers(w)
+
+    ledger.write(...closing)
+    await w.clock.advance(AROUND_MS)
+    await ui.press({ key: `go:${LEDGER.id}` })
+    await ui.press({ key: `resolved:${key}` })
+    await ui.press({ key: `back:${key}` })
+
+    expect(linesIn(w, LEDGERS.log(W1))).toEqual([['reopen', 'b1']])
+    expect(await rowsAt(ui, key)).toHaveLength(1)
+  })
+}
+
+test("Claude reads of one seen from the board with Lee's next prompt, no turn started for it, and its coming back with the one after", async ($, on) => {
   const w = world($, on)
-  const { ui, key } = await briefed(w)
+  const { ui, key } = await onBriefing(w)
   const told = async () => (await $.prompt.submit(PROMPT)).context?.[0]
 
-  await told()
+  expect(await told()).toContain(`Briefings for the user:\n- b1: ${LANDED}; ref: ${REF}`)
+
+  const submitted = [...w.submitted]
+
   await ui.press({ key: `seen:${key}` })
-  expect(await told()).toContain(`Briefings the user has seen, the latest first:\n- ${LANDED}`)
+  await w.clock.advance(4 * WATCH_MS)
+  expect(w.submitted, 'no turn started').toEqual(submitted)
+
+  const seen = await told()
+
+  expect(seen).toContain(`Briefings the user has seen, the latest first:\n- ${LANDED}`)
+  expect(seen).not.toContain('b1')
 
   await ui.press({ key: `resolved:${key}` })
   await ui.press({ key: `back:${key}` })
@@ -589,7 +660,7 @@ test('a briefing landing brings no toast and no pulse, and opens nothing on the 
 
   const place = w.state.pane?.place
 
-  write(briefing('b1', LANDED, REF))
+  write(briefing('b1', LANDED))
   await w.clock.advance(WATCH_MS)
 
   expect(stateOf(w)).toBe('waiting')
@@ -611,7 +682,7 @@ const pressedCount = async (w: World, ui: Board) => {
 test("the band's count of briefings opens this session where one waits here", async ($, on) => {
   const w = world($, on)
 
-  const { ui } = await briefed(w)
+  const { ui } = await onBriefing(w)
 
   expect(await pressedCount(w, ui)).toBeNull()
 })
@@ -619,9 +690,9 @@ test("the band's count of briefings opens this session where one waits here", as
 test("the band's count of briefings opens All projects where they wait only elsewhere, one here snoozed waiting nowhere", async ($, on) => {
   const w = world($, on)
 
-  w.elsewhere(LEDGER).write(briefing('b1', 'The ledger balances', REF))
+  w.elsewhere(LEDGER).write(briefing('b1', 'The ledger balances'))
 
-  const { ui } = await briefed(w, { bodies: [snoozeSession(undefined)] })
+  const { ui } = await onBriefing(w, { bodies: [snoozeSession(undefined)] })
 
   await w.clock.advance(AROUND_MS)
 

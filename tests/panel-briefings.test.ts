@@ -18,20 +18,20 @@ import { BEAT_MS, opening, step, type PanelEvent, type PanelState, type Write } 
 import { SEND_MS, viewOf, type PanelRow } from '../cli/panel/view'
 import { wordsOf } from '../cli/panel/writes'
 import { feedOf, newRows, type Ask, type Briefing, type Feed, type Project, type Row, type RowLine } from '../core'
-import { boardAsk, boardBriefing, boardRow, feedOfRows, META, MIN, SENDER, snoozedRow, T0, W1 } from './data'
+import { boardAsk, boardBriefing, boardRow, feedOfRows, LANDED, MIN, SENDER, snoozedRow, T0, W1 } from './data'
 import { beat, briefing, file, fold, reply, snoozeSession, yesAsk, type Line } from './lines'
 
 const NOW = T0 + 60 * MIN
 
 const SIZE: Size = { width: 39, height: 30 }
 
-const [MIXED, LANDED, TURN, ASLEEP] = ['sr-nw0001', 'sr-co0002', 'sr-ts0003', 'sr-wg0004'] as const
+const [MIXED, LOADS, TURN, ASLEEP] = ['sr-nw0001', 'sr-co0002', 'sr-ts0003', 'sr-wg0004'] as const
 
 const ROTA = boardAsk('k1', 'Approve the rota', { wants: 'yes', yes: 'Approve' }, NOW - 4 * MIN)
 
 const SPEED = boardBriefing('b1', 'Search speed results landed', NOW - 12 * MIN, 'docs/search-speed.md')
 
-const LOAD = boardBriefing('b1', 'Load test results landed', NOW - 9 * MIN)
+const LOAD = boardBriefing('b1', LANDED, NOW - 9 * MIN)
 
 const REBUILT = boardBriefing('b2', 'Index rebuild finished', NOW - 40 * MIN, 'PR #82')
 
@@ -60,12 +60,12 @@ const board = ({ asks = [ROTA], beside = [SPEED], landed = [LOAD, REBUILT] }: Ho
   feedOfRows(
     [
       ...(asks.length + beside.length === 0 ? [] : [mixedRow(asks, beside)]),
-      ...(landed.length === 0 ? [] : [landedRow(LANDED, 'Load testing', landed)]),
+      ...(landed.length === 0 ? [] : [landedRow(LOADS, 'Load testing', landed)]),
       boardRow(TURN, 'yourTurn', { name: 'Release notes', since: NOW - 31 * MIN, first: { lead: 'Drafted the notes' } }),
     ],
     [snoozedRow(ASLEEP, ['briefing'], { name: 'Survey results' })],
     { [MIXED]: asks },
-    { [MIXED]: beside, [LANDED]: landed },
+    { [MIXED]: beside, [LOADS]: landed },
   )
 
 const press = (kind: Press): Key => ({ kind }) as Key
@@ -121,10 +121,10 @@ const tapOn = (state: PanelState, words: string): Key => {
   return { kind: 'tap', x: (frameOf(state)[y] ?? '').indexOf(words), y }
 }
 
-const shown = (state: PanelState) => state.asking?.ask
+const shown = (state: PanelState) => state.paging?.page
 
 /** An answer to one of Load testing's briefings, as the view writes it. */
-const answering = (answer: 'brief' | 'seen' | 'ignore', id = 'b1', session: string = LANDED): Write => ({ command: 'answerBriefing', session, briefing: id, answer })
+const answering = (answer: 'brief' | 'seen' | 'ignore', id = 'b1', session: string = LOADS): Write => ({ command: 'answerBriefing', session, briefing: id, answer })
 
 // ---------------------------------------------------------------- the rows
 
@@ -179,7 +179,7 @@ const foldedBoard = (lines: readonly Line[], inbox: readonly Line[] = []) =>
 
 test('a row opens the briefings that wait, newest first after its asks: none on its way to Claude, and none while the session is snoozed', () => {
   const lines: Line[] = [
-    [T0, briefing('b1', 'Load test results landed')],
+    [T0, briefing('b1', LANDED)],
     [T0 + MIN, briefing('b2', 'Import dry run landed', 'PR #82')],
     [T0 + 2 * MIN, briefing('b3', 'Search speed results landed')],
     [T0, yesAsk('k1', 'Ship it')],
@@ -219,7 +219,7 @@ test("the key line says ⏎ opens a row's briefings, and its asks where it has a
 })
 
 test("a briefing landed within the minute landed just now; its detail's place wraps whole", () => {
-  const state = openLanded(board({ landed: [boardBriefing('b1', 'Load test results landed', NOW, 'docs/load-test.md, the runs under 500 users')] }))
+  const state = openLanded(board({ landed: [boardBriefing('b1', LANDED, NOW, 'docs/load-test.md, the runs under 500 users')] }))
 
   expect(linesFrom(state, 'Landed', 3)).toEqual(['   Landed just now', '   see docs/load-test.md, the runs', '   under 500 users'])
 })
@@ -232,17 +232,17 @@ test("the briefings' pages follow the asks': paged past the last ask, and turned
 
   expect([shown(opened), shown(pressed(opened, RIGHT)), shown(pressed(opened, RIGHT, RIGHT))]).toEqual(['k1', 'b1', 'b1'])
   expect(linesFrom(opened, 'Asked', 1)).toEqual(['   Asked 4m ago                   ━━ ━'])
-  expect([sent.asking, landed.asking]).toEqual([
-    { row: MIXED, ask: 'b1' },
-    { row: MIXED, ask: 'b1' },
+  expect([sent.paging, landed.paging]).toEqual([
+    { row: MIXED, page: 'b1' },
+    { row: MIXED, page: 'b1' },
   ])
-  expect([marked.band, marked.asking]).toEqual([MIXED, undefined])
+  expect([marked.band, marked.paging]).toEqual([MIXED, undefined])
 })
 
 test('short of rows its page gives way: the head to one line, which says whose it is, then where its detail is, then the line of its age, then the foot, then its answers from the last', () => {
   const state = openLanded(board({ landed: [LOAD] }))
   const view = viewIn(state)
-  const row = rowsIn(state).find(each => each.session === LANDED) as PanelRow
+  const row = rowsIn(state).find(each => each.session === LOADS) as PanelRow
   const opened = openedIn(view, row)
   const kinds = (room: number) => (opened === undefined ? [] : openedLines(opened, SIZE.width, laneOf([row], SIZE.width), room).map(line => line.part))
 
@@ -332,9 +332,9 @@ test('with the prompt filling the rows there are, no key answers the briefing it
     expect(step(long, { key, at: NOW }), JSON.stringify(key)).toEqual({ state: long })
   }
 
-  const { band, asking } = step(opened, { key: tapOn(opened, 'deploy'), at: NOW + BEAT_MS }).state
+  const { band, paging } = step(opened, { key: tapOn(opened, 'deploy'), at: NOW + BEAT_MS }).state
 
-  expect([band, asking]).toEqual([MIXED, undefined])
+  expect([band, paging]).toEqual([MIXED, undefined])
 })
 
 /** Shift schedules asking, the prompt of its window under the ask, a briefing beside them. */
@@ -394,10 +394,10 @@ test('1 writes Brief me at once and opens the session, as e does an explain: not
   const { state, open, write } = step(opened, { key: digit(1), at: NOW })
   const last = step(pressed(opened, RIGHT), { key: digit(1), at: NOW })
 
-  expect([open, write]).toEqual([LANDED, answering('brief')])
+  expect([open, write]).toEqual([LOADS, answering('brief')])
   expect([state.sending, shown(state)]).toEqual([undefined, 'b2'])
   expect([last.write, shown(last.state)]).toEqual([answering('brief', 'b2'), 'b1'])
-  expect(wordsOf(answering('brief'))).toEqual(['--session', LANDED, '--brief', '--', 'b1'])
+  expect(wordsOf(answering('brief'))).toEqual(['--session', LOADS, '--brief', '--', 'b1'])
 })
 
 test("a second 1 pressed at once never briefs on the next, which waits a beat as any page the board changes does; a beat on, it does", () => {
@@ -410,7 +410,7 @@ test("a second 1 pressed at once never briefs on the next, which waits a beat as
 test("Brief me refused says the command's words, and the briefing is back among the pages; once the board has it on its way, it is gone", () => {
   const why = 'Your Brief me for that briefing is on its way to Claude already.'
   const { state, write } = step(openLanded(), { key: digit(1), at: NOW })
-  const idsIn = (each: PanelState) => rowsIn(each).find(row => row.session === LANDED)?.landed?.map(page => page.id)
+  const idsIn = (each: PanelState) => rowsIn(each).find(row => row.session === LOADS)?.landed?.map(page => page.id)
   const refused = step(state, { written: why, write }).state
   const taken = boardedAt(state, board({ landed: [REBUILT] }), 1_000)
 
@@ -434,7 +434,7 @@ test('2 holds Seen it and x Ignore for two seconds, the sending line saying what
     expect(step(held, { tick: NOW + SEND_MS - 1 }).write).toBeUndefined()
     expect([gone.write, gone.open, shown(gone.state)], answer).toEqual([answering(answer), undefined, 'b2'])
     expect(step(gone.state, { tick: NOW + 2 * SEND_MS }).write).toBeUndefined()
-    expect(wordsOf(answering(answer))).toEqual(['--session', LANDED, `--${answer}`, '--', 'b1'])
+    expect(wordsOf(answering(answer))).toEqual(['--session', LOADS, `--${answer}`, '--', 'b1'])
   }
 })
 
@@ -455,7 +455,7 @@ test('while one answer is held no other goes, Brief me among them', () => {
   const held = pressed(openLanded(), digit(2), RIGHT)
   const { open, write, state } = step(held, { key: digit(1), at: NOW })
 
-  expect([open, write, state.sending?.ask]).toEqual([undefined, undefined, 'b1'])
+  expect([open, write, state.sending?.page]).toEqual([undefined, undefined, 'b1'])
 })
 
 test("Seen it refused says why, and the briefing is back", () => {
@@ -472,18 +472,18 @@ test('e, z, space and a digit past its answers do nothing on a briefing; o opens
     expect(step(opened, { key, at: NOW }), JSON.stringify(key)).toEqual({ state: opened })
   }
 
-  expect(step(opened, { key: O, at: NOW })).toEqual({ state: opened, open: LANDED })
+  expect(step(opened, { key: O, at: NOW })).toEqual({ state: opened, open: LOADS })
 })
 
 test('a tap answers a briefing as its key does, once the page has stood a beat', () => {
   const opened = openLanded()
   const tapped = (words: string, ms = BEAT_MS) => step(opened, { key: tapOn(opened, words), at: NOW + ms })
 
-  expect([tapped('Brief me').write, tapped('Brief me').open]).toEqual([answering('brief'), LANDED])
+  expect([tapped('Brief me').write, tapped('Brief me').open]).toEqual([answering('brief'), LOADS])
   expect(tapped('Brief me', BEAT_MS - 1).write).toBeUndefined()
-  expect(tapped('Seen it').state.sending).toMatchObject({ ask: 'b1', putAway: 'seen' })
-  expect(tapped('Ignore').state.sending).toMatchObject({ ask: 'b1', putAway: 'ignore' })
-  expect(tapped('docs/load-test.md').state.asking).toEqual(opened.asking)
+  expect(tapped('Seen it').state.sending).toMatchObject({ page: 'b1', putAway: 'seen' })
+  expect(tapped('Ignore').state.sending).toMatchObject({ page: 'b1', putAway: 'ignore' })
+  expect(tapped('docs/load-test.md').state.paging).toEqual(opened.paging)
 })
 
 test('a briefing reworded as it is shown starts the beat, so a key meant for the old words does nothing', () => {
@@ -499,14 +499,14 @@ test("z on a row of briefings alone opens the snooze menu, as on a stopped sessi
   const menu = pressed(read(), DOWN, DOWN, Z)
   const asleep = pressed(read(), S, press('end'))
 
-  expect(menu.menu).toMatchObject({ row: LANDED, session: LANDED, asks: [] })
-  expect(step(menu, { key: digit(menu.menu?.options.length ?? 0), at: NOW }).write, 'Until it moves').toEqual({ command: 'snooze', session: LANDED, asks: [] })
+  expect(menu.menu).toMatchObject({ row: LOADS, session: LOADS, asks: [] })
+  expect(step(menu, { key: digit(menu.menu?.options.length ?? 0), at: NOW }).write, 'Until it moves').toEqual({ command: 'snooze', session: LOADS, asks: [] })
   expect(step(asleep, { key: Z, at: NOW }).write).toEqual({ command: 'wake', session: ASLEEP })
 })
 
 test('a briefing landing is silent: nothing new on the board, no notification, and no wash on its row', () => {
   const before = foldedBoard([])
-  const after = foldedBoard([[T0 + MIN, briefing('b1', 'Load test results landed')]])
+  const after = foldedBoard([[T0 + MIN, briefing('b1', LANDED)]])
   const { news } = newRows(newRows(undefined, before, NOW).shown, after, NOW)
 
   expect(after.rows.map(row => row.section)).toEqual(['briefing'])
@@ -555,8 +555,8 @@ test("at 16 colours a briefing is bright magenta, and plain magenta on a light b
 })
 
 test("without colour a briefing is ◆ wherever its dot is drawn, ◇ on a row whose window has gone, its weight a turn's; in Snoozed faint, as all there is; in any colour it is the dot", () => {
-  const away = { ...landedRow(LANDED, 'Load testing', [LOAD, REBUILT]), isAway: true }
-  const gone = read(feedOfRows([away], [], {}, { [LANDED]: [LOAD, REBUILT] }))
+  const away = { ...landedRow(LOADS, 'Load testing', [LOAD, REBUILT]), isAway: true }
+  const gone = read(feedOfRows([away], [], {}, { [LOADS]: [LOAD, REBUILT] }))
   const asleep = pressed(read(feedOfRows([], [snoozedRow(ASLEEP, ['briefing', 'briefing'], { name: 'Survey results' })])), S)
   const plain: Paint = { level: 'none' }
 

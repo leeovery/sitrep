@@ -142,7 +142,7 @@ $ sitrep brief "Load test results are in" \
 828e
 ```
 
-Claude reads the detail from that place when you ask for the briefing. A title that runs on into the news is refused, such as "Load test results: 20% faster". See [Briefings: what Claude has to tell you](briefings.md).
+Claude reads the detail from that place when you ask for the briefing. A title that runs on into the news is refused, such as "Load test results: 20% faster". So is a briefing for a finished session, because it would show nowhere. See [Briefings: what Claude has to tell you](briefings.md).
 
 ## Other flags
 

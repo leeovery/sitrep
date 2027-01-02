@@ -11,7 +11,7 @@ import { isBriefing, pagesOf, rowKey, sendingIn, type PanelPage, type PanelRow, 
 
 /** The answer sending, where it is the page shown's. */
 const sendingOn = ({ sending }: PanelView, row: PanelRow, page: PanelPage): Pick<Opened, 'sending'> => {
-  if (sending?.row !== rowKey(row) || sending.ask !== page.id) {
+  if (sending?.row !== rowKey(row) || sending.page !== page.id) {
     return {}
   }
 
@@ -20,21 +20,21 @@ const sendingOn = ({ sending }: PanelView, row: PanelRow, page: PanelPage): Pick
 
 /** The pages open under the row, where the view has them open under it. */
 export const openedIn = (view: PanelView, row: PanelRow): Opened | undefined => {
-  const { asking } = view
+  const { paging } = view
   const pages = pagesOf(row)
-  const page = asking === undefined ? undefined : pages[asking.at]
+  const page = paging === undefined ? undefined : pages[paging.at]
 
-  return asking === undefined || page === undefined || rowKey(row) !== asking.row
+  return paging === undefined || page === undefined || rowKey(row) !== paging.row
     ? undefined
     : {
         row,
         pages,
         page,
-        at: asking.at,
-        offersSnooze: asking.offersSnooze,
+        at: paging.at,
+        offersSnooze: paging.offersSnooze,
         hasMenu: view.menu?.row === rowKey(row),
         ...sendingOn(view, row, page),
-        ...(asking.ticking === undefined ? {} : { ticking: asking.ticking }),
+        ...(paging.ticking === undefined ? {} : { ticking: paging.ticking }),
       }
 }
 

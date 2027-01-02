@@ -309,7 +309,7 @@ export const destinations = (replies: readonly SitrepSessionRef[]): SitrepSessio
   ...new Map(replies.map(({ project, session }) => [session, { project, session }])).values(),
 ]
 
-/** The ask or parked item a reply answers, as the session has it, while the reply fits it. */
+/** The item a reply answers, as the session has it, while the reply fits it. */
 export const answered = (session: Session, reply: SitrepQueuedReply): Item | undefined => {
   const item = session.items.get(reply.item)
 

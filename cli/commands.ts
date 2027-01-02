@@ -13,7 +13,7 @@ import {
   boardText,
   checkAnswer,
   checkAsk,
-  checkBriefing,
+  checkBriefingIn,
   checkBriefingAnswer,
   checkExplain,
   checkFinish,
@@ -127,7 +127,7 @@ const quietly = (checked: Checked<Body>): Checked<Outcome> => posted(checked, ()
 /** The asks a snooze names: those its row shows. */
 const ASKS_SHOWN: Arg = {
   field: 'ask',
-  about: `each ask the session's row shows, by its id, as the board lists it: an ask waiting on ${USER.name} left out refuses the snooze, so none is snoozed unseen; none for a row of its turn alone`,
+  about: `each ask the session's row shows, by its id, as the board lists it: an ask waiting on ${USER.name} left out refuses the snooze, so none is snoozed unseen; none for a row of briefings, or of its turn alone`,
   or: ['ask'],
   isMany: true,
 }
@@ -199,7 +199,7 @@ const brief: SessionCommand = {
   },
   on: 'session',
   act: ({ session }, input, { random }) =>
-    posted(withId(checkBriefing(input), session, random), idOf),
+    posted(withId(checkBriefingIn(session, input, 'script'), session, random), idOf),
 }
 
 const park: SessionCommand = {
@@ -287,7 +287,11 @@ export const answer: SessionCommand = {
   about: `Answer a yes, a single or multi-choice, or a words ask, or ignore any ask, as ${USER.name} does on the board: into the session's inbox, which its window gives Claude as ${USER.possessive} own message, now or once a window takes the session up. Words keep to one line. With --explain, Claude explains the ask in the chat, or resolves it if it no longer stands: no answer, so the ask still waits on ${USER.name}; with an explain on its way to it already, it writes nothing. A comment and a permission prompt need Claude Code's prompt. A briefing takes --brief, --seen or --ignore alone: --brief goes into the inbox as an answer does, and has Claude give it in the chat; the other two close it at once, a line in the CLI's own file, and start no turn of Claude's. Prints nothing.`,
   grammar: {
     args: [
-      { field: 'ask', about: "the ask's id, or the briefing's, as the board lists it" },
+      {
+        field: 'ask',
+        word: 'ask|briefing',
+        about: "the ask's id, or the briefing's, as the board lists it",
+      },
       {
         field: 'answer',
         about: "a yes ask's yes, one of a single-choice ask's options, or a words ask's words",

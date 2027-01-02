@@ -5,7 +5,7 @@
  * then Until it moves, with no time (DESIGN.md, "Snooze"). A choice
  * snoozes to the time it showed, though the clock moved on meanwhile.
  *
- * With a row's asks open, `z` opens it for the ask shown alone, in the
+ * With a row's pages open, `z` opens it for the ask shown alone, in the
  * foot's place: the same times, and no Until it moves, as the notch's
  * Snooze ▾ offers them.
  */
@@ -17,7 +17,7 @@ export type SnoozeOption = { title: string; time: string; until?: number }
 /**
  * The menu open under the band's row, by its key: the session it snoozes,
  * and what it snoozes: the session, naming the asks that row showed; or, its
- * asks open, the ask shown alone. Then its choices, the one picked, and the
+ * pages open, the ask shown alone. Then its choices, the one picked, and the
  * first drawn, as the layout last kept it, short of room for them all.
  */
 export type Menu = { row: string; session: string; options: readonly SnoozeOption[]; at: number; top: number } & (

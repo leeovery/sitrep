@@ -4,8 +4,8 @@
  * ways. Brief me is a reply, and closes it once Claude has it, to give it in
  * the chat. Seen it and Ignore are lines of Lee's own, and close it at once
  * with no word to Claude. What counts of a session's briefings, which have
- * closed and how, and what its checks take and refuse, in words Claude or
- * Lee can act on.
+ * closed and how, and what its checks take and refuse, in words Claude, Lee
+ * or a script can act on.
  *
  * Nothing is held up by one left waiting, so it counts apart from the asks,
  * and posting it wakes no snooze: it waits quietly while its session's holds,
@@ -140,16 +140,32 @@ export const checkBriefing = (input: unknown): Checked<Omit<BriefingBody, 'id'>>
     : ok({ type: 'briefing', title, ref })
 }
 
-/** A briefing as Claude posts one to the session: refused once that is finished, where it would show nowhere. */
+const SHOWS_NOWHERE = 'This session is finished, so a briefing on it would show nowhere'
+
+/** Why a finished session takes no briefing, as each who gives it one reads it: Claude; a script, which can't join the session again; or Lee, worded to follow "Not brought back: ". */
+const FINISHED_TAKES_NONE = {
+  claude: `${SHOWS_NOWHERE}: join it again, or start a session for the work.`,
+  script: `${SHOWS_NOWHERE}: post it to a session that isn't finished.`,
+  lee: 'its session is finished.',
+}
+
+/** Who gives a session a briefing: posts it, or has one it holds wait again or read anew. */
+export type Giver = keyof typeof FINISHED_TAKES_NONE
+
+/** Why the session takes no briefing, whoever gives it: none waits in one finished, so it would show nowhere. Undefined while it takes one. */
+export const takesNoBriefing = ({ finished }: Pick<Session, 'finished'>, by: Giver) =>
+  finished === undefined ? undefined : FINISHED_TAKES_NONE[by]
+
+/** A briefing as Claude or a script posts one to the session, refused once that is finished (`takesNoBriefing`). */
 export const checkBriefingIn = (
   session: Session,
   input: unknown,
-): Checked<Omit<BriefingBody, 'id'>> =>
-  session.finished === undefined
-    ? checkBriefing(input)
-    : refuse(
-        'This session is finished, so a briefing on it would show nowhere: join it again, or start a session for the work.',
-      )
+  by: Exclude<Giver, 'lee'>,
+): Checked<Omit<BriefingBody, 'id'>> => {
+  const why = takesNoBriefing(session, by)
+
+  return why === undefined ? checkBriefing(input) : refuse(why)
+}
 
 /** The line each of Lee's answers to a briefing writes, by the field that gives it: his Brief me, a reply; Seen it; or Ignore, the drop a parked item takes. */
 const ANSWERS = {
@@ -170,7 +186,7 @@ const AN_ASKS = ['answer', 'tick', 'explain', 'wants']
 /** Why a briefing takes none of Lee's answers: its session finished, how it closed, or his Brief me on its way to it, since Claude would give what he had put away. */
 export const BRIEFING_TAKES_NONE: Record<'finished' | 'onItsWay' | ClosedState, Why> = {
   finished: {
-    after: 'its session is finished.',
+    after: FINISHED_TAKES_NONE.lee,
     alone: 'This session is finished: its briefings wait on you no more.',
   },
   briefed: {
@@ -231,6 +247,12 @@ export const answersBriefing = (session: Session, input: unknown) => {
 
   return fields.brief === true || fields.seen === true || briefingIn(session, fields.ask).ok
 }
+
+/** What becomes of Lee's Brief me once it is sent, as any front end says it: Claude gives it in the chat a window on its session holds, or, with no Claude there, once the session is carried on. */
+export const briefMeComes = (hasClaude: boolean) =>
+  hasClaude
+    ? "Claude will brief you in that session's chat."
+    : 'Claude will brief you once that session is carried on.'
 
 /** Lee's two ways to put a briefing away with no word to Claude: seen, and ignored. */
 export type PutAway = Exclude<BriefingAnswer, 'brief'>
@@ -295,18 +317,11 @@ export const checkBriefingAnswer = (
   return why === undefined ? ok(ANSWERS.brief(id)) : refuse(why.alone)
 }
 
-/** Why a briefing Lee put away neither as seen nor as ignored is not his to bring back, worded to follow "Not brought back: ". */
-const NOT_PUT_AWAY: Record<Exclude<BriefingState, 'seen' | 'ignored'>, string> = {
-  waiting: 'it is waiting already.',
-  briefed: BRIEFING_TAKES_NONE.briefed.after,
-  closed: 'Claude closed it.',
-}
-
 /**
- * Lee's bringing back of a briefing he marked seen or ignored, waiting as
- * before: a reopen, as Claude's is, in the writer's own file. Those two
- * alone, since Claude has dealt with any other; and not in a finished
- * session, where none waits. Each refusal is worded as `checkDrop`'s are.
+ * Lee's bringing back of a closed briefing, however it closed, waiting as
+ * before: a reopen, as Claude's is, in the writer's own file. Not in a
+ * finished session (`takesNoBriefing`). Each refusal is worded to follow
+ * "Not brought back: ".
  */
 export const checkBringBack = (session: Session, id: string): Checked<ReopenBody> => {
   const briefing = session.items.get(id)
@@ -315,11 +330,9 @@ export const checkBringBack = (session: Session, id: string): Checked<ReopenBody
     return refuse(OFF_THE_BOARD)
   }
 
-  if (session.finished !== undefined) {
-    return refuse(BRIEFING_TAKES_NONE.finished.after)
-  }
+  const why =
+    takesNoBriefing(session, 'lee') ??
+    (briefing.state === 'waiting' ? 'it is waiting already.' : undefined)
 
-  return briefing.state === 'seen' || briefing.state === 'ignored'
-    ? ok({ type: 'reopen', item: id })
-    : refuse(NOT_PUT_AWAY[briefing.state])
+  return why === undefined ? ok({ type: 'reopen', item: id }) : refuse(why)
 }

@@ -1,9 +1,11 @@
 /** Steps the tests share, taken in a world: Claude asking, a turn ending, Lee moving about the board; and reads of what the window wrote. */
 import type { RenderPropsOf } from 'claude-code'
 import { expect, type Engine, type Mounted } from '../kit'
-import { parseEntries, parsePresence, type SessionPaths } from '../../core'
+import { parseEntries, parsePresence, type Body, type SessionPaths } from '../../core'
 import { SETTLE_MS, STEP_MS } from '../../hooks/deliver'
-import { PROJECT_KEY, REVIEW, W1 } from '../data'
+import { WATCH_MS } from '../../hooks/window'
+import { LANDED, PROJECT_KEY, REVIEW, W1 } from '../data'
+import { briefing } from '../lines'
 import { postedId } from './calls'
 import { PROMPT } from './conversation'
 import type { World } from './index'
@@ -11,6 +13,21 @@ import { DOCKED } from './panes'
 
 /** What a test asks with the ask tool. */
 type Ask = { [key: string]: unknown }
+
+/**
+ * The session begun, and a briefing landed in it, `b1`, then `bodies`, all a
+ * second window's, which this one has read: the session's paths, and that
+ * window's writer.
+ */
+export const landedHere = async (w: World, ...bodies: readonly Body[]) => {
+  const { paths } = await w.begin()
+  const write = w.writer(paths)
+
+  write(briefing('b1', LANDED), ...bodies)
+  await w.clock.advance(WATCH_MS)
+
+  return { paths, write }
+}
 
 /** Claude posts an ask, and the board opens it, as it does a new one: its id. */
 export const asked = async (w: World, ask: Ask = REVIEW) => postedId(await w.call('ask', ask))

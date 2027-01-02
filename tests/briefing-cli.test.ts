@@ -13,7 +13,7 @@ import {
   VERSION,
   type SessionPaths,
 } from '../core'
-import { META, MIN, PLUGIN_VERSION, T0, W1 } from './data'
+import { LANDED, META, MIN, PLUGIN_VERSION, REF, T0, W1 } from './data'
 import { briefing, file, finish, markSeen, yesAsk, type Line } from './lines'
 import { FIRST_ID, NOW, terminal } from './terminal'
 
@@ -26,7 +26,7 @@ const DONE = { exit: EXIT.done, out: '', err: '' }
 /** The session's window posted an ask and two briefings. */
 const POSTED: Line[] = [
   [T0, yesAsk('k1', 'Give the ok for phase 3', 'Go')],
-  [T0, briefing('b1', 'Load test results landed', 'docs/load-test.md')],
+  [T0, briefing('b1', LANDED, REF)],
   [T0, briefing('b2', 'Import dry run landed', 'PR #82')],
 ]
 
@@ -66,7 +66,7 @@ test("brief posts a briefing in the CLI's own file, a line of its title and its 
   const paths = t.seed(META)
 
   expect(
-    await t.run('brief', 'Load test', 'results landed', '--ref', 'docs/load-test.md', ...SESSION),
+    await t.run('brief', 'Load test', 'results landed', '--ref', REF, ...SESSION),
   ).toEqual({ exit: EXIT.done, out: `${FIRST_ID}\n`, err: '' })
   expect(own(t, paths)).toEqual([
     {
@@ -75,8 +75,8 @@ test("brief posts a briefing in the CLI's own file, a line of its title and its 
       seq: 1,
       type: 'briefing',
       id: FIRST_ID,
-      title: 'Load test results landed',
-      ref: 'docs/load-test.md',
+      title: LANDED,
+      ref: REF,
     },
   ])
 })
@@ -93,14 +93,26 @@ test('brief with no ref, an empty one, no title, or a title that runs on, posts 
   }
   const NO_REF = 'sitrep: A briefing needs a ref: where its detail is written down.\n'
 
-  expect(await refused('Load test results landed')).toBe(NO_REF)
-  expect(await refused('Load test results landed', '--ref', ' ')).toBe(NO_REF)
-  expect(await refused('--ref', 'docs/load-test.md')).toBe(
+  expect(await refused(LANDED)).toBe(NO_REF)
+  expect(await refused(LANDED, '--ref', ' ')).toBe(NO_REF)
+  expect(await refused('--ref', REF)).toBe(
     'sitrep: A briefing needs a title: one line naming what landed.\n',
   )
-  expect(await refused('Load test results landed: linear', '--ref', 'docs/load-test.md')).toBe(
+  expect(await refused('Load test results landed: linear', '--ref', REF)).toBe(
     "sitrep: A briefing's title names what landed or was found and stops there, with no colon, semicolon or dash to run on from: “Load test results landed: linear” says more. Keep the rest for the chat and the ref.\n",
   )
+  expect(t.files.has(paths.log(WRITER))).toBe(false)
+})
+
+test('brief on a finished session is refused, prints no id and posts nothing, telling a script to post it elsewhere', async () => {
+  const t = terminal()
+  const paths = t.seed(META, { lines: [[T0, finish('lee')]] })
+
+  expect(await t.run('brief', LANDED, '--ref', REF, ...SESSION)).toEqual({
+    exit: EXIT.refused,
+    out: '',
+    err: "sitrep: This session is finished, so a briefing on it would show nowhere: post it to a session that isn't finished.\n",
+  })
   expect(t.files.has(paths.log(WRITER))).toBe(false)
 })
 
@@ -122,7 +134,7 @@ test("--brief goes into the session's inbox as an answer does, and prints nothin
   )
   expect(board.session.briefings).toBe(1)
   expect(board.briefings[0]).toEqual({
-    ...shown('b1', 'Load test results landed', 'docs/load-test.md'),
+    ...shown('b1', LANDED, REF),
     reply: { is: 'onItsWay', isAnswer: true, words: 'brief me', since: NOW },
   })
 })
@@ -232,7 +244,7 @@ test('board lists the briefings waiting, and board --json the whole of each besi
   expect(board.session).toMatchObject({ waiting: 1, briefings: 2 })
   expect(board.asks.map(ask => ask.id)).toEqual(['k1'])
   expect(board.briefings).toEqual([
-    shown('b1', 'Load test results landed', 'docs/load-test.md'),
+    shown('b1', LANDED, REF),
     shown('b2', 'Import dry run landed', 'PR #82'),
   ])
 
@@ -273,7 +285,7 @@ test("board --json's resolved stays its asks, in the shape it had; the briefings
       reason: 'Given in the chat',
     },
     {
-      ...shown('b1', 'Load test results landed', 'docs/load-test.md'),
+      ...shown('b1', LANDED, REF),
       state: 'seen',
       closedAt: T0 + 2,
       reason: null,
@@ -310,6 +322,9 @@ test("--brief wakes a snoozed session, as --explain on an ask it holds does; sno
   expect((await t.run('snooze', '--help')).out).toContain(
     "until a new ask, the user's reply to an ask it holds, a Brief me on one of its briefings, or a prompt typed in its window wakes it.",
   )
+  expect((await t.run('snooze', '--help')).out).toContain(
+    'none for a row of briefings, or of its turn alone\n',
+  )
 })
 
 test("brief's help gives its ref as needed, and answer's says what each of a briefing's answers does", async () => {
@@ -318,6 +333,7 @@ test("brief's help gives its ref as needed, and answer's says what each of a bri
   const answers = (await t.run('answer', '--help')).out
 
   expect(brief).toContain('Usage: sitrep brief <title> --ref <ref> [--session <id>]\n')
+  expect(answers).toMatch(/^ {2}<ask\|briefing> +the ask's id, or the briefing's, as the board lists it$/m)
   expect(answers).toContain(
     'A briefing takes --brief, --seen or --ignore alone: --brief goes into the inbox as an answer does, and has Claude give it in the chat; the other two close it at once,',
   )
