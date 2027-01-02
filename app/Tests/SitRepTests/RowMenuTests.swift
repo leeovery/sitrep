@@ -78,6 +78,16 @@ struct RowMenuTests {
         #expect(heard.said == ["jump"])
     }
 
+    /// A row of briefings offers Snooze naming nothing, as a turn's does, and its row in Snoozed wakes: no briefing's
+    /// id reaches the command.
+    @Test(arguments: [(Session.Kind.briefing, false), (.turn, false), (.snoozedBriefing, true), (.snoozedTurn, true)])
+    func aRowOfBriefingsOffersWhatATurnsDoesNamingNoAsk(kind: Session.Kind, isSnoozed: Bool) {
+        let line = Session.Line(briefing: kind == .briefing ? "b1" : nil, title: "Load test landed", since: 0)
+        let session = Session(id: "sr-nw0001", project: "Northwind", kind: kind, lines: [line], sub: "Northwind")
+
+        #expect(RowMenu.Row(session) == RowMenu.Row(asks: [], isSnoozed: isSnoozed))
+    }
+
     /// Snooze's own menu, opened on Friday at 14:00.
     private static func snoozeMenu() -> SnoozeMenu {
         SnoozeMenu(offering: SnoozeSettings(), at: now, in: london) { _ in }

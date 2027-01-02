@@ -21,7 +21,9 @@
           "first": {
             "lead": "Approve the rollout plan for each region",
             "mono": null,
-            "more": null
+            "subject": null,
+            "more": null,
+            "until": null
           },
           "since": 1791991983206
         }
@@ -45,7 +47,7 @@
           "ask": null,
           "briefing": null,
           "writer": "00000000-0000-4000-8000-000000000002",
-          "first": { "lead": "Allow Bash", "mono": "gh pr create", "more": null },
+          "first": { "lead": "Allow Bash", "mono": "gh pr create", "subject": null, "more": null, "until": null },
           "since": 1792445500000
         }
       ],
@@ -71,7 +73,9 @@
           "first": {
             "lead": "Build phase 4b: the import",
             "mono": null,
-            "more": null
+            "subject": null,
+            "more": null,
+            "until": null
           },
           "since": 1792259685462
         }
@@ -82,6 +86,7 @@
       "since": 1792259685462
     }
   ],
+  "snoozed": [],
   "projects": [
     {
       "key": "humongous",
@@ -111,7 +116,9 @@
             "line": {
               "lead": "Agree the launch's open points, then write the plan",
               "mono": null,
-              "more": null
+              "subject": null,
+              "more": null,
+              "until": null
             },
             "since": 1791991983206
           },
@@ -123,10 +130,14 @@
               "title": "Approve the rollout plan for each region",
               "where": "In the chat: question 3, who signs off",
               "options": [],
+              "recommended": null,
               "needs": null,
               "ref": "tool plan, decision 3",
               "state": "waiting",
-              "at": 1791991983206
+              "at": 1791991983206,
+              "reply": null,
+              "snoozedUntil": null,
+              "untilItMoves": false
             }
           ],
           "briefingItems": []
@@ -158,7 +169,7 @@
           "since": 1792445500000,
           "doing": {
             "is": "permission",
-            "line": { "lead": "Allow Bash", "mono": "gh pr create", "more": null },
+            "line": { "lead": "Allow Bash", "mono": "gh pr create", "subject": null, "more": null, "until": null },
             "since": 1792445500000
           },
           "asks": [],
@@ -191,7 +202,7 @@
           "since": 1792259685462,
           "doing": {
             "is": "yourTurn",
-            "line": { "lead": "Build phase 4b: the import", "mono": null, "more": null },
+            "line": { "lead": "Build phase 4b: the import", "mono": null, "subject": null, "more": null, "until": null },
             "since": 1792259685462
           },
           "asks": [],
@@ -211,10 +222,13 @@
       "where": {
         "device": "/dev/ttys004",
         "terminal": "tmux",
-        "tmux": { "socket": "/private/tmp/tmux-501/default", "pane": "%12" }
+        "tmux": { "socket": "/private/tmp/tmux-501/default", "pane": "%12" },
+        "zmx": null
       },
+      "directory": null,
       "state": null,
-      "attachedAt": 1792259685462
+      "attachedAt": 1792259685462,
+      "jumpOrder": 0
     },
     {
       "writer": "00000000-0000-4000-8000-000000000002",
@@ -223,14 +237,16 @@
       "project": "Woodgrove",
       "version": "0.1.0",
       "needsReload": false,
-      "where": { "device": "/dev/ttys005", "terminal": "ghostty", "tmux": null },
+      "where": { "device": "/dev/ttys005", "terminal": "ghostty", "tmux": null, "zmx": null },
+      "directory": null,
       "state": {
         "is": "permission",
         "since": 1792445500000,
         "tool": { "name": "Bash", "subject": "gh pr create" },
         "question": null
       },
-      "attachedAt": 1792328734797
+      "attachedAt": 1792328734797,
+      "jumpOrder": 0
     }
   ],
   "new": ["stop:sr-y6m1pr:00000000-0000-4000-8000-000000000002:1792445500000"],

@@ -1,11 +1,11 @@
 import CoreGraphics
 import Foundation
 
-/// The Live light's colours at a moment, ported from the prototype's `drawLive` (lights.js): the breath, the two
-/// spots swaying along the bar, the deeper tips and a new ask's brighten, in the palette of what lights it, an ask's
-/// orange or your turn's blue. The view draws the bar from these; they run on the display's clock, never the model's
-/// sim clock, so the light breathes while the model is idle. Under reduced motion it holds still, mid-breath with its
-/// spots at home, and a new ask is a shorter brighten.
+/// The Live light's colours at a moment, ported from the prototype's `drawLive` (lights.js): the breath, the two spots
+/// swaying along the bar, the deeper tips and a new ask's brighten, in the palette of what lights it, an ask's orange,
+/// a briefing's pink or your turn's blue. The view draws the bar from these; they run on the display's clock, never the
+/// model's sim clock, so the light breathes while the model is idle. Under reduced motion it holds still, mid-breath
+/// with its spots at home, and a new ask is a shorter brighten.
 public struct LiveLight: Equatable, Sendable {
     /// A colour as the prototype mixes it: red, green and blue from 0 to 255, unrounded.
     public struct RGB: Equatable, Sendable {
@@ -44,10 +44,18 @@ public struct LiveLight: Equatable, Sendable {
             body: RGB(hex: 0x3F93FB), deep: RGB(hex: 0x1F65B7), warm: RGB(hex: 0x7CB5FF), hot: RGB(hex: 0xAED0FF)
         )
 
+        /// A briefing's, a pink until Lee settles its colour live (`.ledger/specs/briefings.md`, "The colour"): the
+        /// orange's colours turned as the blue's are, to the hue 345, where sRGB holds all of their chroma. The
+        /// briefing's one colour on the notch, the panel and the menu bar, so it changes here alone.
+        public static let briefing = Palette(
+            body: RGB(hex: 0xDA60AB), deep: RGB(hex: 0x9D3B79), warm: RGB(hex: 0xED8EC5), hot: RGB(hex: 0xFEB3DD)
+        )
+
         /// The palette of what lights it.
         public static func of(_ need: Need) -> Palette {
             switch need {
             case .ask: ask
+            case .briefing: briefing
             case .turn: turn
             }
         }
@@ -55,8 +63,6 @@ public struct LiveLight: Equatable, Sendable {
 
     /// Claude Code's orange: an ask's light, and every ask's mark.
     public static let orange = Palette.ask.body
-    /// Your turn's blue: its light, and every your-turn mark.
-    public static let blue = Palette.turn.body
 
     /// The bar: 2.5 wide and 36 long, set a quarter point toward the edge from the light's centre, so at 2x its
     /// sides land on whole pixels.
@@ -77,7 +83,7 @@ public struct LiveLight: Equatable, Sendable {
     static let bodyStops = 24
 
     /// The light at a time on the display's clock, ms, this long after the last new ask (nil when there has been
-    /// none), lit by an ask or by your turn.
+    /// none), lit by an ask, a briefing or your turn.
     public init(time t: Double, sinceAsk e: Double?, reducesMotion reduce: Bool = false, need: Need = .ask) {
         let p = Palette.of(need)
         let b = reduce ? Self.held : Self.breath(t), k = reduce ? Self.brighten(e) : Self.brightenUp(e)

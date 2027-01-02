@@ -52,6 +52,14 @@ struct MenuCutTests {
         #expect(title.cut(by: Self.cut) == MenuTitle(words: "Which page does…", mono: nil, more: " +2", isFaint: false))
     }
 
+    @Test func theBriefingsCountIsKeptWholeAfterTheCutWithTheAsks() {
+        let title = MenuTitle(words: "Help desk redesign again", mono: nil, more: " 2", landed: " 3", isFaint: false)
+        let cut = title.cut(by: Self.cut)
+
+        #expect(cut == MenuTitle(words: "Help desk redes…", mono: nil, more: " 2", landed: " 3", isFaint: false))
+        #expect(cut.plain == "Help desk redes… 2 3")
+    }
+
     @Test func everyCutFitsTheWidth() {
         for length in 0 ... 60 {
             let line = String(repeating: "ab ", count: length)

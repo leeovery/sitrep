@@ -16,7 +16,7 @@ public struct Board: Versioned, Sendable, Equatable {
     /// The panel's and the menu's rows, a session each, in their order.
     public let rows: [Row]
     /// The card's Snoozed rows, a session each, the soonest to wake first: apart from `rows`, as a
-    /// session may have one in both. None from a CLI before Snooze.
+    /// session may have one in both.
     public let snoozed: [SnoozedRow]
     /// Every live window, the longest attached first, a finished session's among them.
     public let windows: [Window]
@@ -52,7 +52,7 @@ public struct Board: Versioned, Sendable, Equatable {
         version = try given.decodeIfPresent(String.self, forKey: .version)
         head = try given.decode(Head.self, forKey: .head)
         rows = try given.decode([Row].self, forKey: .rows)
-        snoozed = try given.decodeIfPresent([SnoozedRow].self, forKey: .snoozed) ?? []
+        snoozed = try given.decode([SnoozedRow].self, forKey: .snoozed)
         windows = try given.decode([Window].self, forKey: .windows)
         new = try given.decode([String].self, forKey: .new)
 
@@ -76,7 +76,7 @@ public struct Board: Versioned, Sendable, Equatable {
         struct Session: Decodable {
             let id: String
             let name: String
-            /// None from a CLI from before the watch carried it (12 November 2026), or in a shape that does not read.
+            /// None for one a window holds, or in a shape that does not read.
             let lastWindow: LastWindow?
             let asks: [Ask]
             let briefings: [Briefing]
@@ -131,9 +131,9 @@ public struct Board: Versioned, Sendable, Equatable {
         /// Claude's order; none for any other ask.
         public let options: [String]
         /// The options Claude recommends: a single choice's one, which the line gives as text, or a multi-choice's,
-        /// which it lists; none from a CLI from before asks said it.
+        /// which it lists.
         public let recommended: [String]
-        /// None where Lee has sent none, and from a CLI from before the watch said it.
+        /// None where Lee has sent none.
         public let reply: Reply?
         private let state: String
 
@@ -206,9 +206,6 @@ public struct Board: Versioned, Sendable, Equatable {
         public let needYou: Int
         public let briefings: Int
         public let sessions: Int
-
-        /// None needing Lee: "All clear".
-        public var isAllClear: Bool { needYou == 0 }
     }
 
     /// A session's row: in Needs you, a line for each ask and stop waiting on Lee, the newest first; with neither, a
@@ -279,8 +276,9 @@ public struct Board: Versioned, Sendable, Equatable {
         /// How many of its session's briefings wait on Lee: beside the lines of a row in Needs you, each a line of a row of
         /// them, none on any other.
         public let briefings: Int
-        /// On a row of briefings, the line its session's turn would have of its own: where its window stands and since
-        /// when, as its turn's end, and what Claude left; nil while no window holds it, and on any other row.
+        /// Where its session's turn stands, whatever its row is of: working, on its own work or over, since when, and
+        /// what Claude left Lee. On a row of briefings the line carried beside them, nil while no window holds it; on a
+        /// Working or Your turn row its one line; nil on a row in Needs you.
         public let turn: Line?
         /// The project and the session, under a Working or Your turn row's line; an away row's says no window holds it.
         public let second: String
@@ -295,6 +293,13 @@ public struct Board: Versioned, Sendable, Equatable {
         /// In Needs you: its lines are asks, permission prompts or questions.
         public var needsLee: Bool { section == .needsYou }
 
+        /// Claude at work in its session, or its turn over but on its own work, which will wake it.
+        var isWorking: Bool { turn?.kind == .working || turn?.kind == .onItsWork }
+
+        /// When the turn its session stands at Lee's turn from ended; nil while it stands anywhere else, needing him by
+        /// an ask or a stop among them.
+        var turnEnd: Date? { turn?.kind == .yourTurn ? turn?.since : nil }
+
         public init(from decoder: any Decoder) throws {
             let given = try decoder.container(keyedBy: CodingKeys.self)
 
@@ -306,7 +311,12 @@ public struct Board: Versioned, Sendable, Equatable {
             projectName = try given.decode(String.self, forKey: .projectName)
             lines = try given.decode([Line].self, forKey: .lines)
             briefings = try given.decode(Int.self, forKey: .briefings)
-            turn = try given.decodeIfPresent(Line.self, forKey: .turn)
+            let carried = try given.decodeIfPresent(Line.self, forKey: .turn)
+
+            turn = switch section {
+            case .needsYou, .briefing: carried
+            case .working, .yourTurn: lines.first
+            }
             second = try given.decode(String.self, forKey: .second)
             since = try given.decode(Date.self, forKey: .since)
             guard !lines.isEmpty else {
@@ -327,15 +337,12 @@ public struct Board: Versioned, Sendable, Equatable {
         /// the briefing by its id, nil for any other; its words; the instant its time counts from; and when it wakes,
         /// nil for one snoozed until it moves.
         public struct Line: Decodable, Sendable, Equatable, Identifiable {
-            public enum Kind: String, Decodable, Sendable, AddedValue {
+            public enum Kind: String, Decodable, Sendable {
                 case ask, briefing, yourTurn
-
-                /// A CLI from before a turn could be snoozed held asks alone in Snoozed.
-                public static var absent: Kind { .ask }
             }
 
             public let key: String
-            @Added public var kind: Kind
+            public let kind: Kind
             public let ask: String?
             public let briefing: String?
             public let first: Row.Words
@@ -359,14 +366,17 @@ public struct Board: Versioned, Sendable, Equatable {
         /// When its soonest line wakes; nil where every line is snoozed until it moves.
         public let wakesAt: Date?
 
-        /// Its session's turn, not its asks.
-        public var isTurn: Bool { lines.allSatisfy { $0.kind == .yourTurn } }
+        /// What it is of: its session's asks, or with none its briefings, its turn beside either or not; or its turn
+        /// alone.
+        public var kind: Line.Kind {
+            [.ask, .briefing].first { kind in lines.contains { $0.kind == kind } } ?? .yourTurn
+        }
 
-        /// Its session's briefings, its turn beside them or not.
-        public var isOfBriefings: Bool { lines.contains { $0.kind == .briefing } }
+        /// How many briefings are asleep in it.
+        public var briefings: Int { lines.count { $0.kind == .briefing } }
 
         /// A session's two rows in Snoozed, its asks' and its turn's, are each its own.
-        public var id: String { isTurn ? "turn:\(session)" : session }
+        public var id: String { kind == .yourTurn ? "turn:\(session)" : session }
 
         public init(from decoder: any Decoder) throws {
             let given = try decoder.container(keyedBy: CodingKeys.self)
@@ -418,7 +428,6 @@ public struct Board: Versioned, Sendable, Equatable {
             /// `$TERM_PROGRAM` as given: `ghostty`, `tmux`, `iTerm.app`.
             public let terminal: String?
             public let tmux: Tmux?
-            /// None from a CLI from before windows said it (9 November 2026).
             public let zmx: Zmx?
 
             public init(device: String? = nil, terminal: String? = nil, tmux: Tmux? = nil, zmx: Zmx? = nil) {
@@ -471,18 +480,17 @@ public struct Board: Versioned, Sendable, Equatable {
         public let state: State?
         public let attachedAt: Date
         /// Its place in the order a jump tries its session's windows, 0 first, as core ranks them; none for a window
-        /// saying no `where`, which no jump tries, and from a CLI from before the watch carried it (9 November 2026).
+        /// saying no `where`, which no jump tries.
         public let jumpOrder: Int?
         /// The folder its Claude runs in, as its heartbeat says it; none from a window on a sitrep from before
-        /// heartbeats said it, and from a CLI from before the watch carried it (13 November 2026).
+        /// heartbeats said it.
         public let directory: String?
 
         public var id: String { writer }
     }
 
     /// The session's windows a jump tries, by where each is, in core's order (`jumpOrder`), never by their place in
-    /// `windows`; one with no order is not tried. A line from a watch before the order, whose windows carry none,
-    /// gives every one saying where it is, in the line's order.
+    /// `windows`; one with no order is not tried.
     public func jumpWindows(of session: String) -> [Window.Where] {
         inJumpOrder(of: session).compactMap(\.where)
     }
@@ -503,22 +511,15 @@ public struct Board: Versioned, Sendable, Equatable {
         return LastWindow(writer: live.writer, where: live.where, ownsDevice: true, directory: live.directory)
     }
 
-    /// The session's windows a jump tries, in its order; from a line before the order, every one saying where it is.
+    /// The session's windows a jump tries, in its order.
     private func inJumpOrder(of session: String) -> [Window] {
-        let own = windows.filter { $0.session == session }
-
-        guard windows.contains(where: { $0.jumpOrder != nil }) else {
-            return own.filter { $0.where != nil }
-        }
-
-        return own
+        windows.filter { $0.session == session }
             .compactMap { window in window.jumpOrder.map { (order: $0, window: window) } }
             .sorted { $0.order < $1.order }
             .map(\.window)
     }
 
-    /// The session's open asks, in the line's order; none for a session not on the board, nor from a line that does not
-    /// carry them.
+    /// The session's open asks, in the line's order; none for a session not on the board.
     public func asks(of session: String) -> [Ask] {
         asks[session] ?? []
     }
@@ -569,33 +570,5 @@ private struct Readable<Value: Decodable>: Decodable {
 
     init(from decoder: any Decoder) throws {
         value = try? Value(from: decoder)
-    }
-}
-
-/// A field the CLI's JSON gained after its version was set, `v` unmoved: none in the output of a CLI from before it.
-@propertyWrapper
-public struct Added<Value: AddedValue>: Decodable, Equatable {
-    public var wrappedValue: Value
-
-    public init(wrappedValue: Value) {
-        self.wrappedValue = wrappedValue
-    }
-
-    public init(from decoder: any Decoder) throws {
-        wrappedValue = try decoder.singleValueContainer().decode(Value.self)
-    }
-}
-
-extension Added: Sendable where Value: Sendable {}
-
-/// What an added field reads as where the output is from a CLI before it.
-public protocol AddedValue: Decodable, Equatable {
-    static var absent: Self { get }
-}
-
-extension KeyedDecodingContainer {
-    /// An added field, or none where the output is from before it.
-    func decode<Value>(_ type: Added<Value>.Type, forKey key: Key) throws -> Added<Value> {
-        try decodeIfPresent(type, forKey: key) ?? Added(wrappedValue: .absent)
     }
 }

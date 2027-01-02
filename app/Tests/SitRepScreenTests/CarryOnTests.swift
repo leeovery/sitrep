@@ -175,7 +175,7 @@ struct CarryOnTests {
         #expect(jumping.ghostty.opened == ["claude --resume '\(Self.claude)' -- '\(Self.folder)'"])
     }
 
-    /// A line from a CLI before windows said their folder: `{dir}` has nothing to fill it.
+    /// A window on a sitrep from before windows said their folder: `{dir}` has nothing to fill it.
     @Test func aHeldSessionWhoseWindowSaysNoFolderRefusesACommandNamingDir() async throws {
         let line = try board([WatchLine.Window.jumping(Self.claude, session: "sr-a", order: 0, zmx: Self.proseware)])
         let jumping = Jumping(FakeTmux(), FakeTable(Mac().tree), resume: Self.lees)

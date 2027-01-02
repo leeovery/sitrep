@@ -25,7 +25,6 @@ enum EdgeStyle {
     static let eyebrowCount = white(0.30)
     static let chevron = white(0.25)
     static let orange = color(LiveLight.orange)
-    static let blue = color(LiveLight.blue)
     /// A new row's wash, and the ring round it (the prototype's `--wash-bg` and `--wash-ring`).
     static let wash = color(LiveLight.orange, alpha: 0.12)
     static let washRing = color(LiveLight.orange, alpha: 0.26)
@@ -85,9 +84,10 @@ enum EdgeStyle {
     /// The ask's title spaced at -0.02em.
     static let asksTitleKern = -0.02 * asksTitle.pointSize
 
-    /// What a row in Needs you waits on, as its mark's colour says it: an ask's orange, or Lee's turn's blue.
+    /// What a row in Needs you waits on, as its mark's colour says it: what the light it lights is, an ask's orange, a
+    /// briefing's pink or Lee's turn's blue.
     static func colour(of need: Need) -> CGColor {
-        need == .ask ? orange : blue
+        color(LiveLight.Palette.of(need).body)
     }
 
     /// A mark asleep in Snoozed: its colour dimmed as an away row's words are, which stands it about as bright on the

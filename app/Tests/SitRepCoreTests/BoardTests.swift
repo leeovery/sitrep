@@ -13,7 +13,6 @@ struct BoardTests {
         #expect(board.version == "0.1.0")
         #expect(board.head.needYou == 2)
         #expect(board.head.sessions == 3)
-        #expect(!board.head.isAllClear)
     }
 
     @Test func theRowsComeInTheLinesOrderASessionEachInItsSectionEachLineWhatItIsAndOfAnAskOrAWindow() throws {
@@ -103,7 +102,7 @@ struct BoardTests {
         #expect(windows.map(\.needsReload) == [true, false])
         #expect(windows.first?.where?.tmux == Board.Window.Where.Tmux(socket: "/private/tmp/tmux-501/default", pane: "%12"))
         #expect(windows.last?.where?.tmux == nil)
-        #expect(windows.map(\.where?.zmx) == [nil, nil], "lines from before windows said their zmx session")
+        #expect(windows.map(\.where?.zmx) == [nil, nil])
         #expect(windows.first?.state == nil)
         #expect(windows.last?.state == Board.Window.State(
             kind: .permission,
@@ -139,13 +138,12 @@ struct BoardTests {
         try Board.read(WatchLine(at: 1_792_445_580_000, windows: windows).text)
     }
 
-    @Test func aWindowSaysItsPlaceInTheOrderAJumpTriesItsSessionsWindowsInNoneInALineFromBeforeIt() throws {
+    @Test func aWindowSaysItsPlaceInTheOrderAJumpTriesItsSessionsWindowsInNoneForOneThatSaysNoWhere() throws {
         let board = try Self.line([
             Self.window("w1", of: "sr-a", order: 1, on: "/dev/ttys041"), Self.window("w2", of: "sr-a", order: nil, on: nil),
         ])
 
         #expect(board.windows.map(\.jumpOrder) == [1, nil])
-        #expect(try Board.read(Lines.pretty).windows.map(\.jumpOrder) == [nil, nil])
     }
 
     @Test func aSessionsWindowsAJumpTriesComeInCoresOrderNeverByTheirPlaceInTheLineThoseWithNoOrderLeftOut() throws {
@@ -158,18 +156,6 @@ struct BoardTests {
 
         #expect(board.jumpWindows(of: "sr-a").map(\.device) == ["/dev/ttys004", "/dev/ttys041"])
         #expect(board.jumpWindows(of: "sr-z").isEmpty)
-    }
-
-    /// A watch before the order (9 November 2026) gives no window one.
-    @Test func aLineCarryingNoOrderGivesTheSessionsWindowsSayingWhereTheyAreInTheLinesOwnOrder() throws {
-        let board = try Self.line([
-            Self.window("w1", of: "sr-a", order: nil, on: "/dev/ttys041"),
-            Self.window("w2", of: "sr-b", order: nil, on: "/dev/ttys042"),
-            Self.window("w3", of: "sr-a", order: nil, on: nil),
-            Self.window("w4", of: "sr-a", order: nil, on: "/dev/ttys004"),
-        ])
-
-        #expect(board.jumpWindows(of: "sr-a").map(\.device) == ["/dev/ttys041", "/dev/ttys004"])
     }
 
     @Test func aSessionIsNamedByItsRowItsSnoozedRowAWindowOfItOrItsProjectAndNoneOffTheBoard() throws {
@@ -218,7 +204,7 @@ struct BoardTests {
     }
 
     /// A held session is carried on from the live window a jump tries first, else, none saying where it is, the first
-    /// on the line: its device its own, and its folder as the watch prints it, none from a line before windows said it.
+    /// on the line: its device its own, and its folder as the watch prints it.
     @Test func aHeldSessionIsCarriedOnFromTheWindowAJumpTriesFirst() throws {
         let board = try Self.line([
             Self.window("w1", of: "sr-a", order: 1, on: "/dev/ttys041", in: "/Users/me/Code/wingtip"),
@@ -233,10 +219,9 @@ struct BoardTests {
             directory: "/Users/me/Code/wingtip/.claude/worktrees/x"
         ))
         #expect(board.resumeWindow(of: "sr-b") == Board.LastWindow(writer: "w3", ownsDevice: true))
-        expectEvery(try Board.read(Lines.pretty).windows, "a line from before windows said it") { $0.directory == nil }
     }
 
-    /// From a CLI before it, or in a shape that does not read, a session has none, and is named all the same.
+    /// Missing, or in a shape that does not read, a session has none, and is named all the same.
     @Test(arguments: [#"{"id":"sr-q1","name":"Quiet one"}"#, #"{"id":"sr-q1","name":"Quiet one","lastWindow":{"where":5}}"#])
     func aSessionsLastWindowMissingOrNotReadingIsNoneItsNameKept(session: String) throws {
         let board = try Self.listing([session])
@@ -257,7 +242,7 @@ struct BoardTests {
     @Test func aWindowOnItsOwnWorkIsItsRowAndItsOwnWithWhatItWaitsOnOrWhenItsWakeIsDue() throws {
         let board = try Board.read(Lines.onItsWork)
 
-        #expect(board.head.isAllClear)
+        #expect(board.head.needYou == 0)
         #expect(board.rows.map(\.id) == ["sr-k7bt2s", "sr-m4h6qe"])
         #expect(board.rows.map(\.section) == [.working, .working])
         #expect(board.rows.map(\.newest.id) == ["turn:sr-k7bt2s", "turn:sr-m4h6qe"])
@@ -270,10 +255,10 @@ struct BoardTests {
         #expect(board.windows.map(\.state?.kind) == [.onItsWork, .onItsWork])
     }
 
-    @Test func anEmptyBoardIsAllClear() throws {
+    @Test func anEmptyBoardNeedsLeeForNothing() throws {
         let board = try Board.read(watchedEmpty)
 
-        #expect(board.head.isAllClear)
+        #expect(board.head.needYou == 0 && board.head.briefings == 0)
         #expect(board.rows.isEmpty)
     }
 
@@ -294,6 +279,7 @@ struct BoardTests {
         #"{"head": {"needYou": 0, "sessions": 0}}"#,
         watchedEmpty.replacingOccurrences(of: #","windows":[]"#, with: ""),
         watchedEmpty.replacingOccurrences(of: #""briefings":0,"#, with: ""),
+        watchedEmpty.replacingOccurrences(of: #""snoozed":[],"#, with: ""),
         Lines.briefings[0].replacingOccurrences(of: #""briefings":1,"turn""#, with: #""turn""#),
         Lines.pretty.replacingOccurrences(of: #""is": "yourTurn""#, with: #""is": "napping""#),
         Lines.pretty.replacingOccurrences(of: #""section": "yourTurn""#, with: #""section": "napping""#),

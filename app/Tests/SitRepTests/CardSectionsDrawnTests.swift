@@ -42,6 +42,12 @@ struct CardSectionsDrawnTests {
     }
 
     private static let orange: [CGFloat] = [0xE9, 0x64, 0x3D].map { CGFloat($0) / 255 }
+    /// A briefing's, from the one place it is set.
+    private static let pink: [CGFloat] = {
+        let body = LiveLight.Palette.briefing.body
+
+        return [body.r, body.g, body.b].map { $0 / 255 }
+    }()
 
     private static func white(_ alpha: CGFloat) -> [CGFloat] { [alpha, alpha, alpha] }
 
@@ -76,20 +82,30 @@ struct CardSectionsDrawnTests {
         #expect(Self.isClose(count, to: isOrange ? Self.orange : Self.white(0.30)))
     }
 
-    private static func needsYou(asks: Int, stopped: Int) -> Eyebrow {
-        let counts = [Eyebrow.Count(asks, need: .ask), Eyebrow.Count(stopped, need: .turn)].filter { $0.value > 0 }
+    /// An open section's eyebrow counting so many asks, briefings and stopped.
+    private static func eyebrow(_ section: BoardSection, _ asks: Int, _ briefings: Int, _ stopped: Int) -> Eyebrow {
+        let counts = [Eyebrow.Count].waiting { need in
+            switch need {
+            case .ask: asks
+            case .briefing: briefings
+            case .turn: stopped
+            }
+        }
 
-        return Eyebrow(section: .needsYou, counts: counts, isFolded: false, above: 0)
+        return Eyebrow(section: section, counts: counts, isFolded: false, above: 0)
     }
 
-    /// Needs you's two counts side by side, 6 after its name and 6 apart, its asks in orange then its stopped in blue,
-    /// each only above zero, each gap measured from the figures before it: 2 and 8, 24 and 305, asks alone and stopped
-    /// alone.
-    @Test(arguments: [(2, 8), (24, 305), (2, 0), (0, 8)])
-    func needsYousCountsAreItsAsksInOrangeThenItsStoppedInBlue(asks: Int, stopped: Int) throws {
-        let drawn = try Self.black(Self.needsYou(asks: asks, stopped: stopped))
+    /// Needs you's counts side by side, 6 after its name and 6 apart, its asks in orange, its briefings in pink, then
+    /// its stopped in blue, each only above zero, each gap measured from the figures before it: all three, in one
+    /// figure and in several, and each alone or with one of the others.
+    @Test(arguments: [(2, 4, 8), (24, 11, 305), (2, 0, 8), (2, 4, 0), (0, 4, 8), (2, 0, 0), (0, 4, 0), (0, 0, 8)])
+    func needsYousCountsAreItsAsksItsBriefingsThenItsStoppedEachInItsColour(
+        asks: Int, briefings: Int, stopped: Int
+    ) throws {
+        let drawn = try Self.black(Self.eyebrow(.needsYou, asks, briefings, stopped))
         let named = TextLine.width(TextLine.text("Needs you", EdgeStyle.eyebrowTitle, EdgeStyle.eyebrow))
-        let wanted = [(asks, Self.orange), (stopped, Self.rgb(0x3F93FB))].filter { $0.0 > 0 }
+        let wanted = [(asks, Self.orange), (briefings, Self.pink), (stopped, Self.rgb(0x3F93FB))]
+            .filter { $0.0 > 0 }
         var start = 10 + named + 6
 
         for (value, colour) in wanted {
@@ -105,6 +121,16 @@ struct CardSectionsDrawnTests {
         let rest = CGRect(x: start - 4, y: 0, width: Self.width - 30 - start, height: 28)
 
         #expect(drawn.drawnBox(in: rest, ground: Self.ground) == nil)
+    }
+
+    /// Snoozed's briefings are counted in their colour dimmed, as their rows' dots are, never as loud as those awake.
+    @Test func snoozedsBriefingsAreCountedInTheirColourDimmed() throws {
+        let drawn = try Self.black(Self.eyebrow(.snoozed, 0, 4, 0))
+        let named = TextLine.width(TextLine.text("Snoozed", EdgeStyle.eyebrowTitle, EdgeStyle.eyebrow))
+        let count = Self.colour(drawn, in: CGRect(x: 10 + named + 4, y: 7, width: 20, height: 14))
+        let dimmed = Self.pink.map { $0 * 0.61 }
+
+        #expect(Self.isClose(count, to: dimmed), "\(count) for \(dimmed)")
     }
 
     /// Its chevron in white at 25%, ending where a row's time does, 10 in: 10 by 6 pointing down while open, 6 by 10

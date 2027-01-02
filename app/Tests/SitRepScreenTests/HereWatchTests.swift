@@ -315,17 +315,4 @@ struct HereWatchTests {
         #expect(!openings.isOpening("sr-a"))
         #expect(openings.isOpening("sr-b"))
     }
-
-    /// A line from a CLI before the watch carried each window's jump order or folder reads as any other.
-    @Test func aLineFromAnOlderCLIReadsAsAnyOther() async throws {
-        let reads = Reads(["sr-a": Self.notHere])
-        let watch = Self.watch(reads)
-
-        defer { watch.stop() }
-        watch.heard(try board([WatchLine.Window.jumping("w1", session: "sr-a", order: nil, device: "/dev/ttys010")]))
-        try await Self.read(1, by: reads, of: watch)
-
-        #expect(reads.asked.first?["sr-a"] == [Where(device: "/dev/ttys010", terminal: "ghostty")])
-        #expect(watch.notHere == ["sr-a"])
-    }
 }

@@ -100,19 +100,21 @@ struct HeldRowsTests {
         #expect(HeldRows.Part(rows.shown[2]) == HeldRows.Part(Self.by("s3")[0]))
     }
 
-    /// The parts' order: Needs you's asks, then its turns, then Working, on its own work among it, then Snoozed, its
-    /// asks and turns as one.
+    /// The parts' order: Needs you's asks, then its briefings, then its turns, then Working, on its own work among it,
+    /// then Snoozed, its asks, briefings and turns as one.
     @Test func aRowsPlaceIsHeldInItsPart() {
-        var waiting = Self.by("s4")[0], asleep = Self.by("s3")[0], askAsleep = Self.by("s1")[0]
-        waiting.kind = .onItsWork
-        asleep.kind = .snoozedTurn
-        askAsleep.kind = .snoozed
-        let parts = Self.by("s1", "s3", "s4").map(HeldRows.Part.init)
+        let part = { (kind: Session.Kind) in
+            var session = Self.by("s1")[0]
 
-        #expect(parts.map(\.section) == [.needsYou, .needsYou, .working] && parts.map(\.isTurn) == [false, true, false])
+            session.kind = kind
+            return HeldRows.Part(session)
+        }
+        let parts = [Session.Kind.needs, .briefing, .turn, .working, .snoozed].map(part)
+
+        #expect(parts == [.needsYou(.ask), .needsYou(.briefing), .needsYou(.turn), .working, .snoozed])
         #expect(parts == parts.sorted())
-        #expect(HeldRows.Part(waiting) == parts[2])
-        #expect(HeldRows.Part(asleep) == HeldRows.Part(askAsleep))
+        #expect(part(.onItsWork) == .working)
+        #expect(part(.snoozedBriefing) == .snoozed && part(.snoozedTurn) == .snoozed)
         #expect(BoardSection.allCases.sorted() == [.needsYou, .working, .snoozed])
     }
 

@@ -122,18 +122,20 @@ public struct MenuChanges: Equatable, Sendable {
 }
 
 /// A row's first line as the menu sets it (`Session.headline`): its words in the menu's font, a plain subject or a
-/// wake's countdown among them, its subject in mono after them, and its count; a working row's, or one on its own work,
-/// fainter than the rest, since it needs nothing.
+/// wake's countdown among them, its subject in mono after them, its count, and its briefings'; a working row's, or one
+/// on its own work, fainter than the rest, since it needs nothing.
 public struct MenuTitle: Equatable, Sendable {
     public let words: String
     public let mono: String?
     public let more: String?
+    public let landed: String?
     public let isFaint: Bool
 
-    public init(words: String, mono: String?, more: String?, isFaint: Bool) {
+    public init(words: String, mono: String?, more: String?, landed: String? = nil, isFaint: Bool) {
         self.words = words
         self.mono = mono
         self.more = more
+        self.landed = landed
         self.isFaint = isFaint
     }
 }
@@ -143,7 +145,7 @@ extension Session {
     public func menuLine(at now: Double) -> MenuTitle {
         MenuTitle(
             words: title + (subject(at: now) ?? ""), mono: code, more: more.map { " \($0)" },
-            isFaint: kind == .working || kind == .onItsWork
+            landed: landed.map { " \($0)" }, isFaint: kind == .working || kind == .onItsWork
         )
     }
 }

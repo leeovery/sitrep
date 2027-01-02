@@ -8,11 +8,9 @@ import Foundation
 ///
 /// The names, ids and words are placeholders, never Lee's work.
 public enum Lines {
-    /// A line of `sitrep watch` laid out to read, and the one not as the CLI prints it now: a board of 19 October 2026 cut
-    /// to three sessions, an ask, a permission prompt and a turn, the prompt new on it, moved by hand to version 4 and
-    /// given what that brought. It still lacks what the CLI did not print that day, `snoozed`, a line's `subject` and
-    /// `until`, an ask's `reply` and `recommended`, and a window's zmx session, `jumpOrder` and `directory`, which the
-    /// decoder's checks of a line without them read it for.
+    /// A line of `sitrep watch` laid out to read, and the one not as the CLI prints it now: a board of 19 October 2026
+    /// cut to three sessions, an ask, a permission prompt and a turn, the prompt new on it, moved by hand to version 4
+    /// and given what the app reads of what the CLI has come to print on it since that day.
     public static let pretty = printed("watch-pretty.json").trimmingCharacters(in: .newlines)
 
     /// The first line over a board of 20 October 2026: Trey Research's ask, which a window holds, and Woodgrove's, which

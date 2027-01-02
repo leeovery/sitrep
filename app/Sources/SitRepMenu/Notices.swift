@@ -8,7 +8,7 @@ public enum Notices {
     /// while its own is.
     public static func due(_ last: LastBoard, _ settings: AppSettings) -> [Banner] {
         let asks = settings.notifiesNewAsks ? last.newAsks.map { newAsk($0.ask, of: $0.row) } : []
-        let turns = settings.notifiesTurns ? last.newTurnRows.map(turn) : []
+        let turns = settings.notifiesTurns ? last.endedTurns.map { stopped($0.turn, of: $0.row) } : []
 
         return asks + turns
     }
@@ -26,8 +26,9 @@ public enum Notices {
         return Banner(title: line.first.lead, subtitle: row.place, body: "", work: row.session, ask: ask)
     }
 
-    private static func turn(_ row: Board.Row) -> Banner {
-        Banner(title: "Stopped", subtitle: row.place, body: row.newest.first.lead, work: row.session)
+    /// It says what Claude left, its turn's own words, whatever its row shows.
+    private static func stopped(_ turn: Board.Row.Line, of row: Board.Row) -> Banner {
+        Banner(title: "Stopped", subtitle: row.place, body: turn.first.lead, work: row.session)
     }
 }
 
@@ -50,16 +51,18 @@ extension LastBoard {
             .map(\.element)
     }
 
-    /// The rows of the sessions this board moved into Lee's turn (`newTurns`), the turn that ended first first, as the
-    /// asks go; none for a stale board.
-    var newTurnRows: [Board.Row] {
+    /// The turns that moved their sessions into Lee's turn on this board (`newTurns`), with their rows, which may be of
+    /// briefings, the turn that ended first first, as the asks go; none for a stale board.
+    var endedTurns: [(turn: Board.Row.Line, row: Board.Row)] {
         guard stale == nil, let board else {
             return []
         }
 
-        return board.rows.enumerated()
-            .filter { newTurns.contains($0.element.session) }
-            .sorted { ($0.element.since, $0.offset) < ($1.element.since, $1.offset) }
+        let ended = board.rows.filter { newTurns.contains($0.session) }.compactMap { row in
+            row.turn.map { (turn: $0, row: row) }
+        }
+
+        return ended.enumerated().sorted { ($0.element.turn.since, $0.offset) < ($1.element.turn.since, $1.offset) }
             .map(\.element)
     }
 }

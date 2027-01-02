@@ -1,15 +1,23 @@
 import Foundation
 
-/// What a row in Needs you waits on Lee for, which its mark's colour says (DESIGN, "The rows", 13 November 2026): an
-/// ask, a permission prompt or a question, in orange; or his turn, in blue, its window having finished its turn.
-public enum Need: Hashable, CaseIterable, Sendable {
+/// What a row in Needs you waits on Lee for, which its mark's colour says (DESIGN, "The rows", 13 November 2026), in
+/// their order, the first first on every surface: an ask, a permission prompt or a question, in orange; a briefing of
+/// what landed, in its own colour (`.ledger/specs/briefings.md`); or his turn, in blue, its window having finished its
+/// turn.
+public enum Need: Hashable, CaseIterable, Comparable, Sendable {
+    case ask, briefing, turn
+}
+
+/// What is announced to Lee as it comes, by a notification, a sound and the notch's pulse, each as he sets it: a new
+/// ask, or Claude stopping. A briefing is none of them: it lands quietly and waits until he looks.
+public enum Announced: Hashable, CaseIterable, Sendable {
     case ask, turn
 }
 
 /// The card's sections, in their order: Needs you, Working, then Snoozed (DESIGN, "The rows", and "Snooze"). A row is
-/// in one, by its session's state: Needs you holds what waits on Lee, asks and turns alike (13 November 2026); on its
-/// own work is in Working, at its end. A session with asks snoozed has a row in Snoozed too, beside any it has in
-/// another. Your turn was a section of its own until then, whose saved fold is passed over as any name unknown is.
+/// in one, by its session's state: Needs you holds what waits on Lee, asks, briefings and turns alike; on its own work
+/// is in Working, at its end. A session with asks snoozed has a row in Snoozed too, beside any it has in another. Your
+/// turn was a section of its own until 13 November 2026, whose saved fold is passed over as any name unknown is.
 public enum BoardSection: String, CaseIterable, Codable, Comparable, Sendable {
     case needsYou, working, snoozed
 
@@ -25,10 +33,6 @@ public enum BoardSection: String, CaseIterable, Codable, Comparable, Sendable {
         case .snoozed: "Snoozed"
         }
     }
-
-    /// Counted by its lines, not its rows: Needs you's asks and stops waiting, and its turns, a line each; Snoozed's
-    /// asks asleep, and its turns.
-    public var countsLines: Bool { self == .needsYou || self == .snoozed }
 
     /// Folded until Lee unfolds it: Snoozed, which holds nothing waiting on Lee.
     public var isFoldedAtFirst: Bool { self == .snoozed }
@@ -53,16 +57,17 @@ extension Session {
     /// The section its row is in.
     public var section: BoardSection {
         switch kind {
-        case .needs, .turn: .needsYou
+        case .needs, .briefing, .turn: .needsYou
         case .working, .onItsWork: .working
-        case .snoozed, .snoozedTurn: .snoozed
+        case .snoozed, .snoozedBriefing, .snoozedTurn: .snoozed
         }
     }
 
-    /// What it waits on Lee for, needing him or snoozed: an ask, or his turn; nil while it works.
+    /// What it waits on Lee for, needing him or snoozed: an ask, a briefing, or his turn; nil while it works.
     public var need: Need? {
         switch kind {
         case .needs, .snoozed: .ask
+        case .briefing, .snoozedBriefing: .briefing
         case .turn, .snoozedTurn: .turn
         case .working, .onItsWork: nil
         }
@@ -71,9 +76,9 @@ extension Session {
 
 extension [Session] {
     /// The board's rows in the panel's order, every surface's (13 November 2026): Needs you's asks first, then its
-    /// turns, each those this Mac shows before the away ones; then the rest. Each part keeps core's order, newest first
-    /// in Needs you, away by core's word last; so a session held where this Mac doesn't show it, which core puts among
-    /// those it shows, leads the away ones.
+    /// briefings, then its turns, each those this Mac shows before the away ones; then the rest. Each part keeps core's
+    /// order, newest first in Needs you, away by core's word last; so a session held where this Mac doesn't show it,
+    /// which core puts among those it shows, leads the away ones.
     public func inPanelOrder() -> [Session] {
         let waiting = Need.allCases.flatMap { need in
             let rows = filter { $0.section == .needsYou && $0.need == need }
@@ -87,10 +92,11 @@ extension [Session] {
 
 /// A section's eyebrow: its name, its counts, and whether it is folded to the eyebrow alone.
 public struct Eyebrow: Equatable, Sendable {
-    /// One of its figures: how many it counts, and, in Needs you, what they wait on Lee for, which its colour says.
+    /// One of its figures: how many it counts, and what they wait on Lee for, which its colour says.
     public struct Count: Equatable, Sendable {
         public let value: Int
-        /// Needs you's asks or its stopped, apart; nil for a section counted whole.
+        /// Needs you's asks, its briefings or its stopped, apart, or Snoozed's briefings; nil for a section counted
+        /// whole, or Snoozed's asks and turns.
         public let need: Need?
 
         public init(_ value: Int, need: Need? = nil) {
@@ -100,9 +106,10 @@ public struct Eyebrow: Equatable, Sendable {
     }
 
     public let section: BoardSection
-    /// Needs you's two, side by side, its asks then its stopped, each only above zero (13 November 2026): the asks
-    /// counting the lines of its ask rows, the asks and the windows stopped on a prompt, and the stopped its your-turn
-    /// rows, one a session. Snoozed's one counts the asks asleep, and the others' one their rows.
+    /// Each only above zero. Needs you's side by side, its asks, its briefings then its stopped: the asks counting the
+    /// lines of its ask rows, the asks and the windows stopped on a prompt; the briefings every one waiting, those
+    /// beside an ask's lines among them; and the stopped its your-turn rows, one a session. Snoozed's the asks and the
+    /// turns asleep, then the briefings; and Working's its rows.
     public let counts: [Count]
     public let isFolded: Bool
     /// The room over its 28: 4 under the card's top, else 14 under the row or the eyebrow above it, which is all that
@@ -143,6 +150,34 @@ public struct CardFolds: Equatable, Sendable {
     }
 }
 
+extension [Eyebrow.Count] {
+    /// What waits on Lee, each need counted apart as `count` has it, in the needs' order, those above zero.
+    public static func waiting(_ count: (Need) -> Int) -> [Eyebrow.Count] {
+        Need.allCases.map { Eyebrow.Count(count($0), need: $0) }.filter { $0.value > 0 }
+    }
+
+    /// What waits on Lee in these rows of Needs you.
+    public static func waiting(in rows: [Session]) -> [Eyebrow.Count] {
+        waiting { need in
+            switch need {
+            case .ask: rows.filter { $0.need == .ask }.map(\.otherLines).sum
+            case .briefing: rows.map(\.briefings).sum
+            case .turn: rows.count { $0.need == .turn }
+            }
+        }
+    }
+
+    /// Every one of them, whatever it waits for: "11 need you".
+    public var total: Int { map(\.value).sum }
+
+    /// What lights the notch and the menu bar: the first of the needs that waits; nil with none.
+    public var lit: Need? { compactMap(\.need).min() }
+}
+
+private extension [Int] {
+    var sum: Int { reduce(0, +) }
+}
+
 extension Item {
     /// The card's list of these sessions, in the order given: each section with any rows, in the sections' order,
     /// under its eyebrow, or its eyebrow alone where it is folded, every row on one line, every turn's however long
@@ -161,20 +196,17 @@ extension Item {
             }
     }
 
-    /// Needs you's asks, by their rows' lines, and its stopped, by their rows, apart, those above zero; another
-    /// section's rows, or lines, whole.
+    /// A section's rows, as its eyebrow counts them (`Eyebrow.counts`).
     private static func counts(_ rows: [Session], in section: BoardSection) -> [Eyebrow.Count] {
-        guard section == .needsYou else {
-            return [Eyebrow.Count(count(rows, in: section))]
+        switch section {
+        case .needsYou:
+            .waiting(in: rows)
+        case .working:
+            [Eyebrow.Count(rows.count)]
+        case .snoozed:
+            [
+                Eyebrow.Count(rows.map(\.otherLines).sum), Eyebrow.Count(rows.map(\.briefings).sum, need: .briefing),
+            ].filter { $0.value > 0 }
         }
-
-        let asks = rows.filter { $0.need == .ask }.map(\.lines.count).reduce(0, +)
-        let stopped = rows.filter { $0.need == .turn }.count
-
-        return [Eyebrow.Count(asks, need: .ask), Eyebrow.Count(stopped, need: .turn)].filter { $0.value > 0 }
-    }
-
-    private static func count(_ rows: [Session], in section: BoardSection) -> Int {
-        section.countsLines ? rows.map(\.lines.count).reduce(0, +) : rows.count
     }
 }

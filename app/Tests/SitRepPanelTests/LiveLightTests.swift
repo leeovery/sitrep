@@ -174,11 +174,42 @@ struct LiveLightTests {
     /// The blue matches the orange in strength, its OKLCH lightness and chroma the orange's, at the hue of macOS's
     /// system blue, so neither shouts over the other.
     @Test func theBlueIsTheOrangesLightnessAndChromaAtSystemBluesHue() {
-        let orange = Self.oklch(LiveLight.orange), blue = Self.oklch(LiveLight.blue)
+        let orange = Self.oklch(LiveLight.orange), blue = Self.oklch(LiveLight.Palette.turn.body)
         let systemBlue = Self.oklch(LiveLight.RGB(r: 0x0A, g: 0x84, b: 0xFF))
 
         #expect(abs(blue.l - orange.l) < 0.005 && abs(blue.c - orange.c) < 0.005)
         #expect(abs(blue.h - systemBlue.h) < 1)
+    }
+
+    // MARK: A briefing
+
+    /// Lit by a briefing, it is in the briefing's palette, breathing as the orange does.
+    @Test(arguments: [0.0, 1234.5, 20000])
+    func litByABriefingItIsItsOwnColourAndBreathesAsTheOrangeDoes(time: Double) {
+        let briefing = LiveLight(time: time, sinceAsk: nil, need: .briefing), ask = LiveLight(time: time, sinceAsk: nil)
+
+        #expect(briefing.palette == .briefing)
+        #expect(briefing.opacity == ask.opacity && briefing.line == ask.line)
+        #expect(briefing.body != ask.body && briefing.body != LiveLight(time: time, sinceAsk: nil, need: .turn).body)
+    }
+
+    /// Each of the briefing's four colours is the orange's own at its OKLCH lightness and chroma, all turned to one
+    /// hue, so the briefing is as strong as the asks and the turns, and never mistaken for either.
+    @Test func theBriefingsColoursAreTheOrangesTurnedToOneHueFarFromTheOthers() {
+        let colours = { (palette: LiveLight.Palette) in
+            [palette.body, palette.deep, palette.warm, palette.hot].map(Self.oklch)
+        }
+        let ask = colours(.ask), briefing = colours(.briefing), turn = colours(.turn)
+
+        for (orange, own) in zip(ask, briefing) {
+            #expect(abs(own.l - orange.l) < 0.005 && abs(own.c - orange.c) < 0.005)
+            #expect(abs(own.h - briefing[0].h) < 1)
+        }
+        for other in [ask[0], turn[0]] {
+            let apart = abs(briefing[0].h - other.h)
+
+            #expect(min(apart, 360 - apart) > 45)
+        }
     }
 
     /// A colour's OKLCH lightness, chroma and hue in degrees, from its sRGB.

@@ -81,6 +81,69 @@ struct CardSessionRowTests {
         #expect(abs(count.maxY - name.maxY) <= 0.5)
     }
 
+    // MARK: Briefings
+
+    /// A briefing's row, its newest's words and how many it holds.
+    private static func landed(_ count: Int) -> Session {
+        Session(
+            id: "sr-4t2kq8", project: "Tailspin", name: name, kind: .briefing,
+            lines: titles.prefix(count).enumerated().map {
+                Session.Line(briefing: "b\($0)", title: $1, since: Double($0) * 3_600_000)
+            },
+            sub: "Tailspin · \(name)"
+        )
+    }
+
+    private static func isPink(_ colour: NSColor) -> Bool {
+        colour.redComponent > 0.75 && colour.blueComponent > 0.55 && colour.greenComponent < 0.5
+    }
+
+    /// An ask's row with briefings: its name, its asks' quiet count 6 after it, and its briefings' 6 after that, in
+    /// pink, on the same baseline; one ask has no count, so its briefings' comes straight after the name.
+    @Test(arguments: [(3, 2), (1, 4)])
+    func anAsksRowCountsItsBriefingsInTheirColourAfterItsAsks(asks: Int, briefings: Int) throws {
+        var session = Self.tailspin(asks)
+
+        session.briefingsBeside = briefings
+
+        let drawn = try Drawn(Self.card(session).layer)
+        let figure = { (words: String) in TextLine.width(TextLine.text(words, EdgeStyle.count, EdgeStyle.ink2)) }
+        let quiet = asks > 1 ? 6 + figure("\(asks)") : 0
+        let start = 32 + Self.nameWidth() + quiet + 6
+        let named = CGRect(x: 26, y: 4, width: start - quiet - 32, height: 22)
+        let after = CGRect(x: start - 3, y: 4, width: 30, height: 22)
+        let name = try #require(drawn.drawnBox(in: named, ground: Self.ground))
+        let count = try #require(drawn.drawnBox(in: after, ground: Self.ground))
+
+        #expect(abs(count.minX - start) <= 1.5 && abs(count.width - figure("\(briefings)")) <= 3)
+        #expect(abs(count.maxY - name.maxY) <= 0.5)
+        #expect(Self.isPink(try drawn.brightest(in: count)))
+        if asks > 1 {
+            let before = CGRect(x: start - quiet - 3, y: 4, width: quiet - 1, height: 22)
+
+            #expect(!Self.isPink(try drawn.brightest(in: before)))
+        }
+    }
+
+    /// A row of briefings says its newest's words, in regular as a turn's are, and where two wait, "2" in pink; one
+    /// alone, nothing after its words.
+    @Test(arguments: [1, 2])
+    func aRowOfBriefingsSaysItsNewestThenHowManyPastOne(count: Int) throws {
+        let words = TextLine.width(TextLine.text(
+            Self.titles[0], EdgeStyle.line, EdgeStyle.ink, kern: EdgeStyle.tightKern(EdgeStyle.line)
+        ))
+        let drawn = try Drawn(Self.card(Self.landed(count)).layer)
+        let after = CGRect(x: 32 + words + 2, y: 4, width: 20, height: 22)
+        let box = drawn.drawnBox(in: after, ground: Self.ground)
+
+        if count == 1 {
+            #expect(box == nil)
+        } else {
+            #expect(abs(try #require(box).minX - (32 + words + 6)) <= 1.5)
+            #expect(Self.isPink(try drawn.brightest(in: after)))
+        }
+    }
+
     /// A name too long for the line is cut short before its count, which shows whole, 6 after it, 12 before its
     /// project.
     @Test func aLongNameIsCutShortBeforeItsCount() throws {

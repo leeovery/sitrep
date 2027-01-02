@@ -92,19 +92,21 @@ public struct LastBoard: Sendable, Equatable {
     /// from off the rows, as a snooze woken or a session new to them; never
     /// again for a turn it flickered out of; and never on a run's first line,
     /// the first since SitRep started among them, whose sessions at his turn
-    /// were there already. The turns' ends are kept for the sessions on this
-    /// board's rows alone.
+    /// were there already. A briefing waiting says nothing of where its session
+    /// stands, so its row is read by the turn it carries (`Board.Row.turn`).
+    /// The turns' ends are kept for the sessions on this board's rows alone.
     private mutating func turnsEnded(on board: Board, after last: Board?) -> Set<String> {
-        let working = Set(last?.rows.filter { $0.section == .working }.map(\.session) ?? [])
-        let turns = board.rows.filter { $0.section == .yourTurn }
-        let ended = turns.filter { turn in
-            working.contains(turn.session) && turnEnds[turn.session].map { turn.since > $0 } ?? true
+        let working = Set(last?.rows.filter(\.isWorking).map(\.session) ?? [])
+        let ended = board.rows.filter { row in
+            guard let end = row.turnEnd, working.contains(row.session) else {
+                return false
+            }
+
+            return turnEnds[row.session].map { end > $0 } ?? true
         }
 
         turnEnds = board.rows.reduce(into: [:]) { ends, row in
-            let end = turnEnds[row.session]
-
-            ends[row.session] = row.section == .yourTurn ? max(row.since, end ?? row.since) : end
+            ends[row.session] = [turnEnds[row.session], row.turnEnd].compactMap { $0 }.max()
         }
         return Set(ended.map(\.session))
     }

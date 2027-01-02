@@ -1,8 +1,8 @@
 /// The panel's sessions as it shows them: the panel's order while the panel is in; while it is out, each row keeps the
-/// place it had in its part of the list, Needs you's asks, its turns, Working or Snoozed, so a changed row moves only
-/// once the panel closes (DESIGN, "The rows"), each section stays together under its eyebrow, and Needs you's asks
-/// above its turns. Core decides the rows, and the panel their order (`inPanelOrder`); this decides only when a new
-/// order shows.
+/// place it had in its part of the list, Needs you's asks, its briefings, its turns, Working or Snoozed, so a changed
+/// row moves only once the panel closes (DESIGN, "The rows"), each section stays together under its eyebrow, and Needs
+/// you's asks above its briefings and those above its turns. Core decides the rows, and the panel their order
+/// (`inPanelOrder`); this decides only when a new order shows.
 public struct HeldRows: Equatable, Sendable {
     public private(set) var shown: [Session] = []
     /// The board's latest, in core's order, which shows once the panel is in.
@@ -55,19 +55,20 @@ public struct HeldRows: Equatable, Sendable {
         }
     }
 
-    /// The part of the list a row's place is held in, in their order: its section, and in Needs you its asks, then its
-    /// turns. Snoozed's asks and turns are one part, the soonest to wake first.
-    struct Part: Hashable, Comparable {
-        let section: BoardSection
-        let isTurn: Bool
+    /// The part of the list a row's place is held in, in their order: in Needs you a part for each need, in theirs;
+    /// then Working; then Snoozed, its asks, briefings and turns one part, the soonest to wake first.
+    enum Part: Hashable, Comparable {
+        case needsYou(Need)
+        case working, snoozed
 
         init(_ session: Session) {
-            section = session.section
-            isTurn = section == .needsYou && session.isTurn
-        }
-
-        static func < (lhs: Part, rhs: Part) -> Bool {
-            (lhs.section, lhs.isTurn ? 1 : 0) < (rhs.section, rhs.isTurn ? 1 : 0)
+            self = switch session.kind {
+            case .needs: .needsYou(.ask)
+            case .briefing: .needsYou(.briefing)
+            case .turn: .needsYou(.turn)
+            case .working, .onItsWork: .working
+            case .snoozed, .snoozedBriefing, .snoozedTurn: .snoozed
+            }
         }
     }
 }

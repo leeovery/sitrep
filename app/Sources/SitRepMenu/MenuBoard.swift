@@ -21,10 +21,11 @@ public struct MenuBoard: Equatable, Sendable {
     public let glyph: Glyph
     private let panel: PanelBoard
 
-    /// The menu bar's glyph: the light in its housing, lit as the notch's light is, orange while an ask waits, else
-    /// blue while Lee's turn does, the board's last word kept while it is stale.
+    /// The menu bar's glyph: the light in its housing, lit by what the notch's light is (`PanelBoard.need`), in its
+    /// colour, the board's last word kept while it is stale.
     public enum Glyph: Equatable, Sendable {
-        case rest, lit, turn
+        case rest
+        case lit(Need)
     }
 
     /// A window that needs `/reload-plugins`: its session's project and name, and the session a click jumps to.
@@ -81,13 +82,8 @@ public struct MenuBoard: Equatable, Sendable {
         self.unread = unread
         self.heading = heading
         items = Item.list(panel.sessions)
-        glyph = switch panel.need {
-        case .ask: .lit
-        case .turn: .turn
-        case nil: .rest
-        }
+        glyph = panel.need.map(Glyph.lit) ?? .rest
     }
-
 }
 
 extension Session {

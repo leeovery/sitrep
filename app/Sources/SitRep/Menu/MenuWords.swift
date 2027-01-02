@@ -22,8 +22,8 @@ enum MenuWords {
     }
 
     /// A row's words at this time on the wall clock, ms: its first line, its subject in mono, a working row's fainter
-    /// and an away row's in the disabled ink, as macOS draws a disabled item's, but under the pointer, where the
-    /// highlight's ink takes over.
+    /// and an away row's in the disabled ink, as macOS draws a disabled item's, its briefings' count last, in their
+    /// colour, dimmed with an away row; but under the pointer, where the highlight's ink takes over.
     static func describe(_ item: NSMenuItem, _ session: Session, now: Double, isHighlighted: Bool) {
         let line = session.menuLine(at: now).cut(by: cut)
         let ink: NSColor? = isHighlighted ? nil
@@ -45,7 +45,18 @@ enum MenuWords {
         if let ink {
             title.addAttribute(.foregroundColor, value: ink, range: NSRange(location: 0, length: title.length))
         }
+        if let landed = line.landed {
+            title.append(NSAttributedString(
+                string: landed, attributes: briefings(isAway: session.away, isHighlighted: isHighlighted)
+            ))
+        }
         describe(item, title, plain: line.plain, of: session.menuTitle(at: now), subtitle: session.sub)
+    }
+
+    private static func briefings(isAway: Bool, isHighlighted: Bool) -> [NSAttributedString.Key: Any] {
+        let colour = MenuImages.colour(of: .briefing).withAlphaComponent(Away.dimming(isAway))
+
+        return [.font: MenuFonts.words].merging(isHighlighted ? [:] : [.foregroundColor: colour]) { $1 }
     }
 
     /// What is wrong, and why, in bold and the label's ink.
