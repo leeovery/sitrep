@@ -158,6 +158,16 @@ enum MenuImages {
     }
 }
 
+extension NSMenuItem {
+    /// The image in the menu's one lane, always shown: macOS 27 hides a menu's images unless each asks to be.
+    func show(inLane image: NSImage) {
+        self.image = image
+        if #available(macOS 27, *) {
+            preferredImageVisibility = .visible
+        }
+    }
+}
+
 private extension NSAppearance {
     var isDark: Bool { bestMatch(from: [.darkAqua, .aqua]) == .darkAqua }
 }

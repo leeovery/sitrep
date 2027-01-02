@@ -43,6 +43,12 @@ struct ShownItem {
         return (view.value(forKey: "_titleTextField") as? NSTextField)?.stringValue ?? ""
     }
 
+    /// Whether the view shows the item's image.
+    var showsImage: Bool {
+        view.layoutSubtreeIfNeeded()
+        return (view.value(forKey: "_imageView") as? NSView).map { !$0.isHidden && !$0.frame.isEmpty } ?? false
+    }
+
     /// Under the pointer or not, as the menu shows it.
     func highlight(_ isHighlighted: Bool) {
         typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void

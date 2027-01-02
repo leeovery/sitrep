@@ -212,6 +212,20 @@ struct MenuRowsTests {
         return bitmap
     }
 
+    // MARK: The lane
+
+    /// The open menu shows every row's mark, which says what the row waits on, as it shows its words: macOS 27 hides a
+    /// menu's images by default.
+    @Test(.enabled(if: ShownItem.isReachable)) func theOpenMenuShowsEveryRowsMark() throws {
+        let (menu, entries) = Self.menu(
+            Self.working, Self.asking(away: false), Self.asking(away: true), Self.briefed(), Self.yourTurn
+        )
+
+        for place in entries.indices {
+            #expect(try #require(ShownItem(menu, at: place)).showsImage, "row \(place)")
+        }
+    }
+
     // MARK: Briefings
 
     /// Two asks waiting with three briefings, here or away.

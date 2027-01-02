@@ -204,7 +204,7 @@ final class StatusMenu: NSObject, NSMenuDelegate, ShortcutMenu {
             )
         case let .show(show, isTicked):
             command(item, show.title, nil, #selector(choose(_:)))
-            item.image = MenuImages.tick(isTicked)
+            item.show(inLane: MenuImages.tick(isTicked))
             item.representedObject = show.rawValue
         case .welcome:
             command(item, MenuBoard.welcomeTitle, "hand.wave", #selector(welcome))
@@ -228,7 +228,7 @@ final class StatusMenu: NSObject, NSMenuDelegate, ShortcutMenu {
         item.action = action
         item.keyEquivalent = key
         if let symbol {
-            item.image = MenuImages.symbol(symbol)
+            item.show(inLane: MenuImages.symbol(symbol))
         }
     }
 

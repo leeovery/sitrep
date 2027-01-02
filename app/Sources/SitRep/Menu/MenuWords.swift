@@ -16,7 +16,7 @@ enum MenuWords {
     static func row(
         _ item: NSMenuItem, _ session: Session, age: String, now: Double, isHighlighted: Bool, turn frame: Int = 0
     ) {
-        item.image = MenuImages.mark(session, turn: frame)
+        item.show(inLane: MenuImages.mark(session, turn: frame))
         item.badge = NSMenuItemBadge(string: age)
         describe(item, session, now: now, isHighlighted: isHighlighted)
     }
@@ -64,7 +64,7 @@ enum MenuWords {
         let shown = cut.fit(words, in: .bold)
         let title = NSAttributedString(string: shown, attributes: [.font: MenuFonts.bold, .foregroundColor: NSColor.labelColor])
 
-        item.image = MenuImages.symbol("exclamationmark.triangle")
+        item.show(inLane: MenuImages.symbol("exclamationmark.triangle"))
         describe(item, title, plain: shown, of: words, subtitle: subtitle)
     }
 
@@ -160,7 +160,7 @@ enum MenuChrome {
         let row = NSMenuItem(title: "", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
 
         menu.showsStateColumn = false
-        row.image = MenuImages.tick(false)
+        row.show(inLane: MenuImages.tick(false))
         row.badge = NSMenuItemBadge(string: widestAge)
         words(row)
         menu.addItem(row)
