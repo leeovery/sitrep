@@ -57,7 +57,7 @@ const ANSWERS = [
 ]
 const WAKES = ['tomorrow 09:00', 'until it moves', 'Sat 09:00', '14:00']
 /** A row's first line: a mark at the margin. */
-const MARKED = /^ [●○✻◌◉]/u
+const MARKED = /^ [●○◆◇✻◌◉]/u
 
 type Random = ReturnType<typeof randomFrom>
 
@@ -178,6 +178,12 @@ const brokenIn = (view: PanelView, size: Size, layout: Layout, lines: string[]):
   return broken
 }
 
+/** Whether a briefing's mark is `◆`, or `◇` away, on its rows without colour, and neither is drawn anywhere in colour. */
+const marksBriefings = (layout: Layout, lines: string[], { level }: Paint) =>
+  level === 'none'
+    ? layout.placed.every(each => each.kind !== 'row' || (each.row.mark === 'briefing') === lines[each.y]?.startsWith(each.row.isAway && !each.row.isSnoozed ? ' ◇' : ' ◆'))
+    : !lines.some(line => /[◆◇]/u.test(line))
+
 /** Each row a `top` from `topFor` can't show whole, from the first and the last `top`. */
 const unreachedIn = (view: PanelView, size: Size, layout: Layout) =>
   keysOf(view).flatMap(key =>
@@ -215,7 +221,9 @@ const firstsBroken = (seed: number) => {
         for (const paint of top === 0 ? paints : paints.slice(0, 1)) {
           const lines = text(draw(view, size, paint)).split('\n').slice(0, -1)
 
-          for (const rule of brokenIn(view, size, layout, lines)) {
+          const marked = marksBriefings(layout, lines, paint) ? [] : ["a briefing's mark its own without colour, and the dot in any"]
+
+          for (const rule of [...brokenIn(view, size, layout, lines), ...marked]) {
             firsts.set(rule, firsts.get(rule) ?? named(top))
           }
         }

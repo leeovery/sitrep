@@ -2,9 +2,9 @@ import { expect, test } from './kit'
 import { cut, widthOf, wordsOf, wrap, wrapIn, wrapTagged } from '../cli/panel/cells'
 
 test("a grapheme's cells: wide and fullwidth two, an emoji two, a combining mark none of its own, an ambiguous glyph one", () => {
-  const texts = ['Northwind', '漢字', 'ｈｉ', 'é', '👍', '❤️', '👩‍💻', '🇬🇧', '●○◌◉✻─▿▹▲▼…']
+  const texts = ['Northwind', '漢字', 'ｈｉ', 'é', '👍', '❤️', '👩‍💻', '🇬🇧', '●○◆◇◌◉✻─▿▹▲▼…']
 
-  expect(texts.map(widthOf)).toEqual([9, 4, 4, 1, 2, 2, 2, 2, 11])
+  expect(texts.map(widthOf)).toEqual([9, 4, 4, 1, 2, 2, 2, 2, 13])
 })
 
 test('a cut leaves text that fits whole as it is, and ends any other in `…` within the cells, no space before it', () => {

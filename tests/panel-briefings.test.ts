@@ -133,15 +133,15 @@ test("a row of briefings says the newest's words, and how many where there are s
   const needsYou = (feed: Feed) => frameOf(read(feed, { width: 52, height: 20 })).slice(1, 5)
 
   expect(needsYou(board())).toEqual([
-    ` NEEDS YOU ●1 ●3 ●1 ${'─'.repeat(29)} ▿`,
-    ' ● Shift schedules ●1                Northwind   4m',
-    ' ● Load test results landed ●2       Northwind   9m',
+    ` NEEDS YOU ●1 ◆3 ●1 ${'─'.repeat(29)} ▿`,
+    ' ● Shift schedules ◆1                Northwind   4m',
+    ' ◆ Load test results landed ◆2       Northwind   9m',
     ' ● Drafted the notes                 Northwind  31m',
   ])
   expect(needsYou(board({ asks: [ROTA, two], landed: [LOAD] }))).toEqual([
-    ` NEEDS YOU ●2 ●2 ●1 ${'─'.repeat(29)} ▿`,
-    ' ● Shift schedules 2 ●1              Northwind   4m',
-    ' ● Load test results landed          Northwind   9m',
+    ` NEEDS YOU ●2 ◆2 ●1 ${'─'.repeat(29)} ▿`,
+    ' ● Shift schedules 2 ◆1              Northwind   4m',
+    ' ◆ Load test results landed          Northwind   9m',
     ' ● Drafted the notes                 Northwind  31m',
   ])
 })
@@ -149,7 +149,7 @@ test("a row of briefings says the newest's words, and how many where there are s
 test("its counts are never cut: short of columns the words before them are", () => {
   const two = { ...ROTA, id: 'k2', openedAt: NOW - 20 * MIN }
 
-  expect(linesFrom(read(board({ asks: [ROTA, two] }), { width: 30, height: 20 }), '● Shift', 2)).toEqual([' ● Shift… 2 ●1   Northw…   4m', ' ● Load tes… ●2  Northw…   9m'])
+  expect(linesFrom(read(board({ asks: [ROTA, two] }), { width: 30, height: 20 }), '● Shift', 2)).toEqual([' ● Shift… 2 ◆1   Northw…   4m', ' ◆ Load tes… ◆2  Northw…   9m'])
 })
 
 test("in Snoozed a row of briefings keeps a briefing's mark and says its session's name, the heading counting briefings apart from what else is asleep", () => {
@@ -160,7 +160,7 @@ test("in Snoozed a row of briefings keeps a briefing's mark and says its session
     ['briefing', undefined, 2],
     ['ask', 2, undefined],
   ])
-  expect(linesFrom(state, 'SNOOZED', 2)).toEqual([` SNOOZED 3 ●2 ${'─'.repeat(22)} ▿`, ' ● Survey r… ●2  Nort…  until it moves'])
+  expect(linesFrom(state, 'SNOOZED', 2)).toEqual([` SNOOZED 3 ◆2 ${'─'.repeat(22)} ▿`, ' ◆ Survey r… ◆2  Nort…  until it moves'])
 })
 
 const NORTHWIND: Project = { key: 'northwind', name: 'Northwind' }
@@ -196,8 +196,8 @@ test('a row opens the briefings that wait, newest first after its asks: none on 
 test("⏎ opens a briefing's page under its row: the session and its project, what landed, how long ago, where its detail is, and its answers; no Explain and no Snooze", () => {
   const state = openLanded()
 
-  expect(linesFrom(state, '● Load testing', 10)).toEqual([
-    ' ● Load testing ●2                   ▿',
+  expect(linesFrom(state, '◆ Load testing', 10)).toEqual([
+    ' ◆ Load testing ◆2                   ▿',
     '   Northwind',
     '   Load test results landed',
     '   Landed 9m ago                  ━━ ━',
@@ -252,7 +252,7 @@ test('short of rows its page gives way: the head to one line, which says whose i
   expect(kinds(5)).toEqual(['folded', 'title', 'answer', 'answer', 'foot'])
   expect(kinds(4)).toEqual(['folded', 'title', 'answer', 'answer'])
   expect(kinds(3)).toEqual(['folded', 'title', 'answer'])
-  expect(frameOf(pressed(read(board({ asks: [], beside: [], landed: [LOAD] }), { width: 39, height: 8 }), DOWN, ENTER))[0]).toBe(' ● Load testing         Northwind    ▿')
+  expect(frameOf(pressed(read(board({ asks: [], beside: [], landed: [LOAD] }), { width: 39, height: 8 }), DOWN, ENTER))[0]).toBe(' ◆ Load testing         Northwind    ▿')
 })
 
 const PROMPT: RowLine = { lead: 'Allow Bash', mono: 'npm run build && npm run deploy' }
@@ -282,7 +282,7 @@ test("a briefing beside a permission prompt never hides what it asks: the head k
 
   expect(linesFrom(alone, '● Shift', 3).slice(1)).toEqual(prompt)
   expect(linesFrom(opened, '● Shift', 9)).toEqual([
-    ' ● Shift schedules ●1                ▿',
+    ' ● Shift schedules ◆1                ▿',
     ...prompt,
     '   Load test results landed',
     '   Landed 9m ago',
@@ -296,7 +296,7 @@ test("a briefing beside a permission prompt never hides what it asks: the head k
 
 test("several of a window's questions are each kept, a line each, on every briefing's page", () => {
   const opened = openStopped(stoppedBoard([{ lead: 'Which office?', more: '+2' }, { lead: 'Keep the old rota?' }], { is: 'question', landed: [LOAD, REBUILT] }))
-  const head = [' ● Shift schedules 2 ●2              ▿', '   Northwind', '   Which office? +2', '   Keep the old rota?']
+  const head = [' ● Shift schedules 2 ◆2              ▿', '   Northwind', '   Which office? +2', '   Keep the old rota?']
 
   expect(linesFrom(opened, '● Shift', 5)).toEqual([...head, '   Load test results landed'])
   expect(linesFrom(pressed(opened, RIGHT), '● Shift', 5)).toEqual([...head, '   Index rebuild finished'])
@@ -318,7 +318,7 @@ test("short of rows a briefing's page gives way before the prompt does, every pa
   expect(linesOf(3).slice(1)).toEqual(linesOf(4).slice(1, 3))
   expect(linesOf(2).at(-1)).toEqual({ part: 'details', words: [{ text: '…', tag: 'meta' }] })
   expect(frameOf(openStopped(stoppedBoard([PROMPT]), { width: 39, height: 8 })).slice(0, 3)).toEqual([
-    ' ● Shift schedules ●1   Northwind    ▿',
+    ' ● Shift schedules ◆1   Northwind    ▿',
     '   Allow Bash: npm run build && npm',
     '   run deploy',
   ])
@@ -525,12 +525,25 @@ test("at 16 colours a briefing is bright magenta, and plain magenta on a light b
   expect(markIn(paintOf(paintFrom({ COLORTERM: 'truecolor', COLORFGBG: '0;15' }), ''))).toBe('0;35')
 })
 
-test("without colour a briefing is faint, its mark and its counts, apart from an ask's bold and a turn's regular", () => {
+test("without colour a briefing is ◆ wherever its dot is drawn, ◇ on a row whose window has gone, its weight a turn's; in Snoozed faint, as all there is; in any colour it is the dot", () => {
+  const away = { ...landedRow(LANDED, 'Load testing', [LOAD, REBUILT]), isAway: true }
+  const gone = read(feedOfRows([away], [], {}, { [LANDED]: [LOAD, REBUILT] }))
+  const asleep = pressed(read(feedOfRows([], [snoozedRow(ASLEEP, ['briefing', 'briefing'], { name: 'Survey results' })])), S)
   const plain: Paint = { level: 'none' }
 
-  expect(drawnLine(read(), 'NEEDS YOU', plain)).toContain('●\x1b[0;1m1\x1b[0m \x1b[0;2m●3\x1b[0m ●1 ')
-  expect(drawnLine(read(), 'Load test', plain)).toContain(' \x1b[0;2m●\x1b[0m Load')
-  expect(drawnLine(read(), 'Shift', plain)).toContain('\x1b[0;1mShift schedules\x1b[0;2m ●1')
+  expect(drawnLine(read(), 'NEEDS YOU', plain)).toContain('●\x1b[0;1m1\x1b[0m ◆3 ●1 ')
+  expect(drawnLine(read(), 'Load test', plain)).toStartWith(' ◆ Load')
+  expect(drawnLine(read(), 'Shift', plain)).toContain('● \x1b[0;1mShift schedules\x1b[0m ◆1')
+  expect(drawnLine(gone, 'Load test', plain)).toStartWith(' ◇ \x1b[0;2mLoad')
+  expect(drawnLine(gone, 'Load test', plain)).toContain(' ◆2')
+  expect(drawnLine(asleep, 'SNOOZED', plain)).toContain('SNOOZED \x1b[0;2m◆2')
+  expect(drawnLine(asleep, 'Survey', plain)).toStartWith(' \x1b[0;2m◆\x1b[0m \x1b[0;2mSurvey r… ◆2\x1b[0m')
+
+  for (const level of ['16', '256', 'truecolor'] as const) {
+    for (const state of [read(), gone, asleep]) {
+      expect(text(draw(viewIn(state), state.size, { level })), level).not.toMatch(/[◆◇]/u)
+    }
+  }
 })
 
 test("in Snoozed a briefings' count is the dimmed pink of its row's mark, in the heading and on the row, what else is asleep counted in grey beside it", () => {

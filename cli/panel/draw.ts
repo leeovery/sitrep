@@ -5,12 +5,14 @@
  * - Every line starts at column 1, and the layout's last column is a margin
  *   too.
  * - A section's heading: its words in grey capitals, its counts, a rule and
- *   the chevron. Without colour an ask's count is bold, a turn's regular, as
- *   their names are, and a briefing's faint, its `●` with it, as its row's
- *   mark is, since the three share `●`. Snoozed's is grey, as its names
- *   are, since nothing there waits on you; its briefings', in the heading
- *   and on a row, is the dimmed pink of their marks there, which tells it
- *   from the other.
+ *   the chevron. Without colour an ask's count is bold and a turn's regular,
+ *   as their names are. Snoozed's is grey, as its names are, since nothing
+ *   there waits on you; its briefings', in the heading and on a row, is the
+ *   dimmed pink of their marks there, which tells it from the other.
+ * - A briefing's dot, its row's mark and its counts', is told from an ask's
+ *   by its colour alone, so without colour it is `◆`, and `◇` on an away
+ *   row: a faint `●` reads as the ask's own count, and some terminals draw
+ *   no faint.
  * - A row is a session on one line, as the notch draws it: its mark, its
  *   words, its project in grey and its time in its section's lane; what
  *   each part shows, and how each gives way, is line.ts's.
@@ -103,11 +105,18 @@ const ARROW = { folded: '▹', open: '▿' }
 
 const MARKS: Record<PanelRow['mark'], { here: string; away: string; style: Style; name: Style }> = {
   ask: { here: '●', away: '○', style: { tone: 'orange' }, name: { tone: 'ink', bold: true } },
-  briefing: { here: '●', away: '○', style: { tone: 'briefing', isMeta: true }, name: { tone: 'ink' } },
+  briefing: { here: '●', away: '○', style: { tone: 'briefing' }, name: { tone: 'ink' } },
   turn: { here: '●', away: '○', style: { tone: 'blue' }, name: { tone: 'ink' } },
   working: { here: '✻', away: '✻', style: { tone: 'soft' }, name: { tone: 'soft' } },
   onItsWork: { here: '◌', away: '◌', style: { tone: 'grey' }, name: { tone: 'soft' } },
 }
+
+/** A briefing's marks without colour. */
+const PLAIN_BRIEFING = { here: '◆', away: '◇' }
+
+/** A mark's glyphs as the pens draw it. */
+const glyphsOf = ({ isColoured }: Pens, mark: PanelRow['mark']): { here: string; away: string } =>
+  mark === 'briefing' && !isColoured ? PLAIN_BRIEFING : MARKS[mark]
 
 const ARRIVING = '◉'
 
@@ -248,10 +257,10 @@ const counts = ({ grid, pens }: Frame, x: number, y: number, section: Section) =
     }
 
     if (section.kind === 'snoozed') {
-      return put(grid, from, y, `●${value}`, pens.dimmed(NEEDS[need]))
+      return put(grid, from, y, `${glyphsOf(pens, need).here}${value}`, pens.dimmed(NEEDS[need]))
     }
 
-    const after = put(grid, from, y, '●', pens.of(NEEDS[need]))
+    const after = put(grid, from, y, glyphsOf(pens, need).here, pens.of(NEEDS[need]))
     const bold = pens.isColoured || need === 'ask'
 
     return put(grid, after, y, String(value), pens.of({ ...NEEDS[need], bold }))
@@ -290,13 +299,17 @@ const rowStyles = (row: PanelRow): Record<Tag, Style> => ({
   status: STYLE.status,
 })
 
+/** Words of a row's own lines as the pens draw them: its briefings' count after the mark a briefing takes. */
+const rowWords = <T extends Tag>(pens: Pens, line: readonly Tagged<T>[]) =>
+  line.map(word => (word.tag === 'briefings' ? { ...word, text: word.text.replace(MARKS.briefing.here, glyphsOf(pens, 'briefing').here) } : word))
+
 /** A row on its one line: its words from the names' column, `text` where given, then its counts; its project in grey, right-aligned in its section's column; and its time in the section's lane, or an arrow in its place. */
-const oneLine = ({ grid, layout }: Frame, y: number, row: PanelRow, lane: Lane, ink: Inking, arrow?: string, text?: string) => {
+const oneLine = ({ grid, layout, pens }: Frame, y: number, row: PanelRow, lane: Lane, ink: Inking, arrow?: string, text?: string) => {
   const fitted = fittedOf(row, layout.width, lane, text)
   const styles = rowStyles(row)
   const after = put(grid, NAME, y, fitted.words, ink(styles.name))
 
-  fitted.counts.reduce((x, count) => put(grid, x, y, ` ${count.text}`, ink(styles[count.tag])), after)
+  rowWords(pens, fitted.counts).reduce((x, count) => put(grid, x, y, ` ${count.text}`, ink(styles[count.tag])), after)
   putRight(grid, fitted.projectEnd, y, fitted.project, ink(STYLE.meta))
   putRight(grid, layout.width - 1, y, arrow ?? fitted.time, ink(arrow === undefined ? STYLE.meta : STYLE.strong))
 }
@@ -311,14 +324,14 @@ const words = <T extends string>(grid: Grid, y: number, line: readonly Tagged<T>
  * the time at the first line's right, or an arrow in its place; where the
  * body cuts it short, its last line kept, never its first, says `…`.
  */
-const expandedLines = ({ grid, layout }: Frame, y: number, height: number, row: PanelRow, lane: Lane, ink: Inking, arrow?: string) => {
+const expandedLines = ({ grid, layout, pens }: Frame, y: number, height: number, row: PanelRow, lane: Lane, ink: Inking, arrow?: string) => {
   const { time, lines } = expandedOf(row, layout.width, lane)
   const isCut = lines.length > height
 
   lines.slice(0, height).forEach((line, at) => {
     const isLast = isCut && at === height - 1
 
-    words(grid, y + at, isLast ? CUT_SHORT : line, rowStyles(row), ink)
+    words(grid, y + at, isLast ? CUT_SHORT : rowWords(pens, line), rowStyles(row), ink)
   })
   putRight(grid, layout.width - 1, y, arrow ?? time, ink(arrow === undefined ? STYLE.meta : STYLE.strong))
 }
@@ -398,7 +411,7 @@ const pageLine = (frame: Frame, y: number, line: PageLine, { row, page }: Opened
   switch (line.part) {
     case 'head':
     case 'details':
-      return words(grid, y, line.words, rowStyles(row), ink)
+      return words(grid, y, rowWords(pens, line.words), rowStyles(row), ink)
     case 'folded':
       return oneLine(frame, y, row, lane, ink, ARROW.open, row.name)
     case 'title':
@@ -459,17 +472,18 @@ const restingLines = (frame: Frame, { y, row, lane, key, height }: Extract<Place
 }
 
 const markOf = ({ pens }: Frame, row: PanelRow, dimmed: Inking) => {
-  const mark = MARKS[row.mark]
+  const { style } = MARKS[row.mark]
+  const { here, away } = glyphsOf(pens, row.mark)
 
   if (row.isNew) {
     return { glyph: ARRIVING, pen: pens.of(STYLE.arriving) }
   }
 
   if (row.isSnoozed) {
-    return { glyph: mark.here, pen: dimmed(mark.style) }
+    return { glyph: here, pen: dimmed(style) }
   }
 
-  return { glyph: row.isAway ? mark.away : mark.here, pen: pens.of(mark.style) }
+  return { glyph: row.isAway ? away : here, pen: pens.of(style) }
 }
 
 /** Where a snooze choice's name starts: past its number and a space. */

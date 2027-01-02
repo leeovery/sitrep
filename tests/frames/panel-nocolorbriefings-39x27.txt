@@ -1,17 +1,17 @@
 
- NEEDS YOU ●3 ●4 ●1 ──────────────── ▿
- ● Help desk red… 2 ●1  Northwind   4m
+ NEEDS YOU ●3 ◆4 ●1 ──────────────── ▿
+ ● Help desk red… 2 ◆1  Northwind   4m
  ● Shift schedules        Contoso  26m
- ● Load test results… ●2  Wingtip   9m
- ○ Rates for April chec…  Litware  50m
+ ◆ Load test results… ◆2  Wingtip   9m
+ ◇ Rates for April chec…  Litware  50m
  ● Drafted the 2.4 rel…  Tailspin  31m
 
  WORKING 1 ───────────────────────── ▿
  ✻ Running npm test     Woodgrove   6m
 
- SNOOZED 1 ●1 ────────────────────── ▿
+ SNOOZED 1 ◆1 ────────────────────── ▿
  ● Onboarding…   Cont…  tomorrow 09:00
- ● Survey resu…  Wood…       next week
+ ◆ Survey resu…  Wood…       next week
 
 
 

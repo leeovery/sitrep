@@ -1,9 +1,9 @@
 
- NEEDS YOU ●4 ●3 ●1 ──────────────── ▿
- ● Data import ●1         Litware   1m
+ NEEDS YOU ●4 ◆3 ●1 ──────────────── ▿
+ ● Data import ◆1         Litware   1m
  ● Help desk redesi… 2  Northwind   4m
- ● Shift schedules ●1     Contoso  26m
- ● Index rebuild finish…  Wingtip   7h
+ ● Shift schedules ◆1     Contoso  26m
+ ◆ Index rebuild finish…  Wingtip   7h
  ● Drafted the 2.4 rel…  Tailspin  31m
 
  WORKING 1 ───────────────────────── ▿

@@ -1927,7 +1927,7 @@ test('a briefing landing draws its row and its count and posts nothing: no notif
   windowPosts(run, { type: 'briefing', id: 'b1', title: 'Load test results landed', ref: 'docs/load-test.md' })
   await run.passing(POLL_MS)
 
-  expect(rowWith(run, 'NEEDS YOU')).toContain('●1')
+  expect(rowWith(run, 'NEEDS YOU')).toContain('◆1')
   expect(rowWith(run, 'Load test results')).toBeDefined()
   expect(writes().filter(write => write.includes('\x07') || write.includes('777'))).toEqual([])
   await run.type('q')
