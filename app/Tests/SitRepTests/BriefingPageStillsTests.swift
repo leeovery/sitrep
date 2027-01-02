@@ -17,7 +17,8 @@ import Testing
 struct BriefingPageStillsTests {
     private typealias Asks = AsksPanelStillsTests
 
-    private nonisolated static let ledger = "needs:sr-fb0003", mobile = "needs:sr-wg0004", shifts = "needs:sr-ct0002"
+    private nonisolated static let ledger = "needs:\(BriefingsLine.ledger)", mobile = "needs:\(BriefingsLine.mobile)"
+    private nonisolated static let shifts = "needs:\(BriefingsLine.shifts)"
 
     @Test func thePointerOnARowOfBriefingsArrow() throws {
         let run = try Asks.opened(Asks.setting, on: Self.briefings)
@@ -53,7 +54,7 @@ struct BriefingPageStillsTests {
         let run = try Asks.opened(Asks.setting, on: Self.briefings)
         let at = Date(timeIntervalSince1970: Asks.now / 1000 - 0.8)
         let held = HeldAnswer(
-            answering: Answering(.putAway(.seen), briefing: "b1", of: "sr-ct0002"), heldAt: at,
+            answering: Answering(.putAway(.seen), briefing: "b1", of: BriefingsLine.shifts), heldAt: at,
             goesAt: at.addingTimeInterval(2)
         )
 
@@ -102,90 +103,11 @@ struct BriefingPageStillsTests {
         NotchRun.Moment(time: run.time + Asks.frameMS, pointer: pointer, setting: setting)
     }
 
-    /// In Needs you, Help desk redesign asking two with two briefings landed; Invoice ledger stopped at a prompt with
-    /// one; Mobile app at a long one and a question, with one; and Shift schedules with a briefing alone.
     private static var briefings: PanelBoard {
-        let ago = { (minutes: Int) in Int(Asks.now) - minutes * Asks.minute }
-        let long = "rsync -av --delete build/reports/ exports/nightly/ --exclude '*.tmp' --exclude '*.log' "
-            + "--log-file=sync.log"
-        let sessions = [
-            WatchLine.Session(
-                id: "sr-nw0001", name: "Help desk redesign", state: .needsYou,
-                asks: [
-                    WatchLine.Ask(
-                        id: "k1", wants: .single, yes: nil, title: "Thread replies, or keep them flat?",
-                        options: ["Threaded", "Flat"], recommended: ["Threaded"], at: ago(4)
-                    ),
-                    WatchLine.Ask(
-                        id: "k2", wants: .yes, yes: "Approve", title: "Review Tickets & Replies", at: ago(12)
-                    ),
-                ],
-                briefingItems: [
-                    WatchLine.Briefing(
-                        id: "b2", title: "Two reply templates rewritten, and one needs your eye",
-                        ref: "docs/reply-templates.md", at: ago(6)
-                    ),
-                    WatchLine.Briefing(id: "b1", title: "Load test landed", ref: "docs/load-test.md", at: ago(40)),
-                ]
-            ),
-            WatchLine.Session(id: "sr-fb0003", name: "Invoice ledger", state: .needsYou, briefingItems: [
-                WatchLine.Briefing(title: "The tax rates audit is done", ref: "docs/audits/tax-rates.md", at: ago(9)),
-            ]),
-            WatchLine.Session(id: "sr-wg0004", name: "Mobile app", state: .needsYou, briefingItems: [
-                WatchLine.Briefing(
-                    title: "Crash reports compared across the last three releases",
-                    ref: "research/mobile/crash-reports/2026-11-comparison-of-three-releases.md", at: ago(15)
-                ),
-            ]),
-            WatchLine.Session(id: "sr-ct0002", name: "Shift schedules", state: .needsYou, briefingItems: [
-                WatchLine.Briefing(title: "Three ways to plan a rota, compared", ref: "docs/rota-study.md", at: ago(4)),
-            ]),
-        ]
-        let rows = [
-            WatchLine.Row(
-                session: "sr-nw0001", name: "Help desk redesign", projectName: "Northwind",
-                lines: [
-                    .init("ask:sr-nw0001:k1", .ask, ask: "k1", first: "Thread replies?", since: ago(4)),
-                    .init("ask:sr-nw0001:k2", .ask, ask: "k2", first: "Review Tickets & Replies", since: ago(12)),
-                ],
-                briefings: 2
-            ),
-            WatchLine.Row(
-                session: "sr-fb0003", name: "Invoice ledger", projectName: "Fabrikam",
-                lines: [
-                    .init(
-                        "stop:w3", .permission, writer: "w3", first: .init(lead: "Allow", mono: "rm -r exports/2025"),
-                        since: ago(2)
-                    ),
-                ],
-                briefings: 1
-            ),
-            WatchLine.Row(
-                session: "sr-wg0004", name: "Mobile app", projectName: "Woodgrove",
-                lines: [
-                    .init("stop:w4", .permission, writer: "w4", first: .init(lead: "Allow", mono: long), since: ago(3)),
-                    .init(
-                        "stop:w5", .question, writer: "w5",
-                        first: .init(lead: "Which release should the crash fix go out in?", more: "+2"), since: ago(5)
-                    ),
-                ],
-                briefings: 1
-            ),
-            WatchLine.Row(
-                session: "sr-ct0002", name: "Shift schedules", projectName: "Contoso",
-                lines: [
-                    .init(
-                        "briefing:sr-ct0002:b1", .briefing, briefing: "b1",
-                        first: "Three ways to plan a rota, compared", since: ago(4)
-                    ),
-                ]
-            ),
-        ]
         var last = LastBoard()
 
         _ = last.hear(
-            .line(WatchLine(at: Int(Asks.now), rows: rows, projects: [WatchLine.Project(sessions: sessions)]).text),
-            at: Date(timeIntervalSince1970: Asks.now / 1000)
+            .line(BriefingsLine.line(at: Int(Asks.now)).text), at: Date(timeIntervalSince1970: Asks.now / 1000)
         )
         return PanelBoard(last)
     }

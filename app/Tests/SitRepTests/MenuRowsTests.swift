@@ -295,6 +295,22 @@ struct MenuRowsTests {
         #expect(tooltip(without) == nil)
     }
 
+    // MARK: Read aloud
+
+    /// What an item says to VoiceOver, as macOS answers it: the row in words, its time and the line under its title, set
+    /// again with each of them, and as the pointer comes and goes.
+    @Test func aRowReadsAloudInWordsWithItsTimeAndTheLineUnderIt() {
+        let item = NSMenuItem()
+
+        MenuWords.row(item, Self.briefed(), age: "4m", now: 0, isHighlighted: false)
+        #expect(item.accessibilityTitle() == "Help desk redesign: 2 asks, 3 briefings, 4m, Northwind")
+        MenuWords.time(item, Self.briefed(), age: "5m", now: 0)
+        #expect(item.badge?.stringValue == "5m")
+        #expect(item.accessibilityTitle() == "Help desk redesign: 2 asks, 3 briefings, 5m, Northwind")
+        MenuWords.describe(item, Self.working, now: 0, isHighlighted: true)
+        #expect(item.accessibilityTitle() == "\(Self.working.menuTitle(at: 0)), 5m, \(Sample.place)")
+    }
+
     // MARK: The line under the title
 
     /// Set again with the words it has, as each move of the pointer sets the rows it leaves and reaches, a row's title

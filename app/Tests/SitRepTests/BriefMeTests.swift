@@ -30,22 +30,17 @@ struct BriefMeTests {
         #expect(world.banners.isEmpty)
     }
 
-    /// By whether the jump found its Claude, over the board's word; by the board's where it didn't find out. Never to
-    /// click again.
-    @Test(arguments: [(true, false, true), (false, true, false), (nil, true, true), (nil, false, false)])
-    func aJumpThatOpenedNothingSaysItWasSentThenWhyInOneBanner(found: Bool?, isHeld: Bool, inChat: Bool) async {
-        let refused = Self.notRunning.finding(claude: found), world = World(refused, isHeld: isHeld)
-        let becomes = inChat
-            ? "Claude will brief you in that session's chat." : "Claude will brief you once that session is carried on."
+    /// In the Brief me's words (`BriefingAnswersTests` has their table), named and held as the board says.
+    @Test(arguments: [true, false])
+    func aJumpThatOpenedNothingPostsTheBriefMesOneBanner(isHeld: Bool) async {
+        let world = World(Self.notRunning, isHeld: isHeld)
+        let banner = Self.notRunning.banner(briefMeTo: "Northwind · Help desk redesign", isHeld: isHeld)
 
         world.press()
         await until(turns: 100_000) { !world.banners.isEmpty }
 
-        #expect(world.banners == [Banner(
-            title: "Brief me sent", subtitle: "Northwind · Help desk redesign",
-            body: "\(becomes) SitRep opens a window only in a Ghostty already running.", work: nil
-        )])
-        #expect(world.answered == [refused])
+        #expect(world.banners.map(Optional.some) == [banner])
+        #expect(world.answered == [Self.notRunning])
     }
 
     /// The jump's news waits on the CLI's, so it never says sent of one refused.

@@ -15,7 +15,7 @@ struct RealWatchTests {
         #expect(Notices.due(Self.asked, .notifyingAsks) == [
             Banner(
                 title: "Choose how long the archive keeps reports", subtitle: "Woodgrove · Usage", body: "",
-                work: "sr-k3dg0r", ask: AskOf(session: "sr-k3dg0r", ask: "a6xm")
+                work: "sr-k3dg0r", ask: ItemOf(session: "sr-k3dg0r", item: "a6xm")
             ),
         ])
     }
@@ -87,6 +87,10 @@ struct RealWatchTests {
             "Help desk redesign: 1 ask, 1 briefing", "Import dry run landed: 2 briefings", "Palette study landed", "Export formats compared",
             "Try the sign-in",
         ])
+        #expect(menu.items.compactMap(\.session).map(\.sub) == [
+            "Northwind", "Contoso · Shift schedules", "Tailspin · Onboarding flow", "Fabrikam · Invoice ledger",
+            "Woodgrove · Mobile app",
+        ])
         #expect(menu.glyph == .lit(.ask))
         #expect(landed.board?.head.briefings == 6)
         #expect(Notices.due(landed, settings).isEmpty && Chime.due(landed, settings) == nil)
@@ -99,7 +103,7 @@ struct RealWatchTests {
             Banner(
                 title: "Choose the branch the fixes land on", subtitle: "Tailspin · Finish the Tailspin migration",
                 body: "", work: "sr-4t2kq8",
-                ask: AskOf(session: "sr-4t2kq8", ask: "y51h")
+                ask: ItemOf(session: "sr-4t2kq8", item: "y51h")
             ),
         ])
     }

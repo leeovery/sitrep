@@ -152,21 +152,35 @@ extension Session {
     /// Its first line where nothing tells its counts apart by colour, a plain title or a tooltip: as `menuLine` has it,
     /// but one counting briefings says what each count is of, "Help desk redesign: 2 asks, 3 briefings".
     public func wordedLine(at now: Double) -> MenuTitle {
-        let line = menuLine(at: now)
-
-        guard landed != nil else {
-            return line
-        }
-
-        return MenuTitle(words: line.words, mono: line.mono, more: ": " + countsInWords, isFaint: line.isFaint)
+        landed == nil ? menuLine(at: now) : menuLine(at: now, waitingFor: countsInWords)
     }
 
-    /// Each count above zero, the asks, Claude Code's own prompts waiting in its windows, then the briefings.
-    private var countsInWords: String {
-        let prompts = need == .ask ? lines.count - asks.count : 0
+    /// Its first line where nothing shows its mark, as VoiceOver reads it: as `menuLine` has it, and what it waits on Lee
+    /// for, which the mark's colour says, "Help desk redesign: 1 ask", "Try the sign-in: your turn".
+    public func spokenLine(at now: Double) -> String {
+        switch need {
+        case .ask, .briefing: menuLine(at: now, waitingFor: countsInWords).plain
+        case .turn: menuLine(at: now, waitingFor: "your turn").plain
+        case nil: menuLine(at: now).plain
+        }
+    }
 
-        return [(asks.count, "ask"), (prompts, "prompt"), (briefings, "briefing")].filter { $0.0 > 0 }
-            .map { count, word in "\(count) \(word)\(count == 1 ? "" : "s")" }
+    private func menuLine(at now: Double, waitingFor what: String) -> MenuTitle {
+        let line = menuLine(at: now)
+
+        return MenuTitle(words: line.words, mono: line.mono, more: ": " + what, isFaint: line.isFaint)
+    }
+
+    /// Each count above zero: its asks, the permission prompts and the questions its windows are stopped on, then its
+    /// briefings.
+    private var countsInWords: String {
+        let stops = { (stop: Stop) in lines.count { $0.stop == stop } }
+        let counts = [
+            (asks.count, "ask"), (stops(.permission), "permission prompt"), (stops(.question), "question"),
+            (briefings, "briefing"),
+        ]
+
+        return counts.filter { $0.0 > 0 }.map { count, word in "\(count) \(word)\(count == 1 ? "" : "s")" }
             .joined(separator: ", ")
     }
 }

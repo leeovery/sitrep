@@ -214,7 +214,7 @@ struct SitRepCLITests {
     @Test func anExplainRunsAnswerOfTheAskWithExplainAndNoWords() async {
         let (cli, programs) = Self.cli(Self.exited(0))
 
-        #expect(await cli.explain(AskOf(session: "sr-4t2kq8", ask: "k1")) == .written)
+        #expect(await cli.explain(ItemOf(session: "sr-4t2kq8", item: "k1")) == .written)
         #expect(programs.all.map(\.arguments) == [["answer", "--session", "sr-4t2kq8", "--explain", "--", "k1"]])
         #expect(programs.all.map(\.limit) == [10])
     }
@@ -222,7 +222,7 @@ struct SitRepCLITests {
     @Test func anExplainRefusedGivesTheCLIsWords() async {
         let (cli, _) = Self.cli(Self.exited(1, stderr: "sitrep: That ask is closed already.\n"))
 
-        #expect(await cli.explain(AskOf(session: "sr-4t2kq8", ask: "k1")) == .refused("That ask is closed already."))
+        #expect(await cli.explain(ItemOf(session: "sr-4t2kq8", item: "k1")) == .refused("That ask is closed already."))
     }
 
     @Test func anAnswerRefusedGivesTheCLIsWords() async {

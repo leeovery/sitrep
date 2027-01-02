@@ -84,7 +84,7 @@ public final class NotchRun: Framed {
         /// point on the stage.
         case snooze(ask: String, of: String, at: CGPoint)
         /// Explain on the asks panel: the ask it shows, to explain, and the jump its row makes, as `jump`'s.
-        case explain(AskOf, jumping: Session, to: String, click: Int)
+        case explain(ItemOf, jumping: Session, to: String, click: Int)
         /// A briefing's Brief me on the asks panel: the answer to send at once, and the jump its row makes, as
         /// `jump`'s.
         case brief(Answering, jumping: Session, to: String, click: Int)

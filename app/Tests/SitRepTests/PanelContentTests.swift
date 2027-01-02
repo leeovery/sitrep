@@ -133,7 +133,7 @@ struct PanelContentTests {
         scene.arrows = ["needs:a": true]
         scene.asks = AsksShown(
             row: "needs:a", session: asking, item: .ask(ask), page: 0, needs: [.ask],
-            layout: AsksLayout(ask, measure: .estimated), frame: .zero, sending: nil, hover: nil
+            layout: AsksLayout(.ask(ask), measure: .estimated), frame: .zero, sending: nil, hover: nil
         )
         content.show(list)
         content.show(scene)

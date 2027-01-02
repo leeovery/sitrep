@@ -34,13 +34,10 @@ enum JumpWorld {
     static let offScreen = JumpAnswer.refused("\(named) is not on screen: no terminal window on this Mac shows it.")
 
     /// The default resume command's refusal of a session whose Claude is still alive where this Mac doesn't show it.
-    /// `hasClaude` as the jump found it, none where whose the one running there is is not said.
-    static func stillRunning(hasClaude: Bool?) -> JumpAnswer {
-        .unopened(JumpReason(
-            "\(named)'s Claude is still running where this Mac doesn't show it: set a resume command that can reach it, in "
-                + "Settings."
-        )).finding(claude: hasClaude)
-    }
+    static let stillRunning = JumpAnswer.unopened(JumpReason(
+        "\(named)'s Claude is still running where this Mac doesn't show it: set a resume command that can reach it, in "
+            + "Settings."
+    )).finding(claude: true)
 
     /// The default's refusal of a session whose Claude is suspended where this Mac doesn't show it, no Claude of its
     /// found running.

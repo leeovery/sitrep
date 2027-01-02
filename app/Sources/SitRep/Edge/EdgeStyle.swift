@@ -24,7 +24,6 @@ enum EdgeStyle {
     static let eyebrow = white(0.55)
     static let eyebrowCount = white(0.30)
     static let chevron = white(0.25)
-    static let orange = color(LiveLight.orange)
     /// A new row's wash, and the ring round it (the prototype's `--wash-bg` and `--wash-ring`).
     static let wash = color(LiveLight.orange, alpha: 0.12)
     static let washRing = color(LiveLight.orange, alpha: 0.26)

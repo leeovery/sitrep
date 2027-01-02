@@ -10,10 +10,17 @@ public struct Session: Equatable, Sendable {
         case needs, briefing, turn, working, onItsWork, snoozed, snoozedBriefing, snoozedTurn
     }
 
+    /// What a window of it is stopped on Lee for: Claude Code's permission prompt, or Claude's question.
+    public enum Stop: Sendable {
+        case permission, question
+    }
+
     /// One of its lines: its words, and its time.
     public struct Line: Equatable, Sendable {
         /// The ask it is, by its id; nil for a window's stop, a briefing or the session's turn.
         public var ask: String?
+        /// What its window is stopped on, a line of a window's stop; nil for any other.
+        public var stop: Stop?
         public var title: String
         /// Set in code type after the title, as in an ask to allow a command.
         public var code: String?
@@ -27,10 +34,11 @@ public struct Session: Equatable, Sendable {
         public var since: Double
 
         public init(
-            ask: String? = nil, title: String, code: String? = nil, subject: String? = nil, until: Double? = nil,
-            more: String? = nil, since: Double
+            ask: String? = nil, stop: Stop? = nil, title: String, code: String? = nil, subject: String? = nil,
+            until: Double? = nil, more: String? = nil, since: Double
         ) {
             self.ask = ask
+            self.stop = stop
             self.title = title
             self.code = code
             self.subject = subject
@@ -181,6 +189,12 @@ public struct Session: Equatable, Sendable {
     /// 3d"; "now" once it is due.
     public static func untilText(_ left: Double) -> String {
         left <= 0 ? "now" : "in \(ageText((left / minute).rounded(.up) * minute))"
+    }
+
+    /// How long something of it has waited since this time, as its page says it, `came` its word for it: "Asked 4m ago";
+    /// under a minute, "Asked just now".
+    static func sinceCame(_ came: String, _ since: Double, at now: Double) -> String {
+        Age(now - since) == .now ? "\(came) just now" : "\(came) \(ageText(now - since)) ago"
     }
 
     /// An age in ms as a row shows it (the prototype's `age`): now, then whole minutes, hours or days.

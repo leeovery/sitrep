@@ -25,7 +25,7 @@ struct BriefingLayoutTests {
 
     @Test func itsDetailStandsUnderItsAgeAndItsRowsUnderThat() throws {
         let ask = PanelAsk(id: "k1", title: "Ship?", wants: .yes, answers: ["Ship"], since: 0)
-        let asks = AsksLayout(ask, measure: AsksMeasure(titleLines: { _ in 1 }, footWidth: { _ in 40 }))
+        let asks = AsksLayout(.ask(ask), measure: AsksMeasure(titleLines: { _ in 1 }, footWidth: { _ in 40 }))
         let layout = Self.layout(), own = try #require(layout.briefing)
 
         #expect(layout.title == asks.title && layout.age == asks.age)

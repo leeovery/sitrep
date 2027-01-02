@@ -16,72 +16,10 @@ import Testing
 /// ask it shows; its Explain explaining the ask it shows and jumping, as Open in Claude does; and an ask leaving the
 /// board leaving it.
 @Suite(.backstop)
-struct AsksPanelRunTests {
-    private static let stage = Stage(height: 982, visibleTop: 24, visibleBottom: 982, notchY: 491)
-    private static let frameMS = 1000.0 / 60
+struct AsksPanelRunTests: AsksRunSuite {
+    static let takesKeys = false
+
     private static let onTheNotch = CGPoint(x: 3, y: 491), away = CGPoint(x: 1300, y: 491)
-    private static let helpDesk = "needs:\(AsksBoard.helpDesk)", shifts = "needs:\(AsksBoard.shifts)"
-    private static let dataImport = "needs:\(AsksBoard.dataImport)"
-
-    private static func setting(
-        right: Bool = false, style: NotchStyle = .meniscus, stage: Stage = stage, reducesMotion: Bool = false
-    ) -> NotchRun.Setting {
-        NotchRun.Setting(
-            stage: stage, mirror: right ? CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 800, ty: 0) : .identity,
-            style: style, reducesMotion: reducesMotion
-        )
-    }
-
-    private static func at(_ run: NotchRun, _ pointer: CGPoint?, _ setting: NotchRun.Setting) -> NotchRun.Moment {
-        NotchRun.Moment(time: run.time + frameMS, pointer: pointer, setting: setting)
-    }
-
-    private static func frames(
-        _ run: NotchRun, for ms: Double, _ pointer: CGPoint?, _ setting: NotchRun.Setting,
-        until done: () -> Bool = { false }
-    ) {
-        let end = run.time + ms
-
-        while run.time < end, !done() {
-            run.step(at(run, pointer, setting))
-        }
-    }
-
-    /// A run over the asks' board, Snoozed unfolded, its panel opened by the pointer held on the notch, and at rest.
-    private static func opened(
-        _ setting: NotchRun.Setting = setting(), board: PanelBoard = AsksBoard.board()
-    ) -> NotchRun {
-        let folding = Folding()
-
-        folding.set(.snoozed, folded: false)
-
-        let run = NotchRun(at: 1000, in: setting, folding: folding)
-
-        _ = run.show(board, at(run, nil, setting))
-        frames(run, for: 3000, CGPoint(x: 3, y: setting.stage.notchY), setting) {
-            run.phase == .open && !run.frame.isMoving
-        }
-        return run
-    }
-
-    /// A point on the content, on the stage: through the edge's mirror, the content reading left to right on either.
-    private static func onStage(
-        _ x: Double, _ y: Double, _ run: NotchRun, _ setting: NotchRun.Setting
-    ) throws -> CGPoint {
-        let panel = try #require(run.frame.panel)
-
-        return CGPoint(
-            x: setting.mirror.a < 0 ? panel.frame.maxX - x : panel.frame.minX + x,
-            y: panel.frame.minY + y - run.scroll
-        )
-    }
-
-    /// Where a row lays out what it draws, at its own height, in the content's own frame.
-    private static func row(_ key: String, _ run: NotchRun) throws -> CGRect {
-        let index = try #require(run.list.index(of: key), "no row \(key)")
-
-        return run.list.content.laidFrame(index)
-    }
 
     /// The middle of a row's arrow, where it has one, or where it would.
     private static func arrow(
@@ -103,53 +41,14 @@ struct AsksPanelRunTests {
         return try onStage(setting.mirror.a < 0 ? row.maxX - 23 : row.minX + 23, row.midY, run, setting)
     }
 
-    /// A row's words, near its left.
-    private static func words(
-        _ key: String, _ run: NotchRun, _ setting: NotchRun.Setting = setting()
-    ) throws -> CGPoint {
-        let row = try row(key, run)
-
-        return try onStage(row.minX + 60, row.midY, run, setting)
-    }
-
-    /// The middle of a part of the asks panel as it shows, on the stage, through the edge's mirror.
-    private static func part(
-        _ part: AsksPart, _ run: NotchRun, _ setting: NotchRun.Setting = setting()
-    ) throws -> CGPoint {
-        let asks = try #require(run.asksShown)
-        let layout = asks.layout
-        let own = switch part {
-        case let .answer(row): layout.answers[row]
-        case let .page(page): asks.dots[page]
-        case .ignore: layout.ignore
-        case .snooze: try #require(layout.snooze)
-        case .explain: try #require(layout.explain)
-        case .open: layout.open
-        case .undo: layout.undo
-        case .send: try #require(layout.sendPill(ticked: asks.ticked.count, keys: asks.keycaps))
-        }
-
-        return CGPoint(
-            x: setting.mirror.a < 0 ? asks.frame.maxX - own.midX : asks.frame.minX + own.midX,
-            y: asks.frame.minY + own.midY
-        )
-    }
-
     /// The run with the asks panel opened from a row's arrow, the pointer still on the arrow.
     private static func asksOpen(
-        _ key: String = helpDesk, _ setting: NotchRun.Setting = setting(), board: PanelBoard = AsksBoard.board()
+        _ key: String = helpDesk, _ setting: NotchRun.Setting = setting(), board: PanelBoard = board
     ) throws -> NotchRun {
         let run = opened(setting, board: board)
 
         #expect(run.press(at(run, try arrow(key, run, setting), setting)) == .asks)
         return run
-    }
-
-    /// A point on the asks panel as it shows, this far in from its far side and down from its top.
-    private static func onAsks(_ run: NotchRun, in x: Double = 40, down y: Double? = nil) throws -> CGPoint {
-        let asks = try #require(run.asksShown)
-
-        return CGPoint(x: asks.frame.maxX - x, y: y.map { asks.frame.minY + $0 } ?? asks.frame.midY)
     }
 
     /// How long, ms, the panel stays open after the pointer leaves it at this point, moving on at `speed`, pt/ms,
@@ -171,12 +70,6 @@ struct AsksPanelRunTests {
             run.step(at(run, point, setting))
         }
         return run.phase == .open ? nil : run.time - left
-    }
-
-    private static func held(_ answering: Answering) -> AnswerNews {
-        let now = Date(timeIntervalSince1970: Double(AsksBoard.at) / 1000)
-
-        return .held(HeldAnswer(answering: answering, heldAt: now, goesAt: now.addingTimeInterval(2)))
     }
 
     private static let threaded = Answering(.words("Threaded"), to: "k1", of: AsksBoard.helpDesk, wanting: .single)
@@ -341,7 +234,7 @@ struct AsksPanelRunTests {
             Issue.record("Explain did not explain and jump")
             return
         }
-        #expect(ask == AskOf(session: AsksBoard.helpDesk, ask: "k2"))
+        #expect(ask == ItemOf(session: AsksBoard.helpDesk, item: "k2"))
         #expect(session.id == AsksBoard.helpDesk && target == AsksBoard.helpDesk && click == 1)
         #expect(run.asksShown == nil && !run.asking.isHolding && !run.holdsKeys)
         run.step(Self.at(run, nil, setting))
@@ -361,7 +254,7 @@ struct AsksPanelRunTests {
             Issue.record("a words ask's Explain did not explain")
             return
         }
-        #expect(ask == AskOf(session: AsksBoard.shifts, ask: "k1") && target == AsksBoard.shifts)
+        #expect(ask == ItemOf(session: AsksBoard.shifts, item: "k1") && target == AsksBoard.shifts)
 
         let layout = try #require(unsnoozed.asksShown?.layout)
 
@@ -411,7 +304,7 @@ struct AsksPanelRunTests {
         #expect(run.press(Self.at(run, explain, setting)) == nil)
 
         Self.frames(run, for: AsksPanel.settle, explain, setting)
-        guard case .explain(AskOf(session: AsksBoard.helpDesk, ask: "k1"), jumping: _, to: _, click: _)? = run.press(
+        guard case .explain(ItemOf(session: AsksBoard.helpDesk, item: "k1"), jumping: _, to: _, click: _)? = run.press(
             Self.at(run, explain, setting)
         ) else {
             Issue.record("Explain after the beat did not explain")
@@ -455,7 +348,7 @@ struct AsksPanelRunTests {
         let explaining = try Self.asksOpen(Self.helpDesk, none)
 
         Self.frames(explaining, for: AsksPanel.settle, stood, none)
-        guard case .explain(AskOf(session: AsksBoard.helpDesk, ask: "k1"), jumping: _, to: _, click: _)? =
+        guard case .explain(ItemOf(session: AsksBoard.helpDesk, item: "k1"), jumping: _, to: _, click: _)? =
             explaining.press(Self.at(explaining, stood, none))
         else {
             Issue.record("a press where Snooze ▾ stood did not explain")

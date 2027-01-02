@@ -21,7 +21,7 @@ struct CarryOnTests {
     /// The last window, in the zmx session given, else where given, its folder said unless none is, its device its
     /// conversation's unless said.
     private static func last(
-        _ where: Where? = inZmx(proseware), ownsDevice: Bool? = true, directory: String? = folder
+        _ where: Where? = inZmx(proseware), ownsDevice: Bool = true, directory: String? = folder
     ) -> Board.LastWindow {
         Board.LastWindow(writer: claude, where: `where`, ownsDevice: ownsDevice, directory: directory)
     }
@@ -147,7 +147,7 @@ struct CarryOnTests {
     @Test func aHeldSessionNoTerminalHereShowsIsRefusedByTheDefaultAndNothingOpens() async {
         let jumping = Jumping(FakeTmux(), Self.withClaude(on: inZmx(Self.proseware).device ?? ""))
 
-        #expect(await jumping.open([inZmx(Self.proseware)], from: Self.last(), isHeld: true) == JumpWorld.stillRunning(hasClaude: true))
+        #expect(await jumping.open([inZmx(Self.proseware)], from: Self.last(), isHeld: true) == JumpWorld.stillRunning)
         #expect(jumping.ghostty.told.isEmpty)
     }
 
@@ -239,7 +239,7 @@ struct CarryOnTests {
         let byDefault = Jumping(FakeTmux(), FakeTable(mac.tree), terminals: [])
         let lees = Jumping(FakeTmux(), FakeTable(mac.tree), terminals: [], resume: Self.lees)
 
-        #expect(await byDefault.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.stillRunning(hasClaude: true))
+        #expect(await byDefault.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.stillRunning)
         #expect(byDefault.ghostty.told.isEmpty)
         #expect(await lees.carryOn(from: Self.last(Self.inGhostty)) == .opened)
         #expect(lees.ghostty.opened == [Self.leesLine(tty: JumpWorld.litwareTerminal.device)])
@@ -257,18 +257,6 @@ struct CarryOnTests {
         #expect(lees.ghostty.opened == [Self.leesLine()])
     }
 
-    /// A line from a CLI that does not say whether the device is still the conversation's: its Claude may be the
-    /// session's, so the default refuses, but whose it is is not known, so it is no `{tty}`.
-    @Test func aClaudeOnADeviceNotSaidToBeTheConversationsMayBeAliveButIsNoTty() async {
-        let table = Self.withClaude(on: JumpWorld.litwareTerminal.device)
-        let byDefault = Jumping(FakeTmux(), table, terminals: [])
-        let lees = Jumping(FakeTmux(), table, terminals: [], resume: Self.lees)
-
-        #expect(await byDefault.carryOn(from: Self.last(Self.inGhostty, ownsDevice: nil)) == JumpWorld.stillRunning(hasClaude: nil))
-        #expect(await lees.carryOn(from: Self.last(Self.inGhostty, ownsDevice: nil)) == .opened)
-        #expect(lees.ghostty.opened == [Self.leesLine()])
-    }
-
     /// No Claude on its device, a shell alone there: `{tty}` is empty.
     @Test func noClaudeOnItsDeviceFillsTtyEmpty() async {
         let table = Self.withClaude(on: "/dev/ttys042")
@@ -283,7 +271,7 @@ struct CarryOnTests {
     func aCommandSavedTheSameAsTheDefaultIsTheDefault(command: String) async {
         let jumping = Jumping(FakeTmux(), Self.withClaude(on: JumpWorld.litwareTerminal.device), terminals: [], resume: command)
 
-        #expect(await jumping.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.stillRunning(hasClaude: true))
+        #expect(await jumping.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.stillRunning)
     }
 
     /// Away, its Claude on its device is read before anything opens; held, whether it is here is read first, from the

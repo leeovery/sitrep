@@ -183,16 +183,15 @@ public struct Board: Versioned, Sendable, Equatable {
 
     /// The window an away session was last in, by its heartbeat last seen: its writer, the Claude Code session it ran,
     /// which a `/clear` moves on; where it was, as its heartbeat said, its device among it; whether its device is still
-    /// its conversation's, none from a line that does not say; and the folder its Claude ran in, none from a window on a
-    /// sitrep from before heartbeats said it. The live window a click carries a held session on from is one too, its
-    /// device its own.
+    /// its conversation's; and the folder its Claude ran in, none from a window on a sitrep from before heartbeats said
+    /// it. The live window a click carries a held session on from is one too, its device its own.
     public struct LastWindow: Decodable, Sendable, Equatable {
         public let writer: String
         public let `where`: Window.Where?
-        public let ownsDevice: Bool?
+        public let ownsDevice: Bool
         public let directory: String?
 
-        public init(writer: String, where: Window.Where? = nil, ownsDevice: Bool? = nil, directory: String? = nil) {
+        public init(writer: String, where: Window.Where? = nil, ownsDevice: Bool = true, directory: String? = nil) {
             self.writer = writer
             self.where = `where`
             self.ownsDevice = ownsDevice
@@ -280,7 +279,7 @@ public struct Board: Versioned, Sendable, Equatable {
         /// what Claude left Lee. On a row of briefings the line carried beside them, nil while no window holds it; on a
         /// Working or Your turn row its one line; nil on a row in Needs you.
         public let turn: Line?
-        /// The project and the session, under a Working or Your turn row's line; an away row's says no window holds it.
+        /// The project and the session; or, away, that no window holds it.
         public let second: String
         /// The instant its time counts from, its newest line's, which the views tick.
         public let since: Date
@@ -526,13 +525,13 @@ public struct Board: Versioned, Sendable, Equatable {
 
     /// Every open ask on the board waiting on Lee, by its session; nil from a line whose projects do not read, which
     /// says nothing of its asks.
-    var waitingOnLee: Set<AskOf>? {
+    var waitingOnLee: Set<ItemOf>? {
         guard readsAsks else {
             return nil
         }
 
         return Set(asks.flatMap { session, asks in
-            asks.filter(\.waitsOnLee).map { AskOf(session: session, ask: $0.id) }
+            asks.filter(\.waitsOnLee).map { ItemOf(session: session, item: $0.id) }
         })
     }
 

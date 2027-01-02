@@ -109,9 +109,8 @@ extension MenuTitle {
         return MenuTitle(words: words, mono: mono, more: more, landed: landed, isFaint: isFaint)
     }
 
-    /// As one plain line, for a title or a tooltip that shows no colour: of a line whose counts are in words where it
-    /// counts briefings (`Session.wordedLine`), never one with its briefings' count apart.
+    /// All it says, as one plain line.
     public var plain: String {
-        words + (mono ?? "") + (more ?? "")
+        words + [mono, more, landed].compactMap(\.self).joined()
     }
 }

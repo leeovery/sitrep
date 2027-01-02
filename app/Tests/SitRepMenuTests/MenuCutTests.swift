@@ -61,22 +61,53 @@ struct MenuCutTests {
         ))
     }
 
+    private static func row(_ kind: Session.Kind, _ lines: [Session.Line], beside: Int = 0) -> Session {
+        Session(
+            id: "sr-nw0001", project: "Northwind", name: "Help desk redesign", kind: kind, lines: lines,
+            briefingsBeside: beside, sub: "Northwind"
+        )
+    }
+
+    private static let ask = Session.Line(ask: "k1", title: "Approve the layout", since: 0)
+    private static let prompt = Session.Line(stop: .permission, title: "Allow ", code: "ls", since: 0)
+    private static let question = Session.Line(stop: .question, title: "Which page?", more: "+2", since: 0)
+    private static let words = Session.Line(title: "Load test landed", since: 0)
+
     /// Where nothing tells a row's counts apart by colour, a count of briefings has each said in words, a permission
-    /// prompt's line no ask; a row counting none reads as ever, its one number after its name.
+    /// prompt and a question each as what it is; a row counting none reads as ever, its one number after its name.
     @Test func aRowCountingBriefingsSaysItsCountsInWords() {
-        let row = { (kind: Session.Kind, asks: [String?], beside: Int) in
-            Session(
-                id: "sr-nw0001", project: "Northwind", name: "Help desk redesign", kind: kind,
-                lines: asks.map { Session.Line(ask: $0, title: "Load test landed", since: 0) }, briefingsBeside: beside,
-                sub: "Northwind"
-            ).menuTitle(at: 0)
+        let title = { (kind: Session.Kind, lines: [Session.Line], beside: Int) in
+            Self.row(kind, lines, beside: beside).menuTitle(at: 0)
         }
 
-        #expect(row(.needs, ["k1", "k2"], 3) == "Help desk redesign: 2 asks, 3 briefings")
-        #expect(row(.needs, ["k1", nil], 1) == "Help desk redesign: 1 ask, 1 prompt, 1 briefing")
-        #expect(row(.briefing, [nil, nil], 0) == "Load test landed: 2 briefings")
-        #expect(row(.briefing, [nil], 0) == "Load test landed")
-        #expect(row(.needs, ["k1", "k2"], 0) == "Help desk redesign 2")
+        #expect(title(.needs, [Self.ask, Self.ask], 3) == "Help desk redesign: 2 asks, 3 briefings")
+        #expect(title(.needs, [Self.ask, Self.prompt], 1) == "Help desk redesign: 1 ask, 1 permission prompt, 1 briefing")
+        #expect(title(.needs, [Self.question, Self.question], 1) == "Help desk redesign: 2 questions, 1 briefing")
+        #expect(title(.briefing, [Self.words, Self.words], 0) == "Load test landed: 2 briefings")
+        #expect(title(.briefing, [Self.words], 0) == "Load test landed")
+        #expect(title(.needs, [Self.ask, Self.ask], 0) == "Help desk redesign 2")
+    }
+
+    /// Read aloud, with no mark to see, every row waiting on Lee says what for; one at work says what it does.
+    @Test func aRowReadAloudSaysWhatItWaitsFor() {
+        let spoken = { (kind: Session.Kind, lines: [Session.Line], beside: Int) in
+            Self.row(kind, lines, beside: beside).spokenLine(at: 0)
+        }
+
+        #expect(spoken(.needs, [Self.ask], 0) == "Help desk redesign: 1 ask")
+        #expect(spoken(.needs, [Self.ask, Self.ask], 3) == "Help desk redesign: 2 asks, 3 briefings")
+        #expect(spoken(.needs, [Self.prompt, Self.question], 0) == "Help desk redesign: 1 permission prompt, 1 question")
+        #expect(spoken(.briefing, [Self.words], 0) == "Load test landed: 1 briefing")
+        #expect(spoken(.turn, [Self.words], 0) == "Load test landed: your turn")
+        #expect(spoken(.working, [Self.prompt], 0) == "Allow ls")
+        #expect(spoken(.onItsWork, [Self.words], 0) == "Load test landed")
+    }
+
+    /// A title as plain words leaves out nothing it shows.
+    @Test func aTitleAsPlainWordsSaysAllOfIt() {
+        let title = MenuTitle(words: "Help desk redesign ", mono: "ls", more: " 2", landed: " 3", isFaint: false)
+
+        #expect(title.plain == "Help desk redesign ls 2 3")
     }
 
     @Test func everyCutFitsTheWidth() {

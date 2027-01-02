@@ -105,7 +105,7 @@ struct CardSectionsDrawnTests {
         var start = 10 + named + 6
 
         for (value, colour) in wanted {
-            let wide = TextLine.width(TextLine.text("\(value)", EdgeStyle.eyebrowFigures, EdgeStyle.orange))
+            let wide = TextLine.width(TextLine.text("\(value)", EdgeStyle.eyebrowFigures, EdgeStyle.colour(of: .ask)))
             let lane = CGRect(x: start - 2, y: 0, width: wide + 3, height: 28)
             let figure = try #require(drawn.drawnBox(in: lane, ground: Self.ground))
 

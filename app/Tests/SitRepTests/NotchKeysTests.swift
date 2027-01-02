@@ -558,7 +558,7 @@ struct NotchKeysTests {
     @Test func onTheAsksPanelEExplainsAndJumpsAndTheNextKeyGoesThrough() throws {
         let world = KeysWorld(), (notch, _, next) = try Self.opened(world)
         let tap = try #require(world.taps.first)
-        var explained: [AskOf] = [], jumped: [String] = []
+        var explained: [ItemOf] = [], jumped: [String] = []
 
         defer { notch.window.close() }
         notch.onExplain = { explained.append($0) }
@@ -582,7 +582,7 @@ struct NotchKeysTests {
             return
         }
         notch.heard(.explain, ending: hold, pointer: pointer)
-        #expect(explained == [AskOf(session: "sr-nw0001", ask: "k1")])
+        #expect(explained == [ItemOf(session: "sr-nw0001", item: "k1")])
         #expect(jumped == ["sr-nw0001"])
         #expect(tap.snapshot == KeySnapshot.none)
         #expect(tap.read(TapKey(code: 31, typed: "o")) == .pass)

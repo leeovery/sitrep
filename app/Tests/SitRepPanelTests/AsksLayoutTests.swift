@@ -21,7 +21,7 @@ struct AsksLayoutTests {
     private static let stage = Stage(height: 982, visibleTop: 24, visibleBottom: 982, notchY: 491)
 
     @Test func aChoiceOfTwoOnOneLineIs248Tall() {
-        let layout = AsksLayout(Self.choice, measure: Self.measure)
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure)
 
         #expect(layout.height == 12 + 28 + 14 + (22 + 4 + 16) + 14 + (38 + 6 + 38) + 14 + 28 + 14)
         #expect(layout.answers.map(\.minY) == [110, 154])
@@ -41,8 +41,8 @@ struct AsksLayoutTests {
             titleLines: { _ in 1 }, answerLines: { answer, isPick, _ in isPick ? 2 : answer == "Off" ? 7 : 1 },
             footWidth: { Double($0.count) * 7 }
         )
-        let layout = AsksLayout(pick, measure: lines)
-        let oneLine = AsksLayout(pick, measure: Self.measure)
+        let layout = AsksLayout(.ask(pick), measure: lines)
+        let oneLine = AsksLayout(.ask(pick), measure: Self.measure)
 
         #expect(layout.answerLines == [2, 1, 2])
         #expect(layout.answers.map(\.height) == [54, 38, 54])
@@ -82,8 +82,8 @@ struct AsksLayoutTests {
     /// Lee switched every Snooze time off, or each has passed for today: no Snooze ▾, Explain standing after Ignore in
     /// its place, so a click where it stood snoozes nothing; Ignore and Open in Claude stand as they were.
     @Test func withNoSnoozeTimeOfferedItsFootHasNoSnooze() throws {
-        let layout = AsksLayout(Self.choice, measure: Self.measure, offersSnooze: false)
-        let offered = AsksLayout(Self.choice, measure: Self.measure)
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure, offersSnooze: false)
+        let offered = AsksLayout(.ask(Self.choice), measure: Self.measure)
         let snooze = try #require(offered.snooze)
 
         #expect(layout.snooze == nil)
@@ -95,15 +95,15 @@ struct AsksLayoutTests {
     }
 
     @Test func aTitleTakesTheLinesItWrapsToAtMostThree() {
-        let three = AsksLayout(Self.choice, measure: AsksMeasure(titleLines: { _ in 5 }, footWidth: { _ in 30 }))
+        let three = AsksLayout(.ask(Self.choice), measure: AsksMeasure(titleLines: { _ in 5 }, footWidth: { _ in 30 }))
 
         #expect(three.titleLines == 3 && three.title.height == 66)
-        #expect(three.height == AsksLayout(Self.choice, measure: Self.measure).height + 44)
+        #expect(three.height == AsksLayout(.ask(Self.choice), measure: Self.measure).height + 44)
     }
 
     /// No row answering in Claude: its foot, Open in Claude at its right, 14 under its age.
     @Test func aWordsAskHasNoRowsItsFootUnderItsAge() {
-        let layout = AsksLayout(Self.words, measure: Self.measure)
+        let layout = AsksLayout(.ask(Self.words), measure: Self.measure)
 
         #expect(layout.answers.isEmpty)
         #expect(layout.foot.minY == layout.age.maxY + 14)
@@ -115,7 +115,7 @@ struct AsksLayoutTests {
     }
 
     @Test func itsFootSitsUnderTheAnswersOpenInClaudeAtTheRight() throws {
-        let layout = AsksLayout(Self.choice, measure: Self.measure), open = layout.open
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure), open = layout.open
 
         #expect(layout.ignore.minX == 14 && layout.ignore.width == 16 + 42)
         let snooze = try #require(layout.snooze)
@@ -128,7 +128,7 @@ struct AsksLayoutTests {
     }
 
     @Test func eachPartTakesItsClickAndWhileAnAnswerIsHeldUndoAlone() throws {
-        let layout = AsksLayout(Self.choice, measure: Self.measure)
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure)
         let middle = { (box: CGRect) in CGPoint(x: box.midX, y: box.midY) }
         let part = { (box: CGRect, sending: Bool) in layout.part(at: middle(box), sending: sending, page: 0, of: 1) }
 
@@ -144,8 +144,8 @@ struct AsksLayoutTests {
 
     /// Where a key presses each part, the dots where a slide has brought them; none for a part it lacks.
     @Test func eachPartHasTheBoxAKeyPresses() throws {
-        let layout = AsksLayout(Self.choice, measure: Self.measure)
-        let none = AsksLayout(Self.choice, measure: Self.measure, offersSnooze: false)
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure)
+        let none = AsksLayout(.ask(Self.choice), measure: Self.measure, offersSnooze: false)
 
         #expect(layout.box(of: .answer(1), progress: 0, of: 2) == layout.answers[1])
         #expect(layout.box(of: .answer(2), progress: 0, of: 2) == nil)
@@ -164,7 +164,7 @@ struct AsksLayoutTests {
     /// At the top line's right, the current one 14 wide and orange, the others 5, 4 apart, ending where its words do;
     /// none for one ask.
     @Test func thePageDotsEndTheTopLineTheCurrentOneWide() {
-        let layout = AsksLayout(Self.choice, measure: Self.measure), top = layout.top
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure), top = layout.top
 
         #expect(layout.dots(page: 0, of: 1).isEmpty)
         #expect(layout.dots(page: 1, of: 3).map(\.minX) == [top.maxX - 32, top.maxX - 23, top.maxX - 5])
@@ -175,7 +175,7 @@ struct AsksLayoutTests {
     /// As the asks slide, the dots follow: each as wide as it is near the slide's progress, the wide one passing to
     /// the next, their run as long throughout, so the words before it never move.
     @Test func theDotsFollowASlide() {
-        let layout = AsksLayout(Self.choice, measure: Self.measure), top = layout.top
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure), top = layout.top
         let quarter = layout.dots(at: 1.25, of: 3)
 
         // 5 and 9 of the 14's extra for three quarters of it, and for a quarter
@@ -190,7 +190,7 @@ struct AsksLayoutTests {
     /// click between two goes to the nearer, and one past the reach, or on the name, to none. Held or not.
     @Test(arguments: [false, true])
     func eachDotTakesTheClicksNearestIt(sending: Bool) {
-        let layout = AsksLayout(Self.choice, measure: Self.measure), dots = layout.dots(page: 0, of: 3)
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure), dots = layout.dots(page: 0, of: 3)
         let part = { (x: Double, y: Double) in layout.part(at: CGPoint(x: x, y: y), sending: sending, page: 0, of: 3) }
 
         #expect(part(dots[0].minX - 5.5, 13) == .page(0))
@@ -207,7 +207,7 @@ struct AsksLayoutTests {
     /// Where the asks lie right to left, on the right edge, so do their dots, the first nearest the notch: the same
     /// run at the top line's right, each dot in its mirror's place, the wide one passing leftward as a slide goes on.
     @Test func pointingLeftTheDotsLieRightToLeft() {
-        let layout = AsksLayout(Self.choice, measure: Self.measure), top = layout.top
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure), top = layout.top
         let first = layout.dots(page: 0, of: 3, pointsLeft: true)
         let quarter = layout.dots(at: 1.25, of: 3, pointsLeft: true)
 
@@ -221,7 +221,7 @@ struct AsksLayoutTests {
     /// Each dot takes the clicks nearest where it is drawn: lying right to left, the dot at the run's left end is the
     /// last ask's, at its right end the first's, and 6 past either end are theirs.
     @Test func pointingLeftEachDotTakesTheClicksNearestWhereItIsDrawn() {
-        let layout = AsksLayout(Self.choice, measure: Self.measure)
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure)
         let dots = layout.dots(page: 0, of: 3, pointsLeft: true)
         let part = { (x: Double) in
             layout.part(at: CGPoint(x: x, y: 26), sending: false, page: 0, of: 3, pointsLeft: true)
@@ -236,7 +236,7 @@ struct AsksLayoutTests {
     /// Overlapping the list's front by 8, its top 12 over its row's, and moved just enough to keep 8 inside the
     /// screen's visible frame, as a submenu.
     @Test func itStandsLevelWithItsRowKeptOnTheScreen() {
-        let layout = AsksLayout(Self.choice, measure: Self.measure)
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure)
 
         let beside = layout.frame(besideRowAt: 300, front: 400, on: Self.stage)
 
@@ -250,7 +250,7 @@ struct AsksLayoutTests {
 
     /// As tall as a slide between two asks has come, it stands where it would, kept on the screen at that height.
     @Test func slidingItStandsAtTheHeightTheSlideGivesIt() {
-        let layout = AsksLayout(Self.choice, measure: Self.measure)
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure)
         let lowest = CGFloat(Self.stage.visibleBottom - AsksLayout.spare)
 
         #expect(
@@ -271,9 +271,9 @@ struct AsksLayoutTests {
     /// Each option's row led by its box, its words 38 in, 10 past the box, across 270; its Send line 28 tall, 8 under
     /// the last option, and the foot 14 under that, so it stands 36 taller than a single choice of the same options.
     @Test func aMultiChoicesRowsLeadWithTheirBoxesItsSendLineUnderThem() throws {
-        let layout = AsksLayout(Self.reports, measure: Self.measure)
+        let layout = AsksLayout(.ask(Self.reports), measure: Self.measure)
         let single = AsksLayout(
-            PanelAsk(id: "k1", title: "Pick", wants: .single, answers: Self.reports.answers, since: 0),
+            .ask(PanelAsk(id: "k1", title: "Pick", wants: .single, answers: Self.reports.answers, since: 0)),
             measure: Self.measure
         )
         let send = try #require(layout.send)
@@ -293,8 +293,8 @@ struct AsksLayoutTests {
             titleLines: { _ in 1 }, answerLines: { _, _, width in width < 296 ? 2 : 1 }, footWidth: { _ in 30 }
         )
 
-        #expect(AsksLayout(Self.reports, measure: measure).answerLines == [2, 2, 2, 2])
-        #expect(AsksLayout(Self.choice, measure: measure).answerLines == [1, 1])
+        #expect(AsksLayout(.ask(Self.reports), measure: measure).answerLines == [2, 2, 2, 2])
+        #expect(AsksLayout(.ask(Self.choice), measure: measure).answerLines == [1, 1])
     }
 
     /// The box 16 across, 12 in from the row's left, centred on its words' first line, as the keycap is.
@@ -309,20 +309,20 @@ struct AsksLayoutTests {
     /// Send at its line's right, 26 tall on its middle, 12 round its words, `Send` or `Send 2`, and its key 5 after
     /// them once something is ticked while the panel holds the keys.
     @Test func sendEndsItsLineAsWideAsItReads() throws {
-        let layout = AsksLayout(Self.reports, measure: Self.measure), send = try #require(layout.send)
+        let layout = AsksLayout(.ask(Self.reports), measure: Self.measure), send = try #require(layout.send)
 
         #expect(layout.sendPill(ticked: 0, keys: true) == CGRect(x: 308, y: send.midY - 13, width: 52, height: 26))
         #expect(layout.sendPill(ticked: 2, keys: false)?.width == CGFloat(24 + 42))
         #expect(layout.sendPill(ticked: 2, keys: true)?.width == CGFloat(24 + 42 + 5 + 14))
         #expect(layout.sendPill(ticked: 2, keys: true)?.maxX == 360)
         #expect(layout.sendPill(ticked: 5, keys: false) == nil)
-        #expect(AsksLayout(Self.choice, measure: Self.measure).sendPill(ticked: 1, keys: false) == nil)
+        #expect(AsksLayout(.ask(Self.choice), measure: Self.measure).sendPill(ticked: 1, keys: false) == nil)
     }
 
     /// Send takes a click only once something is ticked, and none while an answer is held; across the room its key
     /// takes, keys or none, so a click lands alike as the key comes and goes, where a key presses it too.
     @Test func sendTakesAClickOnceSomethingIsTicked() throws {
-        let layout = AsksLayout(Self.reports, measure: Self.measure)
+        let layout = AsksLayout(.ask(Self.reports), measure: Self.measure)
         let keyed = try #require(layout.sendPill(ticked: 2, keys: true))
         let edge = CGPoint(x: keyed.minX + 2, y: keyed.midY), middle = CGPoint(x: keyed.midX, y: keyed.midY)
         let part = { (point: CGPoint, sending: Bool, ticked: Int) in
@@ -383,7 +383,7 @@ struct AsksLayoutTests {
 
     /// Beside a row, kept within the span given: the screen's visible frame, above the Dock.
     @Test func itKeepsWithinTheSpanItIsGiven() {
-        let layout = AsksLayout(Self.choice, measure: Self.measure)
+        let layout = AsksLayout(.ask(Self.choice), measure: Self.measure)
 
         #expect(layout.frame(besideRowAt: 20, front: 300, within: 37 ... 982).minY == CGFloat(37 + AsksLayout.spare))
         #expect(layout.frame(besideRowAt: 960, front: 300, within: 37 ... 982).maxY == CGFloat(982 - AsksLayout.spare))

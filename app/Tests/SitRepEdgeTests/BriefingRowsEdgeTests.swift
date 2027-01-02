@@ -49,6 +49,22 @@ struct BriefingRowsEdgeTests {
         #expect(one.sub == one.project + " · " + one.name)
     }
 
+    /// With no window holding its session, its words name neither its session nor its project, so the line beneath does,
+    /// as a held one's; the row away all the same. An away ask's, titled by its session, says no window holds it.
+    @Test func anAwayRowOfBriefingsNamesItsProjectAndSessionBeneath() throws {
+        let away = try Self.session("sr-fa0001")
+        let asking = WatchLine.Row(
+            session: "sr-0", isAway: true, name: "Mobile app", projectName: "Woodgrove",
+            lines: [.init("ask:sr-0:k1", .ask, ask: "k1", first: "Approve the layout")]
+        )
+        var last = LastBoard()
+
+        _ = last.hear(.line(WatchLine(rows: [asking]).text), at: .now)
+        #expect(away.away && away.headline.title == "Export formats compared")
+        #expect(away.sub == "Fabrikam · Invoice ledger")
+        #expect(PanelBoard(last).sessions.map(\.sub) == [WatchLine.awayLine])
+    }
+
     /// An ask's row keeps its name and its asks' count, its one briefing told after them: its lines are its asks alone.
     @Test func anAsksRowKeepsItsNameAndTellsItsBriefingsApart() throws {
         let row = try Self.session("sr-nw0001")
@@ -67,7 +83,7 @@ struct BriefingRowsEdgeTests {
 
     /// Two briefings asleep: how many in their own count, as awake, and its name, like any row asleep.
     @Test func severalBriefingsAsleepAreCounted() {
-        let lines = ["b1", "b2"].map { id in
+        let lines = ["b1", "b2"].map { (id: String) in
             WatchLine.SnoozedRow.Line("briefing:sr-0:\(id)", .briefing, briefing: id, first: "Load test landed", wakesAt: nil)
         }
         let asleep = Self.board(asleep: [WatchLine.SnoozedRow(session: "sr-0", name: "Mobile app", lines: lines)]).snoozed[0]

@@ -197,13 +197,8 @@ public struct AsksLayout: Equatable, Sendable {
     public let undo: CGRect
     public let height: Double
 
-    /// One ask laid out, its title, its answers and its foot's words set as `measure` measures them, Snooze ▾ in its
-    /// foot where it `offersSnooze`.
-    public init(_ ask: PanelAsk, measure: AsksMeasure, offersSnooze: Bool = true) {
-        self.init(.ask(ask), measure: measure, offersSnooze: offersSnooze)
-    }
-
-    /// One page laid out, an ask's or a briefing's, its words set as `measure` measures them.
+    /// One page laid out, an ask's or a briefing's, its words set as `measure` measures them, Snooze ▾ in an ask's foot
+    /// where it `offersSnooze`.
     public init(_ item: PanelItem, measure: AsksMeasure, offersSnooze: Bool = true) {
         let side = Self.padSide, text = side + Self.textSide, textWidth = Self.inner - 2 * Self.textSide
         let lines = min(Self.titleMost, max(1, measure.titleLines(item.title)))

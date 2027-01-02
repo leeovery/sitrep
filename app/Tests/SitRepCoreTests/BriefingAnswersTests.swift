@@ -86,29 +86,36 @@ struct BriefingAnswersTests {
 
     // MARK: Brief me's jump opening nothing
 
-    private static let inChat = "Claude will brief you in that session's chat."
-    private static let carriedOn = "Claude will brief you once that session is carried on."
+    private nonisolated static let inChat = "Claude will brief you in that session's chat."
+    private nonisolated static let carriedOn = "Claude will brief you once that session is carried on."
     private nonisolated static let why: JumpReason = "Mobile app is not on screen."
 
     private static func body(_ answer: JumpAnswer, isHeld: Bool) -> String? {
         answer.banner(briefMeTo: place, isHeld: isHeld)?.body
     }
 
-    /// That it was sent and what becomes of it, then why nothing opened, for each jump that opens nothing. Whether its
-    /// Claude is there is what the jump found, whatever the board says.
-    @Test(arguments: [JumpAnswer.refused(why), .unopened(why), .jumpedSaying(why)], [true, false])
-    func aBriefMeWhoseJumpOpenedNothingSaysWhatHappensByTheClaudeTheJumpFound(_ answer: JumpAnswer, isHeld: Bool) {
-        #expect(answer.finding(claude: true).banner(briefMeTo: Self.place, isHeld: isHeld) == Banner(
-            title: "Brief me sent", subtitle: Self.place, body: "\(Self.inChat) \(Self.why.words)", work: nil
+    /// That it was sent and what becomes of it, then why nothing opened, for each jump that opens nothing: in its chat
+    /// or once carried on by whether the jump found its Claude, whatever the board says; and by the board, a live window
+    /// holding it or none, where the jump didn't look or couldn't tell.
+    @Test(
+        arguments: [JumpAnswer.refused(why), .unopened(why), .jumpedSaying(why)],
+        [
+            (true, true, inChat), (true, false, inChat), (false, true, carriedOn), (false, false, carriedOn),
+            (nil, true, inChat), (nil, false, carriedOn),
+        ] as [(found: Bool?, isHeld: Bool, becomes: String)]
+    )
+    func aBriefMeWhoseJumpOpenedNothingSaysWhatBecomesOfIt(
+        _ answer: JumpAnswer, _ row: (found: Bool?, isHeld: Bool, becomes: String)
+    ) {
+        #expect(answer.finding(claude: row.found).banner(briefMeTo: Self.place, isHeld: row.isHeld) == Banner(
+            title: "Brief me sent", subtitle: Self.place, body: "\(row.becomes) \(Self.why.words)", work: nil
         ))
-        #expect(Self.body(answer.finding(claude: false), isHeld: isHeld) == "\(Self.carriedOn) \(Self.why.words)")
     }
 
-    /// Where the jump didn't look, or couldn't tell, as one the Mac was too busy for, a live window says so.
-    @Test(arguments: [(JumpAnswer.refused(why), why.words), (.unanswered, "The Mac is too busy to jump.")])
-    func whereTheJumpDidNotFindOutTheBoardSaysWhetherItsClaudeIsThere(_ answer: JumpAnswer, reason: String) {
-        #expect(Self.body(answer, isHeld: true) == "\(Self.inChat) \(reason)")
-        #expect(Self.body(answer, isHeld: false) == "\(Self.carriedOn) \(reason)")
+    /// One with no answer in time gives no reason, so found nothing out.
+    @Test func aBriefMeWhoseJumpGaveNoAnswerGoesByTheBoard() {
+        #expect(Self.body(.unanswered, isHeld: true) == "\(Self.inChat) The Mac is too busy to jump.")
+        #expect(Self.body(.unanswered, isHeld: false) == "\(Self.carriedOn) The Mac is too busy to jump.")
     }
 
     /// A reason asking for the click again is given without that, as a Brief me is not to be pressed again; a click's

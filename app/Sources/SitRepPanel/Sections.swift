@@ -123,7 +123,8 @@ public struct Eyebrow: Equatable, Sendable {
     /// Each only above zero. Needs you's side by side, its asks, its briefings then its stopped: the asks counting the
     /// lines of its ask rows, the asks and the windows stopped on a prompt; the briefings every one waiting, those
     /// beside an ask's lines among them; and the stopped its your-turn rows, one a session. Snoozed's one counts
-    /// all that sleeps, and Working's its rows.
+    /// its rows' lines, not all that sleeps, as core leaves out a session's briefings beside an ask asleep, and its turn
+    /// beside briefings; and Working's its rows.
     public let counts: [Count]
     public let isFolded: Bool
     /// The room over its 28: 4 under the card's top, else 14 under the row or the eyebrow above it, which is all that

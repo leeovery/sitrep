@@ -4,7 +4,8 @@ import SitRepPanel
 
 /// The words of the menu's items, as the status menu sets them: a session's row, a warning, a reload. Each title and
 /// line under it is cut to what the menu's width leaves it (`MenuChrome`), its whole words its tooltip where either
-/// was cut, or where a colour alone tells its counts apart.
+/// was cut, or where a colour alone tells its counts apart; and a row says all of it to VoiceOver, its mark's colour and
+/// its counts' in words.
 @MainActor
 enum MenuWords {
     static let cut = MenuCut(title: MenuChrome.title, subtitle: MenuChrome.subtitle) { text, face in
@@ -19,6 +20,25 @@ enum MenuWords {
         item.show(inLane: MenuImages.mark(session, turn: frame))
         item.badge = NSMenuItemBadge(string: age)
         describe(item, session, now: now, isHighlighted: isHighlighted)
+    }
+
+    /// A row's time as its badge, where it reads differently.
+    static func time(_ item: NSMenuItem, _ session: Session, age: String, now: Double) {
+        guard item.badge?.stringValue != age else {
+            return
+        }
+
+        item.badge = NSMenuItemBadge(string: age)
+        speak(item, session, now: now)
+    }
+
+    /// A row as VoiceOver reads it: its line in words, its time and the line under it, in the order macOS reads a menu
+    /// item's own. Set as the item's accessibility title, which is what it reads: macOS keeps its own there, bare counts
+    /// and all, beside a label.
+    private static func speak(_ item: NSMenuItem, _ session: Session, now: Double) {
+        let words = [session.spokenLine(at: now), item.badge?.stringValue, session.sub].compactMap(\.self)
+
+        item.setAccessibilityTitle(words.joined(separator: ", "))
     }
 
     /// A row's words at this time on the wall clock, ms: its first line, its subject in mono, a working row's fainter
@@ -54,6 +74,7 @@ enum MenuWords {
             item, title, plain: session.wordedLine(at: now).cut(by: cut).plain, of: session.menuTitle(at: now),
             subtitle: session.sub
         )
+        speak(item, session, now: now)
     }
 
     private static func briefings(isAway: Bool, isHighlighted: Bool) -> [NSAttributedString.Key: Any] {

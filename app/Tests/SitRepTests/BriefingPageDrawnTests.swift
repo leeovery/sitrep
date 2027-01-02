@@ -125,7 +125,7 @@ struct BriefingPageDrawnTests {
         let (briefing, shown) = try Self.drawn(Self.item()), (ask, asked) = try Self.drawn(Self.ask, page: 0)
 
         #expect(try Self.has(EdgeStyle.colour(of: .briefing), in: shown.dots[1], of: briefing))
-        #expect(try Self.has(EdgeStyle.orange, in: asked.dots[0], of: ask))
+        #expect(try Self.has(EdgeStyle.colour(of: .ask), in: asked.dots[0], of: ask))
         #expect(try !Self.has(EdgeStyle.colour(of: .briefing), in: asked.dots[1], of: ask))
     }
 

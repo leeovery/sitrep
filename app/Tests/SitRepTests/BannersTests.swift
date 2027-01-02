@@ -186,7 +186,7 @@ struct BannersTests {
 
         banners.heard(Self.fromHelper(Self.ready))
         banners.post(Banner(
-            title: "Pick a name", subtitle: nil, body: "", work: "sr-a8n2xc", ask: AskOf(session: "sr-a8n2xc", ask: "k2")
+            title: "Pick a name", subtitle: nil, body: "", work: "sr-a8n2xc", ask: ItemOf(session: "sr-a8n2xc", item: "k2")
         ))
 
         #expect(sent.messages.last == .post(Notice(
@@ -199,7 +199,7 @@ struct BannersTests {
         let banners = banners()
 
         banners.heard(Self.fromHelper(Self.ready))
-        banners.clear(AskOf(session: "sr-a8n2xc", ask: "k2"))
+        banners.clear(ItemOf(session: "sr-a8n2xc", item: "k2"))
 
         #expect(sent.messages.last == .cleared(ask: "k2", session: "sr-a8n2xc"))
     }
