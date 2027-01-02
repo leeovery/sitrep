@@ -9,6 +9,7 @@
  * - It takes no Explain, comment or snooze of its own, so its foot names
  *   none; its session is snoozed from the row.
  */
+import type { PutAway } from '../../core'
 import { wordsOf, wrapTagged } from './cells'
 import {
   cellsIn,
@@ -28,28 +29,31 @@ import type { PanelBriefing } from './view'
 const seeLines = ({ ref }: PanelBriefing, cells: number) =>
   wrapTagged([{ text: 'see', tag: 'see' as const }, ...wordsOf(ref, 'where' as const)], cells, cells).map((words): PageLine => ({ part: 'see', words }))
 
-const answerLine = ({ answers, sends }: PanelBriefing, index: number, held: ShownSending['answer']): PageLine => ({
+const answerLine = ({ answers, sends }: PanelBriefing, index: number, held: PutAway | undefined): PageLine => ({
   part: 'answer',
   index,
   isFirst: true,
-  isHeld: held !== undefined && 'sends' in held && held.sends === sends[index],
+  isHeld: held !== undefined && held === sends[index],
   runs: [{ text: answers[index] ?? '', tag: 'answer' }],
 })
 
+/** What the sending line says each way of putting a briefing away does: its lead, then its words. */
+const PUTTING: Record<PutAway, [lead: string, words: string]> = { seen: ['Marking', 'seen'], ignore: [IGNORING, ''] }
+
 /** What stands in the foot's place: what Seen it or Ignore does while either is held, else the foot. */
 const footLine = (sending: ShownSending | undefined, width: number): PageLine => {
-  if (sending === undefined) {
+  if (sending?.putAway === undefined) {
     return { part: 'foot', hints: [IGNORE, OPEN] }
   }
 
-  return sending.answer === undefined ? sendingLine(IGNORING, '', sending.ring, width) : sendingLine('Marking', 'seen', sending.ring, width)
+  return sendingLine(...PUTTING[sending.putAway], sending.ring, width)
 }
 
 /** A briefing's page's own parts at the layout's width. */
 export const briefingParts = ({ page, sending }: Opened<PanelBriefing>, width: number): PageParts => ({
   age: sinceCame('Landed', page.age),
   more: seeLines(page, cellsIn(width)),
-  answers: page.answers.map((_, index) => [answerLine(page, index, sending?.answer)]),
+  answers: page.answers.map((_, index) => [answerLine(page, index, sending?.putAway)]),
   send: [],
   foot: footLine(sending, width),
 })

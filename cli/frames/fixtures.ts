@@ -137,7 +137,7 @@ const SECTIONS = {
 } as const satisfies Record<RowKind, Row['section']>
 
 /** How a row is made: its lines, and the words of each after the first where they differ; whether it is away, its wake, and where its window is. */
-type Made = { count?: number; more?: readonly string[]; away?: Away; wakeAt?: number; where?: Where }
+type Made = { count?: number; more?: readonly string[]; away?: Away; wakeAt?: number; where?: Where; landed?: readonly Landing[] }
 
 /** The window a stop or a turn comes from. */
 const WRITER = 'w1'
@@ -157,9 +157,9 @@ const lineOf = (is: RowKind, session: string, at: number, first: RowLine, since:
   }
 }
 
-/** A row of `count` lines saying `first`, or each its own of `more`, the newest `minutes` old, each older a minute before it. */
+/** A row of `count` lines saying `first`, or each its own of `more`, the newest `minutes` old, each older a minute before it, and the briefings `landed` beside them. */
 const seat = (is: RowKind, name: string, project: string, first: RowLine, minutes: number, made: Made = {}): Seat => {
-  const { count = 1, away, wakeAt, where, more = [] } = made
+  const { count = 1, away, wakeAt, where, more = [], landed = [] } = made
   const since = NOW - minutes * MINUTE_MS
   const base = named(name, project, away === 'ended')
   const saying = (at: number): RowLine => {
@@ -171,12 +171,17 @@ const seat = (is: RowKind, name: string, project: string, first: RowLine, minute
     ...base,
     section: SECTIONS[is],
     lines: Array.from({ length: count }, (_, at) => lineOf(is, base.session, at, saying(at), since - at * MINUTE_MS)),
-    briefings: 0,
+    briefings: landed.length,
     since,
     ...(wakeAt === undefined ? {} : { wakeAt }),
   }
 
-  return { row, ...(away === undefined ? {} : { away }), ...(where === undefined ? {} : { where }) }
+  return {
+    row,
+    ...(landed.length === 0 ? {} : { held: { asks: [], briefings: landed.map(boardBriefing) } }),
+    ...(away === undefined ? {} : { away }),
+    ...(where === undefined ? {} : { where }),
+  }
 }
 
 /** A board ask a row of asks holds: its title, how many minutes ago it was asked, and what it wants. */
@@ -237,7 +242,7 @@ const boardBriefing = (landing: Landing, at: number): Briefing => ({
 })
 
 /** A row of these asks, the newest first, each line its ask's title, aged as its ask, and these briefings beside them. */
-const asking = (name: string, project: string, asks: readonly Asking[], { away, where, landed = [] }: Made & { landed?: readonly Landing[] } = {}): Seat => {
+const asking = (name: string, project: string, asks: readonly Asking[], { away, where, landed = [] }: Made = {}): Seat => {
   const base = named(name, project, away === 'ended')
   const lines = asks.map((each, at) => lineOf('ask', base.session, at, { lead: each.title }, askedAt(each)))
   const row: Row = { ...base, section: 'needsYou', lines, briefings: landed.length, since: lines[0]?.since ?? NOW }
@@ -263,8 +268,8 @@ const ask = (name: string, project: string, status: string, minutes: number, { c
     made,
   )
 
-const permission = (name: string, project: string, tool: string, what: string, minutes: number) =>
-  seat('permission', name, project, { lead: `Allow ${tool}`, mono: what }, minutes)
+const permission = (name: string, project: string, tool: string, what: string, minutes: number, made?: Made) =>
+  seat('permission', name, project, { lead: `Allow ${tool}`, mono: what }, minutes, made)
 
 const turn = (name: string, project: string, status: string, minutes: number, made?: Made) =>
   seat('yourTurn', name, project, { lead: status }, minutes, made)
@@ -452,6 +457,16 @@ const LANDED: readonly Seat[] = [
   snoozed('briefing', 'Survey results', 'Woodgrove', 'Survey answers sorted', nineOn(23)),
 ]
 
+/** One briefing beside what else waits on its row: a permission prompt, whose words its page keeps, and one ask; above a row of two asks, and one of a briefing alone. */
+const BESIDE: readonly Seat[] = [
+  permission('Data import', 'Litware', 'Bash', 'npm run build && npm run deploy', 1, { landed: [LOAD_TEST] }),
+  asking('Shift schedules', 'Contoso', [ROTA], { landed: [SPEED_TEST] }),
+  asking('Help desk redesign', 'Northwind', [THREAD, OFFICE]),
+  briefed('Search index', 'Wingtip', [INDEX_REBUILT]),
+  turn('Release notes', 'Tailspin', 'Drafted the 2.4 release notes', 31),
+  working('Mobile app', 'Woodgrove', 'Running npm test', 6),
+]
+
 const NEW_ASK = ask('Room bookings', 'Woodgrove', 'Can a room be booked twice?', 0)
 
 const BUSY: readonly Seat[] = [
@@ -502,6 +517,8 @@ const QUIET = worldOf([])
 
 const BRIEFED = worldOf(LANDED)
 
+const ONE_BESIDE = worldOf(BESIDE)
+
 const FOR_DOCS = worldOf(DOCS)
 
 /** The docs world with a row the narrow width cuts short, of a long name and three of Claude Code's questions, which ⏎ expands: a row of asks the view answers opens them. */
@@ -525,7 +542,7 @@ const rowsOf = (world: World) =>
 /** Every name, project and status line the worlds' rows show: those a frame may cut. */
 export const NAMES: readonly string[] = [
   ...new Set(
-    [AT_REST, ARRIVED, CROWDED, FOR_DOCS, EXPANDING, CHOOSING, BRIEFED].flatMap(world =>
+    [AT_REST, ARRIVED, CROWDED, FOR_DOCS, EXPANDING, CHOOSING, BRIEFED, ONE_BESIDE].flatMap(world =>
       rowsOf(world).flatMap(row => [row.name, row.project, row.status.text]),
     ),
   ),
@@ -656,6 +673,9 @@ const SCREENS: Record<string, Screen> = {
   briefing: { world: BRIEFED, keys: [...downTo(BRIEFED, 'Search index'), ENTER], sizes: [[39, 27], [69, 46], [114, 45], [30, 27]] },
   briefingafterasks: { world: BRIEFED, keys: [...downTo(BRIEFED, 'Help desk redesign'), ENTER, RIGHT, RIGHT], sizes: [[39, 27], [69, 46]] },
   sendingseen: { world: BRIEFED, keys: [...downTo(BRIEFED, 'Search index'), ENTER, TWO], later: HELD_FOR, sizes: [[39, 27], [69, 46]] },
+  onebriefing: { world: ONE_BESIDE, sizes: [[39, 27], [69, 46]] },
+  nocoloronebriefing: { world: ONE_BESIDE, paint: NO_COLOR, sizes: [[39, 27]] },
+  promptbriefing: { world: ONE_BESIDE, keys: [...downTo(ONE_BESIDE, 'Data import'), ENTER], sizes: [[39, 27], [69, 46], [39, 9]] },
   nocolormulti: { world: CHOOSING, paint: NO_COLOR, keys: [...downTo(CHOOSING, 'Help desk redesign'), ENTER, ...TICKS], sizes: [[39, 27]] },
 }
 

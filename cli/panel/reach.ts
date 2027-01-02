@@ -99,6 +99,17 @@ export const reachOf = (session: string, feed: Feed): Reach => {
     : fromLast(name, feed.projects.flatMap(project => project.sessions).find(each => each.id === session)?.lastWindow)
 }
 
+/**
+ * What becomes of a Brief me whose session doesn't open, said before why it
+ * doesn't, since Claude gets it all the same: in the chat its window holds,
+ * as the pane's toast says it (hooks/atonce.ts), or, with no window, once
+ * the session is carried on.
+ */
+export const briefMeSent = (session: string, feed: Feed) =>
+  feed.windows.some(window => window.session === session)
+    ? "Brief me sent: Claude will brief you in that session's chat."
+    : 'Brief me sent: Claude will brief you once that session is carried on.'
+
 /** Why the default would resume beside the session's Claude, in words naming it. */
 const ALIVE = {
   seen: (name: string) => `${name}'s Claude is still running: set a resume command that can reach it, in SitRep's Settings.`,

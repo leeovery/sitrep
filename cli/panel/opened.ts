@@ -7,7 +7,7 @@ import { askParts } from './asks'
 import { briefingParts } from './briefings'
 import type { Lane } from './line'
 import { pageLinesOf, type Opened, type PageLine, type PageParts } from './page'
-import { isBriefing, pagesOf, rowKey, type PanelPage, type PanelRow, type PanelView } from './view'
+import { isBriefing, pagesOf, rowKey, sendingIn, type PanelPage, type PanelRow, type PanelView } from './view'
 
 /** The answer sending, where it is the page shown's. */
 const sendingOn = ({ sending }: PanelView, row: PanelRow, page: PanelPage): Pick<Opened, 'sending'> => {
@@ -15,7 +15,7 @@ const sendingOn = ({ sending }: PanelView, row: PanelRow, page: PanelPage): Pick
     return {}
   }
 
-  return { sending: { ring: sending.ring, ...(sending.answer === undefined ? {} : { answer: sending.answer }) } }
+  return { sending: { ring: sending.ring, ...sendingIn(sending) } }
 }
 
 /** The pages open under the row, where the view has them open under it. */

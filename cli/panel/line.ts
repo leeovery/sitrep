@@ -50,8 +50,8 @@ type Stage = { times: Exclude<Times, 'none'>; least: number }
 /** A section's times as they stand at a width: the lane they take, none once they've gone, each row's, and whether its projects still show. */
 export type Lane = { cells: number; timeOf: (row: PanelRow) => string; hasProjects: boolean }
 
-/** What a count after a row's words is: its lines', grey; the same beside a count of briefings, in the asks' colour; or its briefings', in theirs. */
-export type CountTag = 'meta' | 'asks' | 'briefings'
+/** What a count after a row's words is: its lines', grey; or its briefings', in their colour. */
+export type CountTag = 'meta' | 'briefings'
 
 /** What a row on one line shows, each part fitted: the words, then the counts after them uncut, the project and the column it ends at, exclusive, and the time. */
 export type Fitted = { words: string; counts: Tagged<CountTag>[]; project: string; projectEnd: number; time: string }
@@ -59,10 +59,10 @@ export type Fitted = { words: string; counts: Tagged<CountTag>[]; project: strin
 /** A Snoozed wake without its clock, `tomorrow` for `tomorrow 09:00`; none for a bare clock. */
 export const withoutClock = (time: string) => /^(.+) \d{1,2}:\d{2}$/.exec(time)?.[1]
 
-/** The counts after a row's words: its lines', `3`, in the asks' colour where its briefings' stands beside it; then its briefings', `●2`. All are grey in Snoozed, where nothing lights. */
-export const countsOf = ({ count, briefings, isSnoozed }: PanelRow): Tagged<CountTag>[] => [
-  ...(count === undefined ? [] : [{ text: String(count), tag: briefings === undefined || isSnoozed ? 'meta' : 'asks' } as const]),
-  ...(briefings === undefined ? [] : [{ text: `●${briefings}`, tag: isSnoozed ? 'meta' : 'briefings' } as const]),
+/** The counts after a row's words: its lines', `3`; then its briefings', `●2`. */
+export const countsOf = ({ count, briefings }: PanelRow): Tagged<CountTag>[] => [
+  ...(count === undefined ? [] : [{ text: String(count), tag: 'meta' } as const]),
+  ...(briefings === undefined ? [] : [{ text: `●${briefings}`, tag: 'briefings' } as const]),
 ]
 
 /** The cells the counts take, a space before each. */

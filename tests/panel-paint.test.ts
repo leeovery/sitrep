@@ -2,6 +2,7 @@ import { contrast } from './contrast'
 import { expect, test } from './kit'
 import {
   levelOf,
+  paintFrom,
   mix,
   nearest256,
   PALETTE,
@@ -91,6 +92,12 @@ test("a light background by COLORFGBG draws in the terminal's 16; a dark one kee
   expect(levelOf({ TERM: 'xterm-256color', COLORFGBG: '0;default;7' })).toBe('16')
   expect(levelOf({ COLORTERM: 'truecolor', COLORFGBG: '15;0' })).toBe('truecolor')
   expect(levelOf({ NO_COLOR: '1', COLORFGBG: '0;15' })).toBe('none')
+})
+
+test('the paint before the terminal answers holds the level, and a light background only where COLORFGBG says one', () => {
+  expect(paintFrom({ COLORTERM: 'truecolor', COLORFGBG: '0;15' })).toEqual({ level: '16', isLight: true })
+  expect(paintFrom({ COLORTERM: 'truecolor', COLORFGBG: '15;0' })).toEqual({ level: 'truecolor' })
+  expect(paintFrom({ TERM: 'xterm' })).toEqual({ level: '16' })
 })
 
 test("the palette at 256 colours is the nearest of xterm's to each ink, a briefing's 175, Claude's pick 147 and its tag 111", () => {

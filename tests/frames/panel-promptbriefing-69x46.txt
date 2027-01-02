@@ -1,0 +1,46 @@
+
+ NEEDS YOU ●4 ●3 ●1 ────────────────────────────────────────────── ▿
+ ● Data import ●1                                                  ▿
+   Litware · Allow Bash: npm run build && npm run deploy
+   Load test results landed
+   Landed 9m ago
+   see docs/load-test.md, under 500 users
+   1 Brief me
+   2 Seen it
+   x Ignore  o Open
+ ● Help desk redesign 2                               Northwind   4m
+ ● Shift schedules ●1                                   Contoso  26m
+ ● Index rebuild finished overnight                     Wingtip   7h
+ ● Drafted the 2.4 release notes                       Tailspin  31m
+
+ WORKING 1 ─────────────────────────────────────────────────────── ▿
+ ✻ Running npm test                                   Woodgrove   6m
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ 1–2 answer  esc close

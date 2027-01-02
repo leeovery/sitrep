@@ -7,8 +7,10 @@
  * - A section's heading: its words in grey capitals, its counts, a rule and
  *   the chevron. Without colour an ask's count is bold, a turn's regular, as
  *   their names are, and a briefing's faint, its `●` with it, as its row's
- *   mark is, since the three share `●`. Snoozed's are grey, as its names
- *   are: nothing there waits on you.
+ *   mark is, since the three share `●`. Snoozed's is grey, as its names
+ *   are, since nothing there waits on you; its briefings', in the heading
+ *   and on a row, is the dimmed pink of their marks there, which tells it
+ *   from the other.
  * - A row is a session on one line, as the notch draws it: its mark, its
  *   words, its project in grey and its time in its section's lane; what
  *   each part shows, and how each gives way, is line.ts's.
@@ -48,7 +50,7 @@
  */
 import { BOX, FOCUS, OPTION } from './asks'
 import { cellsOf, cut, graphemesOf, widthOf, wrapIn, type Size, type Tagged } from './cells'
-import { expandedOf, type Tag } from './expand'
+import { CUT_SHORT, expandedOf, type Tag } from './expand'
 import { DIGITS } from './keys'
 import { isTooSmall, layoutOf, LEFT, topRowOf, type Layout, type Placed, type Section } from './layout'
 import { fittedOf, NAME, type Lane } from './line'
@@ -86,8 +88,6 @@ const STYLE = {
   meta: { tone: 'grey', isMeta: true },
   status: { tone: 'soft' },
   answer: { tone: 'ink' },
-  askCount: { tone: 'orange', isMeta: true },
-  briefingCount: { tone: 'briefing', isMeta: true },
   see: { tone: 'briefing' },
   arriving: { tone: 'orange', bold: true },
   pick: { tone: 'pick' },
@@ -248,7 +248,7 @@ const counts = ({ grid, pens }: Frame, x: number, y: number, section: Section) =
     }
 
     if (section.kind === 'snoozed') {
-      return put(grid, from, y, `●${value}`, pens.of(STYLE.meta))
+      return put(grid, from, y, `●${value}`, pens.dimmed(NEEDS[need]))
     }
 
     const after = put(grid, from, y, '●', pens.of(NEEDS[need]))
@@ -272,8 +272,11 @@ const heading = (frame: Frame, y: number, section: Section) => {
   }
 }
 
-/** A row's words in a style: an away row's dimmed as one, as the notch dims it. */
+/** A row's words in a style, dimmed where `isDimmedOn` says. */
 type Inking = (style: Style) => Pen
+
+/** Whether the row dims a word of the style: an away row every one, as the notch dims it; one in Snoozed its briefings' count, as its mark is. */
+const isDimmedOn = ({ isAway, isSnoozed }: PanelRow, { tone }: Style) => (isSnoozed ? tone === 'briefing' : isAway)
 
 /** The style of a row's words, its name's or its status line's: grey in Snoozed, an ask's bold; else as its mark says. */
 const nameStyle = (row: PanelRow): Style =>
@@ -283,8 +286,7 @@ const nameStyle = (row: PanelRow): Style =>
 const rowStyles = (row: PanelRow): Record<Tag, Style> => ({
   name: nameStyle(row),
   meta: STYLE.meta,
-  asks: STYLE.askCount,
-  briefings: STYLE.briefingCount,
+  briefings: MARKS.briefing.style,
   status: STYLE.status,
 })
 
@@ -316,7 +318,7 @@ const expandedLines = ({ grid, layout }: Frame, y: number, height: number, row: 
   lines.slice(0, height).forEach((line, at) => {
     const isLast = isCut && at === height - 1
 
-    words(grid, y + at, isLast ? [{ text: '…', tag: 'meta' }] : line, rowStyles(row), ink)
+    words(grid, y + at, isLast ? CUT_SHORT : line, rowStyles(row), ink)
   })
   putRight(grid, layout.width - 1, y, arrow ?? time, ink(arrow === undefined ? STYLE.meta : STYLE.strong))
 }
@@ -395,7 +397,7 @@ const pageLine = (frame: Frame, y: number, line: PageLine, { row, page }: Opened
 
   switch (line.part) {
     case 'head':
-    case 'project':
+    case 'details':
       return words(grid, y, line.words, rowStyles(row), ink)
     case 'folded':
       return oneLine(frame, y, row, lane, ink, ARROW.open, row.name)
@@ -512,9 +514,8 @@ const rowAt = (frame: Frame, placed: Extract<Placed, { kind: 'row' }>, view: Pan
   const { grid, layout, pens } = frame
   const { y, row, lane, key, height, menu } = placed
   const isBand = key === view.band && view.menu === undefined
-  const isDimmed = row.isAway && !row.isSnoozed
   const dimmed = isBand ? pens.bandDimmed : pens.dimmed
-  const ink: Inking = style => (isDimmed ? dimmed(style) : pens.of(style))
+  const ink: Inking = style => (isDimmedOn(row, style) ? dimmed(style) : pens.of(style))
   const mark = markOf(frame, row, dimmed)
   const ground = isBand ? pens.band : row.isNew ? pens.wash : undefined
   const opened = openedIn(view, row)

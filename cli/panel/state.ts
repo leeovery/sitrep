@@ -152,7 +152,9 @@ import {
   type Focus,
   type HeldAnswer,
   type HeldWords,
+  type Holding,
   type PanelAsk,
+  type PanelBriefing,
   type PanelPage,
   type PanelRow,
   type Ticking,
@@ -685,10 +687,14 @@ const ON_KEY: { [K in ModeKey['kind']]: (state: PanelState, key: Extract<Key, { 
 type AskShown = NonNullable<PanelState['asking']>
 
 /** The answer sending, as `sitrep answer` writes it: its words, its options ticked, or its ignore, with what its ask wanted as shown; or a briefing's Seen it or Ignore, the two of its answers that are held. */
-const answerWrite = ({ session, ask, wants, answer }: HeldAnswer): Write => {
-  if (wants === undefined) {
-    return { command: 'answerBriefing', session, briefing: ask, answer: answer === undefined ? 'ignore' : 'seen' }
+const answerWrite = (held: HeldAnswer): Write => {
+  const { session, ask } = held
+
+  if (held.putAway !== undefined) {
+    return { command: 'answerBriefing', session, briefing: ask, answer: held.putAway }
   }
+
+  const { wants, answer } = held
 
   if (answer === undefined) {
     return { command: 'ignore', session, ask, wants }
@@ -762,29 +768,47 @@ const writeDone = (state: PanelState, { written: why, write }: { written: string
 /** Whether the ask shown is the one sending, whose foot is the sending line. */
 const isSendingShown = ({ sending }: PanelState, shown: AskShown) => sending?.row === shown.row && sending.ask === shown.ask
 
-/** What a page sends, worked out from it as shown; none where there is nothing to send. */
-type Sends = (page: PanelPage) => HeldWords | undefined
+/** What an answer to a page holds, worked out from it as shown; none where there is nothing to send. */
+type Holds = (page: PanelPage) => Holding | undefined
 
 /** The page's answer at `index`, its words as shown and as it sends them; none past its answers. */
-const wordsAt = (ask: PanelPage, index: number) => {
+const wordsAt = (ask: PanelAsk, index: number) => {
   const [words, sends] = [ask.answers[index], ask.sends[index]]
 
   return words === undefined || sends === undefined ? undefined : { words, sends }
 }
 
+/** The ask answered in the words given; none with none. */
+const answering = ({ wants }: PanelAsk, answer: HeldWords | undefined): Holding | undefined => (answer === undefined ? undefined : { wants, answer })
+
+/** The briefing put away as its answer at `index` does; none by Brief me, which is never held, nor past the answers. */
+const puttingAway = ({ sends }: PanelBriefing, index: number): Holding | undefined => {
+  const answer = sends[index]
+
+  return answer === undefined || answer === 'brief' ? undefined : { putAway: answer }
+}
+
+/** The page's ignore. */
+const ignoring: Holds = page => (isBriefing(page) ? { putAway: 'ignore' } : { wants: page.wants })
+
 /** The answer at `index`; none past the answers. */
 const answerAt =
-  (index: number): Sends =>
-  ask =>
-    wordsAt(ask, index)
+  (index: number): Holds =>
+  page =>
+    isBriefing(page) ? puttingAway(page, index) : answering(page, wordsAt(page, index))
 
-/** The options at the places `ticked`, joined by `, ` as shown, and each as it ticks; none with none ticked. */
+/** The options of a multi-choice at the places `ticked`, joined by `, ` as shown, and each as it ticks; none with none ticked. */
 const ticksAt =
-  (ticked: readonly number[]): Sends =>
-  ask => {
-    const options = ticked.flatMap(index => wordsAt(ask, index) ?? [])
+  (ticked: readonly number[]): Holds =>
+  page => {
+    if (isBriefing(page)) {
+      return undefined
+    }
 
-    return options.length === 0 ? undefined : { words: options.map(each => each.words).join(', '), ticks: options.map(each => each.sends) }
+    const options = ticked.flatMap(index => wordsAt(page, index) ?? [])
+    const words = options.map(each => each.words).join(', ')
+
+    return answering(page, options.length === 0 ? undefined : { words, ticks: options.map(each => each.sends) })
   }
 
 /** The page shown, and its row's session, while both are on the board. */
@@ -802,31 +826,14 @@ const askOn = (state: PanelState, shown: AskShown): { session: string; ask: Pane
   return on === undefined || isBriefing(on.page) ? undefined : { session: on.session, ask: on.page }
 }
 
-/** What the page shown sends, as `sends` works it out, or, with none given, its ignore, as held from `at`; none where `sends` finds nothing. */
-const sendingFrom = (state: PanelState, shown: AskShown, at: number, sends?: Sends): HeldAnswer | undefined => {
-  const on = pageOn(state, shown)
+/** What `holds` works out of the page shown held from `at`: nothing where it finds nothing, nor while another is sending. */
+const holding = (state: PanelState, shown: AskShown, at: number, holds: Holds): PanelState => {
+  const on = state.sending === undefined ? pageOn(state, shown) : undefined
+  const held = on === undefined ? undefined : holds(on.page)
 
-  if (on === undefined) {
-    return undefined
-  }
-
-  const { session, page } = on
-  const held = { row: shown.row, session, ask: page.id, ...(isBriefing(page) ? {} : { wants: page.wants }), at }
-
-  if (sends === undefined) {
-    return held
-  }
-
-  const answer = sends(page)
-
-  return answer === undefined ? undefined : { ...held, answer }
-}
-
-/** What the page shown sends held from `at`, or, with none given, its ignore: only while no other is sending. */
-const holding = (state: PanelState, shown: AskShown, at: number, sends?: Sends): PanelState => {
-  const sending = state.sending === undefined ? sendingFrom(state, shown, at, sends) : undefined
-
-  return sending === undefined ? state : { ...state, sending }
+  return on === undefined || held === undefined
+    ? state
+    : { ...state, sending: { row: shown.row, session: on.session, ask: on.page.id, at, ...held } }
 }
 
 /** The option at `index` of the multi-choice shown ticked, or unticked, the focus taken there; nothing while an answer is held. */
@@ -1058,7 +1065,7 @@ const ASKS_KEY: { [K in ModeKey['kind']]?: OnAsks<K> } = {
   left: (state, shown) => only(pagedBy(state, shown, -1)),
   right: (state, shown) => only(pagedBy(state, shown, 1)),
   digit: (state, shown, { n }, drawn, at) => numbered(state, shown, n, drawn, at),
-  ignore: (state, shown, _, drawn, at) => only(isPageInView(drawn, shown) ? holding(state, shown, at) : state),
+  ignore: (state, shown, _, drawn, at) => only(isPageInView(drawn, shown) ? holding(state, shown, at, ignoring) : state),
   snooze: (state, shown, _, drawn) => (isPageInView(drawn, shown) ? snoozingAsk(state, shown) : only(state)),
   explain: (state, shown, _, drawn) => explaining(state, shown, drawn),
   tap: tappedAsks,

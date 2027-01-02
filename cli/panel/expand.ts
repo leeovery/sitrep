@@ -17,7 +17,7 @@ import { widthOf, wordsOf, wrapTagged, type Tagged } from './cells'
 import { countsOf, NAME, type CountTag, type Lane } from './line'
 import type { PanelRow, StatusWords } from './view'
 
-/** What a word of an expanded row is: the name's, drawn as the name is; the grey of a project, a count or `+2`; a count in its need's colour; or a status line's. */
+/** What a word of an expanded row is: the name's, drawn as the name is; the grey of a project, a count or `+2`; a count of briefings in their colour; or a status line's. */
 export type Tag = 'name' | 'status' | CountTag
 
 export type Expanded = { time: string; lines: Tagged<Tag>[][] }
@@ -35,17 +35,21 @@ const projectWords = (project: string, isLed: boolean): Tagged<Tag>[] => {
   return isLed && last !== undefined ? [...words.slice(0, -1), { text: `${last.text} ·`, tag: 'meta' }] : words
 }
 
-/** The lines under the name: the project and the status line as one; or, of several lines, the project, then each line's words. */
-const detailsOf = (row: PanelRow, cells: number): Tagged<Tag>[][] => {
-  const wrapped = (words: Tagged<Tag>[]) => wrapTagged(words, cells, cells)
+/** Each of the row's lines' words, wrapped, each on a line of its own. */
+export const sayingLines = (row: PanelRow, cells: number): Tagged<Tag>[][] => row.lines.flatMap(line => wrapTagged(statusWords(line), cells, cells))
 
+/** The row's project alone, wrapped. */
+export const projectLines = (row: PanelRow, cells: number): Tagged<Tag>[][] => wrapTagged(projectWords(row.project, false), cells, cells)
+
+/** The lines under the name: the project and the status line as one; or, of several lines, the project, then each line's words. */
+export const detailsOf = (row: PanelRow, cells: number): Tagged<Tag>[][] => {
   if (row.lines.length > 1) {
-    return [...wrapped(projectWords(row.project, false)), ...row.lines.flatMap(line => wrapped(statusWords(line)))]
+    return [...projectLines(row, cells), ...sayingLines(row, cells)]
   }
 
   const hasStatus = row.status.text !== ''
 
-  return wrapped([...projectWords(row.project, hasStatus), ...(hasStatus ? statusWords(row.status) : [])])
+  return wrapTagged([...projectWords(row.project, hasStatus), ...(hasStatus ? statusWords(row.status) : [])], cells, cells)
 }
 
 /** The row's name and counts, wrapped from the names' column, the first line `first` cells wide at most and each after it `cells`. */
@@ -54,6 +58,9 @@ export const nameLines = (row: PanelRow, first: number, cells: number): Tagged<T
 
   return name.length === 0 ? [[]] : name
 }
+
+/** The line that stands for those a room cuts short. */
+export const CUT_SHORT: Tagged<Tag>[] = [{ text: '…', tag: 'meta' }]
 
 /** The row expanded at a layout's width, in its section's lane: its time, and its lines, the first beside the time. */
 export const expandedOf = (row: PanelRow, width: number, lane: Lane): Expanded => {

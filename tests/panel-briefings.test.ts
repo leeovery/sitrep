@@ -12,11 +12,12 @@ import type { Key, Press } from '../cli/panel/keys'
 import { laneOf } from '../cli/panel/line'
 import { newAsks } from '../cli/panel/notices'
 import { openedIn, openedLines } from '../cli/panel/opened'
-import { rgbOf, type Level, type Paint } from '../cli/panel/paint'
+import { paintOf } from '../cli/panel/colours'
+import { paintFrom, rgbOf, type Level, type Paint } from '../cli/panel/paint'
 import { BEAT_MS, opening, step, type PanelEvent, type PanelState, type Write } from '../cli/panel/state'
 import { SEND_MS, viewOf, type PanelRow } from '../cli/panel/view'
 import { wordsOf } from '../cli/panel/writes'
-import { feedOf, newRows, type Ask, type Briefing, type Feed, type Project, type Row } from '../core'
+import { feedOf, newRows, type Ask, type Briefing, type Feed, type Project, type Row, type RowLine } from '../core'
 import { boardAsk, boardBriefing, boardRow, feedOfRows, META, MIN, SENDER, snoozedRow, T0, W1 } from './data'
 import { beat, briefing, file, fold, reply, snoozeSession, yesAsk, type Line } from './lines'
 
@@ -245,13 +246,104 @@ test('short of rows its page gives way: the head to one line, which says whose i
   const opened = openedIn(view, row)
   const kinds = (room: number) => (opened === undefined ? [] : openedLines(opened, SIZE.width, laneOf([row], SIZE.width), room).map(line => line.part))
 
-  expect(kinds(8)).toEqual(['head', 'project', 'title', 'age', 'see', 'answer', 'answer', 'foot'])
+  expect(kinds(8)).toEqual(['head', 'details', 'title', 'age', 'see', 'answer', 'answer', 'foot'])
   expect(kinds(7)).toEqual(['folded', 'title', 'age', 'see', 'answer', 'answer', 'foot'])
   expect(kinds(6)).toEqual(['folded', 'title', 'age', 'answer', 'answer', 'foot'])
   expect(kinds(5)).toEqual(['folded', 'title', 'answer', 'answer', 'foot'])
   expect(kinds(4)).toEqual(['folded', 'title', 'answer', 'answer'])
   expect(kinds(3)).toEqual(['folded', 'title', 'answer'])
   expect(frameOf(pressed(read(board({ asks: [], beside: [], landed: [LOAD] }), { width: 39, height: 8 }), DOWN, ENTER))[0]).toBe(' ● Load testing         Northwind    ▿')
+})
+
+const PROMPT: RowLine = { lead: 'Allow Bash', mono: 'npm run build && npm run deploy' }
+
+/** Shift schedules held up by `stops`, a prompt or questions of its window, these briefings beside them. */
+const stoppedBoard = (stops: readonly RowLine[], { is = 'permission', landed = [LOAD] }: { is?: 'permission' | 'question'; landed?: readonly Briefing[] } = {}) =>
+  feedOfRows(
+    [
+      {
+        ...boardRow(MIXED, is, { name: 'Shift schedules', since: NOW - MIN }),
+        lines: stops.map((first, at) => ({ key: `${is}:${MIXED}:${at}`, is, first, since: NOW - (at + 1) * MIN })),
+        briefings: landed.length,
+      },
+    ],
+    [],
+    {},
+    { [MIXED]: landed },
+  )
+
+/** The one row's page open at its newest briefing. */
+const openStopped = (feed: Feed, size: Size = SIZE) => pressed(read(feed, size), DOWN, ENTER)
+
+test("a briefing beside a permission prompt never hides what it asks: the head keeps the prompt's words, as the row expanded alone says them, above the page", () => {
+  const alone = pressed(read(stoppedBoard([PROMPT], { landed: [] })), DOWN, ENTER)
+  const opened = openStopped(stoppedBoard([PROMPT]))
+  const prompt = ['   Northwind · Allow Bash: npm run', '   build && npm run deploy']
+
+  expect(linesFrom(alone, '● Shift', 3).slice(1)).toEqual(prompt)
+  expect(linesFrom(opened, '● Shift', 9)).toEqual([
+    ' ● Shift schedules ●1                ▿',
+    ...prompt,
+    '   Load test results landed',
+    '   Landed 9m ago',
+    '   see docs/load-test.md',
+    '   1 Brief me',
+    '   2 Seen it',
+    '   x Ignore  o Open',
+  ])
+  expect(frameOf(opened).at(-1)).toBe(' 1–2 answer  esc close')
+})
+
+test("several of a window's questions are each kept, a line each, on every briefing's page", () => {
+  const opened = openStopped(stoppedBoard([{ lead: 'Which office?', more: '+2' }, { lead: 'Keep the old rota?' }], { is: 'question', landed: [LOAD, REBUILT] }))
+  const head = [' ● Shift schedules 2 ●2              ▿', '   Northwind', '   Which office? +2', '   Keep the old rota?']
+
+  expect(linesFrom(opened, '● Shift', 5)).toEqual([...head, '   Load test results landed'])
+  expect(linesFrom(pressed(opened, RIGHT), '● Shift', 5)).toEqual([...head, '   Index rebuild finished'])
+})
+
+test("short of rows a briefing's page gives way before the prompt does, every part of it, its title last; then the prompt's last line says …", () => {
+  const state = openStopped(stoppedBoard([PROMPT]))
+  const row = rowsIn(state)[0] as PanelRow
+  const opened = openedIn(viewIn(state), row)
+  const linesOf = (room: number) => (opened === undefined ? [] : openedLines(opened, SIZE.width, laneOf([row], SIZE.width), room))
+  const kinds = (room: number) => linesOf(room).map(line => line.part)
+
+  expect(kinds(9)).toEqual(['head', 'details', 'details', 'title', 'age', 'see', 'answer', 'answer', 'foot'])
+  expect(kinds(8)).toEqual(['folded', 'details', 'details', 'title', 'age', 'answer', 'answer', 'foot'])
+  expect(kinds(7)).toEqual(['folded', 'details', 'details', 'title', 'answer', 'answer', 'foot'])
+  expect(kinds(6)).toEqual(['folded', 'details', 'details', 'title', 'answer', 'answer'])
+  expect(kinds(5)).toEqual(['folded', 'details', 'details', 'title', 'answer'])
+  expect(kinds(4)).toEqual(['folded', 'details', 'details', 'title'])
+  expect(linesOf(3).slice(1)).toEqual(linesOf(4).slice(1, 3))
+  expect(linesOf(2).at(-1)).toEqual({ part: 'details', words: [{ text: '…', tag: 'meta' }] })
+  expect(frameOf(openStopped(stoppedBoard([PROMPT]), { width: 39, height: 8 })).slice(0, 3)).toEqual([
+    ' ● Shift schedules ●1   Northwind    ▿',
+    '   Allow Bash: npm run build && npm',
+    '   run deploy',
+  ])
+})
+
+test('with the prompt filling the rows there are, no key answers the briefing it leaves undrawn; a tap on the prompt closes it, as on any of the head', () => {
+  const long = openStopped(stoppedBoard([{ lead: 'Allow Bash', mono: 'npm run deploy '.repeat(20) }]), { width: 39, height: 8 })
+  const opened = openStopped(stoppedBoard([PROMPT]))
+
+  for (const key of [digit(1), digit(2), X]) {
+    expect(step(long, { key, at: NOW }), JSON.stringify(key)).toEqual({ state: long })
+  }
+
+  const { band, asking } = step(opened, { key: tapOn(opened, 'deploy'), at: NOW + BEAT_MS }).state
+
+  expect([band, asking]).toEqual([MIXED, undefined])
+})
+
+test("a row with an ask keeps its head as it was, its project alone, the ask's page or its briefing's shown, the ask just answered or not", () => {
+  const opened = openMixed()
+  const sent = step(pressed(opened, digit(1)), { tick: NOW + SEND_MS }).state
+
+  for (const state of [opened, pressed(opened, RIGHT), sent]) {
+    expect(linesFrom(state, '● Shift', 3).slice(1)).toEqual(['   Northwind', state === opened ? '   Approve the rota' : '   Search speed results landed'])
+  }
 })
 
 test("a briefing's page, and its answer sending, fit every width from 24 columns, `u undo` whole", () => {
@@ -360,8 +452,8 @@ test('a tap answers a briefing as its key does, once the page has stood a beat',
 
   expect([tapped('Brief me').write, tapped('Brief me').open]).toEqual([answering('brief'), LANDED])
   expect(tapped('Brief me', BEAT_MS - 1).write).toBeUndefined()
-  expect(tapped('Seen it').state.sending?.answer).toEqual({ words: 'Seen it', sends: 'seen' })
-  expect(tapped('Ignore').state.sending).toMatchObject({ ask: 'b1' })
+  expect(tapped('Seen it').state.sending).toMatchObject({ ask: 'b1', putAway: 'seen' })
+  expect(tapped('Ignore').state.sending).toMatchObject({ ask: 'b1', putAway: 'ignore' })
   expect(tapped('docs/load-test.md').state.asking).toEqual(opened.asking)
 })
 
@@ -404,16 +496,17 @@ const WHITE = { fg: rgbOf('#1F2328'), bg: rgbOf('#FFFFFF') }
 const drawnLine = (state: PanelState, words: string, paint: Paint, level: Level = paint.level) =>
   ansi([draw(viewIn(state), state.size, paint)[lineWith(state, words)] ?? []], level)
 
-test("a briefing is pink: its mark, its count in the heading and beside its asks', `see`, its page dot and its ring, each ask's as it was", () => {
+test("a briefing is pink: its mark, its count in the heading and beside its asks', `see`, its page dot and its ring, each ask's as it was, its row's count in grey", () => {
   const colour: Paint = { level: 'truecolor', ...NORDFOX }
   const pink = '38;2;225;126;185'
   const orange = '38;2;215;119;87'
+  const grey = '38;2;122;130;171'
   const two = { ...ROTA, id: 'k2', openedAt: NOW - 20 * MIN }
   const mixed = read(board({ asks: [ROTA, two] }), { width: 52, height: 20 })
   const inked = (state: PanelState, words: string) => drawnLine(state, words, colour)
 
   expect(inked(mixed, 'NEEDS YOU')).toContain(`\x1b[0;${orange}m●\x1b[0;1;${orange}m2\x1b[0m \x1b[0;${pink}m●\x1b[0;1;${pink}m3\x1b[0m `)
-  expect(inked(mixed, 'Shift')).toMatch(new RegExp(`^ \\x1b\\[0;${orange}m●.*\\x1b\\[0;${orange}m 2\\x1b\\[0;${pink}m ●1\\x1b`))
+  expect(inked(mixed, 'Shift')).toMatch(new RegExp(`^ \\x1b\\[0;${orange}m●.*\\x1b\\[0;${grey}m 2\\x1b\\[0;${pink}m ●1\\x1b`))
   expect(inked(mixed, 'Load test')).toMatch(new RegExp(`^ \\x1b\\[0;${pink}m●\\x1b\\[0m Load test results landed\\x1b\\[0;${pink}m ●2\\x1b`))
   expect(inked(openLanded(), 'see docs')).toContain(`${pink};48`)
   expect(inked(openLanded(), 'Landed')).toMatch(new RegExp(`1;${pink};[\\d;]+m━━`))
@@ -428,6 +521,8 @@ test("at 16 colours a briefing is bright magenta, and plain magenta on a light b
   expect(markIn({ level: '16', ...NORDFOX })).toBe('0;95')
   expect(markIn({ level: '16' })).toBe('0;95')
   expect(markIn({ level: 'truecolor', ...WHITE })).toBe('0;35')
+  expect(markIn(paintFrom({ COLORTERM: 'truecolor', COLORFGBG: '0;15' }))).toBe('0;35')
+  expect(markIn(paintOf(paintFrom({ COLORTERM: 'truecolor', COLORFGBG: '0;15' }), ''))).toBe('0;35')
 })
 
 test("without colour a briefing is faint, its mark and its counts, apart from an ask's bold and a turn's regular", () => {
@@ -438,11 +533,15 @@ test("without colour a briefing is faint, its mark and its counts, apart from an
   expect(drawnLine(read(), 'Shift', plain)).toContain('\x1b[0;1mShift schedules\x1b[0;2m ●1')
 })
 
-test('nothing of a briefing lights in Snoozed: its counts are grey', () => {
-  const state = pressed(read(), S)
+test("in Snoozed a briefings' count is the dimmed pink of its row's mark, in the heading and on the row, what else is asleep counted in grey beside it", () => {
+  const asleep = [snoozedRow(ASLEEP, ['briefing', 'briefing'], { name: 'Survey results' }), snoozedRow(TURN, ['ask'], { name: 'Release notes' })]
+  const state = pressed(read(feedOfRows([], asleep), { width: 52, height: 20 }), S)
+  const colour: Paint = { level: 'truecolor', ...NORDFOX }
   const grey = '\x1b[0;38;2;122;130;171m'
+  const dimmed = '\x1b[0;38;2;155;97;138m'
 
-  expect(drawnLine(state, 'SNOOZED', { level: 'truecolor', ...NORDFOX })).toBe(
-    ` ${grey}SNOOZED\x1b[0m ${grey}●1\x1b[0m \x1b[0;38;2;86;95;137m${'─'.repeat(24)}\x1b[0m \x1b[0;38;2;86;95;137m▿\x1b[0m`,
-  )
+  expect(drawnLine(state, 'SNOOZED', colour)).toStartWith(` ${grey}SNOOZED\x1b[0m ${grey}1\x1b[0m ${dimmed}●2\x1b[0m `)
+  expect(drawnLine(state, 'Survey', colour)).toStartWith(` ${dimmed}●\x1b[0m ${grey}Survey results${dimmed} ●2\x1b[0m`)
+  expect(drawnLine(state, 'SNOOZED', { level: '16' }, '16')).toContain('\x1b[0;2;95m●2')
+  expect(drawnLine(state, 'SNOOZED', { level: '16', isLight: true }, '16')).toContain('\x1b[0;2;35m●2')
 })

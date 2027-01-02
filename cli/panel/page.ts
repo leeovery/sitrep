@@ -5,7 +5,9 @@
  *
  * - The head: the name and counts wrapped whole under the names' column,
  *   room kept on its first line for `▿` in the time's place; then the
- *   project alone.
+ *   project alone. On a row of a window's stops alone, a permission prompt
+ *   or a question, whose pages are its briefings', what it asks stands
+ *   there too, as the row expanded says it, since it blocks and they don't.
  * - The page: its title wrapped whole; how long since it came, the page dots
  *   at its right, ending at column W−2, where the row has more than one page
  *   and they leave the words whole, else none, the pages still turned by
@@ -19,18 +21,20 @@
  *   `u undo`.
  * - With the page's snooze menu open, the menu takes the foot's place.
  * - Short of rows: the head gives way first, to one line, which says whose
- *   the page is; then what else it says; then the title, to its first line
- *   cut with `…`; then the line of its age, the dots with it; then the foot;
- *   then the answers, whole ones from the last, a multi-choice's Send line
- *   kept under those left, since it is how they are sent.
+ *   the page is, what a stop asks kept under it; then what else the page
+ *   says; then the title, to its first line cut with `…`; then the line of
+ *   its age, the dots with it; then the foot; then the answers, whole ones
+ *   from the last, a multi-choice's Send line kept under those left, since
+ *   it is how they are sent; then the title; and last what a stop asks, its
+ *   last line then saying `…`.
  * - A tap lands on an answer anywhere on its lines, on a page dot, on
  *   `Send 2`, on a foot's hint or on `u undo`; on nothing else of the page,
  *   `Choose any` among it.
  */
-import { cut, widthOf, wordsOf, wrap, wrapIn, wrapTagged, type Tagged } from './cells'
-import { nameLines, type Tag } from './expand'
+import { cut, widthOf, wrap, wrapIn, type Tagged } from './cells'
+import { CUT_SHORT, detailsOf, nameLines, projectLines, sayingLines, type Tag } from './expand'
 import { NAME, type Lane } from './line'
-import type { HeldWords, PanelPage, PanelRow, PanelView, Ticking } from './view'
+import { isBlocked, type PanelPage, type PanelRow, type Sending, type Ticking } from './view'
 
 /** A key and the word for what it does, as the key line and the foot show them. */
 export type Hint = [key: string, word: string]
@@ -60,7 +64,7 @@ export type AnswerLine = { part: 'answer'; index: number; isFirst: boolean; isHe
 export type PageLine =
   | { part: 'head'; words: Tagged<Tag>[] }
   | { part: 'folded' }
-  | { part: 'project'; words: Tagged<Tag>[] }
+  | { part: 'details'; words: Tagged<Tag>[] }
   | { part: 'title'; text: string }
   | { part: 'age'; text: string; dots: Dot[] }
   | { part: 'see'; words: Tagged<SeeTag>[] }
@@ -69,8 +73,8 @@ export type PageLine =
   | { part: 'foot'; hints: Hint[] }
   | SendingLine
 
-/** The answer sending on the page shown, as it is drawn: the answer, none for an ignore, and its ring. */
-export type ShownSending = { answer?: HeldWords; ring: string }
+/** The answer sending on the page shown, as it is drawn: what it sends, and its ring. */
+export type ShownSending = { ring: string } & Sending
 
 /** The pages open under a row: the row, its pages, the one shown and its place among them, whether Snooze offers a time for it, whether its snooze menu is open, the answer sending, where it is the page shown's, and a multi-choice's ticks. */
 export type Opened<P extends PanelPage = PanelPage> = {
@@ -195,6 +199,8 @@ const STAGES: readonly Stage[] = [
 
 const LEAST = STAGES.at(-1) as Stage
 
+const detailLines = (lines: Tagged<Tag>[][]) => lines.map((words): PageLine => ({ part: 'details', words }))
+
 /** Every line the opened row can show, in its parts, at the layout's width, in its section's lane. */
 const rowParts = (opened: Opened, { age, more, answers, send, foot }: PageParts, width: number, lane: Lane) => {
   const { row, page } = opened
@@ -203,8 +209,9 @@ const rowParts = (opened: Opened, { age, more, answers, send, foot }: PageParts,
   return {
     head: [
       ...nameLines(row, cells - Math.max(lane.cells, 1) - 2, cells).map((words): PageLine => ({ part: 'head', words })),
-      ...wrapTagged(wordsOf(row.project, 'meta' as const), cells, cells).map((words): PageLine => ({ part: 'project', words })),
+      ...detailLines(isBlocked(row) ? detailsOf(row, cells) : projectLines(row, cells)),
     ],
+    folded: [FOLDED, ...detailLines(isBlocked(row) ? sayingLines(row, cells) : [])],
     title: wrap(page.title, cells).map((text): PageLine => ({ part: 'title', text })),
     titleFirst: { part: 'title', text: wrapIn(page.title, cells, 1)[0] ?? '' } satisfies PageLine,
     age: ageLine(opened, age, width),
@@ -219,7 +226,7 @@ type RowParts = ReturnType<typeof rowParts>
 
 /** The lines at a stage, with the first `answers` answers. */
 const linesAt = (parts: RowParts, stage: Stage, answers = parts.answers.length): PageLine[] => [
-  ...(stage.isHeadWhole ? parts.head : [FOLDED]),
+  ...(stage.isHeadWhole ? parts.head : parts.folded),
   ...(stage.isTitleWhole ? parts.title : [parts.titleFirst]),
   ...(stage.hasAge ? [parts.age] : []),
   ...(stage.hasMore ? parts.more : []),
@@ -228,11 +235,18 @@ const linesAt = (parts: RowParts, stage: Stage, answers = parts.answers.length):
   ...(stage.hasFoot ? parts.foot : []),
 ]
 
+/** The first `room` lines, the last of them `…` where what a stop asks runs on past it. */
+const cutTo = (lines: readonly PageLine[], room: number): PageLine[] => {
+  const isCutShort = room > 0 && lines[room - 1]?.part === 'details' && lines[room]?.part === 'details'
+
+  return isCutShort ? [...lines.slice(0, room - 1), ...detailLines([CUT_SHORT])] : lines.slice(0, room)
+}
+
 /**
  * The opened row's lines at the layout's width, in its section's lane, in
  * `room` rows at most, the page's own parts given: the first stage that
  * fits, then the answers given way from the last; in fewer rows than the
- * head's first line and the title's, as many of those as fit.
+ * head and the title's first line take, as many of those as fit.
  */
 export const pageLinesOf = (opened: Opened, page: PageParts, width: number, lane: Lane, room: number): PageLine[] => {
   const parts = rowParts(opened, page, width, lane)
@@ -244,11 +258,11 @@ export const pageLinesOf = (opened: Opened, page: PageParts, width: number, lane
 
   const answers = parts.answers.findLastIndex((_, at) => linesAt(parts, LEAST, at).length <= room)
 
-  return linesAt(parts, LEAST, Math.max(answers, 0)).slice(0, room)
+  return cutTo(linesAt(parts, LEAST, Math.max(answers, 0)), room)
 }
 
 /** Whether a line is the opened row's head, not its page: a tap there closes the pages. */
-export const isHeadLine = (line: PageLine) => line.part === 'head' || line.part === 'folded' || line.part === 'project'
+export const isHeadLine = (line: PageLine) => line.part === 'head' || line.part === 'folded' || line.part === 'details'
 
 /**
  * Where a tap on a line of the page lands: on an answer anywhere on its

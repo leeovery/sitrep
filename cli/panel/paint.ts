@@ -7,8 +7,9 @@
  *   `FORCE_COLOR` asks for, or none where it says `0`.
  * - A light background, said by `COLORFGBG` or by the terminal's own
  *   answer, draws in the terminal's 16, the palette being drawn for dark
- *   ones. A briefing's pink is bright magenta there, and plain magenta on a
- *   light background, where the bright one is too pale to read.
+ *   ones. A briefing's pink is bright magenta in the 16, and plain magenta
+ *   on a light background, either way it is said, where the bright one is
+ *   too pale to read.
  * - Names and the keys are in the terminal's own ink, never a hex.
  * - Three things mix toward the background: an away row's words, a Snoozed
  *   row's mark, and a new ask's wash. They mix only with both of the
@@ -37,8 +38,8 @@ export type Ink = { rgb: Rgb } | { ansi: number }
 
 export type Pen = { fg?: Ink; bg?: Ink; bold?: boolean; faint?: boolean; reverse?: boolean }
 
-/** What the terminal said: the level it draws at, and its foreground and background where it answered. */
-export type Paint = { level: Level; fg?: Rgb; bg?: Rgb }
+/** What the terminal said: the level it draws at, whether its environment says its background is light, and its foreground and background where it answered. */
+export type Paint = { level: Level; isLight?: boolean; fg?: Rgb; bg?: Rgb }
 
 export const rgbOf = (hex: string): Rgb => [
   Number.parseInt(hex.slice(1, 3), 16),
@@ -97,7 +98,7 @@ const SIXTEEN: Record<Tone, number | undefined> = {
   pickTag: 4,
 }
 
-/** The same on a light background the terminal answered. */
+/** The same on a light background. */
 const SIXTEEN_ON_LIGHT: typeof SIXTEEN = { ...SIXTEEN, briefing: 5 }
 
 /** The tones drawn faint at 16 colours, where their own 16 is too loud: the rule, and the pick's tag. */
@@ -233,6 +234,9 @@ export const levelOf = (env: ColourEnv): Level => {
   return level !== 'none' && isLightByEnv(env) ? '16' : level
 }
 
+/** What the environment says of the terminal's colours, before it has answered: the level, and a light background where `COLORFGBG` says one. */
+export const paintFrom = (env: ColourEnv): Paint => ({ level: levelOf(env), ...(isLightByEnv(env) ? { isLight: true } : {}) })
+
 /** The pens a frame draws in, from what the terminal said. */
 export type Pens = {
   of: (style: Style) => Pen
@@ -252,8 +256,8 @@ export type Pens = {
   isColoured: boolean
 }
 
-/** Whether the terminal answered with a light background. */
-const isOnLight = ({ bg }: Paint) => bg !== undefined && isLight(bg)
+/** Whether the background is light, as the environment or the terminal's answer says. */
+const isOnLight = (paint: Paint) => paint.isLight === true || (paint.bg !== undefined && isLight(paint.bg))
 
 /** The level the palette draws at: the terminal's 16 on a light background. */
 const levelFor = (paint: Paint): Level => ((paint.level === 'truecolor' || paint.level === '256') && isOnLight(paint) ? '16' : paint.level)

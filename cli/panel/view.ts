@@ -55,6 +55,7 @@ import {
   type BriefingAnswer,
   type Feed,
   type PanelSection,
+  type PutAway,
   type Row,
   type RowAsk,
   type RowLine,
@@ -139,8 +140,8 @@ export type PanelView = {
   menu?: Pick<Menu, 'row' | 'options' | 'at' | 'top'>
   /** The chosen row's pages, open under it: the row's key, the one shown by its place among them, whether Snooze offers a time for it, and, on a multi-choice, its ticks. */
   asking?: { row: string; at: number; offersSnooze: boolean; ticking?: Ticking }
-  /** The answer sending: its row's key, its ask or briefing, the answer's words as shown and as they send, none for an ignore, and its ring as it stands. */
-  sending?: { row: string; ask: string; answer?: HeldWords; ring: string }
+  /** The answer sending: its row's key, its ask or briefing, what it sends, and its ring as it stands. */
+  sending?: { row: string; ask: string; ring: string } & Sending
   top: number
   answer?: string
   board: 'looking' | 'read' | 'stale'
@@ -151,20 +152,24 @@ export type PanelView = {
 /** An answer held, its words as shown, and as `sitrep answer` takes it: one answer, or the options of a multi-choice ticked, in its answers' order. */
 export type HeldWords = { words: string } & ({ sends: string } | { ticks: readonly string[] })
 
+/** What an ask's answer held sends, none for its ignore. */
+type Answering = { answer?: HeldWords; putAway?: undefined }
+
+/** What a briefing's answer held does: puts it away, seen or ignored. */
+type PuttingAway = { putAway: PutAway; answer?: undefined }
+
+/** What an answer held sends. */
+export type Sending = Answering | PuttingAway
+
+/** What a page's answer, taken, holds: what it sends, with what its ask wanted as shown. */
+export type Holding = ({ wants: Wants } & Answering) | PuttingAway
+
 /**
  * An answer held for its two seconds before it goes, on the pages of the
- * row `row`: its session, its ask, or briefing, what the ask wanted as
- * shown, none for a briefing, and the answer's words as shown and as it
- * sends them, none for an ignore; and when it was held.
+ * row `row`: its session, its ask, or briefing, what it holds, and when it
+ * was held.
  */
-export type HeldAnswer = {
-  row: string
-  session: string
-  ask: string
-  wants?: Wants
-  answer?: HeldWords
-  at: number
-}
+export type HeldAnswer = { row: string; session: string; ask: string; at: number } & Holding
 
 /** What the view reads of the panel's state. */
 export type ViewState = {
@@ -207,6 +212,9 @@ export const isBriefing = (page: PanelPage): page is PanelBriefing => 'ref' in p
 
 /** What opens under the row: its asks the view answers, then its briefings. */
 export const pagesOf = ({ answerable = [], landed = [] }: PanelRow): PanelPage[] => [...answerable, ...landed]
+
+/** Whether the row is of a window's stops alone, a permission prompt or a question, which no page of it answers: a Needs you row with no ask to snooze. */
+export const isBlocked = ({ mark, asks }: PanelRow) => mark === 'ask' && asks === undefined
 
 /** How long a line new to Needs you stays new from its first showing. */
 export const NEW_MS = 2_000
@@ -481,16 +489,25 @@ const askingOf = (sections: PanelView['sections'], { asking, ticks, snoozeSettin
       }
 }
 
+/** What an answer held sends, as its page draws it. */
+export const sendingIn = ({ answer, putAway }: Sending): Sending => {
+  if (putAway !== undefined) {
+    return { putAway }
+  }
+
+  return answer === undefined ? {} : { answer }
+}
+
 /** The answer sending, its ring as it stands at `now`: a quarter more filled each `RING_MS`, full for the last. */
 const sendingOf = ({ sending }: ViewState, now: number) => {
   if (sending === undefined) {
     return {}
   }
 
-  const { row, ask, answer, at } = sending
+  const { row, ask, at } = sending
   const ring = RING.reduce((shown, next, quarter) => (now - at >= quarter * RING_MS ? next : shown))
 
-  return { sending: { row, ask, ...(answer === undefined ? {} : { answer }), ring } }
+  return { sending: { row, ask, ...sendingIn(sending), ring } }
 }
 
 /**

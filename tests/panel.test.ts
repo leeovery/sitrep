@@ -65,6 +65,8 @@ type Opened = {
   lines?: Line[]
   /** The sitrep its window runs, as its heartbeat says it; none unless given. */
   version?: string
+  /** Whether a window has ever held the session, as one has unless told otherwise. */
+  hasWindow?: boolean
 }
 
 /**
@@ -88,6 +90,7 @@ const opened = ({
   device,
   lines = ASKED,
   version,
+  hasWindow = true,
 }: Opened = {}) => {
   let clock = NOW
   let err = ''
@@ -104,7 +107,9 @@ const opened = ({
 
   const paths = t.seed(meta, { lines })
 
-  t.files.set(paths.heartbeat(W1), { text: beat(W1, { attachedAt: NOW, seenAt: NOW, where, directory, version }), mtimeMs: NOW })
+  if (hasWindow) {
+    t.files.set(paths.heartbeat(W1), { text: beat(W1, { attachedAt: NOW, seenAt: NOW, where, directory, version }), mtimeMs: NOW })
+  }
 
   if (where.device !== undefined) {
     t.files.set(where.device, { text: '', mtimeMs: T0 })
@@ -891,13 +896,13 @@ test('the level comes from the environment: the band at 24-bit, at 256 colours, 
 })
 
 test("the terminal's colours read from its answers, each channel scaled to 8 bits, whichever ends them; what it doesn't answer is left out", () => {
-  expect(paintOf('truecolor', '\x1b]10;rgb:cdcd/cece/cfcf\x07\x1b]11;rgb:2e/34/40\x1b\\')).toEqual({
+  expect(paintOf({ level: 'truecolor' }, '\x1b]10;rgb:cdcd/cece/cfcf\x07\x1b]11;rgb:2e/34/40\x1b\\')).toEqual({
     level: 'truecolor',
     fg: [205, 206, 207],
     bg: [46, 52, 64],
   })
-  expect(paintOf('256', '\x1b]11;rgb:f/8/0\x07')).toEqual({ level: '256', bg: [255, 136, 0] })
-  expect(paintOf('16', '')).toEqual({ level: '16' })
+  expect(paintOf({ level: '256' }, '\x1b]11;rgb:f/8/0\x07')).toEqual({ level: '256', bg: [255, 136, 0] })
+  expect(paintOf({ level: '16' }, '')).toEqual({ level: '16' })
 })
 
 test('a frame rewrites only the rows that changed, a row emptied cleared to its end; where the screen is unknown, every row that holds anything after a clear; nothing where nothing changed', () => {
@@ -1826,15 +1831,58 @@ test('1 writes Brief me at once, the very text sitrep answer --brief writes, the
   await run.type('q')
 })
 
-test("Brief me on a session no window can be reached for is taken all the same, the view saying why nothing opened, as it says it of an explain", async () => {
-  const run = await reading({ where: WHERE })
+const NARROW: Size = { width: 39, height: 20 }
 
-  await run.type('1')
+/** What the panel says of a pick, its lines above the key line joined, on a screen of `height` rows. */
+const answerIn = (run: Awaited<ReturnType<typeof reading>>, height = WIDE.height) => {
+  const rows = screenOf(run.screen.writes, height).map(row => row.trimEnd())
 
-  expect(JSON.parse(lettersText(run))).toMatchObject({ item: 'b1', verdict: 'brief' })
-  expect(run.screen.handed()).toEqual([])
-  expect(rowsOf(run.screen.writes).filter(row => row.startsWith(' !'))).toEqual([" ! Help desk redesign can't be opened here: its terminal has no tmux"])
+  return rows.slice(rows.findIndex(row => row.startsWith(' !')), -1).map(row => row.slice(3)).join(' ')
+}
+
+test("Brief me on a session that can't be opened says first that it was sent and what becomes of it, then why nothing opened: Claude briefs in the chat its window holds, or, with no window, once it is carried on", async () => {
+  for (const [given, said] of [
+    [{ where: WHERE }, "Brief me sent: Claude will brief you in that session's chat. Help desk redesign can't be opened here: its terminal has no tmux or zmx."],
+    [{ where: {} }, "Brief me sent: Claude will brief you in that session's chat. Help desk redesign can't be opened here: its window didn't say where it is."],
+    [{ hasWindow: false }, "Brief me sent: Claude will brief you once that session is carried on. Help desk redesign can't be carried on from here: no window of it is left."],
+  ] as const) {
+    const run = await reading({ size: NARROW, ...given })
+
+    await run.type('1')
+
+    expect(JSON.parse(lettersText(run)), said).toMatchObject({ item: 'b1', verdict: 'brief' })
+    expect(run.screen.handed(), said).toEqual([])
+    expect(answerIn(run, NARROW.height)).toBe(said)
+    await run.type('q')
+  }
+})
+
+test("e on a session that can't be opened says only why nothing opened", async () => {
+  const run = await explaining({ where: WHERE })
+
+  await run.type('e')
+
+  expect(JSON.parse(lettersText(run))).toMatchObject({ item: 'k1', verdict: 'explain' })
+  expect(answerIn(run)).toBe("Help desk redesign can't be opened here: its terminal has no tmux or zmx.")
   await run.type('q')
+})
+
+test('Brief me whose resume command is refused, or ends at once in failure, says the same first', async () => {
+  const unknown = await reading({ ps: async () => Promise.reject(new Error('/bin/ps gave no answer')) })
+
+  await unknown.type('1')
+
+  expect(answerIn(unknown)).toStartWith("Brief me sent: Claude will brief you in that session's chat. Could not tell whether")
+  await unknown.type('q')
+
+  const failed = await reading()
+
+  await failed.type('1')
+  failed.screen.end(3)
+  await failed.passing(0)
+
+  expect(answerIn(failed)).toBe("Brief me sent: Claude will brief you in that session's chat. The resume command ended with 3 for Help desk redesign.")
+  await failed.type('q')
 })
 
 test("Brief me the command refuses, a window there on an older sitrep, writes nothing and says why, the briefing back to answer", async () => {
