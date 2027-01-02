@@ -20,8 +20,8 @@
  *   of the first row shown.
  * - A row takes one line; the chosen row expanded, the lines its words
  *   need (expand.ts), cut to the body's height where it is taller; with its
- *   asks open, the lines of its head and its ask (asks.ts), given way as
- *   they give way short of rows. Each row carries its section's lane
+ *   pages open, the lines of its head and the one shown (page.ts), given way
+ *   as they give way short of rows. Each row carries its section's lane
  *   (line.ts), worked out once a section.
  * - The snooze menu stands under the chosen row, a line a choice, the two
  *   as one block; short of room, the row's lines give way first, down to
@@ -33,10 +33,10 @@
  * - `top` goes no further than the least from which the body shows the last
  *   block.
  */
-import { askingIn, asksLinesOf } from './asks'
 import { wrapIn, type Size } from './cells'
 import { expandedOf } from './expand'
 import { laneOf, type Lane } from './line'
+import { openedIn, openedLines } from './opened'
 import { rowKey, type PanelRow, type PanelView } from './view'
 
 /** The left margin's width: every line starts here. */
@@ -283,11 +283,11 @@ const partsOf = (view: PanelView, size: Size) => {
   const laneBy = new Map(sections.map(section => [section, laneOf(section.rows, width)]))
   const lanes: Lanes = section => laneBy.get(section) ?? laneOf(section.rows, width)
   const shape: Shaping = (row, lane) => {
-    const asking = askingIn(view, row)
+    const opened = openedIn(view, row)
     const menu = rowKey(row) === view.menu?.row ? view.menu.options.length : 0
 
-    if (asking !== undefined) {
-      return { height: asksLinesOf(asking, width, lane).length, fit: room => asksLinesOf(asking, width, lane, room).length, menu }
+    if (opened !== undefined) {
+      return { height: openedLines(opened, width, lane).length, fit: room => openedLines(opened, width, lane, room).length, menu }
     }
 
     const height = rowKey(row) === view.expanded ? expandedOf(row, width, lane).lines.length : ROW

@@ -1,0 +1,27 @@
+
+ NEEDS YOU ●3 ●4 ●1 ──────────────── ▿
+ ● Help desk redesign 2 ●1           ▿
+   Northwind
+   Search speed test results landed
+   Landed 12m ago               ━ ━ ━━
+   see docs/search-speed.md
+   1 Brief me
+   2 Seen it
+   x Ignore  o Open
+ ● Shift schedules        Contoso  26m
+ ● Load test results… ●2  Wingtip   9m
+ ○ Rates for April chec…  Litware  50m
+ ● Drafted the 2.4 rel…  Tailspin  31m
+
+ WORKING 1 ───────────────────────── ▿
+ ✻ Running npm test     Woodgrove   6m
+
+ SNOOZED 2 ───────────────────────── ▹
+
+
+
+
+
+
+
+ 1–2 answer  ←→ page  esc close

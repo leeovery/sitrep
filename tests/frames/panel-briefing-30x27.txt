@@ -1,0 +1,27 @@
+
+ NEEDS YOU ●3 ●4 ●1 ─────── ▿
+ ● Help d… 2 ●1  Northw…   4m
+ ● Shift sched…  Contoso  26m
+ ● Search index ●2          ▿
+   Wingtip
+   Load test results landed
+   Landed 9m ago         ━━ ━
+   see docs/load-test.md,
+   under 500 users
+   1 Brief me
+   2 Seen it
+   x Ignore  o Open
+ ○ Rates for A…  Litware  50m
+ ● Drafted the…  Tailsp…  31m
+
+ WORKING 1 ──────────────── ▿
+ ✻ Running npm…  Woodgr…   6m
+
+ SNOOZED 2 ──────────────── ▹
+
+
+
+
+
+
+ 1–2 answer  esc close

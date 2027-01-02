@@ -1352,8 +1352,8 @@ const OFFICE: PanelAsk = { id: 'k2', title: 'Which office moves to the new desk 
 const ROTA: PanelAsk = { id: 'k1', title: 'Approve the rota for the first week of December', wants: 'yes', answers: ['Approve'], sends: ['Approve'], age: '26m' }
 
 /** Help desk redesign's two asks, a choice and a words ask; Shift schedules' yes; Data import at a prompt alone. */
-const ASKING = { ...HELP_DESK, answerable: [THREAD, OFFICE] }
-const ROTA_ROW = row('sr-ct0002', 'ask', 'Shift schedules', 'Contoso', 'Approve the rota for the first week of December', '26m', { answerable: [ROTA] })
+const ASKING = { ...HELP_DESK, asks: ['k1', 'k2'], answerable: [THREAD, OFFICE] }
+const ROTA_ROW = row('sr-ct0002', 'ask', 'Shift schedules', 'Contoso', 'Approve the rota for the first week of December', '26m', { asks: ['k1'], answerable: [ROTA] })
 const PROMPT = { ...DATA_IMPORT, isAway: false }
 
 /** Needs you's three rows, the band on the one given, in its row's place, its asks open at `at` unless `isOpen` is false. */
@@ -1421,7 +1421,7 @@ test("⏎ opens a row's asks under it, as round 5 drew them: its head, `▿` in 
 })
 
 test('the title and the name wrap whole under the names\' column, the name leaving room for `▿` on its first line', () => {
-  const long = { ...LONG, mark: 'ask' as const, answerable: [{ ...ROTA, title: 'Approve the rota for the first week of December, nights and weekends included' }] }
+  const long = { ...LONG, mark: 'ask' as const, asks: ['k1'], answerable: [{ ...ROTA, title: 'Approve the rota for the first week of December, nights and weekends included' }] }
 
   expect(frame(asking(long, { rows: [long] }), 39, 12).slice(2, 10)).toEqual([
     ' ● Help desk redesign for every      ▿',

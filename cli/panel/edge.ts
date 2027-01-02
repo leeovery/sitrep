@@ -32,7 +32,7 @@ import { isObject, type Checked } from '../../core'
 import type { Io, Ran, Terminal } from '../io'
 import { DEFAULT_COMMAND, typedOf } from './command'
 import { dataIn } from './plist'
-import { carriedOn, type ClaudeThere, type Resume } from './reach'
+import { carriedOn, isClaudeThere, type ClaudeThere, type Resume, type Runs } from './reach'
 
 /** SitRep's defaults, under the home folder. */
 export const DEFAULTS = 'Library/Preferences/com.leeovery.sitrep.plist'
@@ -152,8 +152,11 @@ const loginShellOf = (shell: string | undefined): Checked<string> => {
     : { ok: false, error: `sitrep can run the resume command only in a POSIX shell; your login shell is ${name}.` }
 }
 
+/** What a pick readied: the login shell's words, or why it runs nothing; and whether the session's Claude was found running there, where it was looked for and `ps` could tell. */
+export type Readied = Runs<string[]> & { hasClaude?: boolean }
+
 /** The login shell's words for a pick, the resume command filled for the window it carries the session on from; or why it runs nothing. */
-export const readied = async (io: Io, terminal: Terminal, resume: Resume): Promise<Checked<string[]>> => {
+export const readied = async (io: Io, terminal: Terminal, resume: Resume): Promise<Readied> => {
   const typed = typedOf(await savedCommand(io), resume.name)
   const shell = loginShellOf(io.env.SHELL)
 
@@ -165,9 +168,12 @@ export const readied = async (io: Io, terminal: Terminal, resume: Resume): Promi
     return shell
   }
 
-  const line = carriedOn(resume, await claudeOn(io, terminal, resume.device), typed.value)
+  const there = await claudeOn(io, terminal, resume.device)
+  const line = carriedOn(resume, there, typed.value)
+  const hasClaude = isClaudeThere(resume, there)
+  const found = hasClaude === undefined ? {} : { hasClaude }
 
-  return line.ok ? { ok: true, value: [shell.value, '-l', '-c', line.value] } : line
+  return line.ok ? { ok: true, value: [shell.value, '-l', '-c', line.value], ...found } : { ...line, ...found }
 }
 
 /** The terminal handed to the login shell until it ends: what the pick of the session named leaves to say once it has, if anything. */

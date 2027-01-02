@@ -6,8 +6,8 @@
  *   four of them, so application cursor mode doesn't matter; Home and End
  *   the same. PgUp and PgDn come as `ESC [ 5 ~` and `ESC [ 6 ~`.
  * - `j` and `k` move as `↓` and `↑`; `q` and Ctrl-C both leave; `x`
- *   ignores the ask shown, `e` explains it, and `u` takes back the answer
- *   sending; space ticks a multi-choice's option.
+ *   ignores the ask or the briefing shown, `e` explains an ask, and `u`
+ *   takes back the answer sending; space ticks a multi-choice's option.
  * - `1` to `9` each carry their number; `0` is nothing.
  * - A mouse report, in SGR's form or in the old X10 form a terminal without
  *   SGR's sends, its three bytes after `ESC [ M`: a press of the first

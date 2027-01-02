@@ -1,6 +1,6 @@
 import { expect, test } from './kit'
 import type { Size } from '../cli/panel/cells'
-import { tapsOn } from '../cli/panel/asks'
+import { tapsOn } from '../cli/panel/page'
 import { draw, text } from '../cli/panel/draw'
 import { PALETTE, type Paint } from '../cli/panel/paint'
 import { NAME } from '../cli/panel/line'

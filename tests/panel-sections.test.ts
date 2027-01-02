@@ -145,12 +145,27 @@ test('the feed itself is left as it was', () => {
   expect([...feed.rows, ...feed.snoozed].some(each => each.isAway)).toBe(false)
 })
 
-test('a row of briefings is in no section and no count, nor is one in Snoozed: the view draws none of either yet', () => {
-  const landed = row('contoso', 'briefing', { lines: 2 })
-  const asleep = snoozed('woodgrove', ['briefing', 'yourTurn'])
+test("Needs you holds its rows of briefings after its asks and before its Stopped, each those this Mac shows first, and counts briefings apart, those beside an ask's lines among them", () => {
+  const rows = [
+    { ...row('litware', 'ask', { lines: 2 }), briefings: 1 },
+    row('contoso', 'briefing', { lines: 2, isAway: true }),
+    row('woodgrove', 'briefing'),
+    row('wingtip', 'yourTurn'),
+  ]
+  const [needsYou] = panelSections(feedOf(rows), NONE)
 
-  expect(panelSections(feedOf([...BOARD, landed], [ASLEEP, asleep]), NONE)).toEqual(
-    panelSections(feedOf(BOARD, [ASLEEP]), NONE),
-  )
-  expect(panelSections(feedOf([landed], [asleep]), NONE)).toEqual([])
+  expect(needsYou?.rows.map(each => each.session)).toEqual(['litware', 'woodgrove', 'contoso', 'wingtip'])
+  expect(needsYou?.counts).toEqual([
+    { value: 2, need: 'ask' },
+    { value: 4, need: 'briefing' },
+    { value: 1, need: 'turn' },
+  ])
+  expect(panelSections(feedOf([row('woodgrove', 'briefing')]), NONE).map(each => each.counts)).toEqual([[{ value: 1, need: 'briefing' }]])
+})
+
+test('Snoozed counts its asks, its briefings and the turns put off as one', () => {
+  const countsOf = (...asleep: Parameters<typeof feedOf>[1] & {}) => panelSections(feedOf([], asleep), NONE)[0]?.counts
+
+  expect(countsOf(ASLEEP, snoozed('woodgrove', ['briefing', 'briefing']))).toEqual([{ value: 4 }])
+  expect(countsOf(snoozed('woodgrove', ['briefing']))).toEqual([{ value: 1 }])
 })
