@@ -15,115 +15,7 @@ import Testing
 /// beat holds a key after a change the keys didn't make, and none after their own paging or `↑` `↓` moving it to
 /// another row. The answers show their keycaps while the panel holds the keys and no answer is held.
 @Suite(.backstop)
-struct AsksPanelKeysRunTests {
-    private static let stage = Stage(height: 982, visibleTop: 24, visibleBottom: 982, notchY: 491)
-    private static let frameMS = 1000.0 / 60
-    private static let helpDesk = "needs:\(AsksBoard.helpDesk)", shifts = "needs:\(AsksBoard.shifts)"
-    private static let dataImport = "needs:\(AsksBoard.dataImport)"
-
-    private static func setting(
-        right: Bool = false, reducesMotion: Bool = false, offersSnooze: Bool = true, takesKeys: Bool = true
-    ) -> NotchRun.Setting {
-        NotchRun.Setting(
-            stage: stage, mirror: right ? CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 800, ty: 0) : .identity,
-            style: .meniscus, reducesMotion: reducesMotion, offersSnooze: offersSnooze, takesKeys: takesKeys
-        )
-    }
-
-    private static func at(_ run: NotchRun, _ pointer: CGPoint?, _ setting: NotchRun.Setting) -> NotchRun.Moment {
-        NotchRun.Moment(time: run.time + frameMS, pointer: pointer, setting: setting)
-    }
-
-    private static func frames(_ run: NotchRun, for ms: Double, _ pointer: CGPoint?, _ setting: NotchRun.Setting) {
-        let end = run.time + ms
-
-        while run.time < end {
-            run.step(at(run, pointer, setting))
-        }
-    }
-
-    /// A run over the asks' board, Snoozed unfolded, its panel opened by the pointer held on the notch, and at rest.
-    private static func opened(_ setting: NotchRun.Setting, board: PanelBoard) -> NotchRun {
-        let folding = Folding()
-
-        folding.set(.snoozed, folded: false)
-
-        let run = NotchRun(at: 1000, in: setting, folding: folding)
-        let notch = CGPoint(x: 3, y: run.notchY)
-
-        _ = run.show(board, at(run, nil, setting))
-        while run.time < 4000, run.phase != .open || run.frame.isMoving {
-            run.step(at(run, notch, setting))
-        }
-        return run
-    }
-
-    /// A row's words, near its left, on the stage through the edge's mirror.
-    private static func words(_ key: String, _ run: NotchRun, _ setting: NotchRun.Setting) throws -> CGPoint {
-        let panel = try #require(run.frame.panel), index = try #require(run.list.index(of: key), "no row \(key)")
-        let row = run.list.content.laidFrame(index)
-
-        return CGPoint(
-            x: setting.mirror.a < 0 ? panel.frame.maxX - row.minX - 60 : panel.frame.minX + row.minX + 60,
-            y: panel.frame.minY + row.midY - run.scroll
-        )
-    }
-
-    /// The middle of a part of the asks panel as it shows, on the stage, through the edge's mirror: where its click
-    /// lands.
-    private static func part(
-        _ part: AsksPart, _ run: NotchRun, _ setting: NotchRun.Setting = setting()
-    ) throws -> CGPoint {
-        let asks = try #require(run.asksShown)
-        let own = try #require(
-            asks.layout.box(of: part, progress: asks.progress, of: asks.pages, pointsLeft: asks.pointsLeft)
-        )
-
-        return CGPoint(
-            x: setting.mirror.a < 0 ? asks.frame.maxX - own.midX : asks.frame.minX + own.midX,
-            y: asks.frame.minY + own.midY
-        )
-    }
-
-    /// The run holding the keys, the pointer moved onto the row `key`'s words, its asks panel opened by the arrow
-    /// pointing away from the notch; the pointer still on the row.
-    private static func asksOpen(
-        _ key: String = helpDesk, _ setting: NotchRun.Setting = setting(), board: PanelBoard = AsksBoard.board()
-    ) throws -> (run: NotchRun, pointer: CGPoint) {
-        let run = opened(setting, board: board), pointer = try words(key, run, setting)
-
-        run.step(at(run, pointer, setting))
-        try #require(run.holdsKeys)
-        try #require(run.key(outward(setting), at(run, pointer, setting)) == .asks)
-        try #require(run.asksShown?.row == key)
-        return (run, pointer)
-    }
-
-    /// The arrow pointing away from the notch, `→` on the left edge and `←` on the right, and the one pointing back.
-    private static func outward(_ setting: NotchRun.Setting) -> PanelKey {
-        setting.mirror.a < 0 ? .left : .right
-    }
-
-    private static func back(_ setting: NotchRun.Setting) -> PanelKey {
-        setting.mirror.a < 0 ? .right : .left
-    }
-
-    /// A key pressed, the pointer where it was, the hold the tap ended with it `ending`, as it ends one with `o`; or,
-    /// `again`, its repeat as it is held.
-    @discardableResult
-    private static func press(
-        _ key: PanelKey, _ run: NotchRun, _ pointer: CGPoint, _ setting: NotchRun.Setting = setting(),
-        ending: Int? = nil, again: Bool = false
-    ) -> NotchRun.Press? {
-        run.key(key, ending: ending, again: again, at(run, pointer, setting))
-    }
-
-    private static func held(_ answering: Answering) -> AnswerNews {
-        let now = Date(timeIntervalSince1970: Double(AsksBoard.at) / 1000)
-
-        return .held(HeldAnswer(answering: answering, heldAt: now, goesAt: now.addingTimeInterval(2)))
-    }
-
+struct AsksPanelKeysRunTests: AsksRunSuite {
     private static func answer(
         _ words: String, to ask: String = "k1", wanting: Board.Ask.Wants = .single
     ) -> Answering {
@@ -134,7 +26,7 @@ struct AsksPanelKeysRunTests {
 
     /// A trackpad's fingers on the asks panel, travelling `travel` along, 5 a frame, still on the trackpad.
     private static func drag(_ run: NotchRun, _ travel: Double, _ setting: NotchRun.Setting = setting()) throws {
-        let asks = try #require(run.asksShown), onIt = CGPoint(x: asks.frame.maxX - 40, y: asks.frame.minY + 70)
+        let onIt = try onAsks(run, down: 70)
         let step = Scroll(down: 0, along: travel < 0 ? -5 : 5, phase: .changed)
         let scrolls = [Scroll(down: 0, phase: .began)] + Array(repeating: step, count: Int(abs(travel) / 5))
 
@@ -144,7 +36,7 @@ struct AsksPanelKeysRunTests {
     }
 
     private static func lift(_ run: NotchRun, _ setting: NotchRun.Setting = setting()) throws {
-        let asks = try #require(run.asksShown), onIt = CGPoint(x: asks.frame.maxX - 40, y: asks.frame.minY + 70)
+        let onIt = try onAsks(run, down: 70)
 
         run.scroll(Scroll(down: 0, phase: .ended), at(run, onIt, setting))
     }
@@ -154,8 +46,8 @@ struct AsksPanelKeysRunTests {
     /// `1` is the first row, Claude's pick, and each digit answers with its row as a click on the row does.
     @Test func eachDigitAnswersWithItsRowAsAClickOnItDoes() throws {
         let setting = Self.setting(), board = AsksBoard.board(alone: true)
-        let (run, pointer) = try Self.asksOpen(Self.helpDesk, setting, board: board)
-        let (clicked, _) = try Self.asksOpen(Self.helpDesk, setting, board: board)
+        let (run, pointer) = try Self.asksOpenByKey(Self.helpDesk, setting, board: board)
+        let (clicked, _) = try Self.asksOpenByKey(Self.helpDesk, setting, board: board)
         let ask = try #require(run.asksShown?.ask)
 
         #expect(ask.answers.first == ask.recommended.first)
@@ -169,14 +61,14 @@ struct AsksPanelKeysRunTests {
 
     @Test(arguments: [(Self.helpDesk, 3), (Self.shifts, 1)])
     func aDigitPastItsAnswersDoesNothing(_ key: String, digit: Int) throws {
-        let (run, pointer) = try Self.asksOpen(key)
+        let (run, pointer) = try Self.asksOpenByKey(key)
 
         #expect(Self.press(.digit(digit), run, pointer) == nil)
         #expect(run.asksShown?.row == key && run.asksShown?.sending == nil)
     }
 
     @Test func xIgnoresTheAskShown() throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         #expect(
             Self.press(.ignore, run, pointer)
@@ -187,7 +79,7 @@ struct AsksPanelKeysRunTests {
     /// `z` offers the snooze of the ask shown from Snooze ▾, as a click on its middle does, on either edge.
     @Test(arguments: [false, true])
     func zOffersSnoozeOfTheAskShownAsAClickOnSnoozeDoes(right: Bool) throws {
-        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpen(Self.helpDesk, setting)
+        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpenByKey(Self.helpDesk, setting)
         let button = try Self.part(.snooze, run, setting)
 
         guard case let .snooze(ask, of: session, at: point)? = Self.press(.snooze, run, pointer, setting) else {
@@ -200,7 +92,7 @@ struct AsksPanelKeysRunTests {
     }
 
     @Test func withNoSnoozeZDoesNothing() throws {
-        let setting = Self.setting(offersSnooze: false), (run, pointer) = try Self.asksOpen(Self.helpDesk, setting)
+        let setting = Self.setting(offersSnooze: false), (run, pointer) = try Self.asksOpenByKey(Self.helpDesk, setting)
 
         #expect(run.asksShown?.layout.snooze == nil)
         #expect(Self.press(.snooze, run, pointer, setting) == nil)
@@ -211,7 +103,7 @@ struct AsksPanelKeysRunTests {
     /// ended, on either edge.
     @Test(arguments: [PanelKey.enter, .open], [false, true])
     func returnAndOAreOpenInClaude(_ key: PanelKey, right: Bool) throws {
-        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpen(Self.helpDesk, setting)
+        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpenByKey(Self.helpDesk, setting)
 
         guard case let .jump(session, to: target, click: _)? = Self.press(key, run, pointer, setting, ending: 1) else {
             Issue.record("\(key) did not jump")
@@ -227,7 +119,7 @@ struct AsksPanelKeysRunTests {
     /// as a click on its words, on either edge; with the pointer on the asks panel, its own row's, Open in Claude.
     @Test(arguments: [PanelKey.enter, .open], [false, true])
     func returnAndOGoToTheLitRow(_ key: PanelKey, right: Bool) throws {
-        let setting = Self.setting(right: right), (run, _) = try Self.asksOpen(Self.helpDesk, setting)
+        let setting = Self.setting(right: right), (run, _) = try Self.asksOpenByKey(Self.helpDesk, setting)
         let shifts = try Self.words(Self.shifts, run, setting)
 
         run.step(Self.at(run, shifts, setting))
@@ -238,7 +130,7 @@ struct AsksPanelKeysRunTests {
         }
         #expect(session.id == AsksBoard.shifts && target == AsksBoard.shifts && run.asksShown == nil)
 
-        let (onAsks, _) = try Self.asksOpen(Self.helpDesk, setting)
+        let (onAsks, _) = try Self.asksOpenByKey(Self.helpDesk, setting)
         let asks = try #require(onAsks.asksShown), point = CGPoint(x: asks.frame.maxX - 40, y: asks.frame.midY)
 
         onAsks.step(Self.at(onAsks, point, setting))
@@ -253,7 +145,7 @@ struct AsksPanelKeysRunTests {
     /// `⏎` or `o` that lands on nothing, as within the beat, still ends the hold, as the tap ended it as it took it.
     @Test(arguments: [PanelKey.enter, .open])
     func returnOrOThatJumpsNowhereStillEndsTheHold(_ key: PanelKey) throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         _ = run.show(AsksBoard.board(without: ["k1"]), Self.at(run, pointer, Self.setting()))
         #expect(Self.press(key, run, pointer, ending: 1) == nil)
@@ -264,8 +156,8 @@ struct AsksPanelKeysRunTests {
     /// hold ended, as a click on Explain does, on either edge.
     @Test(arguments: [false, true])
     func eIsExplain(right: Bool) throws {
-        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpen(Self.helpDesk, setting)
-        let (clicked, _) = try Self.asksOpen(Self.helpDesk, setting)
+        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpenByKey(Self.helpDesk, setting)
+        let (clicked, _) = try Self.asksOpenByKey(Self.helpDesk, setting)
         let click = clicked.press(Self.at(clicked, try Self.part(.explain, clicked, setting), setting))
         let key = Self.press(.explain, run, pointer, setting, ending: 1)
 
@@ -296,7 +188,7 @@ struct AsksPanelKeysRunTests {
     }
 
     @Test func sDoesNothingThere() throws {
-        let (run, pointer) = try Self.asksOpen(), folded = run.folded
+        let (run, pointer) = try Self.asksOpenByKey(), folded = run.folded
 
         #expect(Self.press(.fold, run, pointer) == nil)
         #expect(run.folded == folded && run.asksShown?.row == Self.helpDesk && run.asksShown?.page == 0)
@@ -307,7 +199,7 @@ struct AsksPanelKeysRunTests {
     /// While an answer is held, `e` does nothing, as Explain takes no click then, on another ask paged to; the tap
     /// ended the hold with it, as `o` on nothing, and the answer still goes.
     @Test func whileSendingEDoesNothing() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         #expect(Self.press(.right, run, pointer) == .asks)
@@ -319,7 +211,7 @@ struct AsksPanelKeysRunTests {
     /// As the answer rows and Ignore take no click then, digits and `x` do nothing; `⌘Z` is the sending line's Undo,
     /// the tap told it is the panel's while the line shows, and through the beat after it goes.
     @Test func whileSendingDigitsAndXDoNothingAndCommandZUndoes() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         #expect(run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
@@ -336,7 +228,7 @@ struct AsksPanelKeysRunTests {
     /// Every other key acts as its click would, the answer still held to go: `→` pages to the next ask, whose foot
     /// takes `z`, though it shows no sending line for `⌘Z`; `←` back, and `esc` closes the asks panel.
     @Test func whileSendingEveryOtherKeyActsAndTheAnswerStillGoes() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         #expect(Self.press(.right, run, pointer) == .asks)
@@ -356,7 +248,7 @@ struct AsksPanelKeysRunTests {
     }
 
     @Test func withNoSendingLineCommandZDoesNothing() throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         #expect(run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
         #expect(Self.press(.undo, run, pointer) == nil)
@@ -369,7 +261,7 @@ struct AsksPanelKeysRunTests {
     /// back on the left edge, `←` on and `→` back on the right.
     @Test(arguments: [false, true])
     func theArrowsPageAsTheDotsLieSlidingAsADotDoes(right: Bool) throws {
-        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpen(Self.helpDesk, setting)
+        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpenByKey(Self.helpDesk, setting)
 
         #expect(Self.press(Self.outward(setting), run, pointer, setting) == .asks)
 
@@ -385,14 +277,14 @@ struct AsksPanelKeysRunTests {
     /// Nothing wraps: the outward arrow on the last ask does nothing, on either edge, as on a session of one ask.
     @Test(arguments: [false, true])
     func theOutwardArrowOnTheLastAskDoesNothing(right: Bool) throws {
-        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpen(Self.helpDesk, setting)
+        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpenByKey(Self.helpDesk, setting)
 
         Self.press(Self.outward(setting), run, pointer, setting)
         Self.frames(run, for: 600, pointer, setting)
         #expect(Self.press(Self.outward(setting), run, pointer, setting) == nil)
         #expect(run.asksShown?.page == 1 && !run.asking.isSliding)
 
-        let (alone, onIt) = try Self.asksOpen(Self.dataImport, setting)
+        let (alone, onIt) = try Self.asksOpenByKey(Self.dataImport, setting)
 
         #expect(Self.press(Self.outward(setting), alone, onIt, setting) == nil)
         #expect(alone.asksShown?.row == Self.dataImport)
@@ -403,7 +295,8 @@ struct AsksPanelKeysRunTests {
     @Test(arguments: [false, true], [false, true])
     func theArrowBackFromTheFirstAskClosesTheAsksPanel(right: Bool, summoned: Bool) throws {
         let setting = Self.setting(right: right)
-        let (run, pointer) = summoned ? try Self.summonedAsksOpen(setting) : try Self.asksOpen(Self.helpDesk, setting)
+        let (run, pointer) = summoned
+            ? try Self.summonedAsksOpen(setting) : try Self.asksOpenByKey(Self.helpDesk, setting)
 
         Self.press(Self.outward(setting), run, pointer, setting)
         #expect(Self.press(Self.back(setting), run, pointer, setting) == .asks)
@@ -412,7 +305,7 @@ struct AsksPanelKeysRunTests {
         #expect(run.asksShown == nil && run.phase == .open && run.holdsKeys)
         #expect(run.lit(in: setting).flatMap { run.list.item($0)?.key } == Self.helpDesk)
 
-        let (alone, onIt) = try Self.asksOpen(Self.dataImport, setting)
+        let (alone, onIt) = try Self.asksOpenByKey(Self.dataImport, setting)
 
         #expect(Self.press(Self.back(setting), alone, onIt, setting) == .asks && alone.asksShown == nil)
     }
@@ -421,7 +314,7 @@ struct AsksPanelKeysRunTests {
     /// and the back arrow's never closes it from the first ask, though each pages between.
     @Test(arguments: [false, true])
     func aHeldArrowsRepeatsPageOnly(right: Bool) throws {
-        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpen(Self.helpDesk, setting)
+        let setting = Self.setting(right: right), (run, pointer) = try Self.asksOpenByKey(Self.helpDesk, setting)
         let outward = Self.outward(setting), back = Self.back(setting)
 
         Self.press(.escape, run, pointer, setting)
@@ -436,7 +329,7 @@ struct AsksPanelKeysRunTests {
     /// The arrow back from the first ask closes the asks panel only once it has settled for keys: within the beat
     /// after a change the keys didn't make, the board's, it does nothing, as a key on the ask does.
     @Test func theArrowBackFromTheFirstAskWaitsOutTheBeat() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         _ = run.show(AsksBoard.board(without: ["k1"]), Self.at(run, pointer, setting))
         try #require(run.asksShown?.ask.id == "k2" && run.asksShown?.page == 0)
@@ -462,7 +355,7 @@ struct AsksPanelKeysRunTests {
     }
 
     @Test func underReduceMotionTheArrowsPageAtOnce() throws {
-        let setting = Self.setting(reducesMotion: true), (run, pointer) = try Self.asksOpen(Self.helpDesk, setting)
+        let setting = Self.setting(reducesMotion: true), (run, pointer) = try Self.asksOpenByKey(Self.helpDesk, setting)
 
         #expect(Self.press(.right, run, pointer, setting) == .asks)
         #expect(run.asksShown?.ask.id == "k2" && run.asksShown?.slid == 0 && !run.asking.isSliding)
@@ -506,7 +399,7 @@ struct AsksPanelKeysRunTests {
     /// land; once the beat has passed it acts, though the ask may still slide.
     @Test(arguments: Change.allCases)
     func afterAChangeTheKeysDidntMakeAKeyWaitsOutTheBeat(_ change: Change) throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
         let onPanel = try Self.change(change, run, pointer)
 
         #expect(run.asksShown?.ask.id == "k2")
@@ -520,13 +413,13 @@ struct AsksPanelKeysRunTests {
     /// `e` within the beat after a change the keys didn't make does nothing, the tap ending the hold with it as with
     /// `o` on nothing; after the beat, it explains.
     @Test func eWithinTheBeatAfterAChangeTheKeysDidntMakeDoesNothing() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
         let onPanel = try Self.change(.board, run, pointer)
 
         #expect(Self.press(.explain, run, onPanel, ending: 1) == nil)
         #expect(run.asksShown?.ask.id == "k2" && !run.holdsKeys)
 
-        let (settled, onIt) = try Self.asksOpen()
+        let (settled, onIt) = try Self.asksOpenByKey()
 
         _ = try Self.change(.board, settled, onIt)
         Self.frames(settled, for: AsksPanel.settle, onIt, setting)
@@ -540,7 +433,7 @@ struct AsksPanelKeysRunTests {
 
     /// The arrows page beat or none, as a dot does: `←` straight after a dot's click goes back.
     @Test func theArrowsPageWithinTheBeatAsADotDoes() throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
         let onPanel = try Self.change(.dot, run, pointer)
 
         #expect(Self.press(.left, run, onPanel) == .asks)
@@ -550,7 +443,7 @@ struct AsksPanelKeysRunTests {
     /// After a change the keys made, paging among the asks, a key acts at once, the ask still sliding in; a click
     /// still waits out the beat.
     @Test func afterTheKeysPageAKeyActsAtOnce() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         Self.press(.right, run, pointer)
         #expect(run.asking.isSliding)
@@ -564,7 +457,7 @@ struct AsksPanelKeysRunTests {
     @Test(arguments: [Change.dot, .board])
     func anArrowWithinTheBeatLeavesItHolding(_ change: Change) throws {
         let setting = Self.setting(), board = AsksBoard.board(withNotes: true)
-        let (run, pointer) = try Self.asksOpen(Self.helpDesk, board: board)
+        let (run, pointer) = try Self.asksOpenByKey(Self.helpDesk, board: board)
         let onPanel = try Self.change(change, run, pointer, withNotes: true)
         let notes = Self.answer("Ship", to: "k4", wanting: .yes)
 
@@ -589,7 +482,7 @@ struct AsksPanelKeysRunTests {
 
         setting.stage = stage
 
-        let (run, _) = try Self.asksOpen(Self.helpDesk, setting, board: AsksBoard.board(alone: true))
+        let (run, _) = try Self.asksOpenByKey(Self.helpDesk, setting, board: AsksBoard.board(alone: true))
         let asks = try #require(run.asksShown), resting = CGPoint(x: asks.frame.maxX - 40, y: asks.frame.minY + 70)
 
         try #require(abs(asks.frame.maxY - (stage.visibleBottom - AsksLayout.spare)) < 1e-9)
@@ -612,7 +505,7 @@ struct AsksPanelKeysRunTests {
     /// `z` as the asks slide in after `→`: they come to rest first, so Snooze ▾'s menu stands under it as drawn, the
     /// card held at its middle, on the asks panel.
     @Test func zMidSlideOpensFromTheAsksAtRest() throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         Self.press(.right, run, pointer)
         try #require(run.asking.isSliding)
@@ -632,7 +525,7 @@ struct AsksPanelKeysRunTests {
     /// While fingers carry the asks, a key lands on nothing, as a press then does, not even a page, nor `⏎` or `o`,
     /// though the tap ended the hold with it.
     @Test func whileFingersCarryTheAsksNoKeyActs() throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         try Self.drag(run, 60)
         #expect(run.asking.isFollowing)
@@ -642,7 +535,7 @@ struct AsksPanelKeysRunTests {
         #expect(run.asksShown?.row == Self.helpDesk && run.asksShown?.ask.id == "k1")
 
         for key in [PanelKey.enter, .open, .explain] {
-            let (carried, onRow) = try Self.asksOpen()
+            let (carried, onRow) = try Self.asksOpenByKey()
 
             try Self.drag(carried, 60)
             #expect(Self.press(key, carried, onRow, ending: 1) == nil && carried.asksShown != nil)
@@ -652,7 +545,7 @@ struct AsksPanelKeysRunTests {
     /// `⏎`, `o` or `e` while the ask's own answer is sending can't jump, and leaves the hold its `⌘Z`.
     @Test(arguments: [PanelKey.enter, .open, .explain])
     func returnOrOWhileSendingKeepsTheHoldForCommandZ(_ key: PanelKey) throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, Self.setting()))
         #expect(Self.press(key, run, pointer) == nil)
@@ -666,7 +559,7 @@ struct AsksPanelKeysRunTests {
     /// went since.
     @Test(arguments: [PanelKey.enter, .open, .explain])
     func whetherReturnOrOEndsTheHoldIsTheTapsDecision(_ key: PanelKey) throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         #expect(Self.press(.digit(1), run, pointer) == .answer(Self.threaded))
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
@@ -674,7 +567,7 @@ struct AsksPanelKeysRunTests {
         #expect(Self.press(key, run, pointer, ending: 1) == nil)
         #expect(!run.holdsKeys && run.keySnapshot == .none)
 
-        let (kept, onIt) = try Self.asksOpen()
+        let (kept, onIt) = try Self.asksOpenByKey()
 
         kept.heard(Self.held(Self.threaded), Self.at(kept, onIt, setting))
         kept.heard(.went(Self.threaded), Self.at(kept, onIt, setting))
@@ -690,7 +583,7 @@ struct AsksPanelKeysRunTests {
     /// frames run through the beat, so the tap is told as it ends, and then `⌘Z` is a chord again.
     @Test(arguments: [true, false])
     func commandZStaysThePanelsThroughTheBeatAfterTheSendingLineGoes(went: Bool) throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         run.heard(went ? .went(Self.threaded) : .undone(Self.threaded), Self.at(run, pointer, setting))
@@ -711,7 +604,7 @@ struct AsksPanelKeysRunTests {
     /// ending the hold there jumps.
     @Test(arguments: [PanelKey.enter, .open, .explain])
     func returnOrOTheTapKeptTheHoldWithActsOnNothingThoughTheBeatPassed(_ key: PanelKey) throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         run.heard(.went(Self.threaded), Self.at(run, pointer, setting))
@@ -728,7 +621,7 @@ struct AsksPanelKeysRunTests {
 
     /// The asks panel closed by `esc` and opened again within the beat takes no `⌘Z`: closing ends the beat.
     @Test func closingTheAsksPanelEndsTheBeat() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         run.heard(.went(Self.threaded), Self.at(run, pointer, setting))
@@ -742,7 +635,7 @@ struct AsksPanelKeysRunTests {
     /// a dot's click to the next ask, `←` back to the sending line within its beat, and `→` away again once the
     /// dot's own beat is over, leave `⌘Z` a chord.
     @Test func theKeysPagingAwayWithinABeatStartNone() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
 
@@ -759,13 +652,13 @@ struct AsksPanelKeysRunTests {
     /// Only the sending line going starts it: paging away from the line with `→` leaves `⌘Z` a chord at once, and
     /// with the asks panel closed, as its last ask's answer went, `⌘Z` is a chord too.
     @Test func noOtherChangeKeepsCommandZThePanels() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         #expect(Self.press(.right, run, pointer) == .asks)
         #expect(run.keySnapshot == .panel(hold: 1, undoes: false, explains: true))
 
-        let (alone, onIt) = try Self.asksOpen(Self.dataImport)
+        let (alone, onIt) = try Self.asksOpenByKey(Self.dataImport)
         let answering = Answering(.words("Map"), to: "k1", of: AsksBoard.dataImport, wanting: .yes)
 
         alone.heard(Self.held(answering), Self.at(alone, onIt, setting))
@@ -779,7 +672,7 @@ struct AsksPanelKeysRunTests {
     /// chord at once, as closing the asks panel does, the sending line showing or in the beat after it went.
     @Test(arguments: [false, true])
     func upOrDownLeavesAnAnswerSendingToGo(inTheBeat: Bool) throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         if inTheBeat {
@@ -799,14 +692,14 @@ struct AsksPanelKeysRunTests {
     /// The move is the keys' change: a key after it acts at once, `1` answering Help desk redesign's first ask after
     /// `↑` from Shift schedules, while a click on what it redrew waits out the beat.
     @Test func afterUpOrDownAKeyActsAtOnceAndAClickWaitsOutTheBeat() throws {
-        let (run, pointer) = try Self.asksOpen(Self.shifts), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(Self.shifts), setting = Self.setting()
 
         #expect(Self.press(.up, run, pointer) == .asks)
         try #require(run.asksShown?.row == Self.helpDesk && run.asksShown?.ask.id == "k1")
         #expect(run.press(Self.at(run, try Self.part(.answer(0), run), setting)) == nil)
         #expect(Self.press(.digit(1), run, pointer) == .answer(Self.threaded))
 
-        let (clicked, onRow) = try Self.asksOpen(Self.shifts)
+        let (clicked, onRow) = try Self.asksOpenByKey(Self.shifts)
 
         Self.press(.up, clicked, onRow)
 
@@ -819,7 +712,7 @@ struct AsksPanelKeysRunTests {
     /// Moved within the beat after a change the keys didn't make, the asks panel holds a key still, as paging there
     /// does: `x` on Shift schedules, after the board's change and `↓`, waits out the beat.
     @Test func upOrDownWithinTheBeatLeavesItHolding() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
         let onPanel = try Self.change(.board, run, pointer)
         let ignore = Answering(.ignore, to: "k1", of: AsksBoard.shifts, wanting: .words)
 
@@ -835,7 +728,7 @@ struct AsksPanelKeysRunTests {
     /// A menu holding the card, Snooze ▾'s or a row's, has the keys: the keycaps go while it shows, beside its own
     /// digits, and come back as it closes.
     @Test func whileAMenuHoldsTheCardNoKeycaps() throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         run.menuOpened(at: try Self.part(.snooze, run))
         #expect(run.asksShown?.keycaps == false)
@@ -847,7 +740,7 @@ struct AsksPanelKeysRunTests {
     /// The answers show their keycaps while the panel holds the keys and no answer is held: gone as one is held, back
     /// as it is undone, gone as a key the panel doesn't take lets go, back as the pointer moves on the panel.
     @Test func keycapsShowWhileThePanelHoldsTheKeysAndNoAnswerIsHeld() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         #expect(run.asksShown?.keycaps == true)
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
@@ -875,7 +768,7 @@ struct AsksPanelKeysRunTests {
 
     /// An answer held for another session's ask leaves the digits nothing to answer: no keycaps there either.
     @Test func whileAnotherSessionsAnswerIsHeldNoKeycaps() throws {
-        let (run, pointer) = try Self.asksOpen(), setting = Self.setting()
+        let (run, pointer) = try Self.asksOpenByKey(), setting = Self.setting()
 
         run.heard(Self.held(Self.threaded), Self.at(run, pointer, setting))
         Self.press(.escape, run, pointer)
@@ -890,7 +783,7 @@ struct AsksPanelKeysRunTests {
 
     /// The ask sliding in beside shows its keycaps as the ask shown does, so none come or go as it slides.
     @Test func theAskBesideShowsItsKeycapsToo() throws {
-        let (run, pointer) = try Self.asksOpen()
+        let (run, pointer) = try Self.asksOpenByKey()
 
         Self.press(.right, run, pointer)
         #expect(run.asksShown?.keycaps == true && run.asksShown?.shownBeside?.keycaps == true)
