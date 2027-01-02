@@ -5,9 +5,10 @@ import SitRepMenu
 import SitRepTestSupport
 import Testing
 
-/// Needs you's marks in one grammar (13 November 2026): colour says what is needed, an ask's orange or Lee's turn's
-/// blue; fill says where the session is, a dot with its glow where this Mac shows it and a hollow ring away; and a row
-/// in Snoozed its dot, its colour dimmed. On the card, read from its pixels at 2×; and the menu's marks and glyph.
+/// Needs you's marks in one grammar (13 November 2026): colour says what is needed, an ask's orange, a briefing's own
+/// or Lee's turn's blue; fill says where the session is, a dot with its glow where this Mac shows it and a hollow ring
+/// away; and a row in Snoozed its dot, its colour dimmed. On the card, read from its pixels at 2×; and the menu's marks
+/// and glyph.
 @MainActor
 @Suite(.backstop)
 struct NeedsYouMarksTests {
@@ -43,7 +44,7 @@ struct NeedsYouMarksTests {
     private static func expectDot(
         _ drawn: Drawn, _ colour: (NSColor) -> Bool, sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
-        let inside = try #require(drawn.pixel(at: centre), sourceLocation: sourceLocation)
+        let inside = try #require(drawn.stored(at: centre), sourceLocation: sourceLocation)
         let glow = try #require(
             drawn.pixel(at: CGPoint(x: centre.x, y: centre.y - 4.5)), sourceLocation: sourceLocation
         )
@@ -56,7 +57,7 @@ struct NeedsYouMarksTests {
     private static func expectRing(
         _ drawn: Drawn, _ colour: (NSColor) -> Bool, sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
-        let ring = try #require(drawn.pixel(at: stroke), sourceLocation: sourceLocation)
+        let ring = try #require(drawn.stored(at: stroke), sourceLocation: sourceLocation)
         let inside = try #require(drawn.pixel(at: centre), sourceLocation: sourceLocation)
         let outside = try #require(
             drawn.pixel(at: CGPoint(x: centre.x, y: centre.y - 4.5)), sourceLocation: sourceLocation
@@ -98,37 +99,53 @@ struct NeedsYouMarksTests {
         try Self.expectRing(Self.black(Self.session(.needs, away: true)), Self.isOrange)
     }
 
-    /// A snoozed ask's dot is its orange dimmed, a snoozed turn's its blue, away or not: no longer the faint grey.
+    @Test func onTheBlackCardABriefingIsItsOwnColoursDotHereAndRingAway() throws {
+        try Self.expectDot(Self.black(Self.session(.briefing)), \.isABriefings)
+        try Self.expectRing(Self.black(Self.session(.briefing, away: true)), \.isABriefings)
+    }
+
+    /// A snoozed ask's dot is its orange dimmed, a snoozed briefing's its own, a snoozed turn's its blue, away or not:
+    /// no longer the faint grey.
     @Test(arguments: [false, true])
     func onTheBlackCardASnoozedDotIsItsColourDimmed(away: Bool) throws {
         try Self.expectAsleep(Self.black(Self.session(.snoozed, away: away)), as: Self.black(Self.session(.needs)))
+        try Self.expectAsleep(
+            Self.black(Self.session(.snoozedBriefing, away: away)), as: Self.black(Self.session(.briefing))
+        )
         try Self.expectAsleep(Self.black(Self.session(.snoozedTurn, away: away)), as: Self.black(Self.session(.turn)))
     }
 
     // MARK: The menu
 
-    /// The menu's marks are the card's: a turn the blue dot with its glow, and away the blue ring, unglowed; neither a
-    /// template image, so a disabled item does not grey them to nothing.
-    @Test func theMenusTurnIsABlueDotHereAndABlueRingAway() throws {
-        let dot = MenuImages.mark(Self.session(.turn)), ring = MenuImages.mark(Self.session(.turn, away: true))
+    /// The menu's marks are the card's: a turn the blue dot with its glow, and away the blue ring, unglowed, and a
+    /// briefing the same in its own colour; neither a template image, so a disabled item does not grey them to nothing.
+    @Test(arguments: [Need.briefing, .turn])
+    func theMenusBriefingAndTurnAreADotOfTheirColourHereAndARingAway(need: Need) throws {
+        let kind = need == .briefing ? Session.Kind.briefing : .turn
+        let isItsColour = need == .briefing ? { $0.isABriefings } : Self.isBlue
+        let dot = MenuImages.mark(Self.session(kind)), ring = MenuImages.mark(Self.session(kind, away: true))
         let lit = try Self.bitmap(dot), hollow = try Self.bitmap(ring)
         let middle = try #require(lit.colorAt(x: 16, y: 16)?.usingColorSpace(.sRGB))
         let edge = try #require(hollow.colorAt(x: 16, y: 10)?.usingColorSpace(.sRGB))
 
         #expect(!dot.isTemplate && !ring.isTemplate)
-        #expect(Self.isBlue(middle) && Self.isBlue(edge))
+        #expect(isItsColour(middle) && isItsColour(edge))
         #expect((lit.colorAt(x: 16, y: 7)?.alphaComponent ?? 0) > 0.05)
         #expect((hollow.colorAt(x: 16, y: 16)?.alphaComponent ?? 1) < 0.05)
         #expect((hollow.colorAt(x: 16, y: 7)?.alphaComponent ?? 1) < 0.05)
     }
 
-    /// The glyph lit as the notch's light is: its bar orange for an ask, blue for Lee's turn.
-    @Test func theGlyphsBarIsOrangeForAnAskAndBlueForLeesTurn() throws {
-        let ask = try #require(Self.bitmap(MenuImages.glyph(.lit, ink: .white), side: 36).colorAt(x: 18, y: 18))
-        let turn = try #require(Self.bitmap(MenuImages.glyph(.turn, ink: .white), side: 36).colorAt(x: 18, y: 18))
+    /// The glyph lit as the notch's light is: its bar orange for an ask, a briefing's own, blue for Lee's turn.
+    @Test func theGlyphsBarIsTheColourOfWhatLightsIt() throws {
+        let bar = { (need: Need) in
+            let drawn = try Self.bitmap(MenuImages.glyph(.lit(need), ink: .white), side: 36)
 
-        #expect(Self.isOrange(try #require(ask.usingColorSpace(.sRGB))))
-        #expect(Self.isBlue(try #require(turn.usingColorSpace(.sRGB))))
+            return try #require(drawn.colorAt(x: 18, y: 18)?.usingColorSpace(.sRGB))
+        }
+
+        #expect(Self.isOrange(try bar(.ask)))
+        #expect(try bar(.briefing).isABriefings)
+        #expect(Self.isBlue(try bar(.turn)))
     }
 
     /// The image drawn at 2× into a clear bitmap this many pixels square, its top row first.

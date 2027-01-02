@@ -1,4 +1,5 @@
 import SitRepMenu
+import SitRepPanel
 import SitRepTestSupport
 import Testing
 
@@ -50,6 +51,32 @@ struct MenuCutTests {
         let title = MenuTitle(words: "Which page does the guide open?", mono: nil, more: " +2", isFaint: false)
 
         #expect(title.cut(by: Self.cut) == MenuTitle(words: "Which page does…", mono: nil, more: " +2", isFaint: false))
+    }
+
+    @Test func theBriefingsCountIsKeptWholeAfterTheCutWithTheAsks() {
+        let title = MenuTitle(words: "Help desk redesign again", mono: nil, more: " 2", landed: " 3", isFaint: false)
+
+        #expect(title.cut(by: Self.cut) == MenuTitle(
+            words: "Help desk redes…", mono: nil, more: " 2", landed: " 3", isFaint: false
+        ))
+    }
+
+    /// Where nothing tells a row's counts apart by colour, a count of briefings has each said in words, a permission
+    /// prompt's line no ask; a row counting none reads as ever, its one number after its name.
+    @Test func aRowCountingBriefingsSaysItsCountsInWords() {
+        let row = { (kind: Session.Kind, asks: [String?], beside: Int) in
+            Session(
+                id: "sr-nw0001", project: "Northwind", name: "Help desk redesign", kind: kind,
+                lines: asks.map { Session.Line(ask: $0, title: "Load test landed", since: 0) }, briefingsBeside: beside,
+                sub: "Northwind"
+            ).menuTitle(at: 0)
+        }
+
+        #expect(row(.needs, ["k1", "k2"], 3) == "Help desk redesign: 2 asks, 3 briefings")
+        #expect(row(.needs, ["k1", nil], 1) == "Help desk redesign: 1 ask, 1 prompt, 1 briefing")
+        #expect(row(.briefing, [nil, nil], 0) == "Load test landed: 2 briefings")
+        #expect(row(.briefing, [nil], 0) == "Load test landed")
+        #expect(row(.needs, ["k1", "k2"], 0) == "Help desk redesign 2")
     }
 
     @Test func everyCutFitsTheWidth() {

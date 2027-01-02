@@ -220,17 +220,17 @@ private struct NotificationsPane: View {
         }
     }
 
-    private func notify(_ need: Need) -> SettingsRow {
+    private func notify(_ news: Announced) -> SettingsRow {
         let preferences = settings.preferences
 
         return .notify(
-            settings.said.notices, show: preferences.edge.show, for: need, pulses: preferences.app.pulses.contains(need)
+            settings.said.notices, show: preferences.edge.show, for: news, pulses: preferences.app.pulses.contains(news)
         )
     }
 
-    private func notifies(_ need: Need) -> Binding<Bool> {
+    private func notifies(_ news: Announced) -> Binding<Bool> {
         Binding(
-            get: { settings.preferences.app.notifies(need) }, set: { settings.notify($0, for: need) }
+            get: { settings.preferences.app.notifies(news) }, set: { settings.notify($0, for: news) }
         )
     }
 
@@ -241,10 +241,10 @@ private struct NotificationsPane: View {
         )
     }
 
-    private func sound(_ need: Need) -> Binding<String> {
+    private func sound(_ news: Announced) -> Binding<String> {
         Binding(
-            get: { settings.services.sounds.chosen(settings.preferences.app.sound(for: need)) },
-            set: { settings.choose(sound: $0, for: need) }
+            get: { settings.services.sounds.chosen(settings.preferences.app.sound(for: news)) },
+            set: { settings.choose(sound: $0, for: news) }
         )
     }
 }

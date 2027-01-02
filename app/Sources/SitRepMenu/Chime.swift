@@ -12,6 +12,6 @@ public enum Chime {
             return settings.sound
         }
 
-        return settings.playsTurnSound && !last.newTurnRows.isEmpty ? settings.turnSound : nil
+        return settings.playsTurnSound && !last.endedTurns.isEmpty ? settings.turnSound : nil
     }
 }

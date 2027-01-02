@@ -56,8 +56,8 @@ struct BriefingRowsTests {
     }
 
     /// Contoso's window is working since 11:45; Tailspin's turn ended at 11:50, and what Claude left is its words;
-    /// Fabrikam's session is away, with no turn to carry.
-    @Test func aRowOfBriefingsCarriesItsSessionsTurn() throws {
+    /// Fabrikam's session is away, with no turn to carry; and Woodgrove's row is its turn's own.
+    @Test func aRowOfBriefingsCarriesItsSessionsTurnAndATurnsRowIsItsOwn() throws {
         let working = try #require(try Self.row(of: "sr-ct0001").turn)
         let ended = try #require(try Self.row(of: "sr-ts0001").turn)
         let away = try Self.row(of: "sr-fa0001")
@@ -66,6 +66,7 @@ struct BriefingRowsTests {
         #expect(ended.kind == .yourTurn && ended.since == Self.ago(10))
         #expect(ended.first.lead == "Pick the welcome copy")
         #expect(away.isAway && away.turn == nil)
+        #expect(try Self.row(of: "sr-wg0001").turn == Self.row(of: "sr-wg0001").newest)
     }
 
     @Test func aSessionsBriefingsComeAsTheLinesOfItsRowDo() throws {
@@ -113,7 +114,7 @@ struct BriefingRowsTests {
         #expect(asleep.session == "sr-tw0001" && asleep.isAway)
         #expect(asleep.lines.map(\.kind) == [.briefing])
         #expect(asleep.lines.map(\.briefing) == ["b1"])
-        #expect(asleep.isOfBriefings && !asleep.isTurn)
+        #expect(asleep.kind == .briefing && asleep.lines.count == 1)
         #expect(asleep.wakesAt == Self.ago(-60))
         #expect(!board.rows.contains { $0.session == asleep.session })
     }
@@ -133,7 +134,7 @@ struct BriefingRowsTests {
         let row = try #require(board.rows.last)
 
         #expect(row.session == "sr-ts0001" && row.section == .yourTurn)
-        #expect(row.briefings == 0 && row.turn == nil)
+        #expect(row.briefings == 0 && row.lines.map(\.kind) == [.yourTurn])
         #expect(board.head.briefings == 5)
         #expect(board.briefings(of: "sr-ts0001").map(\.reply?.kind) == [.onItsWay])
         expectEvery(board.briefings(of: "sr-ts0001"), "waiting on Lee no more") { !$0.waitsOnLee }

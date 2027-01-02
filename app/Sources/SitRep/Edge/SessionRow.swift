@@ -4,12 +4,14 @@ import SitRepPanel
 /// One session's row in black, every row on one line, as Paper's board J draws the card: its mark, its title
 /// (`Session.headline`), its project faint at the right of its words, never cut, and its time at the right; the lift
 /// under the pointer, and a new row's wash. A row needing Lee is its session, as board F draws it, its name in medium
-/// and a quiet "3" for its three lines waiting, an away one's words dimmed; a your-turn row its blue dot and what
-/// Claude left Lee in regular; a Working row its verb, then what it acts on or waits on, an arc turning and its verb
-/// shimmering in the render server, or on its own work its dotted ring and its words still, a wake's countdown set
-/// again as it reads differently; a row in Snoozed a row needing Lee quieted, as board G draws it, its dot dimmed and
-/// unlit, its name soft, its count faint, and in its time's place when its soonest ask wakes, soft, the lane grown to
-/// fit it; a turn there the same, its dot blue, and with no time, "until it moves".
+/// and a quiet "3" for its three lines waiting, then its briefings' count in their colour, an away one's words dimmed;
+/// a row of briefings its dot in their colour, what the newest says landed, in regular, and how many where several
+/// wait; a your-turn row its blue dot and what Claude left Lee in regular; a Working row its verb, then what it acts on
+/// or waits on, an arc turning and its verb shimmering in the render server, or on its own work its dotted ring and its
+/// words still, a wake's countdown set again as it reads differently; a row in Snoozed a row needing Lee quieted, as
+/// board G draws it, its dot dimmed and unlit, its name soft, its count faint, and in its time's place when its soonest
+/// ask wakes, soft, the lane grown to fit it; briefings there the same, their dot and count in their colour, and a
+/// turn, its dot blue, and with no time, "until it moves".
 @MainActor
 final class SessionRow {
     /// The row's box: its item's.
@@ -254,26 +256,39 @@ final class SessionRow {
 
     private var countColour: CGColor { session.isSnoozed ? EdgeStyle.ink3 : Away.dimmed(EdgeStyle.ink2, session.away) }
 
-    /// Its title's layers: the title, and a session's count after it, board F's, quiet in the soft grey, in Snoozed
-    /// faint, 6 after the name on its baseline, which the name is cut short to leave room for.
-    private func title() -> [CALayer] {
-        let box = at.title
+    /// Its briefings' count's, their mark's own, dimmed with an away row's words or asleep as its dot is.
+    private var landedColour: CGColor {
+        let colour = EdgeStyle.colour(of: .briefing)
 
-        guard let more = session.more else {
-            return [titleLine(in: box).layer]
+        return session.isSnoozed ? EdgeStyle.asleep(colour) : Away.dimmed(colour, session.away)
+    }
+
+    /// The counts after its title, each in its colour: its lines', board F's, quiet in the soft grey, in Snoozed faint;
+    /// then its briefings'.
+    private var counts: [NSAttributedString] {
+        [(session.more, countColour), (session.landed, landedColour)].compactMap { count, colour in
+            count.map { TextLine.text($0, EdgeStyle.count, colour) }
         }
+    }
 
-        let count = TextLine.text(more, EdgeStyle.count, countColour)
-        let width = TextLine.width(count), gap = SessionRowLayout.countGap
-        var cut = box
+    /// Its title's layers: the title, then its counts, each 6 after what is before it, on the title's baseline, which
+    /// the title is cut short to leave room for.
+    private func title() -> [CALayer] {
+        let counts = counts, widths = counts.map(TextLine.width), gap = SessionRowLayout.countGap
+        var cut = at.title
 
-        cut.size.width -= width + gap
+        cut.size.width -= widths.map { $0 + gap }.reduce(0, +)
 
         let line = titleLine(in: cut)
-        let drop = TextLine.drop(of: EdgeStyle.count, to: titleFont, lineHeight: box.height)
-        let after = CGRect(x: cut.minX + line.width + gap, y: cut.minY + drop, width: width, height: cut.height)
+        let drop = TextLine.drop(of: EdgeStyle.count, to: titleFont, lineHeight: cut.height)
+        var end = cut.minX + line.width
 
-        return [line.layer, TextLine(count, in: after)]
+        return [line.layer] + zip(counts, widths).map { count, width in
+            let after = CGRect(x: end + gap, y: cut.minY + drop, width: width, height: cut.height)
+
+            end = after.maxX
+            return TextLine(count, in: after)
+        }
     }
 
     /// Its title in its box, and how wide it is drawn there. A working title is grey, its verb lit by the sweep and
@@ -293,7 +308,7 @@ final class SessionRow {
             shimmer.band.add(shimmer.sweep, forKey: "sweep")
 
             return (shimmer.layer, shimmer.width)
-        case .needs, .turn, .snoozed, .snoozedTurn:
+        case .needs, .briefing, .turn, .snoozed, .snoozedBriefing, .snoozedTurn:
             let font = titleFont
             let drawn = TextLine(TextLine.text(session.title, font, titleColour, kern: EdgeStyle.tightKern(font)), in: box)
 
@@ -306,22 +321,30 @@ final class SessionRow {
         session.needsLee ? EdgeStyle.lineMedium : EdgeStyle.line
     }
 
-    /// Its mark, in Needs you one grammar (13 November 2026): its colour what it waits on, an ask's orange or Lee's
-    /// turn's blue; filled, a dot with its glow, where this Mac shows it, and hollow, a ring unlit, away (`Away`).
-    /// Working the arc turning; on its own work the dotted ring, still; in Snoozed the dot dimmed, unlit, away or not.
+    /// Its mark: what waits on Lee its need's (`mark(of:at:)`); working the arc turning; on its own work the dotted
+    /// ring, still.
     private func mark(at centre: CGPoint) -> CALayer {
-        let colour = EdgeStyle.colour(of: session.isTurn ? .turn : .ask)
-
-        switch session.kind {
-        case .needs, .turn:
-            return session.away ? Self.ring(Away.ringSide, at: centre, colour: colour) : Self.lit(at: centre, colour)
-        case .snoozed, .snoozedTurn:
-            return Self.disc(7, at: centre, fill: EdgeStyle.asleep(colour))
+        switch session.mark {
+        case let .waits(need):
+            mark(of: need, at: centre)
         case .working:
-            return Self.arc(in: CGRect(x: centre.x - 5.5, y: centre.y - 5.5, width: 11, height: 11)).layer
+            Self.arc(in: CGRect(x: centre.x - 5.5, y: centre.y - 5.5, width: 11, height: 11)).layer
         case .onItsWork:
-            return DottedRing.card.layer(centredOn: centre, colour: EdgeStyle.grey)
+            DottedRing.card.layer(centredOn: centre, colour: EdgeStyle.grey)
         }
+    }
+
+    /// The mark of what waits on Lee, one grammar (13 November 2026): its colour what it waits on, an ask's orange, a
+    /// briefing's own or Lee's turn's blue; filled, a dot with its glow, where this Mac shows it, and hollow, a ring
+    /// unlit, away (`Away`); in Snoozed the dot dimmed, unlit, away or not.
+    private func mark(of need: Need, at centre: CGPoint) -> CALayer {
+        let colour = EdgeStyle.colour(of: need)
+
+        guard !session.isSnoozed else {
+            return Self.disc(7, at: centre, fill: EdgeStyle.asleep(colour))
+        }
+
+        return session.away ? Self.ring(Away.ringSide, at: centre, colour: colour) : Self.lit(at: centre, colour)
     }
 
     /// A dot 7 across in a colour, with its glow.

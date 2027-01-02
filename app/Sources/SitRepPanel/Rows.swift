@@ -1,18 +1,18 @@
 import CoreGraphics
 
 /// A session as the edge shows it: a row on the panel. One needing Lee has a line for each ask and stop waiting on
-/// Lee, the newest first; its row in Snoozed a line for each ask asleep, or its turn's alone; any other has its one
-/// line.
+/// Lee, the newest first; with neither, one for each briefing waiting, the newest first; its row in Snoozed a line for
+/// each ask asleep and its turn, or each briefing, or its turn's alone; any other has its one line.
 public struct Session: Equatable, Sendable {
     /// Where it stands: its turn over but on its own work, which will wake it, among them; or, a row in Snoozed, its
-    /// asks asleep, or its turn Lee snoozed.
+    /// asks asleep, its briefings with none, or its turn Lee snoozed.
     public enum Kind: Sendable {
-        case needs, turn, working, onItsWork, snoozed, snoozedTurn
+        case needs, briefing, turn, working, onItsWork, snoozed, snoozedBriefing, snoozedTurn
     }
 
     /// One of its lines: its words, and its time.
     public struct Line: Equatable, Sendable {
-        /// The ask it is, by its id; nil for a window's stop or the session's turn.
+        /// The ask it is, by its id; nil for a window's stop, a briefing or the session's turn.
         public var ask: String?
         public var title: String
         /// Set in code type after the title, as in an ask to allow a command.
@@ -80,6 +80,9 @@ public struct Session: Equatable, Sendable {
     public var away: Bool
     /// Needing Lee, the newest first, as core has them; in Snoozed, the soonest to wake first; never none.
     public var lines: [Line]
+    /// How many of its session's briefings wait beside the asks and stops of a row needing Lee, none of them its lines;
+    /// none on any other row.
+    public var briefingsBeside: Int
     /// What its row says under its title.
     public var sub: String
     /// A row in Snoozed: when its soonest line wakes, ms on the wall clock, which the row shows in its time's place;
@@ -87,8 +90,8 @@ public struct Session: Equatable, Sendable {
     public var wakesAt: Double?
 
     public init(
-        id: String, project: String, name: String = "", kind: Kind, away: Bool = false, lines: [Line], sub: String,
-        wakesAt: Double? = nil
+        id: String, project: String, name: String = "", kind: Kind, away: Bool = false, lines: [Line],
+        briefingsBeside: Int = 0, sub: String, wakesAt: Double? = nil
     ) {
         precondition(!lines.isEmpty, "a session's row has a line")
         self.id = id
@@ -97,6 +100,7 @@ public struct Session: Equatable, Sendable {
         self.kind = kind
         self.away = away
         self.lines = lines
+        self.briefingsBeside = briefingsBeside
         self.sub = sub
         self.wakesAt = wakesAt
     }
@@ -113,20 +117,30 @@ public struct Session: Equatable, Sendable {
     }
 
     /// What its row says, on every surface, on one line with its time: needing Lee, or in Snoozed, its name, and "3"
-    /// for three lines waiting, none for one, its time its first line's, needing Lee the newest; else its one line. A
-    /// row needing Lee shows its session, not its asks, so a question's own "+2" shows nowhere on it.
+    /// for three lines waiting, none for one, its time its first line's, needing Lee the newest; else its first line, a
+    /// row of briefings' the newest. A row needing Lee shows its session, not its asks, so a question's own "+2" shows
+    /// nowhere on it. Its briefings are counted in none of it (`landed`).
     public var headline: Line {
         guard needsLee || isSnoozed else {
             return lines[0]
         }
 
-        return Line(title: name, more: Self.more(over: lines.count), since: lines[0].since)
+        return Line(title: name, more: need == .briefing ? nil : Self.more(over: lines.count), since: lines[0].since)
     }
 
     /// What follows a session's name on a row needing Lee of this many lines: their plain number, "3" for three, since
     /// the name leads and no line does; none for one, the row itself saying something waits.
     public static func more(over lines: Int) -> String? {
         lines > 1 ? "\(lines)" : nil
+    }
+
+    /// Its briefings, waiting or asleep: the lines of a row of them, or those beside an ask's lines.
+    public var briefings: Int { need == .briefing ? lines.count : briefingsBeside }
+
+    /// Its briefings' number, which its row says in their colour, after any other: past one on a row of them, the row
+    /// itself saying one waits; beside an ask's lines however few, as nothing else there says so; none on any other.
+    public var landed: String? {
+        need == .briefing ? Self.more(over: briefings) : briefings > 0 ? "\(briefings)" : nil
     }
 
     public var title: String { headline.title }
@@ -141,12 +155,8 @@ public struct Session: Equatable, Sendable {
     /// Whether it is an ask's row in Needs you: its lines asks, permission prompts or questions, not its turn.
     public var needsLee: Bool { kind == .needs }
 
-    /// Whether it is a row in Snoozed, its asks asleep or its turn.
-    public var isSnoozed: Bool { kind == .snoozed || kind == .snoozedTurn }
-
-    /// Whether it is its session's turn, waiting on Lee's message or snoozed: what its row's Snooze puts off, by the
-    /// turn's end, its time.
-    public var isTurn: Bool { kind == .turn || kind == .snoozedTurn }
+    /// Whether it is a row in Snoozed, its asks asleep, its briefings or its turn.
+    public var isSnoozed: Bool { section == .snoozed }
 
     /// The asks its lines show, by their ids, a window's stops aside: what its row snoozes, or wakes.
     public var asks: [String] { lines.compactMap(\.ask) }
@@ -230,10 +240,11 @@ public enum Item: Equatable, Sendable {
     }
 
     /// What it is, the same for as long as it shows: a row by its session, marked by its section but for Working's, and
-    /// in Needs you and Snoozed by whether it is an ask's or a turn's, so a row changing section, or from ask to turn,
-    /// folds away from one place and unfolds in the other, as two rows, and a session's row in Snoozed is another than
-    /// its row beside it, and its turn's row there another than its asks'; an eyebrow by its section; the divider by
-    /// itself.
+    /// in Needs you and Snoozed by whether it is its turn's, so a row changing section, or from ask to turn, folds away
+    /// from one place and unfolds in the other, as two rows, and a session's row in Snoozed is another than its row
+    /// beside it, and its turn's row there another than its asks'. An ask's row and a briefing's are one, so what is
+    /// open beside it stays as its last ask is answered with a briefing waiting. An eyebrow by its section; the divider
+    /// by itself.
     public var key: String {
         switch self {
         case let .session(session), let .line(session): Self.key(of: session)
@@ -243,10 +254,10 @@ public enum Item: Equatable, Sendable {
     }
 
     static func key(of session: Session) -> String {
-        switch session.section {
-        case .needsYou: session.isTurn ? "turn:\(session.id)" : "needs:\(session.id)"
-        case .working: session.id
-        case .snoozed: session.isTurn ? "snoozedTurn:\(session.id)" : "snoozed:\(session.id)"
+        switch session.mark {
+        case .waits(.ask), .waits(.briefing): (session.isSnoozed ? "snoozed:" : "needs:") + session.id
+        case .waits(.turn): (session.isSnoozed ? "snoozedTurn:" : "turn:") + session.id
+        case .working, .onItsWork: session.id
         }
     }
 
@@ -285,8 +296,8 @@ public enum Item: Equatable, Sendable {
     }
 }
 
-/// The panel's head: how many rows need Lee at the left, and how many sessions there are at the right, as core counts
-/// them.
+/// The panel's head: how many asks, briefings and stopped sessions need Lee at the left, and how many sessions there
+/// are at the right, as core counts them.
 public struct Head: Equatable, Sendable {
     public let title: String
     public let count: String

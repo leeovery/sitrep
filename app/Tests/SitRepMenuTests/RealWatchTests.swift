@@ -31,7 +31,7 @@ struct RealWatchTests {
         #expect(menu.heading == "1 needs you")
         #expect(rows.map { $0.menuTitle(at: 0) } == ["Usage"])
         #expect(rows.map(\.away) == [true])
-        #expect(menu.glyph == .lit)
+        #expect(menu.glyph == .lit(.ask))
     }
 
     /// Litware's window waiting on a wake due at 1_792_670_195_432, and Trey Research's on three agents.
@@ -71,18 +71,25 @@ struct RealWatchTests {
         #expect(rows.prefix(3).map(\.sub) == ["Woodgrove", "Tailspin", "No window holds it. Carry it on in Claude."])
     }
 
-    /// A session with an ask and a briefing is its ask's item, one line waiting; those with briefings alone have none yet.
-    /// The first line, and a briefing landed on the second, which notifies of nothing.
-    @Test func theMenuLeavesOutTheRowsOfBriefingsAndNoneOfThemNotifies() {
+    /// A session with an ask and a briefing is its ask's item, both counted in words; those with briefings alone are items
+    /// of their newest's words, between the asks and the turns. A briefing landing, on the second line, notifies of
+    /// nothing and sounds nothing.
+    @Test func theMenuListsTheBriefingsBetweenTheAskAndTheTurnAndNoneOfThemNotifiesOrSounds() {
         let menu = MenuBoard(heard([.line(Lines.briefings[0])]), clock: london)
+        let landed = heard(Lines.briefings.prefix(2).map(Heard.line))
         var settings = AppSettings.notifyingAsks
 
         settings.notifiesTurns = true
+        settings.playsTurnSound = true
 
-        #expect(menu.heading == "2 need you")
-        #expect(menu.items.compactMap(\.session).map { $0.menuTitle(at: 0) } == ["Help desk redesign", "Try the sign-in"])
-        #expect(menu.glyph == .lit)
-        #expect(Notices.due(heard(Lines.briefings.prefix(2).map(Heard.line)), settings).isEmpty)
+        #expect(menu.heading == "7 need you")
+        #expect(menu.items.compactMap(\.session).map { $0.menuTitle(at: 0) } == [
+            "Help desk redesign: 1 ask, 1 briefing", "Import dry run landed: 2 briefings", "Palette study landed", "Export formats compared",
+            "Try the sign-in",
+        ])
+        #expect(menu.glyph == .lit(.ask))
+        #expect(landed.board?.head.briefings == 6)
+        #expect(Notices.due(landed, settings).isEmpty && Chime.due(landed, settings) == nil)
     }
 
     /// The fourth ask posted into Tailspin's session, its row's newest line: a notice of its own, naming the session,

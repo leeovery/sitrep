@@ -263,7 +263,7 @@ test("a briefing answered leaves the row, and the last one leaves the session th
   expect(rowFor(sessionOf([LOAD_TEST, [T0 + 20 * MIN, finish('lee')]], yourTurn))).toBeUndefined()
 })
 
-test('a session snoozed with briefings and no ask is in Snoozed by them, away or held, its turn beside them, and no row, until it wakes', () => {
+test('a session snoozed with briefings and no ask is in Snoozed by them alone, away or held, its turn or not, and no row, until it wakes', () => {
   const lines: Line[] = [LEFT, LOAD_TEST, DRY_RUN, [T0 + 20 * MIN, snoozeSession(WAKES)]]
   const away = feedAt(sessionOf(lines))
   const woken = feedAt(sessionOf(lines, undefined, { now: WAKES }), WAKES)
@@ -287,7 +287,7 @@ test('a session snoozed with briefings and no ask is in Snoozed by them, away or
       ],
     },
   ])
-  expect(keys(feedAt(sessionOf(lines, yourTurn)).snoozed[0])).toEqual([B1_KEY, B2_KEY, TURN_KEY])
+  expect(keys(feedAt(sessionOf(lines, yourTurn)).snoozed[0])).toEqual([B1_KEY, B2_KEY])
   expect([woken.snoozed, keys(woken.rows[0])]).toEqual([[], [B2_KEY, B1_KEY]])
 })
 

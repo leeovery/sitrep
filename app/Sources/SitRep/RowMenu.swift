@@ -4,16 +4,16 @@ import SitRepPanel
 
 /// The menu a right-click on a session's row on the card brings up, as Paper's boards F and G have it: Jump to the
 /// window, as a click on the row does, an away row's carrying its session on; then, after a separator, Snooze, its
-/// times and Until it moves, on a Needs you row, its asks' or its turn's, which puts off everything the session needs
-/// of Lee (13 November 2026), or Wake now on a row in Snoozed. A row of stops alone, or a working one, offers neither. The asks a snooze
-/// names are those the row showed as it was drawn, never read again, so an ask that landed since is never snoozed
-/// unseen: the CLI refuses it.
+/// times and Until it moves, on a Needs you row, its asks', its briefings' or its turn's, which puts off everything the
+/// session needs of Lee (13 November 2026), or Wake now on a row in Snoozed. A row of stops alone, or a working one,
+/// offers neither. The asks a snooze names are those the row showed as it was drawn, never read again, so an ask that
+/// landed since is never snoozed unseen: the CLI refuses it.
 @MainActor
 enum RowMenu {
     /// What a row offers.
     struct Row: Equatable {
-        /// The asks its Snooze names, those it shows, none on a turn's row; nil where it offers neither Snooze nor Wake
-        /// now, on a row of stops alone, or a working one.
+        /// The asks its Snooze names, those it shows, none on a turn's row or one of briefings; nil where it offers
+        /// neither Snooze nor Wake now, on a row of stops alone, or a working one.
         let asks: [String]?
         let isSnoozed: Bool
     }
@@ -61,8 +61,8 @@ enum RowMenu {
 }
 
 extension RowMenu.Row {
-    /// A row on the card: in Needs you, its asks', none on its turn's; in Snoozed, to wake; none on a row of stops alone
-    /// or a working one.
+    /// A row on the card: in Needs you, its asks', none on its briefings' or its turn's; in Snoozed, to wake; none on a
+    /// row of stops alone or a working one.
     init(_ session: Session) {
         self.init(asks: session.snoozes ? session.asks : nil, isSnoozed: session.isSnoozed)
     }

@@ -68,5 +68,5 @@ struct EdgePicture: View {
         context.draw(litGlyph, in: CGRect(origin: origin, size: CGSize(width: side, height: side)))
     }
 
-    private static let litGlyph = Image(nsImage: MenuImages.glyph(.lit, ink: NSColor(ink.opacity(0.9))))
+    private static let litGlyph = Image(nsImage: MenuImages.glyph(.lit(.ask), ink: NSColor(ink.opacity(0.9))))
 }

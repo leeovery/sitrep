@@ -88,7 +88,7 @@ private struct CropsAtItsLeft: Layout {
 /// now, a minute at a time, all in the drawn bar's own ink, whatever the Mac's appearance.
 private struct MenuBar: View {
     private static let ink = Color(hex: 0xF5F5F7)
-    private static let glyph = MenuImages.glyph(.lit, ink: NSColor(ink))
+    private static let glyph = MenuImages.glyph(.lit(.ask), ink: NSColor(ink))
 
     let time: Date?
 

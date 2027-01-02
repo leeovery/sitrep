@@ -212,6 +212,89 @@ struct MenuRowsTests {
         return bitmap
     }
 
+    // MARK: The lane
+
+    /// The open menu shows every row's mark, which says what the row waits on, as it shows its words: macOS 27 hides a
+    /// menu's images by default.
+    @Test(.enabled(if: ShownItem.isReachable)) func theOpenMenuShowsEveryRowsMark() throws {
+        let (menu, entries) = Self.menu(
+            Self.working, Self.asking(away: false), Self.asking(away: true), Self.briefed(), Self.yourTurn
+        )
+
+        for place in entries.indices {
+            #expect(try #require(ShownItem(menu, at: place)).showsImage, "row \(place)")
+        }
+    }
+
+    /// So it shows Show's tick, its lane held empty beside the others, each command's symbol, and a warning's.
+    @Test(.enabled(if: ShownItem.isReachable)) func theOpenMenuShowsShowsTickTheCommandsSymbolsAndAWarnings() throws {
+        let sets: [(NSMenuItem) -> Void] = [
+            { MenuWords.command($0, "Notch", MenuImages.tick(true)) },
+            { MenuWords.command($0, "Nothing", MenuImages.tick(false)) },
+            { MenuWords.command($0, "Settings…", MenuImages.symbol("gearshape")) },
+            { MenuWords.warn($0, MenuBoard.unreadTitle, subtitle: "sitrep watch ended with status 1") },
+        ]
+        let menu = NSMenu()
+
+        for set in sets {
+            let item = NSMenuItem()
+
+            set(item)
+            menu.addItem(item)
+        }
+        for place in sets.indices {
+            #expect(try #require(ShownItem(menu, at: place)).showsImage, "item \(place)")
+        }
+    }
+
+    // MARK: Briefings
+
+    /// Two asks waiting with three briefings, here or away.
+    private static func briefed(away: Bool = false) -> Session {
+        Session(
+            id: "sr-nw0001", project: "Northwind", name: "Help desk redesign", kind: .needs, away: away,
+            lines: ["k1", "k2"].map { Session.Line(ask: $0, title: "Approve the layout", since: 0) }, briefingsBeside: 3,
+            sub: "Northwind"
+        )
+    }
+
+    /// The briefings' count last, in the colour of their mark: its asks' quiet before it; dimmed on an away row, whose
+    /// words are; and the highlight's ink under the pointer.
+    @Test func aRowsBriefingsAreCountedLastInTheirColour() {
+        let inks = { (session: Session, isHighlighted: Bool) -> (words: String?, landed: NSColor?) in
+            let item = NSMenuItem()
+
+            MenuWords.describe(item, session, now: 0, isHighlighted: isHighlighted)
+            let title = item.attributedTitle
+
+            return (title?.string, title.flatMap { words in
+                words.attribute(.foregroundColor, at: words.length - 1, effectiveRange: nil) as? NSColor
+            })
+        }
+        let here = inks(Self.briefed(), false), away = inks(Self.briefed(away: true), false)
+
+        #expect(here.words == "Help desk redesign 2 3")
+        #expect(here.landed == MenuImages.colour(of: .briefing))
+        #expect(away.landed == MenuImages.colour(of: .briefing).withAlphaComponent(Away.dimming(true)))
+        #expect(inks(Self.briefed(), true).landed == nil)
+    }
+
+    /// The colour alone says which count is which, so a row counting briefings has both in words in its tooltip, though
+    /// its title is whole; a row counting none has a tooltip only where it is cut.
+    @Test func aRowCountingBriefingsSaysSoInItsTooltip() {
+        let tooltip = { (session: Session) in
+            let item = NSMenuItem()
+
+            MenuWords.describe(item, session, now: 0, isHighlighted: false)
+            return item.toolTip
+        }
+        var without = Self.briefed()
+
+        without.briefingsBeside = 0
+        #expect(tooltip(Self.briefed()) == "Help desk redesign: 2 asks, 3 briefings\nNorthwind")
+        #expect(tooltip(without) == nil)
+    }
+
     // MARK: The line under the title
 
     /// Set again with the words it has, as each move of the pointer sets the rows it leaves and reaches, a row's title
@@ -262,86 +345,6 @@ struct MenuRowsTests {
 
         shown.set(item, title: NSAttributedString(string: "Reading "))
         #expect(!shown.words.contains(Sample.place))
-    }
-
-    /// A row of a menu in the view the menu shows it in, made offscreen as the menu makes it as it opens, through
-    /// AppKit's own private calls, which this macOS has (`isReachable`); each change to the row passed on to the view
-    /// as an open menu passes it.
-    @MainActor
-    private struct ShownItem {
-        let view: NSView
-        /// Never ordered in: the view's only for it to lay out in, offscreen.
-        private let window: NSWindow
-
-        nonisolated static var isReachable: Bool {
-            NSMenu.instancesRespond(to: NSSelectorFromString("_menuImpl"))
-        }
-
-        init?(_ menu: NSMenu, at index: Int) {
-            typealias Make = @convention(c) (AnyObject, Selector, Int, AnyObject?) -> NSView?
-            let make = NSSelectorFromString("makeViewForMenuItemAtIndex:withFilterQuery:")
-
-            menu.update()
-            guard let impl = menu.perform(NSSelectorFromString("_menuImpl"))?.takeUnretainedValue() as? NSObject,
-                  impl.responds(to: make),
-                  let view = unsafeBitCast(impl.method(for: make), to: Make.self)(impl, make, index, nil)
-            else {
-                return nil
-            }
-
-            let window = NSWindow(
-                contentRect: NSRect(x: -5000, y: -5000, width: 340, height: 44), styleMask: [.borderless],
-                backing: .buffered, defer: true
-            )
-
-            window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 340, height: 44))
-            view.frame = NSRect(x: 0, y: 0, width: 340, height: 44)
-            window.contentView?.addSubview(view)
-            self.view = view
-            self.window = window
-        }
-
-        /// The title and the line under it as the view shows them.
-        var words: String {
-            view.layoutSubtreeIfNeeded()
-            return (view.value(forKey: "_titleTextField") as? NSTextField)?.stringValue ?? ""
-        }
-
-        /// Under the pointer or not, as the menu shows it.
-        func highlight(_ isHighlighted: Bool) {
-            typealias Set = @convention(c) (AnyObject, Selector, Bool) -> Void
-            let selector = NSSelectorFromString("setHighlighted:")
-
-            unsafeBitCast(view.method(for: selector), to: Set.self)(view, selector, isHighlighted)
-        }
-
-        func set(_ item: NSMenuItem, badge: NSMenuItemBadge) {
-            let was = item.badge
-
-            item.badge = badge
-            changed("Badge", from: was, to: badge)
-        }
-
-        func set(_ item: NSMenuItem, image: NSImage) {
-            let was = item.image
-
-            item.image = image
-            changed("Image", from: was, to: image)
-        }
-
-        func set(_ item: NSMenuItem, title: NSAttributedString) {
-            let was = item.attributedTitle
-
-            item.attributedTitle = title
-            changed("AttributedTitle", from: was, to: title)
-        }
-
-        private func changed(_ what: String, from was: AnyObject?, to now: AnyObject?) {
-            typealias Change = @convention(c) (AnyObject, Selector, AnyObject?, AnyObject?) -> Void
-            let selector = NSSelectorFromString("_didChange\(what)From:to:")
-
-            unsafeBitCast(view.method(for: selector), to: Change.self)(view, selector, was, now)
-        }
     }
 
     /// A menu item that notes each title and line under it set on it, in order.
