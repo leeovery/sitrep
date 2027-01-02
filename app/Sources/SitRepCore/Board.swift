@@ -329,9 +329,9 @@ public struct Board: Versioned, Sendable, Equatable {
         }
     }
 
-    /// A session's row in Snoozed: its asks Lee snoozed, or with none its briefings, a line each, and its turn, the
-    /// soonest to wake first, then the oldest; and when the soonest wakes, nil where every line is snoozed until it
-    /// moves. Its session, project and names as a Needs you row's.
+    /// A session's row in Snoozed: its asks Lee snoozed, a line each, and its turn; or, with no ask, its briefings
+    /// alone; the soonest to wake first, then the oldest; and when the soonest wakes, nil where every line is snoozed
+    /// until it moves. Its session, project and names as a Needs you row's.
     public struct SnoozedRow: Decodable, Sendable, Equatable, Identifiable {
         /// One of its lines: its key, the one it has in Needs you, or in Your turn for a turn; what it is; the ask or
         /// the briefing by its id, nil for any other; its words; the instant its time counts from; and when it wakes,

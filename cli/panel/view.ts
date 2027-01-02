@@ -260,13 +260,16 @@ const statusOf = (line: RowLine, isPermission: boolean, now: number): StatusWord
 
 const isSnoozedRow = (row: Row | SnoozedRow): row is SnoozedRow => !('section' in row)
 
-/** What a Snoozed row is of: its asks, else its briefings, else its turn. */
+/** Whether a row lists briefings: every line of it is one, or none is. */
+const isOfBriefings = ([line]: Row['lines'] | SnoozedRow['lines']) => line?.is === 'briefing'
+
+/** What a Snoozed row is of: its asks, its turn beside them or not; or its briefings alone; or its turn alone. */
 const asleepMark = ({ lines }: SnoozedRow): PanelRow['mark'] => {
   if (lines.some(line => line.is === 'ask')) {
     return 'ask'
   }
 
-  return lines.some(line => line.is === 'briefing') ? 'briefing' : 'turn'
+  return isOfBriefings(lines) ? 'briefing' : 'turn'
 }
 
 const markOf = (row: Row | SnoozedRow): PanelRow['mark'] => {
@@ -314,13 +317,17 @@ const asksOf = (row: Row | SnoozedRow) => {
   return row.section !== 'needsYou' || asks.length > 0 ? { asks } : {}
 }
 
-/** The row's counts: its lines but its briefings, where more than one; and its briefings, beside an ask's lines any, as its own lines more than one. */
+/** The row's counts: its lines, where more than one, as briefings where they are; and the briefings beside an ask's lines, however few. */
 const countsOf = (row: Row | SnoozedRow): Pick<PanelRow, 'count' | 'briefings'> => {
-  const own = row.lines.filter(line => line.is === 'briefing').length
-  const beside = isSnoozedRow(row) ? 0 : row.briefings - own
-  const count = row.lines.length - own
+  const count = row.lines.length
 
-  return { ...(count > 1 ? { count } : {}), ...(beside > 0 || own > 1 ? { briefings: beside + own } : {}) }
+  if (isOfBriefings(row.lines)) {
+    return count > 1 ? { briefings: count } : {}
+  }
+
+  const beside = isSnoozedRow(row) ? 0 : row.briefings
+
+  return { ...(count > 1 ? { count } : {}), ...(beside > 0 ? { briefings: beside } : {}) }
 }
 
 /** What an ask's digits send or tick: a yes its yes; a single or multi-choice its options, Claude's picks first; none for words. */

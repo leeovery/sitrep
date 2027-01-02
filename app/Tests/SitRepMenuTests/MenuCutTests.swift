@@ -55,10 +55,10 @@ struct MenuCutTests {
 
     @Test func theBriefingsCountIsKeptWholeAfterTheCutWithTheAsks() {
         let title = MenuTitle(words: "Help desk redesign again", mono: nil, more: " 2", landed: " 3", isFaint: false)
-        let cut = title.cut(by: Self.cut)
 
-        #expect(cut == MenuTitle(words: "Help desk redes…", mono: nil, more: " 2", landed: " 3", isFaint: false))
-        #expect(cut.plain == "Help desk redes… 2 3")
+        #expect(title.cut(by: Self.cut) == MenuTitle(
+            words: "Help desk redes…", mono: nil, more: " 2", landed: " 3", isFaint: false
+        ))
     }
 
     /// Where nothing tells a row's counts apart by colour, a count of briefings has each said in words, a permission

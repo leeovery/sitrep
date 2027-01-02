@@ -109,8 +109,9 @@ extension MenuTitle {
         return MenuTitle(words: words, mono: mono, more: more, landed: landed, isFaint: isFaint)
     }
 
-    /// As one plain line, for a menu that shows no attributed titles with a subtitle.
+    /// As one plain line, for a title or a tooltip that shows no colour: of a line whose counts are in words where it
+    /// counts briefings (`Session.wordedLine`), never one with its briefings' count apart.
     public var plain: String {
-        words + (mono ?? "") + (more ?? "") + (landed ?? "")
+        words + (mono ?? "") + (more ?? "")
     }
 }
