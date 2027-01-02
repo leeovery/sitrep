@@ -18,14 +18,14 @@ When Claude needs something only you can do or decide, and you can do it now, it
 - **Every ask speaks to you.** "You" means you, and Claude names itself, such as `Claude merges them`.
 - **Every ask has more buttons.** Each has `✕ ignore`, `? explain` and `snooze`, and all but a words ask have `✎ comment`. If an ask no longer makes sense to you, `? explain` has Claude explain it in the chat. [Answering from the board](answering.md) covers each one.
 - **A new ask announces itself.** In the Claude Code window running that session, the ● on the band pulses, and a toast says `● New ask:` and the ask title. SitRep plays a sound and pulses the notch, wherever the session is.
-- **The band counts asks, and nothing else that waits on you.** It counts this session first, then every other session, such as `2 elsewhere`. A click on a count opens the pane.
+- **The band counts your asks.** It counts this session first, then every other session, such as `2 elsewhere`. It counts no permission prompt and no Stopped session. [Briefings](briefings.md) are news from Claude, and the band counts them apart. A click on a count opens the pane.
 - **The pane lists them.** A session lists its asks under ASKS, with a count such as `2 waiting`. Each tab of the pane counts the asks under it.
-- **Needs you gathers every session that waits on you.** In the panel the notch opens, an orange row has asks, or a window waiting at a permission prompt. A blue row is Stopped. The Needs you heading counts the orange lines in orange, and the Stopped sessions in blue.
-- **The edge lights up.** The notch light is orange while any orange row waits. With none, it is blue while a session is Stopped. The menu bar item lights the same way, and its menu gives one total, such as "3 need you".
+- **Needs you gathers every session that waits on you.** In the panel the notch opens, an orange row has asks, or a window waiting at a permission prompt. A pink row has only briefings. A blue row is Stopped. The heading counts each kind apart.
+- **The edge lights up.** The notch light is orange while any orange row waits. With none, it is pink while a briefing waits. With no briefing either, it is blue while a session is Stopped. The menu bar item lights the same way.
 
 ## Good to know
 
-- **Snoozed sessions stop counting.** If you snooze a session, its asks and your turn there stop counting until it wakes. A new ask in that session wakes it at once. See [Putting a session off](snooze.md).
+- **Snoozed sessions stop counting.** If you snooze a session, nothing it holds counts until it wakes. A new ask in that session wakes it at once. See [Putting a session off](snooze.md).
 - **Parked items never count.** Claude puts off what can wait under PARKED in the pane, and none of it waits on you.
 - **Dimmed sessions still count.** SitRep dims a session that no terminal on this Mac shows. Its asks still count.
 - **Sent replies stop counting.** An ask still counts while your reply waits in Ready to send. It stops once you press **send to Claude**, even before Claude reads it. The asks of a finished session stop counting too.
@@ -37,15 +37,17 @@ When Claude needs something only you can do or decide, and you can do it now, it
 | The band | Asks in this session, then asks elsewhere |
 | The pane tabs | Asks in this session; asks in every project |
 | Needs you, orange | Asks, and windows waiting at a permission prompt |
+| Needs you, pink | Sessions with only briefings |
 | Needs you, blue | Stopped sessions, one each |
-| The notch light | Orange for an orange row; blue for Stopped |
-| The menu bar item | One total, such as "3 need you" |
+| The notch light | Orange for an orange row, else pink, else blue |
+| The menu bar item | One total of asks, permission prompts, briefings and Stopped sessions, such as "3 need you" |
 | A new ask | A sound and a notch pulse, on by default; a banner, off by default |
 
 The settings for the sound, the banner and the pulse are in [Sounds, banners and the pulse](notifications.md).
 
 ## Related
 
+- [Briefings: what Claude has to tell you](briefings.md)
 - [Answering from the board](answering.md)
 - [The edge of your screen](notch.md)
 - [The board in any terminal](terminal.md)

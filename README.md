@@ -27,6 +27,7 @@ With several Claude Code windows open across several projects, what waits on you
 - **What waits on you, in one place.** Claude posts an ask for whatever only you can do or decide. Every ask, across every project, is counted above the prompt and lit at the edge of your screen. The edge also lights every session where Claude has stopped and it's your turn. [Asks: what waits on you, in one place](docs/asks.md)
 - **Answer without hunting.** A yes or a single choice is a button, with the option Claude recommends marked. A multi-choice ask has a box on each option, and your ticks go as one reply. Your reply reaches Claude as your own message, in its own window. If an ask no longer says enough, Explain has Claude explain it in the chat. [Answering from the board](docs/answering.md)
 - **Answer from the edge of your screen.** In the notch, point at a session with an ask, and an arrow shows. A click on the arrow opens the asks panel beside it. One click answers a yes or a single choice, with two seconds to undo. Or press ⌃⌥S, and answer from the keyboard. [Answering from the edge of your screen](docs/answering-edge.md)
+- **News keeps until you're back.** Leave Claude working over lunch or overnight, and you come back to a short list of what it found, never lost in a long chat. Hear each one when you choose. [Briefings: what Claude has to tell you](docs/briefings.md)
 - **A click takes you there.** Click a session, and SitRep brings forward the Ghostty window showing it, on any Space. That works inside tmux, inside [zmx](https://github.com/neurosnap/zmx), a tool that keeps terminal sessions to attach to, or in neither. If no window shows the session, SitRep resumes it in a new one. [A click takes you there](docs/jump.md)
 - **Sessions outlive their windows.** After a `/clear`, or in a new Claude told to carry on, the session keeps its status, history and asks. What it parks stays with the project, and Claude moves a session to another project when you say so. [Sessions](docs/sessions.md)
 - **Put a session off.** Snooze a session for an hour, until tonight, until next week, or until it moves. Until it wakes, nothing it holds counts as waiting on you. Settings › Snooze sets which timed choices you see, and when each wakes. [Putting a session off](docs/snooze.md)
@@ -63,7 +64,7 @@ To update, run `brew upgrade --cask sitrep`. To remove SitRep and its plugin, fo
 /sitrep
 ```
 
-Then work as you do. When the work runs across several turns or needs you, Claude starts a session and keeps the board. The line above the prompt counts the asks waiting on you, and each count opens the board.
+Then work as you do. When the work runs across several turns or needs you, Claude starts a session and keeps the board. The line above the prompt counts the asks and briefings waiting on you, and each count opens the board.
 
 To see every session, move the pointer onto SitRep's notch, at the left edge of your main display. Click a session to jump to its window.
 

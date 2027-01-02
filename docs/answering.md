@@ -23,6 +23,7 @@ An ask waits in the pane with its buttons, so you answer it without finding the 
 
 ## Good to know
 
+- **A [briefing](briefings.md) has its own buttons.** `Brief me` has Claude tell you the news, `Seen it` says you know it, and `✕ ignore` closes it unheard. Each acts at once, and skips Ready to send.
 - **You can answer elsewhere.** See [Answering from the edge of your screen](answering-edge.md) and [The board in any terminal](terminal.md). From a shell, use `sitrep answer`, in [The `sitrep` command](cli.md).
 - **A comment on its own leaves the ask open.** Every other reply closes it, `✕ ignore` included. If Claude rewords the ask after your comment, the ask waits on you again.
 - **You can type the words first.** `✎ Answer`, `✎ comment` and `+ comment` keep what the prompt holds, for your next Enter. `✎ edit` needs an empty prompt.
