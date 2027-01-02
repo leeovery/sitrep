@@ -324,13 +324,13 @@ final class SessionRow {
     /// Its mark: what waits on Lee its need's (`mark(of:at:)`); working the arc turning; on its own work the dotted
     /// ring, still.
     private func mark(at centre: CGPoint) -> CALayer {
-        switch (session.need, session.kind) {
-        case let (need?, _):
+        switch session.mark {
+        case let .waits(need):
             mark(of: need, at: centre)
-        case (nil, .onItsWork):
-            DottedRing.card.layer(centredOn: centre, colour: EdgeStyle.grey)
-        case (nil, _):
+        case .working:
             Self.arc(in: CGRect(x: centre.x - 5.5, y: centre.y - 5.5, width: 11, height: 11)).layer
+        case .onItsWork:
+            DottedRing.card.layer(centredOn: centre, colour: EdgeStyle.grey)
         }
     }
 

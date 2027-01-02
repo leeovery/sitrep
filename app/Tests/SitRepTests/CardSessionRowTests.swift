@@ -87,19 +87,13 @@ struct CardSessionRowTests {
     private static func landed(_ count: Int) -> Session {
         Session(
             id: "sr-4t2kq8", project: "Tailspin", name: name, kind: .briefing,
-            lines: titles.prefix(count).enumerated().map {
-                Session.Line(briefing: "b\($0)", title: $1, since: Double($0) * 3_600_000)
-            },
+            lines: titles.prefix(count).enumerated().map { Session.Line(title: $1, since: Double($0) * 3_600_000) },
             sub: "Tailspin · \(name)"
         )
     }
 
-    private static func isPink(_ colour: NSColor) -> Bool {
-        colour.redComponent > 0.75 && colour.blueComponent > 0.55 && colour.greenComponent < 0.5
-    }
-
     /// An ask's row with briefings: its name, its asks' quiet count 6 after it, and its briefings' 6 after that, in
-    /// pink, on the same baseline; one ask has no count, so its briefings' comes straight after the name.
+    /// their colour, on the same baseline; one ask has no count, so its briefings' comes straight after the name.
     @Test(arguments: [(3, 2), (1, 4)])
     func anAsksRowCountsItsBriefingsInTheirColourAfterItsAsks(asks: Int, briefings: Int) throws {
         var session = Self.tailspin(asks)
@@ -117,16 +111,16 @@ struct CardSessionRowTests {
 
         #expect(abs(count.minX - start) <= 1.5 && abs(count.width - figure("\(briefings)")) <= 3)
         #expect(abs(count.maxY - name.maxY) <= 0.5)
-        #expect(Self.isPink(try drawn.brightest(in: count)))
+        #expect(try drawn.brightestStored(in: count).isABriefings)
         if asks > 1 {
             let before = CGRect(x: start - quiet - 3, y: 4, width: quiet - 1, height: 22)
 
-            #expect(!Self.isPink(try drawn.brightest(in: before)))
+            #expect(try !drawn.brightestStored(in: before).isABriefings)
         }
     }
 
-    /// A row of briefings says its newest's words, in regular as a turn's are, and where two wait, "2" in pink; one
-    /// alone, nothing after its words.
+    /// A row of briefings says its newest's words, in regular as a turn's are, and where two wait, "2" in their colour;
+    /// one alone, nothing after its words.
     @Test(arguments: [1, 2])
     func aRowOfBriefingsSaysItsNewestThenHowManyPastOne(count: Int) throws {
         let words = TextLine.width(TextLine.text(
@@ -140,7 +134,7 @@ struct CardSessionRowTests {
             #expect(box == nil)
         } else {
             #expect(abs(try #require(box).minX - (32 + words + 6)) <= 1.5)
-            #expect(Self.isPink(try drawn.brightest(in: after)))
+            #expect(try drawn.brightestStored(in: after).isABriefings)
         }
     }
 

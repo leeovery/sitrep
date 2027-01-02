@@ -63,12 +63,27 @@ extension Session {
         }
     }
 
+    /// What its mark says on every surface.
+    public enum Mark: Equatable, Sendable {
+        /// It waits on Lee, or sleeps, for this.
+        case waits(Need)
+        case working, onItsWork
+    }
+
+    public var mark: Mark {
+        switch kind {
+        case .needs, .snoozed: .waits(.ask)
+        case .briefing, .snoozedBriefing: .waits(.briefing)
+        case .turn, .snoozedTurn: .waits(.turn)
+        case .working: .working
+        case .onItsWork: .onItsWork
+        }
+    }
+
     /// What it waits on Lee for, needing him or snoozed: an ask, a briefing, or his turn; nil while it works.
     public var need: Need? {
-        switch kind {
-        case .needs, .snoozed: .ask
-        case .briefing, .snoozedBriefing: .briefing
-        case .turn, .snoozedTurn: .turn
+        switch mark {
+        case let .waits(need): need
         case .working, .onItsWork: nil
         }
     }
@@ -95,8 +110,7 @@ public struct Eyebrow: Equatable, Sendable {
     /// One of its figures: how many it counts, and what they wait on Lee for, which its colour says.
     public struct Count: Equatable, Sendable {
         public let value: Int
-        /// Needs you's asks, its briefings or its stopped, apart, or Snoozed's briefings; nil for a section counted
-        /// whole, or Snoozed's asks and turns.
+        /// Needs you's asks, its briefings or its stopped, apart; nil for a section counted whole.
         public let need: Need?
 
         public init(_ value: Int, need: Need? = nil) {
@@ -108,8 +122,8 @@ public struct Eyebrow: Equatable, Sendable {
     public let section: BoardSection
     /// Each only above zero. Needs you's side by side, its asks, its briefings then its stopped: the asks counting the
     /// lines of its ask rows, the asks and the windows stopped on a prompt; the briefings every one waiting, those
-    /// beside an ask's lines among them; and the stopped its your-turn rows, one a session. Snoozed's the asks and the
-    /// turns asleep, then the briefings; and Working's its rows.
+    /// beside an ask's lines among them; and the stopped its your-turn rows, one a session. Snoozed's one counts
+    /// all that sleeps, and Working's its rows.
     public let counts: [Count]
     public let isFolded: Bool
     /// The room over its 28: 4 under the card's top, else 14 under the row or the eyebrow above it, which is all that
@@ -160,7 +174,7 @@ extension [Eyebrow.Count] {
     public static func waiting(in rows: [Session]) -> [Eyebrow.Count] {
         waiting { need in
             switch need {
-            case .ask: rows.filter { $0.need == .ask }.map(\.otherLines).sum
+            case .ask: rows.filter { $0.need == .ask }.map(\.lines.count).sum
             case .briefing: rows.map(\.briefings).sum
             case .turn: rows.count { $0.need == .turn }
             }
@@ -204,9 +218,7 @@ extension Item {
         case .working:
             [Eyebrow.Count(rows.count)]
         case .snoozed:
-            [
-                Eyebrow.Count(rows.map(\.otherLines).sum), Eyebrow.Count(rows.map(\.briefings).sum, need: .briefing),
-            ].filter { $0.value > 0 }
+            [Eyebrow.Count(rows.map(\.lines.count).sum)]
         }
     }
 }

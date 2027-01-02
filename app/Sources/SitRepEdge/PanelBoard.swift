@@ -194,7 +194,7 @@ private extension Session.Line {
         let isFollowed = words.mono != nil || words.subject != nil || words.until != nil
 
         self.init(
-            ask: line.ask, briefing: line.briefing, title: isFollowed ? words.lead + " " : words.lead,
+            ask: line.ask, title: isFollowed ? words.lead + " " : words.lead,
             code: words.mono, subject: words.subject, until: words.until.map { $0.timeIntervalSince1970 * 1000 },
             more: words.more, since: line.since.timeIntervalSince1970 * 1000
         )
@@ -202,10 +202,7 @@ private extension Session.Line {
 
     /// An ask asleep, a briefing or a turn, its title its words, its time from `since`.
     init(_ line: Board.SnoozedRow.Line) {
-        self.init(
-            ask: line.ask, briefing: line.briefing, title: line.first.lead,
-            since: line.since.timeIntervalSince1970 * 1000
-        )
+        self.init(ask: line.ask, title: line.first.lead, since: line.since.timeIntervalSince1970 * 1000)
     }
 }
 

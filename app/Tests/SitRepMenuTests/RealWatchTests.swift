@@ -71,8 +71,9 @@ struct RealWatchTests {
         #expect(rows.prefix(3).map(\.sub) == ["Woodgrove", "Tailspin", "No window holds it. Carry it on in Claude."])
     }
 
-    /// A session with an ask and a briefing is its ask's item, one line waiting; those with briefings alone have none yet.
-    /// The first line, and a briefing landed on the second, which notifies of nothing.
+    /// A session with an ask and a briefing is its ask's item, both counted in words; those with briefings alone are items
+    /// of their newest's words, between the asks and the turns. A briefing landing, on the second line, notifies of
+    /// nothing and sounds nothing.
     @Test func theMenuListsTheBriefingsBetweenTheAskAndTheTurnAndNoneOfThemNotifiesOrSounds() {
         let menu = MenuBoard(heard([.line(Lines.briefings[0])]), clock: london)
         let landed = heard(Lines.briefings.prefix(2).map(Heard.line))
@@ -83,7 +84,7 @@ struct RealWatchTests {
 
         #expect(menu.heading == "7 need you")
         #expect(menu.items.compactMap(\.session).map { $0.menuTitle(at: 0) } == [
-            "Help desk redesign 1", "Import dry run landed 2", "Palette study landed", "Export formats compared",
+            "Help desk redesign: 1 ask, 1 briefing", "Import dry run landed: 2 briefings", "Palette study landed", "Export formats compared",
             "Try the sign-in",
         ])
         #expect(menu.glyph == .lit(.ask))

@@ -2,7 +2,7 @@ import CoreGraphics
 
 /// A session as the edge shows it: a row on the panel. One needing Lee has a line for each ask and stop waiting on
 /// Lee, the newest first; with neither, one for each briefing waiting, the newest first; its row in Snoozed a line for
-/// each ask asleep, or each briefing, or its turn's alone; any other has its one line.
+/// each ask asleep and its turn, or each briefing, or its turn's alone; any other has its one line.
 public struct Session: Equatable, Sendable {
     /// Where it stands: its turn over but on its own work, which will wake it, among them; or, a row in Snoozed, its
     /// asks asleep, its briefings with none, or its turn Lee snoozed.
@@ -14,8 +14,6 @@ public struct Session: Equatable, Sendable {
     public struct Line: Equatable, Sendable {
         /// The ask it is, by its id; nil for a window's stop, a briefing or the session's turn.
         public var ask: String?
-        /// The briefing it is, by its id; nil for any other line.
-        public var briefing: String?
         public var title: String
         /// Set in code type after the title, as in an ask to allow a command.
         public var code: String?
@@ -29,11 +27,10 @@ public struct Session: Equatable, Sendable {
         public var since: Double
 
         public init(
-            ask: String? = nil, briefing: String? = nil, title: String, code: String? = nil, subject: String? = nil,
-            until: Double? = nil, more: String? = nil, since: Double
+            ask: String? = nil, title: String, code: String? = nil, subject: String? = nil, until: Double? = nil,
+            more: String? = nil, since: Double
         ) {
             self.ask = ask
-            self.briefing = briefing
             self.title = title
             self.code = code
             self.subject = subject
@@ -122,13 +119,13 @@ public struct Session: Equatable, Sendable {
     /// What its row says, on every surface, on one line with its time: needing Lee, or in Snoozed, its name, and "3"
     /// for three lines waiting, none for one, its time its first line's, needing Lee the newest; else its first line, a
     /// row of briefings' the newest. A row needing Lee shows its session, not its asks, so a question's own "+2" shows
-    /// nowhere on it. Its briefings are in none of it (`landed`).
+    /// nowhere on it. Its briefings are counted in none of it (`landed`).
     public var headline: Line {
         guard needsLee || isSnoozed else {
             return lines[0]
         }
 
-        return Line(title: name, more: Self.more(over: otherLines), since: lines[0].since)
+        return Line(title: name, more: need == .briefing ? nil : Self.more(over: lines.count), since: lines[0].since)
     }
 
     /// What follows a session's name on a row needing Lee of this many lines: their plain number, "3" for three, since
@@ -137,14 +134,11 @@ public struct Session: Equatable, Sendable {
         lines > 1 ? "\(lines)" : nil
     }
 
-    /// Its briefings, waiting or asleep: its lines that are, or those beside an ask's lines.
-    public var briefings: Int { briefingsBeside + lines.count - otherLines }
-
-    /// Its lines but its briefings: its asks and stops, and its turn.
-    public var otherLines: Int { lines.count { $0.briefing == nil } }
+    /// Its briefings, waiting or asleep: the lines of a row of them, or those beside an ask's lines.
+    public var briefings: Int { need == .briefing ? lines.count : briefingsBeside }
 
     /// Its briefings' number, which its row says in their colour, after any other: past one on a row of them, the row
-    /// itself saying one waits; on an ask's however few, as nothing else there says so; none on any other.
+    /// itself saying one waits; beside an ask's lines however few, as nothing else there says so; none on any other.
     public var landed: String? {
         need == .briefing ? Self.more(over: briefings) : briefings > 0 ? "\(briefings)" : nil
     }
@@ -260,10 +254,10 @@ public enum Item: Equatable, Sendable {
     }
 
     static func key(of session: Session) -> String {
-        switch session.section {
-        case .needsYou: session.need == .turn ? "turn:\(session.id)" : "needs:\(session.id)"
-        case .working: session.id
-        case .snoozed: session.need == .turn ? "snoozedTurn:\(session.id)" : "snoozed:\(session.id)"
+        switch session.mark {
+        case .waits(.ask), .waits(.briefing): (session.isSnoozed ? "snoozed:" : "needs:") + session.id
+        case .waits(.turn): (session.isSnoozed ? "snoozedTurn:" : "turn:") + session.id
+        case .working, .onItsWork: session.id
         }
     }
 

@@ -65,25 +65,20 @@ struct BriefingRowsEdgeTests {
         #expect(row.wakesAt != nil && row.asks.isEmpty)
     }
 
-    /// An ask asleep with a briefing beside it: its one ask, and its one briefing apart.
-    @Test func anAskAsleepWithABriefingCountsEachApart() {
-        var last = LastBoard()
-        let row = WatchLine.SnoozedRow(lines: [
-            .init("ask:sr-nw0001:k1", ask: "k1", first: "Approve the layout", wakesAt: nil),
-            .init("briefing:sr-nw0001:b1", .briefing, briefing: "b1", first: "Load test landed", wakesAt: nil),
-        ])
+    /// Two briefings asleep: how many in their own count, as awake, and its name, like any row asleep.
+    @Test func severalBriefingsAsleepAreCounted() {
+        let lines = ["b1", "b2"].map { id in
+            WatchLine.SnoozedRow.Line("briefing:sr-0:\(id)", .briefing, briefing: id, first: "Load test landed", wakesAt: nil)
+        }
+        let asleep = Self.board(asleep: [WatchLine.SnoozedRow(session: "sr-0", name: "Mobile app", lines: lines)]).snoozed[0]
 
-        _ = last.hear(.line(WatchLine(rows: [], snoozed: [row]).text), at: .now)
-
-        let asleep = PanelBoard(last).snoozed[0]
-
-        #expect(asleep.kind == .snoozed && asleep.headline.more == nil && asleep.landed == "1")
+        #expect(asleep.headline.title == "Mobile app" && asleep.headline.more == nil && asleep.landed == "2")
     }
 
     // MARK: The counts
 
     /// One ask, five briefings, one of them beside the ask, and one turn: "7 need you", and each apart on the eyebrow,
-    /// counted from the rows as the head is; Snoozed's one in none of them.
+    /// counted from the rows as the head is; Snoozed's one in none of them, in its own one figure.
     @Test func whatNeedsLeeIsCountedWholeInTheHeadAndApartOnTheEyebrow() {
         let board = Self.boards[0]
         let eyebrows = Item.card(board.sessions + board.snoozed, folds: CardFolds()).compactMap { item in
@@ -96,7 +91,7 @@ struct BriefingRowsEdgeTests {
             [
                 Eyebrow.Count(1, need: .ask), Eyebrow.Count(5, need: .briefing), Eyebrow.Count(1, need: .turn),
             ],
-            [Eyebrow.Count(1, need: .briefing)],
+            [Eyebrow.Count(1)],
         ])
         #expect(eyebrows[0].counts.total == 7)
     }
@@ -234,6 +229,55 @@ struct BriefingRowsEdgeTests {
 
         #expect(briefing.washed.isEmpty && briefing.isFolded)
         #expect(ask.washed == ["needs:sr-a"] && !ask.isFolded)
+    }
+
+    /// The run with the panel out over this board of Needs you, then told the next: the rows washed, and each row's frame
+    /// before and after, by its key.
+    private static func changed(
+        from was: [WatchLine.Row], to now: [WatchLine.Row], new: [String]
+    ) -> (washed: Set<String>, before: [String: CGRect], after: [String: CGRect], kinds: [Session.Kind]) {
+        var last = LastBoard()
+        let run = NotchRun(at: 0, in: setting), home = CGPoint(x: 4, y: setting.stage.notchY)
+        let moment = { NotchRun.Moment(time: $0, pointer: home, pointerAt: $0, setting: setting) }
+        let frames = {
+            Dictionary(uniqueKeysWithValues: run.list.content.items.indices.map { index in
+                (run.list.content.items[index].key, run.list.content.drawnFrame(index))
+            })
+        }
+
+        _ = last.hear(.line(WatchLine(rows: was).text), at: .now)
+        _ = run.show(PanelBoard(last), moment(0))
+        for frame in 1 ... 180 {
+            run.step(moment(Double(frame) * 1000 / 60))
+        }
+
+        let before = frames()
+
+        _ = last.hear(.line(WatchLine(rows: now, new: new).text), at: .now)
+
+        let washed = run.show(PanelBoard(last), moment(3020))
+
+        run.step(moment(3040))
+        #expect(run.phase == .open)
+        return (washed, before, frames(), run.list.content.items.compactMap { $0.session?.kind })
+    }
+
+    /// With the panel out, a row whose last ask goes with its briefing waiting, and one of briefings an ask lands on,
+    /// change where they are, no row moving under the pointer, rows between them; and the new ask washes there.
+    @Test func withThePanelOutAnAsksRowAndABriefingsChangeIntoEachOtherInPlace() {
+        let asks = ["sr-0", "sr-1"].map { Self.row(.ask, $0) }, landed = ["sr-2", "sr-3"].map { Self.row(.briefing, $0) }
+        let was = asks + landed
+        let answered = Self.changed(from: was, to: [asks[1], Self.row(.briefing, "sr-0")] + landed, new: [])
+        let asked = Self.changed(
+            from: was, to: [Self.row(.ask, "sr-3")] + asks + [landed[0]], new: ["line:sr-3"]
+        )
+
+        #expect(answered.before.count == 5 && answered.before == answered.after)
+        #expect(answered.kinds == [.briefing, .needs, .briefing, .briefing])
+        #expect(answered.washed.isEmpty)
+        #expect(asked.before == asked.after)
+        #expect(asked.kinds == [.needs, .needs, .briefing, .needs])
+        #expect(asked.washed == ["needs:sr-3"])
     }
 
     // MARK: Its key

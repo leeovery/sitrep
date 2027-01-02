@@ -185,7 +185,7 @@ final class StatusMenu: NSObject, NSMenuDelegate, ShortcutMenu {
         case let .heading(_, title):
             item.title = title
         case let .reload(reload):
-            command(item, reload.label, "arrow.clockwise", #selector(jump(_:)))
+            command(item, reload.label, MenuImages.symbol("arrow.clockwise"), #selector(jump(_:)))
             MenuWords.plain(item, reload.label)
             item.representedObject = reload.session
         case let .trouble(trouble):
@@ -203,15 +203,14 @@ final class StatusMenu: NSObject, NSMenuDelegate, ShortcutMenu {
                 turn: turn.frame
             )
         case let .show(show, isTicked):
-            command(item, show.title, nil, #selector(choose(_:)))
-            item.show(inLane: MenuImages.tick(isTicked))
+            command(item, show.title, MenuImages.tick(isTicked), #selector(choose(_:)))
             item.representedObject = show.rawValue
         case .welcome:
-            command(item, MenuBoard.welcomeTitle, "hand.wave", #selector(welcome))
+            command(item, MenuBoard.welcomeTitle, MenuImages.symbol("hand.wave"), #selector(welcome))
         case .settings:
-            command(item, "Settings…", "gearshape", #selector(settings), key: ",")
+            command(item, "Settings…", MenuImages.symbol("gearshape"), #selector(settings), key: ",")
         case .quit:
-            command(item, "Quit SitRep", "power", #selector(quit), key: "q")
+            command(item, "Quit SitRep", MenuImages.symbol("power"), #selector(quit), key: "q")
         }
     }
 
@@ -222,14 +221,11 @@ final class StatusMenu: NSObject, NSMenuDelegate, ShortcutMenu {
         MenuWords.warn(item, words, subtitle: subtitle)
     }
 
-    private func command(_ item: NSMenuItem, _ title: String, _ symbol: String?, _ action: Selector, key: String = "") {
-        item.title = title
+    private func command(_ item: NSMenuItem, _ title: String, _ image: NSImage, _ action: Selector, key: String = "") {
+        MenuWords.command(item, title, image)
         item.target = self
         item.action = action
         item.keyEquivalent = key
-        if let symbol {
-            item.show(inLane: MenuImages.symbol(symbol))
-        }
     }
 
     /// The rows' times, and a wake's countdown, each drawn again as it next reads differently, and the timer set for

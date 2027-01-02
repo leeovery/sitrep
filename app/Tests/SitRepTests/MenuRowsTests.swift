@@ -226,6 +226,27 @@ struct MenuRowsTests {
         }
     }
 
+    /// So it shows Show's tick, its lane held empty beside the others, each command's symbol, and a warning's.
+    @Test(.enabled(if: ShownItem.isReachable)) func theOpenMenuShowsShowsTickTheCommandsSymbolsAndAWarnings() throws {
+        let sets: [(NSMenuItem) -> Void] = [
+            { MenuWords.command($0, "Notch", MenuImages.tick(true)) },
+            { MenuWords.command($0, "Nothing", MenuImages.tick(false)) },
+            { MenuWords.command($0, "Settings…", MenuImages.symbol("gearshape")) },
+            { MenuWords.warn($0, MenuBoard.unreadTitle, subtitle: "sitrep watch ended with status 1") },
+        ]
+        let menu = NSMenu()
+
+        for set in sets {
+            let item = NSMenuItem()
+
+            set(item)
+            menu.addItem(item)
+        }
+        for place in sets.indices {
+            #expect(try #require(ShownItem(menu, at: place)).showsImage, "item \(place)")
+        }
+    }
+
     // MARK: Briefings
 
     /// Two asks waiting with three briefings, here or away.
@@ -256,6 +277,22 @@ struct MenuRowsTests {
         #expect(here.landed == MenuImages.colour(of: .briefing))
         #expect(away.landed == MenuImages.colour(of: .briefing).withAlphaComponent(Away.dimming(true)))
         #expect(inks(Self.briefed(), true).landed == nil)
+    }
+
+    /// The colour alone says which count is which, so a row counting briefings has both in words in its tooltip, though
+    /// its title is whole; a row counting none has a tooltip only where it is cut.
+    @Test func aRowCountingBriefingsSaysSoInItsTooltip() {
+        let tooltip = { (session: Session) in
+            let item = NSMenuItem()
+
+            MenuWords.describe(item, session, now: 0, isHighlighted: false)
+            return item.toolTip
+        }
+        var without = Self.briefed()
+
+        without.briefingsBeside = 0
+        #expect(tooltip(Self.briefed()) == "Help desk redesign: 2 asks, 3 briefings\nNorthwind")
+        #expect(tooltip(without) == nil)
     }
 
     // MARK: The line under the title

@@ -366,14 +366,8 @@ public struct Board: Versioned, Sendable, Equatable {
         /// When its soonest line wakes; nil where every line is snoozed until it moves.
         public let wakesAt: Date?
 
-        /// What it is of: its session's asks, or with none its briefings, its turn beside either or not; or its turn
-        /// alone.
-        public var kind: Line.Kind {
-            [.ask, .briefing].first { kind in lines.contains { $0.kind == kind } } ?? .yourTurn
-        }
-
-        /// How many briefings are asleep in it.
-        public var briefings: Int { lines.count { $0.kind == .briefing } }
+        /// What it is of: its session's asks, its turn beside them or not; or its briefings alone; or its turn alone.
+        public var kind: Line.Kind { lines.contains { $0.kind == .ask } ? .ask : lines[0].kind }
 
         /// A session's two rows in Snoozed, its asks' and its turn's, are each its own.
         public var id: String { kind == .yourTurn ? "turn:\(session)" : session }

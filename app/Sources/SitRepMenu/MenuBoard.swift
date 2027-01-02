@@ -87,9 +87,9 @@ public struct MenuBoard: Equatable, Sendable {
 }
 
 extension Session {
-    /// The row's first line as one line of a menu item's title at this time on the wall clock, ms: its words, its
-    /// subject after them, and its count.
+    /// The row's first line as one line of plain words at this time on the wall clock, ms: its words, its subject after
+    /// them, and its count, or its counts in words (`wordedLine`).
     public func menuTitle(at now: Double) -> String {
-        menuLine(at: now).plain
+        wordedLine(at: now).plain
     }
 }

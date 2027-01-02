@@ -114,7 +114,7 @@ struct BriefingRowsTests {
         #expect(asleep.session == "sr-tw0001" && asleep.isAway)
         #expect(asleep.lines.map(\.kind) == [.briefing])
         #expect(asleep.lines.map(\.briefing) == ["b1"])
-        #expect(asleep.kind == .briefing && asleep.briefings == 1)
+        #expect(asleep.kind == .briefing && asleep.lines.count == 1)
         #expect(asleep.wakesAt == Self.ago(-60))
         #expect(!board.rows.contains { $0.session == asleep.session })
     }

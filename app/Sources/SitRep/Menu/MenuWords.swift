@@ -4,7 +4,7 @@ import SitRepPanel
 
 /// The words of the menu's items, as the status menu sets them: a session's row, a warning, a reload. Each title and
 /// line under it is cut to what the menu's width leaves it (`MenuChrome`), its whole words its tooltip where either
-/// was cut.
+/// was cut, or where a colour alone tells its counts apart.
 @MainActor
 enum MenuWords {
     static let cut = MenuCut(title: MenuChrome.title, subtitle: MenuChrome.subtitle) { text, face in
@@ -50,7 +50,10 @@ enum MenuWords {
                 string: landed, attributes: briefings(isAway: session.away, isHighlighted: isHighlighted)
             ))
         }
-        describe(item, title, plain: line.plain, of: session.menuTitle(at: now), subtitle: session.sub)
+        describe(
+            item, title, plain: session.wordedLine(at: now).cut(by: cut).plain, of: session.menuTitle(at: now),
+            subtitle: session.sub
+        )
     }
 
     private static func briefings(isAway: Bool, isHighlighted: Bool) -> [NSAttributedString.Key: Any] {
@@ -68,6 +71,12 @@ enum MenuWords {
         describe(item, title, plain: shown, of: words, subtitle: subtitle)
     }
 
+    /// A command's, or a choice of Show's: its title, with its image, a symbol or a tick, in the lane.
+    static func command(_ item: NSMenuItem, _ title: String, _ image: NSImage) {
+        item.title = title
+        item.show(inLane: image)
+    }
+
     /// A plain title, cut, its whole words its tooltip where it was.
     static func plain(_ item: NSMenuItem, _ words: String) {
         item.title = cut.fit(words, in: .words)
@@ -75,21 +84,22 @@ enum MenuWords {
     }
 
     /// Its title and the line under it. An item with an attributed title shows no subtitle before macOS 15, so before
-    /// it the title is plain, and before 14.4, which has no subtitles, the line is its tooltip.
+    /// it the title is plain, and before 14.4, which has no subtitles, the line is its tooltip. Its tooltip says what
+    /// the title shown does not: words cut, or what its counts are of.
     private static func describe(_ item: NSMenuItem, _ title: NSAttributedString, plain: String, of whole: String, subtitle line: String) {
         let subtitle = cut.fit(line, in: .subtitle)
         let all = "\(whole)\n\(line)"
-        let isCut = plain != whole || subtitle != line
+        let isWhole = { (shown: String) in shown == whole && subtitle == line }
 
         if #available(macOS 15, *) {
             retitle(item, subtitle: subtitle, isSame: item.attributedTitle == title) { $0.attributedTitle = title }
-            item.toolTip = isCut ? all : nil
+            item.toolTip = isWhole(title.string) ? nil : all
         } else if #available(macOS 14.4, *) {
             retitle(item, subtitle: subtitle, isSame: item.attributedTitle == nil && item.title == plain) {
                 $0.attributedTitle = nil
                 $0.title = plain
             }
-            item.toolTip = isCut ? all : nil
+            item.toolTip = isWhole(plain) ? nil : all
         } else {
             item.attributedTitle = nil
             item.title = plain

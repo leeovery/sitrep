@@ -1,4 +1,5 @@
 import AppKit
+import SitRepPanel
 import SwiftUI
 import Testing
 
@@ -113,6 +114,18 @@ struct Drawn {
         bitmap.colorAt(x: Int(point.x * scale), y: Int(point.y * scale))
     }
 
+    /// The brightest pixel in `rect`, as stored.
+    func brightestStored(in rect: CGRect, sourceLocation: SourceLocation = #_sourceLocation) throws -> NSColor {
+        let step = 1 / scale
+        let points = stride(from: rect.minY, to: rect.maxY, by: step).flatMap { y in
+            stride(from: rect.minX, to: rect.maxX, by: step).map { CGPoint(x: $0, y: y) }
+        }
+
+        return try #require(
+            points.compactMap(stored).max { $0.lightness < $1.lightness }, sourceLocation: sourceLocation
+        )
+    }
+
     /// The bounds of what is drawn inside `rect` over what is drawn at `ground`, in points to the pixel; nil with
     /// nothing.
     func drawnBox(in rect: CGRect, ground: CGPoint) -> CGRect? {
@@ -137,6 +150,16 @@ struct Drawn {
 }
 
 extension NSColor {
+    /// A briefing's own colour, from the one place it is set, as near as an image's drawing takes it: read a layer's
+    /// pixels as stored, as `Drawn` converts them a step away.
+    var isABriefings: Bool {
+        let own = LiveLight.Palette.briefing.body
+
+        return zip([redComponent, greenComponent, blueComponent], [own.r, own.g, own.b]).allSatisfy {
+            abs($0 - $1 / 255) < 0.05
+        }
+    }
+
     var lightness: CGFloat {
         redComponent + greenComponent + blueComponent
     }

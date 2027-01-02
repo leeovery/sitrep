@@ -82,7 +82,7 @@ struct RowMenuTests {
     /// id reaches the command.
     @Test(arguments: [(Session.Kind.briefing, false), (.turn, false), (.snoozedBriefing, true), (.snoozedTurn, true)])
     func aRowOfBriefingsOffersWhatATurnsDoesNamingNoAsk(kind: Session.Kind, isSnoozed: Bool) {
-        let line = Session.Line(briefing: kind == .briefing ? "b1" : nil, title: "Load test landed", since: 0)
+        let line = Session.Line(title: "Load test landed", since: 0)
         let session = Session(id: "sr-nw0001", project: "Northwind", kind: kind, lines: [line], sub: "Northwind")
 
         #expect(RowMenu.Row(session) == RowMenu.Row(asks: [], isSnoozed: isSnoozed))

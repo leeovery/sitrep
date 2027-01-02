@@ -22,10 +22,10 @@
  *   window shows it. Nor has a finished one.
  *
  * A session Lee snoozed needs Lee in none of them: its asks and its turn, or
- * with no ask its briefings and its turn, are its row in Snoozed, apart from
- * the rows, while the snooze holds. Its windows' stops are theirs, and stay
- * in Needs you; a session working is in Working, what it has asleep in
- * Snoozed beside it.
+ * with no ask its briefings alone, are its row in Snoozed, apart from the
+ * rows, while the snooze holds. Its windows' stops are theirs, and stay in
+ * Needs you; a session working is in Working, what it has asleep in Snoozed
+ * beside it.
  */
 import { newestOpened, snoozedBriefings, waitingBriefings } from './briefings'
 import { isFilled } from './entries'
@@ -149,9 +149,9 @@ export type SnoozedLine = {
 
 /**
  * A session's row in Snoozed, named as its Needs you row is: a line for each
- * ask snoozed, or with none for each briefing, and its turn's where it stands
- * at Lee's turn; and when the soonest wakes, none for one snoozed until it
- * moves.
+ * ask snoozed and its turn's where it stands at Lee's turn; with no ask, one
+ * for each briefing alone; and when the soonest wakes, none for one snoozed
+ * until it moves.
  */
 export type SnoozedRow = Named & { lines: SnoozedLine[]; wakesAt?: number }
 
@@ -476,15 +476,6 @@ const snoozedBriefingLine = (session: Session, briefing: SnoozedBriefing): Snooz
   ...wakingAt(briefing.snoozedUntil),
 })
 
-/** What a session has asleep but its turn, a line each: its asks, or with none its briefings, which an ask's row says nothing of while they sleep. */
-const asleepLines = (session: Session): SnoozedLine[] => {
-  const asks = snoozedAsks(session)
-
-  return asks.length > 0
-    ? asks.map(ask => snoozedAskLine(session, ask))
-    : snoozedBriefings(session).map(briefing => snoozedBriefingLine(session, briefing))
-}
-
 /** When a Snoozed line or row wakes; one snoozed until it moves, after any time. */
 const wakingOf = ({ wakesAt }: Waking) => wakesAt ?? UNTIL_IT_MOVES
 
@@ -598,22 +589,34 @@ const snoozedTurnLine = (session: Session, { end, wakesAt }: SnoozedTurn): Snooz
 })
 
 /**
+ * What a session has asleep at `now`, a line each: its asks and its turn put
+ * off; or, with no ask, its briefings alone, as its row among the rows lists
+ * them and not its turn. An ask's row says nothing of the briefings asleep
+ * beside it.
+ */
+const asleepLines = (session: Session, now: number): SnoozedLine[] => {
+  const asks = snoozedAsks(session).map(ask => snoozedAskLine(session, ask))
+  const landed = snoozedBriefings(session).map(briefing => snoozedBriefingLine(session, briefing))
+  const turn = snoozedTurnOf(session, now)
+
+  return asks.length === 0 && landed.length > 0
+    ? landed
+    : [...asks, ...(turn === undefined ? [] : [snoozedTurnLine(session, turn)])]
+}
+
+/**
  * A session's row in Snoozed at `now`, beside any row it has: a line for
- * each ask snoozed, or with none for each briefing, and one for its turn put
- * off, the soonest to wake first, then the oldest; dimmed while no window
- * holds it, as in Needs you. It wakes as its soonest line does. None with
- * nothing put off, so none for a finished session.
+ * each thing it has asleep (`asleepLines`), the soonest to wake first, then
+ * the oldest; dimmed while no window holds it, as in Needs you. It wakes as
+ * its soonest line does. None with nothing put off, so none for a finished
+ * session.
  */
 export const snoozedRowOf = (
   project: Project,
   session: Session,
   now: number,
 ): SnoozedRow | undefined => {
-  const turn = snoozedTurnOf(session, now)
-  const lines = [
-    ...asleepLines(session),
-    ...(turn === undefined ? [] : [snoozedTurnLine(session, turn)]),
-  ].sort(bySleep)
+  const lines = asleepLines(session, now).sort(bySleep)
   const [soonest] = lines
 
   return soonest === undefined

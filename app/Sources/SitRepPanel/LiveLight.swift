@@ -3,7 +3,7 @@ import Foundation
 
 /// The Live light's colours at a moment, ported from the prototype's `drawLive` (lights.js): the breath, the two spots
 /// swaying along the bar, the deeper tips and a new ask's brighten, in the palette of what lights it, an ask's orange,
-/// a briefing's pink or your turn's blue. The view draws the bar from these; they run on the display's clock, never the
+/// a briefing's own or your turn's blue. The view draws the bar from these; they run on the display's clock, never the
 /// model's sim clock, so the light breathes while the model is idle. Under reduced motion it holds still, mid-breath
 /// with its spots at home, and a new ask is a shorter brighten.
 public struct LiveLight: Equatable, Sendable {
@@ -44,9 +44,9 @@ public struct LiveLight: Equatable, Sendable {
             body: RGB(hex: 0x3F93FB), deep: RGB(hex: 0x1F65B7), warm: RGB(hex: 0x7CB5FF), hot: RGB(hex: 0xAED0FF)
         )
 
-        /// A briefing's, a pink until Lee settles its colour live (`.ledger/specs/briefings.md`, "The colour"): the
-        /// orange's colours turned as the blue's are, to the hue 345, where sRGB holds all of their chroma. The
-        /// briefing's one colour on the notch, the panel and the menu bar, so it changes here alone.
+        /// A briefing's, until Lee settles its colour live (`.ledger/specs/briefings.md`, "The colour"): the orange's
+        /// colours turned as the blue's are. The briefing's one colour on the notch, the panel and the menu bar, so it
+        /// changes here alone.
         public static let briefing = Palette(
             body: RGB(hex: 0xDA60AB), deep: RGB(hex: 0x9D3B79), warm: RGB(hex: 0xED8EC5), hot: RGB(hex: 0xFEB3DD)
         )

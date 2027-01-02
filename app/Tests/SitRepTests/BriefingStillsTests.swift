@@ -38,7 +38,7 @@ struct BriefingStillsTests {
     }
 
     /// Every row of Needs you: an ask alone, with one briefing, several with several; one briefing, two and one away
-    /// among them; and a turn here and away; each section's eyebrow over its rows, Snoozed's three open.
+    /// among them; and a turn here and away; each section's eyebrow over its rows, Snoozed's five open.
     @Test func everyRowBesideAnAsksAndATurns() throws {
         try Self.panel(Self.everyRow, asleep: Self.everyAsleep, "2-every-row")
     }
@@ -68,7 +68,7 @@ struct BriefingStillsTests {
 
     private static let everyAsleep = [
         asleep("sr-ts0002", "Help centre search", "Tailspin", [.ask, .ask]),
-        asleep("sr-wg0002", "Push alerts", "Woodgrove", [.ask, .briefing]),
+        asleep("sr-wg0002", "Push alerts", "Woodgrove", [.ask, .yourTurn]),
         asleep("sr-lw0002", "Address cleanup", "Litware", [.briefing, .briefing]),
         asleep("sr-nw0003", "Ticket tags", "Northwind", [.briefing]),
         asleep("sr-ct0003", "Holiday rules", "Contoso", [.yourTurn]),

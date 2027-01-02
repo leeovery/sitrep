@@ -46,10 +46,10 @@ enum MenuImages {
     /// the dotted ring, for on its own work, each fainter than the rest. The coloured marks are no template images, so
     /// a disabled item does not grey them to nothing; the rest are, so they take the menu's ink, highlighted or not.
     static func mark(_ session: Session, turn frame: Int = 0) -> NSImage {
-        switch (session.need, session.kind) {
-        case let (need?, _): mark(of: need, away: session.away)
-        case (nil, .onItsWork): dotted
-        case (nil, _): arc[frame % arc.count]
+        switch session.mark {
+        case let .waits(need): mark(of: need, away: session.away)
+        case .working: arc[frame % arc.count]
+        case .onItsWork: dotted
         }
     }
 

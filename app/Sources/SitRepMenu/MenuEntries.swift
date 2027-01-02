@@ -148,4 +148,25 @@ extension Session {
             landed: landed.map { " \($0)" }, isFaint: kind == .working || kind == .onItsWork
         )
     }
+
+    /// Its first line where nothing tells its counts apart by colour, a plain title or a tooltip: as `menuLine` has it,
+    /// but one counting briefings says what each count is of, "Help desk redesign: 2 asks, 3 briefings".
+    public func wordedLine(at now: Double) -> MenuTitle {
+        let line = menuLine(at: now)
+
+        guard landed != nil else {
+            return line
+        }
+
+        return MenuTitle(words: line.words, mono: line.mono, more: ": " + countsInWords, isFaint: line.isFaint)
+    }
+
+    /// Each count above zero, the asks, Claude Code's own prompts waiting in its windows, then the briefings.
+    private var countsInWords: String {
+        let prompts = need == .ask ? lines.count - asks.count : 0
+
+        return [(asks.count, "ask"), (prompts, "prompt"), (briefings, "briefing")].filter { $0.0 > 0 }
+            .map { count, word in "\(count) \(word)\(count == 1 ? "" : "s")" }
+            .joined(separator: ", ")
+    }
 }

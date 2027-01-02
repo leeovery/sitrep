@@ -85,7 +85,7 @@ enum EdgeStyle {
     static let asksTitleKern = -0.02 * asksTitle.pointSize
 
     /// What a row in Needs you waits on, as its mark's colour says it: what the light it lights is, an ask's orange, a
-    /// briefing's pink or Lee's turn's blue.
+    /// briefing's own or Lee's turn's blue.
     static func colour(of need: Need) -> CGColor {
         color(LiveLight.Palette.of(need).body)
     }

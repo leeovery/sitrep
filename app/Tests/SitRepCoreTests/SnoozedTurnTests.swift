@@ -66,7 +66,7 @@ struct SnoozedTurnTests {
         let row = try #require(try Board.read(line).snoozed.first)
 
         #expect(row.lines.map(\.kind) == [.ask, .ask, .yourTurn])
-        #expect(row.kind == .ask && row.briefings == 0)
+        #expect(row.kind == .ask)
         #expect(row.id == "sr-4t2kq8")
         #expect(row.wakesAt == at(1_792_741_532_000))
     }
