@@ -139,8 +139,11 @@ public final class NotchRun: Framed {
     /// The Mac heard the pointer move since the moments last gave it, though it may stand where it was felt
     /// (`pointerMoved`).
     var movedSinceFelt = false
-    /// When the pointer last moved, as felt, while the panel was in, closing or pouring, and the shortcut has opened
-    /// none since: a panel coming open within `hoverWindow` of it is the hover's, whose hold starts then.
+    /// Whether the panel was open at the moment the keys' hold was last read for (`holdKeys`).
+    var wasOpen = false
+    /// When the pointer last moved, as felt, while the panel was in, closing or pouring, the move it came open at
+    /// among them, and the shortcut has opened none since: a panel coming open within `hoverWindow` of it is the
+    /// hover's, whose hold starts then.
     var lastMoveIn: Double?
     /// How soon after the pointer's last move a panel coming open is the hover's, ms: one the notch's swell, return
     /// or restyle opens under a pointer parked longer takes no keys until it moves.

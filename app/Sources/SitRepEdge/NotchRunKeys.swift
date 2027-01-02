@@ -302,9 +302,11 @@ extension NotchRun {
         let isHeld = notch.phase == .open || hold.isShortcut && notch.phase == .opening
         let isFeltMove = moment.pointer != felt || movedSinceFelt
 
-        if notch.phase != .open, isFeltMove, !hold.isShortcut {
+        // a quick touch opens the Card at once under Reduce motion, in the very frame the pointer reached it
+        if notch.phase != .open || !wasOpen, isFeltMove, !hold.isShortcut {
             lastMoveIn = time
         }
+        wasOpen = notch.phase == .open
         guard moment.isShown, isHeld, moment.setting.takesKeys else {
             letGo()
             feel(moment)
@@ -416,8 +418,8 @@ extension NotchRun {
         scroll = list.content.scrolled(to, by: 0, showing: shown)
     }
 
-    /// `z` on the row at this index: on a Needs you row of asks or of Lee's turn, its snooze; on a row in Snoozed, its
-    /// wake; on a row of stops alone, or a working one, nothing, as its right-click menu offers neither.
+    /// `z` on the row at this index: on a Needs you row of asks, of briefings or of Lee's turn, its snooze; on a row in
+    /// Snoozed, its wake; on a row of stops alone, or a working one, nothing, as its right-click menu offers neither.
     private func snooze(_ index: Int, in setting: Setting) -> Press? {
         guard let session = list.item(index)?.session, session.snoozes else {
             return nil

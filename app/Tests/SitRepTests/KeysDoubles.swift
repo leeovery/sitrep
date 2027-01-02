@@ -11,14 +11,19 @@ extension KeysMac {
 }
 
 /// A Mac of the test's own for the notch's keys: whether it gives the leave and holds secure input, the tap it makes,
-/// a double through which the test hands keys on as the tap would, and its workspace's and distributed centre's
-/// notifications, posted to it alone.
+/// a double through which the test hands keys on as the tap would, its workspace's and distributed centre's
+/// notifications, posted to it alone, and the clock the notch on it runs by.
 @MainActor
 final class KeysWorld {
     var isTrusted = true
     var isSecure = false
     let workspace = NotificationCenter(), distributed = NotificationCenter()
+    let clock: NotchClock
     private(set) var taps: [Tap] = []
+
+    init(clock: NotchClock = NotchClock()) {
+        self.clock = clock
+    }
 
     /// A tap that hears no keys: the gate it keeps as the real one does, as it was told, and what it hands the main
     /// thread.

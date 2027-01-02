@@ -62,20 +62,24 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
     /// Where AppKit has the pointer, in screen coordinates: settable only for the tests, which hold it on the screen
     /// they made.
     var mouseLocation: () -> CGPoint = { NSEvent.mouseLocation }
+    /// The time now, ms, on the clock the run's frames and all that comes between them are timed by.
+    private let clock: () -> Double
 
     /// The slow refresh the light breathes on while frames are idle.
     private static let lightRate = CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30)
 
     /// On its display, its card's sections folded as `folding` has them, its keys read through `keys`, each row's
-    /// Snooze offering what `snoozeSettings` gives as its menu opens.
+    /// Snooze offering what `snoozeSettings` gives as its menu opens. Its `clock` is the display's, which its links run
+    /// on, but in a test that steps the frames itself, which hands it the one they step by.
     init(
         _ settings: EdgeSettings, on display: Display, folding: Folding, keys: KeysMac,
-        snoozeSettings: @escaping () -> SnoozeSettings
+        clock: @escaping () -> Double = { Displays.now }, snoozeSettings: @escaping () -> SnoozeSettings
     ) {
         self.settings = settings
         self.snoozeSettings = snoozeSettings
+        self.clock = clock
         edge = ScreenEdge(display, settings)
-        run = NotchRun(at: Displays.now, in: .on(edge, settings), folding: folding, measure: AsksMeasure.drawn)
+        run = NotchRun(at: clock(), in: .on(edge, settings), folding: folding, measure: AsksMeasure.drawn)
         window = EdgeWindow.onScreen(frame: edge.window, view: surface)
         self.keys = NotchKeys(keys)
         super.init()
@@ -151,14 +155,16 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
             return
         }
 
-        step(at: Displays.now)
+        step(at: clock())
     }
 
     /// Now, as the run takes an input: the time, the pointer, whether the notch shows, and what it runs in.
-    private func moment(at time: Double = Displays.now, pointer: CGPoint? = nil) -> NotchRun.Moment {
-        NotchRun.Moment(
-            time: time, pointer: pointer ?? edge.stagePoint(mouseLocation()), pointerAt: Displays.now,
-            isShown: isShown, setting: setting
+    private func moment(at time: Double? = nil, pointer: CGPoint? = nil) -> NotchRun.Moment {
+        let now = clock()
+
+        return NotchRun.Moment(
+            time: time ?? now, pointer: pointer ?? edge.stagePoint(mouseLocation()), pointerAt: now, isShown: isShown,
+            setting: setting
         )
     }
 
@@ -571,7 +577,7 @@ final class NotchController: NSObject, CalloutShape, ShortcutNotch {
 
     /// A scroll: a swipe on the asks panel pages it; anywhere else on the panel, the list scrolls. Internal only for
     /// the tests, which give its time and the pointer on the stage.
-    func scroll(_ scroll: Scroll, at time: Double = Displays.now, pointer: CGPoint? = nil) {
+    func scroll(_ scroll: Scroll, at time: Double? = nil, pointer: CGPoint? = nil) {
         run.scroll(scroll, moment(at: time, pointer: pointer))
         took()
     }
