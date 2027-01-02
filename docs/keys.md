@@ -1,6 +1,6 @@
 # Same keys, wherever the board shows
 
-Press `z` on a session to snooze it, `o` to go to its window, and `1` to answer an ask. They work the same at the notch, in the terminal view and in Claude Code. With ⌃⌥S, you reach every session without the mouse.
+Press `z` on a session to snooze it, `o` to go to its window, and `1` to answer an ask. They work the same at the notch, in a terminal and in Claude Code.
 
 ## Try it
 
@@ -14,15 +14,15 @@ Press `z` on a session to snooze it, `o` to go to its window, and `1` to answer 
 - **Pointing gives the panel the keys.** The panel takes the keys as your pointer opens it, and chooses the row under the pointer. Off the rows, `↓` chooses the first row. The first key the panel doesn't use goes to the window in front, and the panel lets go until the pointer moves.
 - **The shortcut gives the panel every key.** Opened with ⌃⌥S, the panel holds them until it closes. `esc` closes a menu, then the asks panel, then the panel. `⏎`, `o` and ⌃⌥S close the panel too.
 - **`⏎` goes there, and the arrow keys look closer.** `⏎` and `o` jump to the window. The arrow key pointing away from the notch opens the asks panel, then pages on. The other arrow key pages back, then closes the asks panel.
-- **Numbers choose what is open.** In the asks panel, `1` to `9` answer, and each answer row shows its number in a keycap. On a multi-choice ask, keys tick and send, `⏎` included: see [Ticking several options](multi-choice.md).
-- **The pane presses buttons by key.** `1` to `9` press the answers of an opened ask in order. `x` presses `✕ ignore` or `✕ drop`, and `z` presses `snooze` for that ask only. The pane has no `e`: press `? explain`.
+- **Numbers choose what is open.** In the asks panel, `1` to `9` answer, and each answer row shows its number in a keycap. On a briefing, `1` is Brief me and `2` is Seen it. On a multi-choice ask, keys tick and send, `⏎` included: see [Ticking several options](multi-choice.md).
+- **The pane presses buttons by key.** `1` to `9` press the buttons of an opened ask or briefing. `x` presses `✕ ignore` or `✕ drop`, and `z` presses `snooze` for that ask only. The pane has no `e`: press `? explain`.
 
 ## Good to know
 
 - **The panel needs Accessibility to read keys.** Without it, the panel takes no keys and shows no keycaps, and ⌃⌥S opens it with nothing chosen.
 - **Keys with ⌘, ⌃, ⌥ or Fn go through.** Unless a menu is open, such a key reaches the window in front, and so does F1 to F20. Under the shortcut, it closes the panel too. Only the shortcut, `⌘Z` while an answer sends, and `⌘⏎` on a multi-choice ask stay with SitRep.
 - **A password prompt turns the keys off,** because macOS then gives SitRep none.
-- **The pane takes keys only while holding the keyboard.** Press ctrl+x tab or click the pane first, and `esc` hands the keys back to the prompt. The pane draws no numbers.
+- **The pane takes keys only while holding the keyboard.** Press ctrl+x tab or click the pane, and `esc` hands the keys back. The pane draws no numbers.
 
 ## Reference
 
@@ -44,11 +44,11 @@ In the asks panel:
 |---|---|
 | `1`–`9` | Answer with that row |
 | `x` | Ignore |
-| `e` | Explain, then jump |
+| `e` | Explain the ask, then jump |
 | `z` | Open the **Snooze ▾** menu |
 | `⏎`, `o` | **Open in Claude ↗**; `⏎` ticks on a multi-choice |
-| `→` | Show the next ask |
-| `←` | Show the ask before, or close |
+| `→` | Show the next one |
+| `←` | Show the one before, or close |
 | `⌘Z` | Undo, while an answer sends |
 
 In both Snooze menus, `1` to `9` choose and `z` closes. There, `k` `j` move like `↑` `↓`.

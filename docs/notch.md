@@ -13,12 +13,12 @@ SitRep shows the board at the edge of your Mac's screen, whatever app you are in
 
 ## What happens
 
-- **The panel lists your sessions in three sections.** Needs you comes first, then Working, then Snoozed. Working also holds the sessions that wait on work of their own. A click on a section heading folds it, and Snoozed starts folded.
-- **A click on a row jumps.** See [A click takes you there](jump.md). A right-click gives the row a menu, with **Jump to the window**. A row with asks or a Stopped row adds **Snooze**. A row in Snoozed adds **Wake now**. See [Putting a session off](snooze.md).
-- **An arrow opens the asks panel.** Point at a row with an ask, and an arrow shows. See [Answering from the edge of your screen](answering-edge.md).
-- **The notch shows what waits.** While something needs you, the notch grows and lights. The light is orange while an ask or a permission prompt waits. With neither, it is blue while a session is Stopped. By default, a new ask or a new permission prompt makes it swell twice and flash.
+- **The panel lists your sessions in three sections.** Needs you comes first, then Working, then Snoozed. Needs you lists the asks, then the [briefings](briefings.md), then the Stopped sessions. Working also holds the sessions that wait on work of their own. A click on a section heading folds it, and Snoozed starts folded.
+- **A click on a row jumps.** See [A click takes you there](jump.md). A right-click gives the row a menu, with **Jump to the window**. A row with asks or briefings, or a Stopped row, adds **Snooze**. A row in Snoozed adds **Wake now**. See [Putting a session off](snooze.md).
+- **An arrow opens the asks panel.** Point at a row with an ask or a briefing, and an arrow shows. See [Answering from the edge of your screen](answering-edge.md).
+- **The notch shows what waits.** While something needs you, the notch grows and lights. The light is orange while an ask or a permission prompt waits. With neither, it takes the briefing colour while a briefing waits, and otherwise blue while a session is Stopped. By default, a new ask or a new permission prompt makes it swell twice and flash. A briefing lights it with no swell.
 - **You can move it.** Drag the notch along the edge. Drag it past the middle of the screen, and it moves to the other edge.
-- **The menu bar item lists the same sessions, except the snoozed ones.** Its icon lights orange or blue, the same way the notch does. Its menu gives one total, such as "3 need you", over a row for each session to click. Under Show, you choose Notch or Nothing: with Nothing, the icon is the only light.
+- **The menu bar item lists the same sessions, except the snoozed ones.** Its icon lights the same way the notch does. Its menu gives one total, such as "3 need you", over a row for each session to click. If a row counts briefings, its tooltip gives the counts in words, such as "2 asks, 3 briefings". Under Show, you choose Notch or Nothing: with Nothing, the icon is the only light.
 
 ## Good to know
 

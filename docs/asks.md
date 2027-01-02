@@ -18,16 +18,16 @@ When Claude needs something only you can do or decide, and you can do it now, it
 - **Every ask speaks to you.** "You" means you, and Claude names itself, such as `Claude merges them`.
 - **Every ask has more buttons.** Each has `✕ ignore`, `? explain` and `snooze`, and all but a words ask have `✎ comment`. If an ask no longer makes sense to you, `? explain` has Claude explain it in the chat. [Answering from the board](answering.md) covers each one.
 - **A new ask announces itself.** In the Claude Code window running that session, the ● on the band pulses, and a toast says `● New ask:` and the ask title. SitRep plays a sound and pulses the notch, wherever the session is.
-- **The band counts asks, and nothing else that waits on you.** It counts this session first, then every other session, such as `2 elsewhere`. A click on a count opens the pane.
+- **The band counts your asks.** It counts this session first, then every other session, such as `2 elsewhere`. [Briefings](briefings.md), Claude's news, count apart. A click on a count opens the pane.
 - **The pane lists them.** A session lists its asks under ASKS, with a count such as `2 waiting`. Each tab of the pane counts the asks under it.
-- **Needs you gathers every session that waits on you.** In the panel the notch opens, an orange row has asks, or a window waiting at a permission prompt. A blue row is Stopped. The Needs you heading counts the orange lines in orange, and the Stopped sessions in blue.
-- **The edge lights up.** The notch light is orange while any orange row waits. With none, it is blue while a session is Stopped. The menu bar item lights the same way, and its menu gives one total, such as "3 need you".
+- **Needs you gathers every session that waits on you.** In the panel the notch opens, an orange row has asks, or a window waiting at a permission prompt. Sessions with only briefings come next, in their own colour. A blue row is Stopped. The heading counts each kind apart.
+- **The edge lights up.** The notch light is orange while any orange row waits. With none, it takes the briefing colour if a briefing waits, or else blue if a session is Stopped. The menu bar item lights the same way.
 
 ## Good to know
 
-- **Snoozed sessions stop counting.** If you snooze a session, its asks and your turn there stop counting until it wakes. A new ask in that session wakes it at once. See [Putting a session off](snooze.md).
+- **Snoozed sessions stop counting.** If you snooze a session, nothing it holds counts until it wakes. A new ask in that session wakes it at once. See [Putting a session off](snooze.md).
 - **Parked items never count.** Claude puts off what can wait under PARKED in the pane, and none of it waits on you.
-- **Dimmed sessions still count.** SitRep dims a session that no terminal on this Mac shows. Its asks still count.
+- **Dimmed sessions still count.** SitRep dims a session that no terminal on this Mac shows.
 - **Sent replies stop counting.** An ask still counts while your reply waits in Ready to send. It stops once you press **send to Claude**, even before Claude reads it. The asks of a finished session stop counting too.
 
 ## Reference
@@ -37,9 +37,10 @@ When Claude needs something only you can do or decide, and you can do it now, it
 | The band | Asks in this session, then asks elsewhere |
 | The pane tabs | Asks in this session; asks in every project |
 | Needs you, orange | Asks, and windows waiting at a permission prompt |
+| Needs you, between them | Sessions with only briefings |
 | Needs you, blue | Stopped sessions, one each |
-| The notch light | Orange for an orange row; blue for Stopped |
-| The menu bar item | One total, such as "3 need you" |
+| The notch light | Orange, else the briefing colour, else blue |
+| The menu bar item | One total of them all, such as "3 need you" |
 | A new ask | A sound and a notch pulse, on by default; a banner, off by default |
 
 The settings for the sound, the banner and the pulse are in [Sounds, banners and the pulse](notifications.md).

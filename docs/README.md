@@ -12,6 +12,7 @@ Find the page for what you want to do. Each line says what the page answers.
 ## Features
 
 - [Asks: what waits on you, in one place](asks.md): what an ask is, what Stopped means, and where each is counted.
+- [Briefings: what Claude has to tell you](briefings.md): how Claude's news waits for you, and how to hear it, mark it seen or ignore it.
 - [Answering from the board](answering.md): the buttons, Explain, words in the prompt, Ready to send, and how a reply reaches Claude.
 - [Answering from the edge of your screen](answering-edge.md): the row's arrow and the asks panel, on the notch.
 - [Ticking several options: multi-choice asks](multi-choice.md): ticking options, sending them as one reply, and the keys for it.
@@ -27,7 +28,7 @@ Find the page for what you want to do. Each line says what the page answers.
 
 - [Settings, pane by pane](settings.md): every control in Settings, with its choices and default.
 - [The `sitrep` command: the board from a shell](cli.md): every command and flag, and what each prints.
-- [Glossary: the board's words](glossary.md): what ask, parked item, Stopped and the other words mean.
+- [Glossary: the board's words](glossary.md): what ask, briefing, parked item, Stopped and the other words mean.
 
 ## Design, for contributors
 

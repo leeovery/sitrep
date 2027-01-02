@@ -19,6 +19,7 @@ SitRep tells you when a new ask lands, even if you are in another app. It can te
 
 ## Good to know
 
+- **A briefing brings none of these.** When Claude has news for you, the notch lights quietly, and the briefing waits until you look. See [Briefings: what Claude has to tell you](briefings.md). If Claude stops while one waits, you still hear of that the way you chose.
 - **Banners are silent.** SitRep plays its own sound, at the volume of your Mac. The alert volume in System Settings › Sound doesn't change it.
 - **macOS decides if banners show.** SitRep asks macOS the first time you turn on a banner switch, or press Send Test. You change the answer in System Settings › Notifications, under SitRep. If macOS stops them, the two banner switches grey out, and **Notification Settings…** takes you there.
 - **One change, one sound.** If a new ask and a Stopped session come at once, you hear one sound: the new ask sound, if that sound is on.
