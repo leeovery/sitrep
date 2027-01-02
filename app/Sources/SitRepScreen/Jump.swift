@@ -167,14 +167,16 @@ public struct Jump: Sendable {
     /// answer refuses. Otherwise the resume command; the default refused while the session's Claude may still be alive:
     /// a window holds it, or a Claude is suspended on its device, whoever was seen there after, or runs there, unless a
     /// later conversation was. A stopped Claude is never resumed beside, as a later conversation started in the shell
-    /// it was suspended in leaves it there. What comes of it says whether the session's Claude was found running there.
+    /// it was suspended in leaves it there. What comes of it says whether the session's Claude was found running there;
+    /// a window that gave no device leaves that unsaid, as nothing was looked at.
     private func carryOn(
         _ session: String, named name: String, from window: Board.LastWindow, isHeld: Bool
     ) async throws -> JumpOutcome {
-        let there = claude(on: window.where?.device)
+        let device = window.where?.device, there = claude(on: device)
+        let hasClaude = device == nil ? nil : there.isTheSessions(ownsDevice: window.ownsDevice)
 
         return try await carryOn(session, named: name, from: window, where: there, isHeld: isHeld)
-            .finding(claude: there.isTheSessions(ownsDevice: window.ownsDevice))
+            .finding(claude: hasClaude)
     }
 
     private func carryOn(
@@ -193,9 +195,12 @@ public struct Jump: Sendable {
             break
         }
 
-        let isOnItsDevice = there == .stopped || (there != .none && window.ownsDevice != false)
         let tty = there != .none && window.ownsDevice == true ? window.where?.device : nil
-        let alive: Alive? = isOnItsDevice ? .seen : isHeld ? .held : nil
+        let alive: Alive? = switch there {
+        case .stopped: .suspended
+        case .running where window.ownsDevice != false: .seen
+        case .running, .none, .unknown: isHeld ? .held : nil
+        }
 
         return try await resume(
             session, named: name, from: ResumeFacts(window: window, tty: tty, isHeld: isHeld), alive: alive,
@@ -414,10 +419,11 @@ enum Selected: Equatable {
     }
 }
 
-/// Why the default resume command would resume beside the session's Claude: a Claude seen on its device; or none seen
-/// there, but a window still holding it, as one whose tab was closed holds it until its heartbeat goes stale.
+/// Why the default resume command would resume beside the session's Claude: a Claude seen on its device, running or
+/// suspended; or none seen there, but a window still holding it, as one whose tab was closed holds it until its
+/// heartbeat goes stale.
 enum Alive: Equatable {
-    case seen, held
+    case seen, suspended, held
 
     /// Why the default refuses, in plain words, for the session named.
     func refusal(named name: String) -> JumpAnswer {
@@ -426,6 +432,10 @@ enum Alive: Equatable {
             return .unopened(JumpReason(
                 "\(name)'s Claude is still running where this Mac doesn't show it: set a resume command that can reach "
                     + "it, in Settings."
+            ))
+        case .suspended:
+            return .unopened(JumpReason(
+                "\(name)'s Claude is suspended where this Mac doesn't show it: type fg there to bring it back."
             ))
         case .held:
             let why = "\(name)'s window has just stopped answering"

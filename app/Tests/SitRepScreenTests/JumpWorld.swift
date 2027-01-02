@@ -42,12 +42,20 @@ enum JumpWorld {
         )).finding(claude: hasClaude)
     }
 
-    /// The default's refusal of a session a window still holds with no Claude seen on its device, as a tab just
-    /// closed.
-    static let justStopped = JumpAnswer.unopened(JumpReason(
-        "\(named)'s window has just stopped answering: try again in a moment.",
-        once: "\(named)'s window has just stopped answering."
+    /// The default's refusal of a session whose Claude is suspended where this Mac doesn't show it, no Claude of its
+    /// found running.
+    static let suspendedElsewhere = JumpAnswer.unopened(JumpReason(
+        "\(named)'s Claude is suspended where this Mac doesn't show it: type fg there to bring it back."
     )).finding(claude: false)
+
+    /// The default's refusal of a session a window still holds with no Claude seen on its device, as a tab just
+    /// closed. `hasClaude` as the jump found it, none where the window gave no device to look on.
+    static func justStopped(hasClaude: Bool?) -> JumpAnswer {
+        .unopened(JumpReason(
+            "\(named)'s window has just stopped answering: try again in a moment.",
+            once: "\(named)'s window has just stopped answering."
+        )).finding(claude: hasClaude)
+    }
 
     /// An opening's refusal with its terminal not running, the jump having found no Claude.
     static func notRunning(_ terminal: String = "Ghostty") -> JumpAnswer {

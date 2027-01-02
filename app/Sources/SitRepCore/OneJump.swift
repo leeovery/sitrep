@@ -60,6 +60,15 @@ public struct JumpReason: Sendable, Equatable, ExpressibleByStringInterpolation 
     }
 }
 
+/// As the log has it, inside its answer: its words once, and whether a Claude was found, where the jump could tell.
+extension JumpReason: CustomDebugStringConvertible {
+    public var debugDescription: String {
+        let found = hasClaude.map { $0 ? ", its Claude running" : ", its Claude not running" }
+
+        return words.debugDescription + (found ?? "")
+    }
+}
+
 /// What a jump tells as it runs: still no answer after a while, then how it ended.
 public enum JumpNews: Sendable, Equatable {
     /// No answer yet, `OneJump.stillAfter` on: a jump's, or a window's opening's.

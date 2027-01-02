@@ -58,7 +58,7 @@ struct JumpLimitTests {
         let line = try board([WatchLine.Window.jumping("w1", session: "sr-a")], sessions: [.init(id: "sr-q", name: "Quiet one")])
         let unknown = await Jumping().jump.answer(to: "sr-z", on: GivenBoard(line))
 
-        #expect(await Jumping().jump.answer(to: "sr-a", on: GivenBoard(line)) == JumpWorld.justStopped)
+        #expect(await Jumping().jump.answer(to: "sr-a", on: GivenBoard(line)) == JumpWorld.justStopped(hasClaude: nil))
         #expect(
             await Jumping().jump.answer(to: "sr-q", on: GivenBoard(line))
                 == .refused("Quiet one is not on screen: no terminal window on this Mac shows it.")

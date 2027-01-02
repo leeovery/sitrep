@@ -5,8 +5,9 @@ import Testing
 
 /// What a real jump opening nothing leaves a Brief me's banner to say (`JumpAnswer.banner(briefMeTo:isHeld:)`): by
 /// whether it found the session's Claude on its device, each over a board saying otherwise, as a window just gone still
-/// reads as live and one whose heartbeat went stale doesn't; by the board where it didn't look or couldn't tell; and
-/// never asking for the press again. A click's own banner, and so Explain's, reads as it did before a Brief me had one.
+/// reads as live and one whose heartbeat went stale doesn't; by the board where it didn't look, its window giving no
+/// device among them, or couldn't tell; and never asking for the press again. A click's own banner, and so Explain's,
+/// says only why nothing opened, in full.
 @Suite(.backstop)
 struct BriefMeJumpTests {
     private static let inChat = "Claude will brief you in that session's chat."
@@ -75,8 +76,7 @@ struct BriefMeJumpTests {
 
     @Test func aClaudeSuspendedWhereNoTerminalHereShowsItBriefsOnceCarriedOn() async {
         let jumping = Jumping(FakeTmux(), Self.table(.stopped, on: Self.hidden))
-        let why = "\(Self.named)'s Claude is still running where this Mac doesn't show it: set a resume command that "
-            + "can reach it, in Settings."
+        let why = "\(Self.named)'s Claude is suspended where this Mac doesn't show it: type fg there to bring it back."
 
         Self.expect(
             await jumping.open([Self.hidden], from: Self.last(Self.hidden), isHeld: true), isHeld: true,
@@ -144,6 +144,24 @@ struct BriefMeJumpTests {
     }
 
     // MARK: Where it didn't find out
+
+    /// A live window that gave no device, nowhere to look, by the default and by Lee's command alike.
+    @Test func aLiveWindowThatGaveNoDeviceIsTakenAtTheBoardsWord() async {
+        let nowhere = Where(device: nil, terminal: "ghostty"), table = Self.table(.none, on: nowhere)
+        let byDefault = Jumping(FakeTmux(), table)
+        let lees = Jumping(FakeTmux(), table, workspace: FakeWorkspace(running: []), resume: Self.lees)
+        let stopped = "\(Self.named)'s window has just stopped answering"
+        let ghostty = "SitRep opens a window only in a Ghostty already running."
+
+        Self.expect(
+            await byDefault.open([nowhere], from: Self.last(nowhere), isHeld: true), isHeld: true,
+            briefMe: "\(Self.inChat) \(stopped).", click: "\(stopped): try again in a moment."
+        )
+        Self.expect(
+            await lees.open([nowhere], from: Self.last(nowhere), isHeld: true), isHeld: true,
+            briefMe: "\(Self.inChat) \(ghostty)", click: "\(ghostty) Open Ghostty, then click \(Self.named) again."
+        )
+    }
 
     /// The table giving no answer couldn't tell; a session here whose window didn't come forward wasn't looked for.
     @Test(arguments: [true, false])

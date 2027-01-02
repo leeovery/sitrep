@@ -194,6 +194,25 @@ struct BriefingPageRunTests {
         #expect(run.asksShown?.beside?.item.id == "b2" && run.asksShown?.footChange == AsksShown.FootChange.none)
     }
 
+    /// An answer held on the page beside: its sending line's foot is another altogether, so the whole fades, until
+    /// Undo, mid-slide, leaves it an ask's foot beside a briefing's.
+    @Test func theWholeFootFadesWhileTheAnswerOnThePageBesideIsHeldThenItsMiddleAlone() throws {
+        let setting = Self.setting(), (run, pointer) = try Self.asksOpen(Self.helpDesk, page: 1)
+        let approve = Answering(.words("Approve"), to: "k2", of: Briefings.helpDesk, wanting: .yes)
+
+        Self.frames(run, for: 1500, pointer, setting)
+        Self.heard(Self.held(approve), run, pointer)
+        run.key(.right, Self.at(run, pointer, setting))
+        run.step(Self.at(run, pointer, setting))
+        try #require(run.asksShown?.item.id == "b2" && run.asksShown?.sending == nil)
+        #expect(run.asksShown?.beside?.sending != nil && run.asksShown?.footChange == .whole)
+
+        Self.heard(.undone(approve), run, pointer)
+        run.step(Self.at(run, pointer, setting))
+        try #require(run.asksShown?.beside?.item.id == "k2", "slid past before its Undo")
+        #expect(run.asksShown?.footChange == .middle)
+    }
+
     // MARK: What it turns to
 
     /// Turned to the last ask, the first still open: that one is shown next, before any briefing. Then the first

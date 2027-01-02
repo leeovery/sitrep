@@ -232,6 +232,22 @@ test('a pick refused is readied as its words, with nothing handed', async () => 
   expect(running.screen.handed()).toEqual([])
 })
 
+test('a window that gave no device leaves unsaid whether a Claude was found there, `ps` not asked: the command run, or refused as held', async () => {
+  const { device: _, ...nowhere } = AWAY
+  const { t, screen } = world()
+
+  expect(await readied(t.io, screen.terminal, nowhere)).toEqual({
+    ok: true,
+    value: ['/bin/zsh', '-l', '-c', `cd '${FOLDER}' && claude --resume '${W1}'`],
+  })
+  expect(await readied(t.io, screen.terminal, { ...nowhere, isHeld: true })).toEqual({
+    ok: false,
+    error: `${NAME}'s window has just stopped answering: try again in a moment.`,
+    reason: `${NAME}'s window has just stopped answering.`,
+  })
+  expect(screen.runs()).toEqual([])
+})
+
 test('a command not fit to fill refuses in its own words before `ps` is asked: empty, unknown, with a placeholder in quotes, or past plain syntax', async () => {
   const commands = ['', 'seat open -s {session}', 'cd "{dir}"', 'cd `pwd` {dir}']
   const worlds = commands.map(command => world({ command, ps: { exit: 0, out: 'T+   claude\n', err: '' } }))

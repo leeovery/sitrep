@@ -156,7 +156,10 @@ struct CarryOnTests {
     @Test func aHeldSessionWithNoClaudeOnItsDeviceIsRefusedByTheDefaultAsJustStopped() async {
         let jumping = Jumping(FakeTmux(), FakeTable(Mac().tree))
 
-        #expect(await jumping.open([inZmx(Self.proseware)], from: Self.last(), isHeld: true) == JumpWorld.justStopped)
+        #expect(
+            await jumping.open([inZmx(Self.proseware)], from: Self.last(), isHeld: true)
+                == JumpWorld.justStopped(hasClaude: false)
+        )
         #expect(jumping.ghostty.told.isEmpty)
     }
 
@@ -345,7 +348,7 @@ struct CarryOnTests {
         let byDefault = Jumping(FakeTmux(), table)
         let lees = Jumping(FakeTmux(), table, resume: Self.lees)
 
-        #expect(await byDefault.carryOn(from: Self.last()) == JumpWorld.stillRunning(hasClaude: false))
+        #expect(await byDefault.carryOn(from: Self.last()) == JumpWorld.suspendedElsewhere)
         #expect(byDefault.ghostty.told.isEmpty)
         #expect(await lees.carryOn(from: Self.last()) == .opened)
         #expect(lees.ghostty.opened == [Self.leesLine(tty: device)])
@@ -375,7 +378,7 @@ struct CarryOnTests {
         let byDefault = Jumping(FakeTmux(), FakeTable(mac.tree))
         let lees = Jumping(FakeTmux(), FakeTable(mac.tree), resume: Self.lees)
 
-        #expect(await byDefault.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.stillRunning(hasClaude: false))
+        #expect(await byDefault.carryOn(from: Self.last(Self.inGhostty)) == JumpWorld.suspendedElsewhere)
         #expect(byDefault.ghostty.told.isEmpty)
         #expect(await lees.carryOn(from: Self.last(Self.inGhostty)) == .opened)
         #expect(lees.ghostty.focused == [FakeGhostty.opened])
@@ -388,7 +391,7 @@ struct CarryOnTests {
         let byDefault = Jumping(FakeTmux(), table)
         let lees = Jumping(FakeTmux(), table, resume: Self.lees)
 
-        #expect(await byDefault.carryOn(from: Self.last(ownsDevice: false)) == JumpWorld.stillRunning(hasClaude: false))
+        #expect(await byDefault.carryOn(from: Self.last(ownsDevice: false)) == JumpWorld.suspendedElsewhere)
         #expect(byDefault.ghostty.told.isEmpty)
         #expect(await lees.carryOn(from: Self.last(ownsDevice: false)) == .opened)
         #expect(lees.ghostty.opened == [Self.leesLine()])
