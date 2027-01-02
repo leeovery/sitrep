@@ -1373,7 +1373,7 @@ const asking = (
     },
   ],
   band: rowKey(band),
-  ...(isOpen ? { asking: { row: rowKey(band), at, offersSnooze } } : {}),
+  ...(isOpen ? { paging: { row: rowKey(band), at, offersSnooze } } : {}),
   top: 0,
   board: 'read',
 })
@@ -1675,7 +1675,7 @@ const heldOf = (band: PanelRow, at: number, index: number) => {
 /** The band's asks open on Thread replies, the answer at `answer` held, the ring as given; an ignore with none. */
 const sendingOn = (answer: number | undefined, ring = '◑', band: PanelRow = ASKING, at = 0): PanelView => ({
   ...asking(band, { at }),
-  sending: { row: rowKey(band), ask: band.answerable?.[at]?.id ?? '', ring, ...(answer === undefined ? {} : { answer: heldOf(band, at, answer) }) },
+  sending: { row: rowKey(band), page: band.answerable?.[at]?.id ?? '', ring, ...(answer === undefined ? {} : { answer: heldOf(band, at, answer) }) },
 })
 
 test("an answer held keeps its lines, its check at W−2, the sending line in the foot's place, the key line `u undo  esc close`, as round 5 drew it", () => {
@@ -1737,7 +1737,7 @@ test("the sending line cuts the answer's words to leave the ring and `u undo` wh
 })
 
 test("the answer sending shows on its own ask alone: paged to another, the asks show that ask's foot, the key line still `u undo  esc close`", () => {
-  const view = { ...sendingOn(1), asking: { row: rowKey(ASKING), at: 1, offersSnooze: true } }
+  const view = { ...sendingOn(1), paging: { row: rowKey(ASKING), at: 1, offersSnooze: true } }
 
   expect(frame(view, 39, 15).slice(5, 9)).toEqual(['   Which office moves to the new desk', '   first?', '   Asked 12m ago                  ━ ━━', '   x Ignore  e Explain  o Open'])
   expect(frame(view, 39, 15).at(-1)).toBe(' u undo  esc close')

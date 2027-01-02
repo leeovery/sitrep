@@ -7,7 +7,7 @@ import { NAME } from '../cli/panel/line'
 import type { Key, Press } from '../cli/panel/keys'
 import { layoutOf } from '../cli/panel/layout'
 import { BEAT_MS, opening, step, type PanelEvent, type PanelState, type Write } from '../cli/panel/state'
-import { askKey, SEND_MS, viewOf } from '../cli/panel/view'
+import { pageKey, SEND_MS, viewOf } from '../cli/panel/view'
 import { wordsOf } from '../cli/panel/writes'
 import type { Ask, Feed, Row, RowKind } from '../core'
 import { boardAsk, boardRow, feedOfRows, MIN, T0 } from './data'
@@ -141,13 +141,13 @@ const tapOn = (state: PanelState, words: string) => {
 }
 
 /** The options ticked on Help desk redesign's multi-choice, as the view shows them. */
-const tickedIn = (state: PanelState) => viewIn(state).asking?.ticking?.ticked
+const tickedIn = (state: PanelState) => viewIn(state).paging?.ticking?.ticked
 
 /** The stop with the focus, as the view shows it. */
-const focusIn = (state: PanelState) => viewIn(state).asking?.ticking?.focus
+const focusIn = (state: PanelState) => viewIn(state).paging?.ticking?.focus
 
 /** Where the band is, and the asks open, if any. */
-const shown = (state: PanelState) => [state.band, state.asking?.ask]
+const shown = (state: PanelState) => [state.band, state.paging?.page]
 
 /** The Send line: its words in the numbers' column, the focus before them. */
 const sendLine = (words: string, focus = ' ') => `  ${focus}${words}`
@@ -257,7 +257,7 @@ test("a single choice, a yes and a words ask draw as before: no box, no focus, n
   expect(linesBetween(single, '1 Flat', 'x Ignore')).toEqual(['   1 Flat', '   2 Threaded', '   x Ignore  e Explain  o Open'])
   expect(frameOf(pressed(single, DOWN)).at(-1)).toBe(' 1 answer  esc close')
   expect(frameOf(pressed(open(), RIGHT)).some(line => line.includes('Send'))).toBe(false)
-  expect(viewIn(single).asking?.ticking).toBeUndefined()
+  expect(viewIn(single).paging?.ticking).toBeUndefined()
 })
 
 // ---------------------------------------------------------------- ticking
@@ -286,7 +286,7 @@ test('on any other ask, space does nothing and ⏎ closes the asks, as ever', ()
   const single = open(board([THREAD]))
 
   expect(pressed(single, SPACE)).toEqual(single)
-  expect(pressed(open(), RIGHT, SPACE).asking).toEqual({ row: ASKING, ask: 'k2' })
+  expect(pressed(open(), RIGHT, SPACE).paging).toEqual({ row: ASKING, page: 'k2' })
   expect(shown(pressed(single, ENTER))).toEqual([ASKING, undefined])
   expect(shown(pressed(open(), RIGHT, ENTER))).toEqual([ASKING, undefined])
 })
@@ -391,7 +391,7 @@ test('no tick changes while an answer is held: digits, space, ⏎ and taps on op
 test("⏎ or space on Send holds the options ticked, in the answers' order: their rows ink on white with a check, the foot `Sending Queues, Scores  ◔  u undo`, the key line `u undo  esc close`", () => {
   const held = sending()
 
-  expect(held.sending).toEqual({ row: ASKING, session: ASKING, ask: 'k1', wants: 'multi', answer: { words: 'Queues, Scores', ticks: ['Queues', 'Scores'] }, at: NOW })
+  expect(held.sending).toEqual({ row: ASKING, session: ASKING, page: 'k1', wants: 'multi', answer: { words: 'Queues, Scores', ticks: ['Queues', 'Scores'] }, at: NOW })
   expect(pressed(ticked(), DOWN, DOWN, SPACE).sending).toEqual(held.sending)
   expect(linesBetween(held, '1 ■', 'Sending')).toEqual([
     `${'   1 ■ Queues · Recommended'.padEnd(37)}✓`,
@@ -425,7 +425,7 @@ test("at two seconds the ticks go as `sitrep answer --tick` takes them, with wha
 
   expect(tickedAt(sending(), SEND_MS - 1).write).toBeUndefined()
   expect(gone.write).toEqual(TICKS)
-  expect(gone.state.asking).toEqual({ row: ASKING, ask: 'k2' })
+  expect(gone.state.paging).toEqual({ row: ASKING, page: 'k2' })
 })
 
 test('each option ticked is a `--tick` of its own, its words whole however they read, the ask after `--`', () => {
@@ -458,14 +458,14 @@ test("on a row whose only ask the multi-choice is, its ticks outlast the asks cl
   const refused = refusedOf(gone)
 
   expect(gone.write).toEqual(TICKS)
-  expect(gone.state.asking).toBeUndefined()
+  expect(gone.state.paging).toBeUndefined()
   expect(tickedIn(pressed(refused, ENTER))).toEqual([0, 2])
 })
 
 test("the ticks of a send gone stay while its reply is on its way, the asks closed or open on the next ask, and go once the board no longer lists its ask, as the panel steps nothing for a write done", () => {
   const gone = tickedAt(sendingAlone(), SEND_MS)
   const paged = tickedAt(sending(), SEND_MS)
-  const key = askKey(ASKING, 'k1')
+  const key = pageKey(ASKING, 'k1')
 
   expect([gone.state.ticks?.has(key), paged.state.ticks?.has(key)]).toEqual([true, true])
   expect(boardedAt(gone.state, board([OFFICE]), SEND_MS + 500).ticks).toBeUndefined()
@@ -497,7 +497,7 @@ test("within 300ms of the board changing the ask shown, a digit, space and ⏎ o
     expect(tickedIn(pressedAt(edited, 1_000 + BEAT_MS, key)), key.kind).toEqual([0])
   }
 
-  expect(pressedAt(single, 1_000 + 1, ENTER).asking).toBeUndefined()
+  expect(pressedAt(single, 1_000 + 1, ENTER).paging).toBeUndefined()
 })
 
 // ---------------------------------------------------------------- short of room
@@ -566,7 +566,7 @@ test('the focus is held by its option\'s words from the moment it lands: opened,
   const charts = board([{ ...REPORTS, options: ['Charts', ...OPTIONS], recommended: ['Charts', 'Queues', 'Times'] }, OFFICE])
 
   for (const [how, state] of [['opened', open()], ['paged', pressed(open(), RIGHT, LEFT)], ['by ↓', above]] as const) {
-    expect(state.asking?.focus, how).toEqual({ option: 'Queues', at: 0 })
+    expect(state.paging?.focus, how).toEqual({ option: 'Queues', at: 0 })
     expect(focusLine(boardedAt(state, charts, 500)), how).toBe('  ›2 □ Queues · Recommended')
   }
 })
@@ -574,7 +574,7 @@ test('the focus is held by its option\'s words from the moment it lands: opened,
 test('arriving by ↑ with none ticked, the focus holds the last option it lands on: an option added after it leaves it there', () => {
   const arrived = pressed(open(), DOWN, DOWN, DOWN, DOWN, UP)
 
-  expect(arrived.asking?.focus).toEqual({ option: 'None of these', at: 3 })
+  expect(arrived.paging?.focus).toEqual({ option: 'None of these', at: 3 })
   expect(focusLine(offering(arrived, [...OPTIONS, 'Charts']))).toBe('  ›4 □ None of these')
 })
 

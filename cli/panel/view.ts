@@ -141,9 +141,9 @@ export type PanelView = {
   /** The snooze menu, open under the chosen row: its choices, the one picked, and the first drawn as the layout last kept it. */
   menu?: Pick<Menu, 'row' | 'options' | 'at' | 'top'>
   /** The chosen row's pages, open under it: the row's key, the one shown by its place among them, whether Snooze offers a time for it, and, on a multi-choice, its ticks. */
-  asking?: { row: string; at: number; offersSnooze: boolean; ticking?: Ticking }
-  /** The answer sending: its row's key, its ask or briefing, what it sends, and its ring as it stands. */
-  sending?: { row: string; ask: string; ring: string } & Sending
+  paging?: { row: string; at: number; offersSnooze: boolean; ticking?: Ticking }
+  /** The answer sending: its row's key, its page, what it sends, and its ring as it stands. */
+  sending?: { row: string; page: string; ring: string } & Sending
   top: number
   answer?: string
   board: 'looking' | 'read' | 'stale'
@@ -168,10 +168,10 @@ export type Holding = ({ wants: Wants } & Answering) | PuttingAway
 
 /**
  * An answer held for its two seconds before it goes, on the pages of the
- * row `row`: its session, its ask, or briefing, what it holds, and when it
- * was held.
+ * row `row`: its session, its page, an ask or a briefing by its id, what it
+ * holds, and when it was held.
  */
-export type HeldAnswer = { row: string; session: string; ask: string; at: number } & Holding
+export type HeldAnswer = { row: string; session: string; page: string; at: number } & Holding
 
 /** What the view reads of the panel's state. */
 export type ViewState = {
@@ -182,12 +182,12 @@ export type ViewState = {
   /** The snooze menu, open under the chosen row: never another row's. */
   menu?: Menu
   /** The chosen row's pages, open under it, by its key, at the one shown, an ask or a briefing by its id, as `sitrep answer` takes either: never another row's. On a multi-choice, the stop of its walk with the focus, the first option where none is given. */
-  asking?: { row: string; ask: string; focus?: Focus }
-  /** The options ticked on each multi-choice, by `askKey`, in the board's own words, while the asks stay open. */
+  paging?: { row: string; page: string; focus?: Focus }
+  /** The options ticked on each multi-choice, by `pageKey`, in the board's own words, while the pages stay open. */
   ticks?: ReadonlyMap<string, ReadonlySet<string>>
   /** The answer held, sending. */
   sending?: HeldAnswer
-  /** The asks and the briefings whose answers have gone, by `askKey`, left out of their rows' pages. */
+  /** The asks and the briefings whose answers have gone, by `pageKey`, left out of their rows' pages. */
   sent?: ReadonlySet<string>
   /** Snooze's choices as Lee set them in SitRep; core's defaults where none were read. */
   snoozeSettings?: SnoozeSettings
@@ -230,8 +230,8 @@ const RING = ['◔', '◑', '◕', '●'] as const
 /** How long each of the ring's quarters stands. */
 export const RING_MS = SEND_MS / RING.length
 
-/** An ask's or a briefing's key among every session's: its session, then its id. */
-export const askKey = (session: string, ask: string) => `${session}/${ask}`
+/** A page's key among every session's, an ask's or a briefing's: its session, then its id. */
+export const pageKey = (session: string, page: string) => `${session}/${page}`
 
 const MIN = 60_000
 
@@ -390,7 +390,7 @@ const answerableOf = (row: Row | SnoozedRow, answerable: Answerable, sent: Reado
     return {}
   }
 
-  const isLeft = ({ id }: Ask | Briefing) => !sent.has(askKey(row.session, id))
+  const isLeft = ({ id }: Ask | Briefing) => !sent.has(pageKey(row.session, id))
   const asks = (answerable.asks.get(row.session) ?? []).filter(each => isLeft(each.ask))
   const briefings = (answerable.briefings.get(row.session) ?? []).filter(isLeft)
 
@@ -447,8 +447,8 @@ const sectionsOf = (
 const stopsOf = (ask: PanelAsk, ticked: number) => ask.answers.length + (ticked > 0 ? 1 : 0)
 
 /** The focus on the stop at `stop`: Send past the answers, else the option there, by its words. */
-export const focusOn = (ask: Pick<PanelPage, 'sends'>, stop: number): Focus => {
-  const option = ask.sends[stop]
+export const focusOn = (page: Pick<PanelPage, 'sends'>, stop: number): Focus => {
+  const option = page.sends[stop]
 
   return option === undefined ? 'send' : { option, at: stop }
 }
@@ -471,32 +471,32 @@ const stopAt = (ask: PanelAsk, stops: number, focus: Focus | undefined) => {
 }
 
 /** A multi-choice's ticks as shown on the row of `session`: its answers ticked, and the stop `focus` holds; none for any other page. */
-const tickingOf = (ask: PanelPage, session: string, ticks: ViewState['ticks'], focus: Focus | undefined): { ticking?: Ticking } => {
-  if (isBriefing(ask) || ask.wants !== 'multi') {
+const tickingOf = (page: PanelPage, session: string, ticks: ViewState['ticks'], focus: Focus | undefined): { ticking?: Ticking } => {
+  if (isBriefing(page) || page.wants !== 'multi') {
     return {}
   }
 
-  const on = ticks?.get(askKey(session, ask.id)) ?? new Set()
-  const ticked = ask.sends.flatMap((sends, index) => (on.has(sends) ? [index] : []))
+  const on = ticks?.get(pageKey(session, page.id)) ?? new Set()
+  const ticked = page.sends.flatMap((sends, index) => (on.has(sends) ? [index] : []))
 
-  return { ticking: { ticked, focus: stopAt(ask, stopsOf(ask, ticked.length), focus) } }
+  return { ticking: { ticked, focus: stopAt(page, stopsOf(page, ticked.length), focus) } }
 }
 
 /** The pages open under the chosen row, the one shown by its place; none where the state's is not among the row's. */
-const askingOf = (sections: PanelView['sections'], { asking, ticks, snoozeSettings = SNOOZE_DEFAULTS }: ViewState, now: number) => {
-  const row = sections.flatMap(section => section.rows).find(each => rowKey(each) === asking?.row)
+const pagingOf = (sections: PanelView['sections'], { paging, ticks, snoozeSettings = SNOOZE_DEFAULTS }: ViewState, now: number) => {
+  const row = sections.flatMap(section => section.rows).find(each => rowKey(each) === paging?.row)
   const pages = row === undefined ? [] : pagesOf(row)
-  const at = pages.findIndex(page => page.id === asking?.ask)
+  const at = pages.findIndex(page => page.id === paging?.page)
   const page = pages[at]
 
-  return asking === undefined || row === undefined || page === undefined
+  return paging === undefined || row === undefined || page === undefined
     ? {}
     : {
-        asking: {
-          row: asking.row,
+        paging: {
+          row: paging.row,
           at,
           offersSnooze: !isBriefing(page) && snoozeChoicesAt(now, snoozeSettings).length > 0,
-          ...tickingOf(page, row.session, ticks, asking.focus),
+          ...tickingOf(page, row.session, ticks, paging.focus),
         },
       }
 }
@@ -516,10 +516,10 @@ const sendingOf = ({ sending }: ViewState, now: number) => {
     return {}
   }
 
-  const { row, ask, at } = sending
+  const { row, page, at } = sending
   const ring = RING.reduce((shown, next, quarter) => (now - at >= quarter * RING_MS ? next : shown))
 
-  return { sending: { row, ask, ...sendingIn(sending), ring } }
+  return { sending: { row, page, ...sendingIn(sending), ring } }
 }
 
 /**
@@ -541,7 +541,7 @@ export const viewOf = (
     ...(band === undefined ? {} : { band }),
     ...(expanded === undefined ? {} : { expanded }),
     ...(menu === undefined ? {} : { menu: { row: menu.row, options: menu.options, at: menu.at, top: menu.top } }),
-    ...askingOf(sections, state, now),
+    ...pagingOf(sections, state, now),
     ...sendingOf(state, now),
     top,
     ...(answer === undefined ? {} : { answer: cleaned(answer) }),

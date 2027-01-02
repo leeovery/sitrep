@@ -121,7 +121,7 @@ const tapOn = (state: PanelState, words: string): Key => {
   return { kind: 'tap', x: (frameOf(state)[y] ?? '').indexOf(words), y }
 }
 
-const shown = (state: PanelState) => state.asking?.ask
+const shown = (state: PanelState) => state.paging?.page
 
 /** An answer to one of Load testing's briefings, as the view writes it. */
 const answering = (answer: 'brief' | 'seen' | 'ignore', id = 'b1', session: string = LOADS): Write => ({ command: 'answerBriefing', session, briefing: id, answer })
@@ -232,11 +232,11 @@ test("the briefings' pages follow the asks': paged past the last ask, and turned
 
   expect([shown(opened), shown(pressed(opened, RIGHT)), shown(pressed(opened, RIGHT, RIGHT))]).toEqual(['k1', 'b1', 'b1'])
   expect(linesFrom(opened, 'Asked', 1)).toEqual(['   Asked 4m ago                   ━━ ━'])
-  expect([sent.asking, landed.asking]).toEqual([
-    { row: MIXED, ask: 'b1' },
-    { row: MIXED, ask: 'b1' },
+  expect([sent.paging, landed.paging]).toEqual([
+    { row: MIXED, page: 'b1' },
+    { row: MIXED, page: 'b1' },
   ])
-  expect([marked.band, marked.asking]).toEqual([MIXED, undefined])
+  expect([marked.band, marked.paging]).toEqual([MIXED, undefined])
 })
 
 test('short of rows its page gives way: the head to one line, which says whose it is, then where its detail is, then the line of its age, then the foot, then its answers from the last', () => {
@@ -332,9 +332,9 @@ test('with the prompt filling the rows there are, no key answers the briefing it
     expect(step(long, { key, at: NOW }), JSON.stringify(key)).toEqual({ state: long })
   }
 
-  const { band, asking } = step(opened, { key: tapOn(opened, 'deploy'), at: NOW + BEAT_MS }).state
+  const { band, paging } = step(opened, { key: tapOn(opened, 'deploy'), at: NOW + BEAT_MS }).state
 
-  expect([band, asking]).toEqual([MIXED, undefined])
+  expect([band, paging]).toEqual([MIXED, undefined])
 })
 
 /** Shift schedules asking, the prompt of its window under the ask, a briefing beside them. */
@@ -455,7 +455,7 @@ test('while one answer is held no other goes, Brief me among them', () => {
   const held = pressed(openLanded(), digit(2), RIGHT)
   const { open, write, state } = step(held, { key: digit(1), at: NOW })
 
-  expect([open, write, state.sending?.ask]).toEqual([undefined, undefined, 'b1'])
+  expect([open, write, state.sending?.page]).toEqual([undefined, undefined, 'b1'])
 })
 
 test("Seen it refused says why, and the briefing is back", () => {
@@ -481,9 +481,9 @@ test('a tap answers a briefing as its key does, once the page has stood a beat',
 
   expect([tapped('Brief me').write, tapped('Brief me').open]).toEqual([answering('brief'), LOADS])
   expect(tapped('Brief me', BEAT_MS - 1).write).toBeUndefined()
-  expect(tapped('Seen it').state.sending).toMatchObject({ ask: 'b1', putAway: 'seen' })
-  expect(tapped('Ignore').state.sending).toMatchObject({ ask: 'b1', putAway: 'ignore' })
-  expect(tapped('docs/load-test.md').state.asking).toEqual(opened.asking)
+  expect(tapped('Seen it').state.sending).toMatchObject({ page: 'b1', putAway: 'seen' })
+  expect(tapped('Ignore').state.sending).toMatchObject({ page: 'b1', putAway: 'ignore' })
+  expect(tapped('docs/load-test.md').state.paging).toEqual(opened.paging)
 })
 
 test('a briefing reworded as it is shown starts the beat, so a key meant for the old words does nothing', () => {
