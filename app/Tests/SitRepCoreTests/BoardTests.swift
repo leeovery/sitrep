@@ -184,12 +184,12 @@ struct BoardTests {
     }
 
     /// An away session is carried on from the window it was last in: its writer, where it was, whether its device is
-    /// its conversation's, and its folder, as the watch prints them; one from a line that does not say whose its device
-    /// is says none. A session a window holds, null, and the `attaches` a line of 12 November 2026 printed, passed over.
+    /// its conversation's, and its folder, as the watch prints them, where it was and its folder left out where they
+    /// are null. A session a window holds, null, and the `attaches` a line of 12 November 2026 printed, passed over.
     @Test func anAwaySessionIsCarriedOnFromTheWindowItWasLastIn() throws {
         let board = try Self.listing([
             #"{"id":"sr-q1","name":"Quiet one","lastWindow":{"writer":"w9","where":{"device":"/dev/ttys087","terminal":"ghostty","tmux":null,"zmx":{"session":"litware · card"}},"attaches":true,"ownsDevice":false,"directory":"/Users/me/Code/litware"}}"#,
-            #"{"id":"sr-q2","name":"Older one","lastWindow":{"writer":"w8","where":null,"directory":null}}"#,
+            #"{"id":"sr-q2","name":"Older one","lastWindow":{"writer":"w8","where":null,"ownsDevice":true,"directory":null}}"#,
             #"{"id":"sr-h1","name":"Held one","lastWindow":null}"#,
         ])
 
@@ -197,7 +197,7 @@ struct BoardTests {
             writer: "w9", where: .init(device: "/dev/ttys087", terminal: "ghostty", zmx: .init(session: "litware · card")),
             ownsDevice: false, directory: "/Users/me/Code/litware"
         ))
-        #expect(board.resumeWindow(of: "sr-q2") == Board.LastWindow(writer: "w8"), "whose its device is not said")
+        #expect(board.resumeWindow(of: "sr-q2") == Board.LastWindow(writer: "w8", ownsDevice: true))
         #expect(board.resumeWindow(of: "sr-h1") == nil)
         #expect(board.resumeWindow(of: "sr-z") == nil)
         #expect(!board.isHeld("sr-q1"))

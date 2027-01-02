@@ -87,6 +87,10 @@ struct RealWatchTests {
             "Help desk redesign: 1 ask, 1 briefing", "Import dry run landed: 2 briefings", "Palette study landed", "Export formats compared",
             "Try the sign-in",
         ])
+        #expect(menu.items.compactMap(\.session).map(\.sub) == [
+            "Northwind", "Contoso · Shift schedules", "Tailspin · Onboarding flow", "Fabrikam · Invoice ledger",
+            "Woodgrove · Mobile app",
+        ])
         #expect(menu.glyph == .lit(.ask))
         #expect(landed.board?.head.briefings == 6)
         #expect(Notices.due(landed, settings).isEmpty && Chime.due(landed, settings) == nil)

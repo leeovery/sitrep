@@ -69,11 +69,3 @@ public enum PanelItem: Equatable, Sendable {
         if case let .briefing(briefing) = self { briefing } else { nil }
     }
 }
-
-extension Session {
-    /// How long something of it has waited, as its page says it, `came` its word for it: "Asked 4m ago"; under a
-    /// minute, "Asked just now".
-    static func sinceCame(_ came: String, _ since: Double, at now: Double) -> String {
-        Age(now - since) == .now ? "\(came) just now" : "\(came) \(ageText(now - since)) ago"
-    }
-}

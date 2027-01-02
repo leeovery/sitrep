@@ -174,16 +174,13 @@ public struct PanelBoard: Equatable, Sendable {
 
 extension Session {
     /// A row as the panel draws it, keyed by its session so it keeps its place: its project by name; its session's
-    /// name; its lines, and how many briefings wait beside an ask's; and beneath them, needing Lee, its project, else
-    /// core's second line, an away one's saying no window holds it. Not here, a held one is drawn away, keeping its
-    /// words.
+    /// name; its lines, and how many briefings wait beside an ask's; and what its title leaves unsaid beneath them
+    /// (`Board.Row.beneath`). Not here, a held one is drawn away, keeping its words.
     init(_ row: Board.Row, isHere: Bool = true) {
-        let isNamed = row.needsLee && !row.isAway
-
         self.init(
             id: row.session, project: row.projectName, name: row.name, kind: Kind(row.newest.kind),
             away: row.isAway || !isHere, lines: row.lines.map(Line.init),
-            briefingsBeside: row.needsLee ? row.briefings : 0, sub: isNamed ? row.projectName : row.second
+            briefingsBeside: row.needsLee ? row.briefings : 0, sub: row.beneath
         )
     }
 
@@ -199,6 +196,19 @@ extension Session {
     }
 }
 
+private extension Board.Row {
+    /// What goes beneath a row's title. Needing Lee, its session's name is its title, so its project, or, away, that no
+    /// window holds it; any other's title is its newest line's words, so its project and its session, away or not, as
+    /// nothing else on it names them.
+    var beneath: String {
+        guard needsLee else {
+            return "\(projectName) · \(name)"
+        }
+
+        return isAway ? second : projectName
+    }
+}
+
 extension Session.Line {
     /// A line as the panel draws it: its lead, then after a space its subject, in mono or plain, or the wake it counts
     /// down to, and a question's "+2"; its time from `since`.
@@ -207,7 +217,7 @@ extension Session.Line {
         let isFollowed = words.mono != nil || words.subject != nil || words.until != nil
 
         self.init(
-            ask: line.ask, title: isFollowed ? words.lead + " " : words.lead,
+            ask: line.ask, stop: Session.Stop(line.kind), title: isFollowed ? words.lead + " " : words.lead,
             code: words.mono, subject: words.subject, until: words.until.map { $0.timeIntervalSince1970 * 1000 },
             more: words.more, since: line.since.timeIntervalSince1970 * 1000
         )
@@ -245,6 +255,17 @@ extension PanelAsk.Wants {
         case .single: .single
         case .multi: .multi
         case .words: .words
+        }
+    }
+}
+
+private extension Session.Stop {
+    /// What a line of this kind stops its window on; nil for an ask, a briefing or a turn.
+    init?(_ kind: Board.Row.Line.Kind) {
+        switch kind {
+        case .permission: self = .permission
+        case .question: self = .question
+        case .ask, .briefing, .yourTurn, .working, .onItsWork: return nil
         }
     }
 }

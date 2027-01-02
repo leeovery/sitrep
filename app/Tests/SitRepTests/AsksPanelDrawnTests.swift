@@ -258,7 +258,7 @@ struct AsksPanelDrawnTests {
         _ ask: PanelAsk = choice, page: Int = 0, pages: Int = 2, sending: Sending? = nil, hover: AsksPart? = nil,
         offersSnooze: Bool = true, keycaps: Bool = false, pointsLeft: Bool = false
     ) -> AsksShown {
-        let layout = AsksLayout(ask, measure: AsksMeasure.drawn, offersSnooze: offersSnooze)
+        let layout = AsksLayout(.ask(ask), measure: AsksMeasure.drawn, offersSnooze: offersSnooze)
 
         return AsksShown(
             row: "needs:sr-nw0001", session: helpDesk, item: .ask(ask), page: page,
@@ -285,7 +285,7 @@ struct AsksPanelDrawnTests {
     /// way on the right edge. Read off its layers, as `render(in:)` casts a shadow up where the screen casts it down.
     @Test(arguments: [false, true])
     func itCastsASubmenusShadowsTheSideOneTowardTheList(onTheRight: Bool) throws {
-        let layout = AsksLayout(Self.choice, measure: AsksMeasure.drawn), panel = AsksPanelLayer()
+        let layout = AsksLayout(.ask(Self.choice), measure: AsksMeasure.drawn), panel = AsksPanelLayer()
         let asks = AsksShown(
             row: "needs:sr-nw0001", session: Self.helpDesk, item: .ask(Self.choice), page: 0, needs: [.ask, .ask],
             layout: layout, frame: CGRect(origin: .zero, size: layout.size), sending: nil, hover: nil
@@ -615,9 +615,9 @@ struct AsksPanelDrawnTests {
     /// The choice slid halfway to the yes beside it, drawn over grey, the asks lying right to left where it
     /// `pointsLeft`.
     private static func slidHalfway(sending: Sending? = nil, pointsLeft: Bool = false) throws -> (Drawn, AsksShown) {
-        let layout = AsksLayout(choice, measure: AsksMeasure.drawn)
+        let layout = AsksLayout(.ask(choice), measure: AsksMeasure.drawn)
         let beside = AsksShown.Beside(
-            page: 1, item: .ask(approve), layout: AsksLayout(approve, measure: AsksMeasure.drawn), sending: nil
+            page: 1, item: .ask(approve), layout: AsksLayout(.ask(approve), measure: AsksMeasure.drawn), sending: nil
         )
         var asks = AsksShown(
             row: "needs:sr-nw0001", session: helpDesk, item: .ask(choice), page: 0, needs: [.ask, .ask],
@@ -696,7 +696,7 @@ struct AsksPanelDrawnTests {
     /// It shows, moves and closes at once, as a submenu does: nothing it changes asks for an animation, which Core
     /// Animation does only outside a transaction that turns them off.
     @Test func itShowsAndClosesAtOnce() {
-        let layout = AsksLayout(Self.choice, measure: AsksMeasure.drawn), panel = AsksPanelLayer()
+        let layout = AsksLayout(.ask(Self.choice), measure: AsksMeasure.drawn), panel = AsksPanelLayer()
         let asks = AsksShown(
             row: "needs:sr-nw0001", session: Self.helpDesk, item: .ask(Self.choice), page: 0, needs: [.ask, .ask],
             layout: layout, frame: CGRect(origin: .zero, size: layout.size), sending: nil, hover: nil

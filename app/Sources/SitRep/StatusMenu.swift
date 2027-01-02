@@ -238,11 +238,7 @@ final class StatusMenu: NSObject, NSMenuDelegate, ShortcutMenu {
                 continue
             }
 
-            let age = session.ageText(at: now)
-
-            if item.badge?.stringValue != age {
-                item.badge = NSMenuItemBadge(string: age)
-            }
+            MenuWords.time(item, session, age: session.ageText(at: now), now: now)
             if session.until != nil {
                 MenuWords.describe(item, session, now: now, isHighlighted: item === highlighted)
             }

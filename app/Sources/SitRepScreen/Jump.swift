@@ -195,10 +195,10 @@ public struct Jump: Sendable {
             break
         }
 
-        let tty = there != .none && window.ownsDevice == true ? window.where?.device : nil
+        let tty = there != .none && window.ownsDevice ? window.where?.device : nil
         let alive: Alive? = switch there {
         case .stopped: .suspended
-        case .running where window.ownsDevice != false: .seen
+        case .running where window.ownsDevice: .seen
         case .running, .none, .unknown: isHeld ? .held : nil
         }
 
@@ -451,9 +451,8 @@ enum ClaudeThere: Equatable {
     case stopped, running, none, unknown
 
     /// Whether the session's own Claude runs there, as the terminal view tells it (`cli/panel/reach.ts`,
-    /// `isClaudeThere`): never a stopped one, nor a later conversation's; nil where the table gave no answer, or one
-    /// runs there and whose is not said.
-    func isTheSessions(ownsDevice: Bool?) -> Bool? {
+    /// `isClaudeThere`): never a stopped one, nor a later conversation's; nil where the table gave no answer.
+    func isTheSessions(ownsDevice: Bool) -> Bool? {
         switch self {
         case .stopped, .none: false
         case .running: ownsDevice

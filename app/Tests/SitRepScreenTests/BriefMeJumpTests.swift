@@ -20,7 +20,7 @@ struct BriefMeJumpTests {
     private static let inGhostty = Where(device: JumpWorld.litwareTerminal.device, terminal: "ghostty")
     private static let hidden = Where(device: "/dev/ttys080", terminal: "ghostty")
 
-    private static func last(_ where: Where, ownsDevice: Bool? = true) -> Board.LastWindow {
+    private static func last(_ where: Where, ownsDevice: Bool = true) -> Board.LastWindow {
         Board.LastWindow(
             writer: "b1c2d3e4-0000-4000-8000-000000000001", where: `where`, ownsDevice: ownsDevice,
             directory: "/Users/me/Code/litware"
@@ -130,17 +130,14 @@ struct BriefMeJumpTests {
         )
     }
 
-    /// A later conversation's Claude on the device is not the session's; one whose is not said, the board tells.
-    @Test(arguments: [(false, false), (nil, true)] as [(Bool?, Bool)])
-    func aClaudeThereThatMayNotBeTheSessionsIsTakenForItsOnlyOnTheBoardsWord(ownsDevice: Bool?, inChat: Bool) async throws {
+    @Test func aLaterConversationsClaudeThereIsNotTheSessions() async throws {
         let jumping = Jumping(
             FakeTmux(), Self.table(.running, on: Self.hidden), workspace: FakeWorkspace(running: []), resume: Self.lees
         )
-        let answer = await jumping.carryOn(from: Self.last(Self.hidden, ownsDevice: ownsDevice))
-
+        let answer = await jumping.carryOn(from: Self.last(Self.hidden, ownsDevice: false))
         let body = try #require(answer.banner(briefMeTo: nil, isHeld: true)?.body)
 
-        #expect(body.hasPrefix(inChat ? Self.inChat : Self.carriedOn))
+        #expect(body.hasPrefix(Self.carriedOn))
     }
 
     // MARK: Where it didn't find out
