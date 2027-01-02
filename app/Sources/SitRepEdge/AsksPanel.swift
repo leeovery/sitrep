@@ -5,8 +5,9 @@ import SitRepPanel
 /// The asks panel as the notch's run holds it beside a panel row (DESIGN, "Answering from the panel"): beside which
 /// row it is open, and the ask it shows; the answer held, as the answers tell it; the asks whose answers went, which it
 /// shows no more until the board leaves them out; and how its words are set, the asks it last laid out kept. It shows
-/// one session's asks, one at a time, in its row's order, while the panel is out; it closes as that goes in, as its
-/// row goes, or as its last ask does.
+/// one session's asks, one at a time, in its row's order, then its briefings (`AsksBriefings.swift`), a page each,
+/// while the panel is out; it closes as that goes in, as its row goes, or as its last page does. What is said of an ask
+/// here is a briefing's too, but where a briefing's own is said.
 struct AsksPanel {
     /// Open beside a row, by its key, at an ask, by its id and its page, among its session's asks as last kept, by
     /// their ids, which tell the ask beside as it slides by its page.
@@ -15,6 +16,25 @@ struct AsksPanel {
         var ask: String
         var page: Int
         var asks: [String]
+        /// Whether it is at a briefing.
+        var isBriefing: Bool
+
+        /// Open beside the row at this page of its session's.
+        init(_ row: String, at page: Int, of items: [PanelItem]) {
+            self.row = row
+            self.page = page
+            ask = items[page].id
+            asks = items.map(\.id)
+            isBriefing = items[page].briefing != nil
+        }
+
+        /// The page to go to as the one shown has left these: of an ask, the ask that took its page, or the last, while
+        /// an ask is left, else the first briefing; of a briefing, the one that took its page, or the last.
+        func next(in items: [PanelItem]) -> Int {
+            let asks = items.count { $0.ask != nil }
+
+            return isBriefing ? min(page, items.count - 1) : asks > 0 ? min(page, asks - 1) : 0
+        }
     }
 
     /// What it shows, for a press to tell a change of meaning by: beside which row, which holds its session, where on
@@ -24,7 +44,7 @@ struct AsksPanel {
         let row: String
         let place: CGPoint
         let time: Double
-        let ask: PanelAsk
+        let item: PanelItem
         let isSending: Bool
         let offersSnooze: Bool
 
@@ -32,7 +52,7 @@ struct AsksPanel {
             row = shown.row
             place = shown.frame.origin
             self.time = time
-            ask = shown.ask
+            item = shown.item
             isSending = shown.sending != nil
             offersSnooze = shown.layout.snooze != nil
         }
@@ -61,7 +81,7 @@ struct AsksPanel {
                 return false
             }
 
-            return was.ask != ask || lostSending(since: was)
+            return was.item != item || lostSending(since: was)
         }
 
         /// Whether, shown after `was` beside the same row, its sending line went.
@@ -117,7 +137,7 @@ struct AsksPanel {
     private var opened: (row: String, scroll: Double)?
     /// How the drawing sets its words, and the asks it last laid out.
     private let measure: AsksMeasure
-    private var laidOut: [(ask: PanelAsk, offersSnooze: Bool, layout: AsksLayout)] = []
+    private var laidOut: [(item: PanelItem, offersSnooze: Bool, layout: AsksLayout)] = []
 
     /// Its words set as `measure` sets them.
     init(measure: AsksMeasure = .estimated) {
@@ -158,20 +178,14 @@ struct AsksPanel {
     /// Whether a trackpad's swipe across it is under way, whose every scroll is its until it ends.
     var isSwiping: Bool { swipe.isAcross }
 
-    /// A row's session's asks the asks panel answers, those whose answers went aside: none but a Needs you row's.
-    func asks(of session: Session, on board: PanelBoard) -> [PanelAsk] {
-        guard session.needsLee else {
+    /// What it shows of a row's session, a page each, its asks then its briefings, those whose answers went aside: none
+    /// but a Needs you row's, as its session's row in Snoozed has none.
+    func items(of session: Session, on board: PanelBoard) -> [PanelItem] {
+        guard session.section == .needsYou else {
             return []
         }
 
-        return (board.asks[session.id] ?? []).filter { !gone.contains(AskOf(session: session.id, ask: $0.id)) }
-    }
-
-    /// The sessions it answers an ask of on this board, by their ids, an ask whose answer went left out.
-    func asked(on board: PanelBoard) -> Set<String> {
-        Set(board.asks.compactMap { session, asks in
-            asks.contains { !gone.contains(AskOf(session: session, ask: $0.id)) } ? session : nil
-        })
+        return board.items(of: session.id).filter { !gone.contains(AskOf(session: session.id, ask: $0.id)) }
     }
 
     /// Opened beside the row `key`, at its session's first ask, or moved there; open beside it already, closed.
@@ -190,7 +204,7 @@ struct AsksPanel {
     /// beat `⌘Z` was its through, as closing it does.
     mutating func move(to key: String, _ session: Session, on board: PanelBoard, settled: Bool, up: Bool) {
         opening(key, session, on: board)
-        asks(of: session, on: board).first.map { choosing.arrive(on: $0, of: session.id, last: up) }
+        items(of: session, on: board).first?.ask.map { choosing.arrive(on: $0, of: session.id, last: up) }
         sentAt = -.infinity
         keysMoved = true
         keysPaged = true
@@ -198,9 +212,9 @@ struct AsksPanel {
     }
 
     private mutating func opening(_ key: String, _ session: Session, on board: PanelBoard) {
-        let asks = asks(of: session, on: board)
+        let items = items(of: session, on: board)
 
-        open = asks.first.map { Open(row: key, ask: $0.id, page: 0, asks: asks.map(\.id)) }
+        open = items.isEmpty ? nil : Open(key, at: 0, of: items)
         slide.rest()
     }
 
@@ -234,18 +248,18 @@ struct AsksPanel {
     static let scrollMost = 10.0
 
     /// Kept to what shows: closed while the panel is not out, its row gone or none of its asks left; else at its
-    /// ask, or, where that left, the one that took its page, or the last. Its slide is its two asks', the one shown
+    /// ask, or, where that left, the next (`Open.next`). Its slide is its two asks', the one shown
     /// and the one beside: as other asks leave or come, it slides on with them; as either of them leaves, it stands
     /// still, under fingers still on the trackpad until they lift.
     private mutating func keep(isOut: Bool, _ rows: some AsksRows, _ board: PanelBoard) {
         guard let open else {
             return
         }
-        guard isOut, let asks = asks(of: open.row, in: rows, board), !asks.isEmpty else {
+        guard isOut, let items = items(of: open.row, in: rows, board), !items.isEmpty else {
             return close()
         }
 
-        let ids = asks.map(\.id), kept = ids.firstIndex(of: open.ask), page = kept ?? min(open.page, asks.count - 1)
+        let ids = items.map(\.id), kept = ids.firstIndex(of: open.ask)
         let beside = slide.beside.flatMap { open.asks.indices.contains($0) ? open.asks[$0] : nil }
         let besideKept = beside.flatMap { ids.firstIndex(of: $0) }
 
@@ -255,7 +269,7 @@ struct AsksPanel {
         } else if let besideKept {
             slide.move(beside: besideKept)
         }
-        self.open = Open(row: open.row, ask: ids[page], page: page, asks: ids)
+        self.open = Open(open.row, at: kept ?? open.next(in: items), of: items)
     }
 
     /// At the ask on this page of its row's session's, where it has one, sliding there (DESIGN, "Paging"), the focus on
@@ -270,15 +284,15 @@ struct AsksPanel {
             return
         }
 
-        let asks = asks(of: session, on: board)
+        let items = items(of: session, on: board)
 
-        guard asks.indices.contains(page) else {
+        guard items.indices.contains(page) else {
             return
         }
 
-        choosing.arrive(on: asks[page], of: session.id, last: false)
+        items[page].ask.map { choosing.arrive(on: $0, of: session.id, last: false) }
         slide.slide(from: open.page, to: page, reducesMotion: reducesMotion)
-        self.open = Open(row: open.row, ask: asks[page].id, page: page, asks: asks.map(\.id))
+        self.open = Open(open.row, at: page, of: items)
         keysPaged = byKeys
         keysPagedSettled = byKeys && settled
     }
@@ -311,7 +325,7 @@ struct AsksPanel {
         reducesMotion: Bool
     ) {
         guard let move = swipe.move(scroll, at: time, pointsLeft: mirror.a < 0), let open,
-              let pages = asks(of: open.row, in: rows, board)?.count
+              let pages = items(of: open.row, in: rows, board)?.count
         else {
             return
         }
@@ -334,9 +348,9 @@ struct AsksPanel {
         }
     }
 
-    /// The asks the asks panel answers of the session of the row `key`, while it shows.
-    private func asks(of key: String, in rows: some AsksRows, _ board: PanelBoard) -> [PanelAsk]? {
-        rows.session(ofRow: key).map { asks(of: $0, on: board) }
+    /// What it shows of the session of the row `key`, while that shows.
+    private func items(of key: String, in rows: some AsksRows, _ board: PanelBoard) -> [PanelItem]? {
+        rows.session(ofRow: key).map { items(of: $0, on: board) }
     }
 
     /// An answer's news: held, it shows sending until it is taken back or goes; gone, its ask leaves the asks panel,
@@ -363,30 +377,33 @@ struct AsksPanel {
 
     /// A new board: an ask gone that it no longer lists is forgotten, and the ticks kept to it.
     mutating func take(_ board: PanelBoard) {
-        gone = gone.filter { gone in board.asks[gone.session]?.contains { $0.id == gone.ask } == true }
+        gone = gone.filter { gone in board.items(of: gone.session).contains { $0.id == gone.ask } }
         choosing.keep(to: board)
     }
 
     /// Whether the ask it shows is a multi-choice, whose options space and `⏎` tick and `⌘⏎` sends.
-    var showsMulti: Bool { open != nil && shown?.ask.isMulti == true }
+    var showsMulti: Bool { open != nil && shown?.item.isMulti == true }
+
+    /// Whether it shows an ask, which Explain explains, as it does no briefing.
+    var explains: Bool { open.map { !$0.isBriefing } ?? false }
 
     /// The option of the ask shown, or its Send, the keys act on: a multi-choice's, while no answer is held.
     var focus: AsksPart? {
-        guard let shown, !isHolding else {
+        guard let shown, let ask = shown.item.ask, !isHolding else {
             return nil
         }
 
-        return choosing.focus(on: shown.ask, of: shown.session.id)
+        return choosing.focus(on: ask, of: shown.session.id)
     }
 
     /// The keys' focus walked a stop down or up the multi-choice shown, while no answer is held; whether it moved,
     /// which it doesn't past its first stop or its last, nor on any other ask.
     mutating func walk(_ step: Int) -> Bool {
-        guard let shown, !isHolding else {
+        guard let shown, let ask = shown.item.ask, !isHolding else {
             return false
         }
 
-        return choosing.walk(step, on: shown.ask, of: shown.session.id)
+        return choosing.walk(step, on: ask, of: shown.session.id)
     }
 
     /// Kept to what shows (`keep`), the panel it opens beside out or not, and placed as a frame shows it (`shown`):
@@ -431,8 +448,8 @@ struct AsksPanel {
         guard let placed = shown else {
             return
         }
-        if pointer != pointed, let hover = placed.hover {
-            choosing.focus(hover, on: placed.ask, of: placed.session.id)
+        if pointer != pointed, let hover = placed.hover, let ask = placed.item.ask {
+            choosing.focus(hover, on: ask, of: placed.session.id)
         }
 
         let focused = focus
@@ -529,7 +546,7 @@ struct AsksPanel {
     static let settle = 300.0
 
     private func placed(
-        on ground: AsksGround, pointer: CGPoint?, layout: (PanelAsk) -> AsksLayout
+        on ground: AsksGround, pointer: CGPoint?, layout: (PanelItem) -> AsksLayout
     ) -> AsksShown? {
         guard let open, let page = page(in: ground.rows, ground.board),
               let standing = ground.rows.standing(ofRow: open.row)
@@ -537,19 +554,21 @@ struct AsksPanel {
             return nil
         }
 
-        let ask = page.asks[open.page], session = page.session.id
+        let item = page.items[open.page], session = page.session.id
+        let ticked = { (item: PanelItem) in item.ask.map { choosing.rows(of: $0, of: session) } ?? [] }
         var shown = AsksShown(
-            row: open.row, session: page.session, ask: ask, page: open.page, pages: page.asks.count,
-            layout: layout(ask), frame: .zero, sending: held.flatMap { Sending($0, to: ask, of: session) }, hover: nil,
-            ticked: choosing.rows(of: ask, of: session), slid: slide.offset, pointsLeft: ground.mirror.a < 0
+            row: open.row, session: page.session, item: item, page: open.page, pages: page.items.count,
+            briefings: page.items.count { $0.briefing != nil }, layout: layout(item), frame: .zero,
+            sending: held.flatMap { Sending($0, to: item, of: session) }, hover: nil, ticked: ticked(item),
+            slid: slide.offset, pointsLeft: ground.mirror.a < 0
         )
 
-        if let beside = slide.beside, page.asks.indices.contains(beside) {
-            let ask = page.asks[beside]
+        if let beside = slide.beside, page.items.indices.contains(beside) {
+            let item = page.items[beside]
 
             shown.beside = AsksShown.Beside(
-                page: beside, ask: ask, layout: layout(ask),
-                sending: held.flatMap { Sending($0, to: ask, of: session) }, ticked: choosing.rows(of: ask, of: session)
+                page: beside, item: item, layout: layout(item),
+                sending: held.flatMap { Sending($0, to: item, of: session) }, ticked: ticked(item)
             )
         }
         shown.stand(besideRowAt: standing.top, front: standing.front, within: ground.visible)
@@ -559,27 +578,27 @@ struct AsksPanel {
         return shown
     }
 
-    /// Its row's session and that session's asks, while it is open at a page they hold.
-    private func page(in rows: some AsksRows, _ board: PanelBoard) -> (session: Session, asks: [PanelAsk])? {
+    /// Its row's session and what it shows of it, while it is open at a page they hold.
+    private func page(in rows: some AsksRows, _ board: PanelBoard) -> (session: Session, items: [PanelItem])? {
         guard let open, let session = rows.session(ofRow: open.row) else {
             return nil
         }
 
-        let asks = asks(of: session, on: board)
+        let items = items(of: session, on: board)
 
-        return asks.indices.contains(open.page) && asks[open.page].id == open.ask ? (session, asks) : nil
+        return items.indices.contains(open.page) && items[open.page].id == open.ask ? (session, items) : nil
     }
 
     /// An ask laid out as `measure` sets its words, Snooze ▾ in its foot where Snooze offers a time, the last two
     /// kept, as a frame lays out the ask shown and the ask beside it as they slide, each more than once.
-    private mutating func layout(_ ask: PanelAsk, offersSnooze: Bool) -> AsksLayout {
-        if let kept = laidOut.first(where: { $0.ask == ask && $0.offersSnooze == offersSnooze }) {
+    private mutating func layout(_ item: PanelItem, offersSnooze: Bool) -> AsksLayout {
+        if let kept = laidOut.first(where: { $0.item == item && $0.offersSnooze == offersSnooze }) {
             return kept.layout
         }
 
-        let layout = AsksLayout(ask, measure: measure, offersSnooze: offersSnooze)
+        let layout = AsksLayout(item, measure: measure, offersSnooze: offersSnooze)
 
-        laidOut = (laidOut + [(ask, offersSnooze, layout)]).suffix(2)
+        laidOut = (laidOut + [(item, offersSnooze, layout)]).suffix(2)
         return layout
     }
 

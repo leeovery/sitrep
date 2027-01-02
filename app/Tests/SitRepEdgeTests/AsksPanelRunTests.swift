@@ -123,7 +123,7 @@ struct AsksPanelRunTests {
         case let .page(page): asks.dots[page]
         case .ignore: layout.ignore
         case .snooze: try #require(layout.snooze)
-        case .explain: layout.explain
+        case .explain: try #require(layout.explain)
         case .open: layout.open
         case .undo: layout.undo
         case .send: try #require(layout.sendPill(ticked: asks.ticked.count, keys: asks.keycaps))
@@ -365,7 +365,7 @@ struct AsksPanelRunTests {
 
         let layout = try #require(unsnoozed.asksShown?.layout)
 
-        #expect(layout.explain.minX == layout.ignore.maxX + 2)
+        #expect(layout.explain?.minX == layout.ignore.maxX + 2)
         guard case .explain? = unsnoozed.press(Self.at(unsnoozed, try Self.part(.explain, unsnoozed, none), none))
         else {
             Issue.record("Explain with no Snooze ▾ did not explain")

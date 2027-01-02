@@ -41,9 +41,7 @@ enum JumpWorld {
 
     /// The default's refusal of a session a window still holds with no Claude seen on its device, as a tab just
     /// closed.
-    static let justStopped = JumpAnswer.unopened(
-        "\(named)'s window has just stopped answering: try again in a moment."
-    )
+    static let justStopped = JumpAnswer.stoppedAnswering(named)
 }
 
 extension Jump {

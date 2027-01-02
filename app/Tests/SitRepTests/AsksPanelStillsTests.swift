@@ -19,16 +19,16 @@ import Testing
 @MainActor
 @Suite(.backstop, .enabled(if: stills != nil))
 struct AsksPanelStillsTests {
-    private static let frameMS = 1000.0 / 60
-    private static let minute = 60_000
+    static let frameMS = 1000.0 / 60
+    static let minute = 60_000
     /// The wall clock the stills are drawn at, ms: Wednesday 18 November 2026, 10:30 UTC.
-    private static let now = 1_794_997_800_000.0
+    static let now = 1_794_997_800_000.0
     private static let settings = EdgeSettings()
-    private static let edge = edge(.left)
-    private static let setting = setting(on: edge)
+    static let edge = edge(.left)
+    static let setting = setting(on: edge)
 
     /// The README desktop's screen, its edge on this side.
-    private static func edge(_ side: EdgeSettings.Edge) -> ScreenEdge {
+    static func edge(_ side: EdgeSettings.Edge) -> ScreenEdge {
         ScreenEdge(
             frame: CGRect(origin: .zero, size: ReadmeDesktop.screen),
             visible: CGRect(
@@ -40,13 +40,13 @@ struct AsksPanelStillsTests {
     }
 
     /// What the run runs in on this edge, the Mac letting the panel take keys where it `takesKeys`.
-    private static func setting(on edge: ScreenEdge, takesKeys: Bool = false) -> NotchRun.Setting {
+    static func setting(on edge: ScreenEdge, takesKeys: Bool = false) -> NotchRun.Setting {
         NotchRun.Setting(
             stage: edge.stage, mirror: edge.mirror(wide: true), style: settings.style, reducesMotion: false,
             takesKeys: takesKeys
         )
     }
-    private static let helpDesk = "needs:sr-nw0001", shifts = "needs:sr-ct0002", onboarding = "needs:sr-tw0006"
+    static let helpDesk = "needs:sr-nw0001", shifts = "needs:sr-ct0002", onboarding = "needs:sr-tw0006"
     /// Onboarding flow's pick, long enough to wrap to a second line.
     private static let pairing = "Pair each one with a lead for five shifts, then let them take tickets alone"
 
@@ -147,7 +147,7 @@ struct AsksPanelStillsTests {
 
     // MARK: Keycaps
 
-    private static let keys = setting(on: edge, takesKeys: true)
+    static let keys = setting(on: edge, takesKeys: true)
 
     @Test
     func theKeycapsOnAChoice() throws {
@@ -233,7 +233,7 @@ struct AsksPanelStillsTests {
         let run = try Self.opened(multi: true)
 
         try Self.open(Self.helpDesk, run)
-        try #require(run.asksShown?.ask.isMulti == true)
+        try #require(run.asksShown?.item.isMulti == true)
         try Self.shoot(run, pointer: try Self.onTitle(run), as: "17-multi-nothing-ticked")
     }
 
@@ -280,29 +280,32 @@ struct AsksPanelStillsTests {
     // MARK: The run
 
     /// The run over the board, Help desk redesign asking a third where it has a `thirdAsk`, its first ask a
-    /// multi-choice where it is `multi`, its panel poured out and settled under the pointer held at the notch's home.
+    /// multi-choice where it is `multi`.
     private static func opened(
         _ setting: NotchRun.Setting = setting, thirdAsk: Bool = false, multi: Bool = false
     ) throws -> NotchRun {
+        try opened(setting, on: board(thirdAsk: thirdAsk, multi: multi))
+    }
+
+    /// The run over this board, its panel poured out and settled under the pointer held at the notch's home.
+    static func opened(_ setting: NotchRun.Setting, on board: PanelBoard) throws -> NotchRun {
         let run = NotchRun(at: 0, in: setting, measure: AsksMeasure.drawn)
         let home = CGPoint(x: 4, y: setting.stage.notchY)
 
-        _ = run.show(
-            board(thirdAsk: thirdAsk, multi: multi), NotchRun.Moment(time: 0, pointer: nil, setting: setting)
-        )
+        _ = run.show(board, NotchRun.Moment(time: 0, pointer: nil, setting: setting))
         step(run, for: 5000, pointer: home, setting) { run.phase == .open && !run.frame.isMoving }
         try #require(run.phase == .open)
         return run
     }
 
-    private static func open(_ row: String, _ run: NotchRun, _ setting: NotchRun.Setting = setting) throws {
+    static func open(_ row: String, _ run: NotchRun, _ setting: NotchRun.Setting = setting) throws {
         let arrow = try arrow(row, run, setting)
 
         step(run, for: frameMS, pointer: arrow, setting)
         try #require(run.press(NotchRun.Moment(time: run.time + frameMS, pointer: arrow, setting: setting)) == .asks)
     }
 
-    private static func step(
+    static func step(
         _ run: NotchRun, for ms: Double, pointer: CGPoint, _ setting: NotchRun.Setting = setting,
         until done: () -> Bool = { false }
     ) {
@@ -331,7 +334,7 @@ struct AsksPanelStillsTests {
         return try onRow(key, 90, run.list.content.drawnFrame(index).height / 2, run, setting)
     }
 
-    private static func arrow(_ key: String, _ run: NotchRun, _ setting: NotchRun.Setting = setting) throws -> CGPoint {
+    static func arrow(_ key: String, _ run: NotchRun, _ setting: NotchRun.Setting = setting) throws -> CGPoint {
         let index = try #require(run.list.index(of: key)), row = run.list.content.drawnFrame(index)
         let box = RowArrow.box(in: row.size, pointsLeft: setting.mirror.a < 0)
 
@@ -339,7 +342,7 @@ struct AsksPanelStillsTests {
     }
 
     /// On the asks panel's title, where nothing lifts.
-    private static func onTitle(_ run: NotchRun, _ setting: NotchRun.Setting = setting) throws -> CGPoint {
+    static func onTitle(_ run: NotchRun, _ setting: NotchRun.Setting = setting) throws -> CGPoint {
         let asks = try #require(run.asksShown), title = asks.layout.title
 
         return CGPoint(
@@ -357,7 +360,7 @@ struct AsksPanelStillsTests {
 
     /// The run moved on a few frames with the pointer here, drawn, and shot from the screen's edge past the asks panel,
     /// over the panel's height and the asks panel's, with room round them.
-    private static func shoot(
+    static func shoot(
         _ run: NotchRun, pointer: CGPoint, as name: String, on edge: ScreenEdge = edge, in setting: NotchRun.Setting? = nil
     ) throws {
         let folder = try #require(stills), surface = NotchSurface(), setting = setting ?? Self.setting(on: edge)

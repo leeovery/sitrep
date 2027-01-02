@@ -19,8 +19,8 @@ extension NotchRun {
     }
 
     /// The rows' arrows that show, by their rows' keys, each lit or not: the lit row's, where the asks panel answers an
-    /// ask of its session, lit with the pointer on it; and, lit, the arrow of the row whose asks panel is open. None
-    /// while the panel is not open.
+    /// ask or a briefing of its session, lit with the pointer on it; and, lit, the arrow of the row whose asks panel is
+    /// open. None while the panel is not open.
     public func arrows(in setting: Setting) -> [String: Bool] {
         guard notch.phase == .open else {
             return [:]
@@ -48,8 +48,8 @@ extension NotchRun {
     public var isSwiping: Bool { asking.isSwiping }
 
     /// An answer's news, as the answers tell it (DESIGN, "Answering, with two seconds to undo"): held, the asks panel
-    /// shows it sending; taken back, as it was; gone, the asks panel steps to the session's next ask, closing after its
-    /// last; refused by the CLI, the ask is back.
+    /// shows it sending; taken back, as it was; gone, the asks panel steps to the session's next ask, then its
+    /// briefings, closing after the last; refused by the CLI, the ask is back.
     public func heard(_ news: AnswerNews, _ moment: Moment) {
         upToNow(moment)
         asking.heard(news)
@@ -82,7 +82,7 @@ extension NotchRun {
     }
 
     /// A press on the asks panel (`AsksPanel.press`): Open in Claude jumps as the row does, closing it, and Explain
-    /// with it. Nowhere on it carries the notch.
+    /// and Brief me with it. Nowhere on it carries the notch.
     func pressAsks(at point: CGPoint, in setting: Setting) -> Press? {
         pressed(asking.press(
             at: point, panelRows, board, mirror: setting.mirror, reducesMotion: setting.reducesMotion, at: time
@@ -114,19 +114,23 @@ extension NotchRun {
         case let .answer(answering)?: return .answer(answering)
         case .undo?: return .undo
         case let .snooze(ask, of: session, at: point)?: return .snooze(ask: ask, of: session, at: point)
-        case let .explain(ask, row)?: return explaining(ask, row)
+        case let .explain(ask, row)?:
+            return jumping(row) { .explain(ask, jumping: $0, to: $1, click: $2) }
+        case let .brief(answering, row)?:
+            return jumping(row) { .brief(answering, jumping: $0, to: $1, click: $2) }
         case let .open(row)?: return list.index(of: row).flatMap { jump($0) }
         case nil: return nil
         }
     }
 
-    /// Explain: the ask explained as its row jumps, as Open in Claude jumps; nothing where the row makes no jump.
-    private func explaining(_ ask: AskOf, _ row: String) -> Press? {
+    /// Explain, or Brief me: what it sends, sent as its row jumps, as Open in Claude jumps; nothing where the row makes
+    /// no jump.
+    private func jumping(_ row: String, _ sending: (Session, String, Int) -> Press) -> Press? {
         guard case let .jump(session, to: target, click: click)? = list.index(of: row).flatMap({ jump($0) }) else {
             return nil
         }
 
-        return .explain(ask, jumping: session, to: target, click: click)
+        return sending(session, target, click)
     }
 
     /// The asks panel opened beside the row at this index, moved to it, or closed.
@@ -153,11 +157,11 @@ extension NotchRun {
     }
 
     /// The key of the row at this index where it has an arrow: a Needs you row, not folding away, whose session the
-    /// asks panel answers an ask of.
+    /// asks panel answers an ask or a briefing of.
     func arrowRow(_ index: Int) -> String? {
         let entry = list.content.entries[index]
 
-        guard !entry.isGoing, let session = entry.item.session, !asking.asks(of: session, on: board).isEmpty else {
+        guard !entry.isGoing, let session = entry.item.session, !asking.items(of: session, on: board).isEmpty else {
             return nil
         }
 

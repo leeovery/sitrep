@@ -39,7 +39,8 @@ public enum PanelKey: Equatable, Sendable {
     }
 
     /// Whether it jumps, `o` or `⏎`, or `e` on the asks panel, so the keys typed after it are the window's it jumps
-    /// to: it acts only where the tap ended the hold with it.
+    /// to: it acts only where the tap ended the hold with it. A briefing's Brief me does too, a digit that jumps there
+    /// alone (`NotchRun.key`).
     var jumps: Bool { self == .open || self == .enter || self == .explain }
 }
 
@@ -156,13 +157,14 @@ public enum KeySnapshot: Equatable, Sendable {
     /// The panel holds them, in its hold of this number: every key of the set is its, and `⌘Z` too where it `undoes`,
     /// as the asks panel does while its sending line shows and through the beat after it goes; any other ends the
     /// hold. `e` jumps only where it `explains`, while the asks panel is open, its Explain; on the list it is no key of
-    /// a row. Where it `ticks`, as while the asks panel shows a multi-choice, Space and `⌘⏎` are its too, and `⏎` ticks
-    /// rather than jumps, ending no hold. But where it `takesAll`, as the shortcut's hold does, any other is taken too,
-    /// doing nothing, and only a chord ends it, going through. The shortcut's `hotKey` goes through and ends nothing,
-    /// for macOS to hand SitRep, so it alone acts on it.
+    /// a row. `1` jumps only where it `briefs`, while the asks panel shows a briefing, its Brief me. Where it `ticks`,
+    /// as while the asks panel shows a multi-choice, Space and `⌘⏎` are its too, and `⏎` ticks rather than jumps,
+    /// ending no hold. But where it `takesAll`, as the shortcut's hold does, any other is taken too, doing nothing, and
+    /// only a chord ends it, going through. The shortcut's `hotKey` goes through and ends nothing, for macOS to hand
+    /// SitRep, so it alone acts on it.
     case panel(
-        hold: Int, undoes: Bool = false, explains: Bool = false, ticks: Bool = false, takesAll: Bool = false,
-        hotKey: TapChord? = nil
+        hold: Int, undoes: Bool = false, explains: Bool = false, briefs: Bool = false, ticks: Bool = false,
+        takesAll: Bool = false, hotKey: TapChord? = nil
     )
     /// One of the notch's menus is open: a snooze menu shown on its own, of this many choices, whose digits, `z`, `k`
     /// and `j` the tap takes; or, with none, the row's menu, which keeps AppKit's keys alone.
@@ -205,12 +207,12 @@ public enum KeyVerdict: Equatable, Sendable {
 /// How the tap decides each key, on its own thread, from the snapshot the main thread last published (DESIGN, "Keys").
 /// A key taken is taken whole: its repeats and its key-up go as it went down, taken or rewritten, whatever the snapshot
 /// says by then. Only `↑` `↓`, `k` `j`, `←` and `→` act again as they repeat. A key the panel doesn't take ends its
-/// hold here at once, as `o` and `⏎` do, which jump, and `e` on the asks panel, so the keys typed after them go through
-/// though the main thread has yet to hear of it, the action handed on saying so for the panel to follow; but for any of
-/// them while `⌘Z` is the panel's, where it can't jump, which leaves the hold its `⌘Z`, and for `⏎` on a multi-choice,
-/// where it ticks. `⏎` in a menu is AppKit's, which the menu's snapshot keeps. The shortcut's hold takes every key
-/// pressed alone, so only a chord ends it. The shortcut's own chord goes through, ending nothing, whatever holds the
-/// keys.
+/// hold here at once, as `o` and `⏎` do, which jump, and `e` and a briefing's `1` on the asks panel, so the keys typed
+/// after them go through though the main thread has yet to hear of it, the action handed on saying so for the panel to
+/// follow; but for any of them while `⌘Z` is the panel's, where it can't jump, which leaves the hold its `⌘Z`, and for
+/// `⏎` on a multi-choice, where it ticks. `⏎` in a menu is AppKit's, which the menu's snapshot keeps. The shortcut's
+/// hold takes every key pressed alone, so only a chord ends it. The shortcut's own chord goes through, ending nothing,
+/// whatever holds the keys.
 public struct KeyReader: Sendable {
     /// How a key down went, which its repeats and its key-up follow.
     private enum Went: Sendable {
@@ -277,7 +279,7 @@ public struct KeyReader: Sendable {
             return .pass
         case let .menu(choices?):
             return Self.menu(key, of: choices)
-        case let .panel(hold, undoes, explains, ticks, takesAll, hotKey):
+        case let .panel(hold, undoes, explains, briefs, ticks, takesAll, hotKey):
             guard hold != ended, !(hotKey.map(key.isChord) ?? false) else {
                 return .pass
             }
@@ -288,7 +290,15 @@ public struct KeyReader: Sendable {
                 ended = hold
                 return .letGo(hold: hold)
             }
-            guard panelKey.jumps, !undoes, explains || panelKey != .explain, !ticks || panelKey != .enter else {
+
+            let jumps = switch panelKey {
+            case .explain: explains
+            case .enter: !ticks
+            case .briefMe: briefs
+            default: panelKey.jumps
+            }
+
+            guard jumps, !undoes else {
                 return .take(.panel(panelKey))
             }
 
@@ -298,7 +308,7 @@ public struct KeyReader: Sendable {
     }
 
     private func holds(_ snapshot: KeySnapshot) -> Bool {
-        guard case let .panel(hold, _, _, _, _, _) = snapshot else {
+        guard case let .panel(hold, _, _, _, _, _, _) = snapshot else {
             return false
         }
 
@@ -321,12 +331,13 @@ public struct KeyReader: Sendable {
 extension KeySnapshot {
     /// The same, the panel's hold passing the shortcut's chord, `hotKey`, through.
     public func passing(_ hotKey: TapChord?) -> KeySnapshot {
-        guard case let .panel(hold, undoes, explains, ticks, takesAll, _) = self else {
+        guard case let .panel(hold, undoes, explains, briefs, ticks, takesAll, _) = self else {
             return self
         }
 
         return .panel(
-            hold: hold, undoes: undoes, explains: explains, ticks: ticks, takesAll: takesAll, hotKey: hotKey
+            hold: hold, undoes: undoes, explains: explains, briefs: briefs, ticks: ticks, takesAll: takesAll,
+            hotKey: hotKey
         )
     }
 }

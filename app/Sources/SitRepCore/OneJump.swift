@@ -1,6 +1,7 @@
 /// What a jump came to: the window brought forward; no window showing the session, but one to open for it, which comes
 /// next; a window opened for it; one opened for it a moment ago, which no terminal shows it in yet; why not, in plain
-/// words, a jump's or an opening's; no answer in time, within the jump's limit, as when the Mac is too busy; or
+/// words, a jump's or an opening's, or, the session named, as its window has just stopped answering, which opens in a
+/// moment; no answer in time, within the jump's limit, as when the Mac is too busy; or
 /// stopped, as a later click's jump took its place.
 public enum JumpAnswer: Sendable, Equatable {
     case jumped
@@ -11,6 +12,7 @@ public enum JumpAnswer: Sendable, Equatable {
     case opening
     case refused(String)
     case unopened(String)
+    case stoppedAnswering(String)
     case unanswered
     case stopped
 }

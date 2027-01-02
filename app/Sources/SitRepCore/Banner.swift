@@ -59,9 +59,9 @@ public struct Banner: Equatable, Sendable {
         refused("Not explained", why, of: ask)
     }
 
-    /// Something Lee did to an ask that the CLI refused, said of the ask where the board named it
+    /// Something Lee did to an ask or a briefing that the CLI refused, said of it where the board named it
     /// (`unanswered(_:of:)`).
-    private static func refused(_ what: String, _ why: String, of ask: AskNamed?) -> Banner {
+    static func refused(_ what: String, _ why: String, of ask: AskNamed?) -> Banner {
         guard let ask else {
             return refused(what, why)
         }
@@ -86,8 +86,8 @@ public struct Banner: Equatable, Sendable {
     }
 }
 
-/// An ask as a refusal's banner names it: its id, which the CLI's words name it by, its title, its project and
-/// session, and its session, which a click jumps to.
+/// An ask, or a briefing, as a refusal's banner names it: its id, which the CLI's words name it by, its title, its
+/// project and session, and its session, which a click jumps to.
 public struct AskNamed: Equatable, Sendable {
     public let id: String
     public let title: String
@@ -96,16 +96,34 @@ public struct AskNamed: Equatable, Sendable {
 }
 
 extension Board {
-    /// The ask of the session, named as its row shows it, in Needs you or, its whole session snoozed, in Snoozed; nil
-    /// for an ask, or a session with no row, not on the board.
+    /// The ask or the briefing of the session, named as its row shows it, in Needs you or, its whole session snoozed,
+    /// in Snoozed; nil for one, or a session with no row, not on the board.
     public func naming(_ ask: String, of session: String) -> AskNamed? {
-        let place = rows.first { $0.session == session }?.place ?? snoozed.first { $0.session == session }?.place
+        let title = self.ask(ask, of: session)?.title ?? briefing(ask, of: session)?.title
 
-        guard let title = self.ask(ask, of: session)?.title, let place else {
+        guard let title, let place = place(of: session) else {
             return nil
         }
 
         return AskNamed(id: ask, title: title, place: place, session: session)
+    }
+}
+
+extension Board {
+    /// The session's project and name, as its row in Needs you or in Snoozed has them; nil with neither.
+    public func place(of session: String) -> String? {
+        rows.first { $0.session == session }?.place ?? snoozed.first { $0.session == session }?.place
+    }
+}
+
+extension Answer {
+    /// The banner of this answer refused, said of what it was to (`Banner.unanswered(_:of:)`): "Not answered" of an
+    /// ask, a briefing's in words of its own.
+    func refusal(_ why: String, of item: AskNamed?) -> Banner {
+        switch self {
+        case .words, .ticked, .ignore: .unanswered(why, of: item)
+        case let .briefing(answer): .refused(answer.refused, why, of: item)
+        }
     }
 }
 
@@ -136,15 +154,21 @@ extension JumpAnswer {
         case let .jumpedSaying(why): .startedNothing(why)
         case let .refused(why): .unjumped(why)
         case let .unopened(why): .unopened(why)
+        case let .stoppedAnswering(name): .unopened("\(Self.stopped(name)): try again in a moment.")
         case .unanswered: .tooBusy
         }
+    }
+
+    /// What a window stopped answering is said as, of the session named.
+    static func stopped(_ name: String) -> String {
+        "\(name)'s window has just stopped answering"
     }
 
     /// Whether the front goes back to the app in front before the click: nothing came forward, as for a refusal, or a
     /// window is still opening.
     public var handsBack: Bool {
         switch self {
-        case .refused, .unopened, .unanswered, .opening: true
+        case .refused, .unopened, .stoppedAnswering, .unanswered, .opening: true
         case .jumped, .jumpedSaying, .openable, .opened, .stopped: false
         }
     }

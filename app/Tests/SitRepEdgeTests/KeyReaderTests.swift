@@ -134,6 +134,27 @@ struct KeyReaderTests {
         #expect(reader.read(Self.typing("k"), in: explaining) == .pass)
     }
 
+    /// `1` is Brief me while the asks panel shows a briefing, which jumps: it ends its hold as it is taken, under
+    /// either hold, so the key after it goes through; `2` there is Seen it, which jumps nowhere.
+    @Test(arguments: [false, true])
+    func briefMesDigitAloneEndsItsHoldWhileTheAsksPanelShowsABriefing(takesAll: Bool) {
+        var reader = KeyReader()
+        let briefing = KeySnapshot.panel(hold: 1, briefs: true, takesAll: takesAll)
+
+        #expect(reader.read(Self.typing("2"), in: briefing) == .take(.panel(.digit(2))))
+        #expect(reader.read(Self.typing("1"), in: briefing) == .take(.panel(.digit(1), ends: 1)))
+        #expect(reader.read(Self.typing("o"), in: briefing) == .pass)
+    }
+
+    /// On an ask, or the list, `1` ends no hold; nor on a briefing while `⌘Z` is the panel's, which it keeps.
+    @Test(arguments: [KeySnapshot.panel(hold: 1, explains: true), .panel(hold: 1, undoes: true, briefs: true)])
+    func aDigitThatJumpsNowhereKeepsTheHold(_ snapshot: KeySnapshot) {
+        var reader = KeyReader()
+
+        #expect(reader.read(Self.typing("1"), in: snapshot) == .take(.panel(.digit(1))))
+        #expect(reader.read(Self.typing("2"), in: snapshot) == .take(.panel(.digit(2))))
+    }
+
     /// With the asks panel closed, `e` is no key of a row: taken, it ends no hold, so the next key is the panel's
     /// still.
     @Test(arguments: [false, true])

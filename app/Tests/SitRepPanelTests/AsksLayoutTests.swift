@@ -89,7 +89,9 @@ struct AsksLayoutTests {
         #expect(layout.snooze == nil)
         #expect(layout.part(at: CGPoint(x: snooze.midX, y: snooze.midY), sending: false, page: 0, of: 1) == .explain)
         #expect(layout.ignore == offered.ignore && layout.open == offered.open && layout.height == offered.height)
-        #expect(layout.explain == offered.explain.offsetBy(dx: layout.ignore.maxX + 2 - offered.explain.minX, dy: 0))
+        let explain = try #require(offered.explain)
+
+        #expect(layout.explain == explain.offsetBy(dx: layout.ignore.maxX + 2 - explain.minX, dy: 0))
     }
 
     @Test func aTitleTakesTheLinesItWrapsToAtMostThree() {
@@ -120,7 +122,7 @@ struct AsksLayoutTests {
 
         #expect(snooze.minX == layout.ignore.maxX + 2)
         #expect(layout.explain == CGRect(x: snooze.maxX + 2, y: layout.foot.minY, width: 16 + 49, height: 28))
-        #expect(layout.explain.maxX < open.minX)
+        #expect(try #require(layout.explain).maxX < open.minX)
         #expect(open.maxX == 360 && open.height == 26 && open.midY == layout.foot.midY)
         #expect(layout.undo.maxX == 360)
     }
@@ -133,10 +135,10 @@ struct AsksLayoutTests {
         #expect(part(layout.answers[1], false) == .answer(1))
         #expect(part(layout.ignore, false) == .ignore)
         #expect(part(try #require(layout.snooze), false) == .snooze)
-        #expect(part(layout.explain, false) == .explain)
+        #expect(part(try #require(layout.explain), false) == .explain)
         #expect(part(layout.open, false) == .open)
         #expect(part(layout.answers[0], true) == nil)
-        #expect(part(layout.explain, true) == nil)
+        #expect(part(try #require(layout.explain), true) == nil)
         #expect(part(layout.undo, true) == .undo)
     }
 

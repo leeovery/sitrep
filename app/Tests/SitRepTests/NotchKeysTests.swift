@@ -229,12 +229,13 @@ struct NotchKeysTests {
 
     /// Help desk redesign of Northwind in Needs you, asking a yes the asks panel answers, and Shift schedules of
     /// Contoso in Snoozed.
-    private static func board() -> PanelBoard {
+    private static func board(briefings: [WatchLine.Briefing] = []) -> PanelBoard {
         let at = Int(Date().timeIntervalSince1970 * 1000)
         let rows = [
             WatchLine.Row(
                 session: "sr-nw0001", name: "Help desk redesign", projectName: "Northwind",
-                lines: [.init("ask:sr-nw0001:k1", .ask, ask: "k1", first: "Ship it?", since: at - 240_000)]
+                lines: [.init("ask:sr-nw0001:k1", .ask, ask: "k1", first: "Ship it?", since: at - 240_000)],
+                briefings: briefings.count
             ),
         ]
         let snoozed = [
@@ -247,7 +248,7 @@ struct NotchKeysTests {
             WatchLine.Project(name: "Northwind", sessions: [
                 WatchLine.Session(id: "sr-nw0001", name: "Help desk redesign", state: .needsYou, asks: [
                     WatchLine.Ask(id: "k1", wants: .yes, yes: "Ship", title: "Ship it?"),
-                ]),
+                ], briefingItems: briefings),
             ]),
         ]
         var last = LastBoard()
@@ -262,7 +263,7 @@ struct NotchKeysTests {
     /// A notch on the far-off display over the board, Snoozed unfolded, its panel opened by the pointer held on the
     /// notch, frame by frame, until it is at rest; on the left edge unless `side` says.
     private static func opened(
-        _ world: KeysWorld, on side: EdgeSettings.Edge = .left
+        _ world: KeysWorld, on side: EdgeSettings.Edge = .left, briefings: [WatchLine.Briefing] = []
     ) throws -> (NotchController, ScreenEdge, () -> Double) {
         var settings = EdgeSettings()
 
@@ -275,7 +276,7 @@ struct NotchKeysTests {
         let notch = Self.notch(settings, folding: folding, world: world)
 
         notch.isShown = true
-        notch.show(board())
+        notch.show(board(briefings: briefings))
         world.clock.frames(for: 3000, until: { isOpen(notch) }) { time in
             notch.step(at: time, pointer: CGPoint(x: 3, y: edge.stage.notchY))
         }
@@ -532,7 +533,7 @@ struct NotchKeysTests {
         notch.heard(.held(HeldAnswer(answering: ship, heldAt: now, goesAt: now.addingTimeInterval(2))))
         notch.step(at: next(), pointer: pointer)
         try #require(notch.run.asksShown?.sending != nil)
-        guard case .panel(_, undoes: true, _, _, _, _) = tap.snapshot else {
+        guard case .panel(_, undoes: true, _, _, _, _, _) = tap.snapshot else {
             Issue.record("the tap was not told the sending line undoes: \(tap.snapshot)")
             return
         }
@@ -544,7 +545,7 @@ struct NotchKeysTests {
         for _ in 0 ... Int(AsksPanel.settle / NotchClock.frameMS) {
             notch.step(at: next(), pointer: pointer)
         }
-        guard case let .panel(hold, undoes: false, _, _, _, _) = tap.snapshot else {
+        guard case let .panel(hold, undoes: false, _, _, _, _, _) = tap.snapshot else {
             Issue.record("the tap was still told the sending line undoes: \(tap.snapshot)")
             return
         }
@@ -569,7 +570,7 @@ struct NotchKeysTests {
         notch.heard(.right, pointer: pointer)
         notch.step(at: next(), pointer: pointer)
         try #require(notch.run.asksShown != nil)
-        guard case .panel(_, undoes: false, explains: true, _, _, _) = tap.snapshot else {
+        guard case .panel(_, undoes: false, explains: true, _, _, _, _) = tap.snapshot else {
             Issue.record("the tap was not told e is Explain: \(tap.snapshot)")
             return
         }
@@ -583,6 +584,43 @@ struct NotchKeysTests {
         notch.heard(.explain, ending: hold, pointer: pointer)
         #expect(explained == [AskOf(session: "sr-nw0001", ask: "k1")])
         #expect(jumped == ["sr-nw0001"])
+        #expect(tap.snapshot == KeySnapshot.none)
+        #expect(tap.read(TapKey(code: 31, typed: "o")) == .pass)
+    }
+
+    /// `1` on a briefing's page, as the tap reads it, is its Brief me: sent once and its session jumped to, as a click
+    /// does, the tap ending the hold as it takes it, so the key typed after it goes through to the window jumped to.
+    /// On the ask before it, `1` ends no hold.
+    @Test func onABriefingOneBriefsAndJumpsAndTheNextKeyGoesThrough() throws {
+        let world = KeysWorld(), (notch, _, next) = try Self.opened(world, briefings: [WatchLine.Briefing()])
+        let tap = try #require(world.taps.first)
+        var briefed: [Answering] = [], jumped: [String] = []
+
+        defer { notch.window.close() }
+        notch.onBriefMe = { answering, _ in briefed.append(answering) }
+        notch.onJump = { target, _ in jumped.append(target) }
+
+        let pointer = try Self.words(Self.helpDesk, notch.run)
+
+        notch.step(at: next(), pointer: pointer)
+        notch.heard(.right, pointer: pointer)
+        notch.step(at: next(), pointer: pointer)
+        #expect(tap.read(TapKey(code: 18, typed: "1")) == .take(.panel(.digit(1))))
+        #expect(tap.read(TapKey(code: 18, typed: "1", stroke: .up)) == .take(nil))
+
+        notch.heard(.right, pointer: pointer)
+        notch.step(at: next(), pointer: pointer)
+        try #require(notch.run.asksShown?.item.briefing != nil)
+
+        let went = tap.read(TapKey(code: 18, typed: "1"))
+
+        guard case let .take(.panel(.digit(1), ends: hold?, again: false)) = went else {
+            Issue.record("the tap ended no hold with a briefing's 1: \(went)")
+            return
+        }
+        notch.heard(.digit(1), ending: hold, pointer: pointer)
+        #expect(briefed == [Answering(.brief, briefing: "b1", of: "sr-nw0001")])
+        #expect(jumped.isEmpty, "the jump is the Brief me's own, which says it was sent")
         #expect(tap.snapshot == KeySnapshot.none)
         #expect(tap.read(TapKey(code: 31, typed: "o")) == .pass)
     }

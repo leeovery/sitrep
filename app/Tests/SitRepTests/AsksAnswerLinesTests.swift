@@ -78,7 +78,7 @@ struct AsksAnswerLinesTests {
             sub: "Northwind", since: 0
         )
         let asks = AsksShown(
-            row: "needs:sr-nw0001", session: session, ask: ask, page: 0, pages: 1, layout: layout,
+            row: "needs:sr-nw0001", session: session, item: .ask(ask), page: 0, pages: 1, layout: layout,
             frame: CGRect(origin: .zero, size: layout.size), sending: nil, hover: nil
         )
         let shown = AsksPanelParts.answerLines(0, of: asks)

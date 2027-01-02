@@ -7,11 +7,11 @@ import SitRepPanel
 /// and project and its page dots; the ask's title and its age; its answers' rows, Claude's pick first in lilac, none
 /// for an ask Lee answers in Claude, numbered in keycaps while the panel holds the keys, a multi-choice's each led by
 /// its box, with its Send line under them; and its foot, Ignore, Snooze ▾, Explain and Open in Claude, or, while an
-/// answer of its ask is held, the sending line, its ring counting down the two seconds and Undo. It appears at once, as
-/// a Mac submenu does, and is drawn again only as what it shows changes; a frame moves it with its row. As its asks
-/// slide (DESIGN, "Paging"), the ask's own page, its title, age and answers, slides across with the ask beside it,
-/// clipped to its shape; its frame, its top line and its foot stay, its dots and its height following the slide, its
-/// foot at its bottom.
+/// answer of its ask is held, the sending line, its ring counting down the two seconds and Undo. A briefing's page is
+/// drawn alike, what is its own by `BriefingPage`. It appears at once, as a Mac submenu does, and is drawn again only
+/// as what it shows changes; a frame moves it with its row. As its asks slide (DESIGN, "Paging"), the ask's own page,
+/// its title, age and answers, slides across with the ask beside it, clipped to its shape; its frame, its top line and
+/// its foot stay, its dots and its height following the slide, its foot at its bottom.
 @MainActor
 final class AsksPanelLayer {
     let layer = CALayer()
@@ -26,7 +26,7 @@ final class AsksPanelLayer {
     /// What moves as its asks slide: its shadows, its black and its hairline, as tall as it is; its page dots; its
     /// asks' pages across, clipped to its shape, the ask shown's and the one beside it; and its foot at its bottom,
     /// over a band of its black the pages pass under, the foot of the ask beside cross-fading with it where the two
-    /// differ, as a sending line does from a foot.
+    /// differ (`AsksShown.footDiffers`).
     private struct Sliding {
         let shadows: [CALayer]
         let grounds: [CALayer]
@@ -56,7 +56,7 @@ final class AsksPanelLayer {
             return
         }
 
-        let pointsLeft = mirror.a < 0, asked = asks.ask.askedText(at: now)
+        let pointsLeft = mirror.a < 0, asked = asks.item.ageText(at: now)
 
         layer.isHidden = false
         layer.frame = asks.frame.applying(mirror)
@@ -101,18 +101,17 @@ final class AsksPanelLayer {
 
     /// Everything it draws, from the back: its shadows, its black, its top line and its dots, its asks' pages and its
     /// foot over them, and its hairline over all, so a page sliding past its edge never covers it; and what of them
-    /// moves as its asks slide. The ask beside has a foot of its own only where it differs, one of the two sending.
+    /// moves as its asks slide. The ask beside has a foot of its own only where it differs.
     private static func parts(
         of asks: AsksShown, pointsLeft: Bool, now: Double
     ) -> (layers: [CALayer], sliding: Sliding) {
         let shadows = Self.shadows(pointsLeft: pointsLeft), body = Self.body(), rim = Self.rim()
         let dots = CALayer(), clip = CALayer()
         let beside = asks.shownBeside, band = rounded(.zero, 0, fill: EdgeStyle.black)
-        let differs = asks.sending != nil || beside?.sending != nil
         let sliding = Sliding(
             shadows: shadows, grounds: shadows + [body, rim], dots: dots, clip: clip, page: page(asks, at: now),
             beside: beside.map { page($0, at: now) }, band: band, foot: footLayer(asks, at: now),
-            besideFoot: differs ? beside.map { footLayer($0, at: now) } : nil
+            besideFoot: asks.footDiffers ? beside.map { footLayer($0, at: now) } : nil
         )
 
         clip.cornerRadius = AsksLayout.radius
@@ -122,13 +121,13 @@ final class AsksPanelLayer {
     }
 
     /// An ask's page, as wide as it and as tall as its ask: its title and age, its answers' rows, and a multi-choice's
-    /// Send line.
+    /// Send line; a briefing's with what is its own.
     private static func page(_ asks: AsksShown, at now: Double) -> CALayer {
         let page = CALayer()
 
         page.frame = CGRect(origin: .zero, size: asks.layout.size)
         page.sublayers = ask(asks, at: now) + asks.layout.answers.indices.map { answer($0, of: asks) }
-            + sendLine(asks)
+            + sendLine(asks) + BriefingPage.layers(asks)
         return page
     }
 
@@ -182,11 +181,14 @@ final class AsksPanelLayer {
         ]
     }
 
-    /// Its page dots as far as its asks have slid, the current one orange, and as the wide one passes to the next,
-    /// each as orange as it is current.
+    /// Its page dots as far as its asks have slid, the current one in the colour of what its page waits for, an ask's
+    /// orange or a briefing's own, and as the wide one passes to the next, each as much of it as it is current.
     private static func dots(_ asks: AsksShown) -> [CALayer] {
         AsksPanelParts.dots(asks).map { dot in
-            rounded(dot.box, AsksPanelParts.dotRadius, fill: blend(EdgeStyle.dot, EdgeStyle.orange, dot.current))
+            rounded(
+                dot.box, AsksPanelParts.dotRadius,
+                fill: blend(EdgeStyle.dot, EdgeStyle.colour(of: dot.need), dot.current)
+            )
         }
     }
 
@@ -204,7 +206,7 @@ final class AsksPanelLayer {
     /// The ask's title, wrapped to its lines, and under it how long ago it was asked.
     private static func ask(_ asks: AsksShown, at now: Double) -> [CALayer] {
         let lines = AsksPanelParts.titleLines(asks, colour: EdgeStyle.ink).map { TextLine($0.text, in: $0.box) }
-        let asked = TextLine.text(asks.ask.askedText(at: now), EdgeStyle.sub, EdgeStyle.ink3)
+        let asked = TextLine.text(asks.item.ageText(at: now), EdgeStyle.sub, EdgeStyle.ink3)
 
         return lines + [TextLine(asked, in: asks.layout.age)]
     }
@@ -348,8 +350,8 @@ final class AsksPanelLayer {
         return cap
     }
 
-    /// The foot: Ignore, Snooze ▾, Explain and Open in Claude; while its ask's answer is held, the sending line in its
-    /// place.
+    /// The foot: Ignore, Snooze ▾, Explain and Open in Claude, a briefing's without the middle two; while its ask's
+    /// answer is held, the sending line in its place.
     private static func foot(_ asks: AsksShown, at now: Double) -> [CALayer] {
         if let sending = asks.sending {
             return sendingLine(sending, asks, at: now)
@@ -363,9 +365,11 @@ final class AsksPanelLayer {
                 snoozeChevron(in: box, lit: asks.hover == .snooze),
             ]
         } ?? []
-        let explain = footWords(AsksLayout.explainWords, in: layout.explain, lit: asks.hover == .explain)
+        let explain = layout.explain.map {
+            [footWords(AsksLayout.explainWords, in: $0, lit: asks.hover == .explain)]
+        } ?? []
 
-        return [ignore] + snooze + [explain, openPill(layout.open, lit: asks.hover == .open)]
+        return [ignore] + snooze + explain + [openPill(layout.open, lit: asks.hover == .open)]
     }
 
     /// A foot button's words, soft, white under the pointer.
@@ -403,7 +407,7 @@ final class AsksPanelLayer {
     }
 
     /// The sending line: the ring counting down from what is left of the two seconds at `now`, "Sending" and the
-    /// answer's words, or "Ignoring", and Undo.
+    /// answer's words, "Marking seen" of a briefing, or "Ignoring", and Undo.
     private static func sendingLine(_ sending: Sending, _ asks: AsksShown, at now: Double) -> [CALayer] {
         let layout = asks.layout, ring = CountdownRing(in: layout.countdown)
         let said = TextLine.text(AsksPanelParts.sendingLead(sending), EdgeStyle.asksFootPlain, EdgeStyle.ink2)

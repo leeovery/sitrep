@@ -268,7 +268,7 @@ public struct Jump: Sendable {
         let command = ResumeCommand(opening.resumeCommand)
 
         if let alive, command.isDefault {
-            return .answered(.unopened(alive.refusal(named: name)))
+            return .answered(alive.refusal(named: name))
         }
 
         do {
@@ -413,13 +413,15 @@ enum Alive: Equatable {
     case seen, held
 
     /// Why the default refuses, in plain words, for the session named.
-    func refusal(named name: String) -> String {
+    func refusal(named name: String) -> JumpAnswer {
         switch self {
         case .seen:
-            "\(name)'s Claude is still running where this Mac doesn't show it: set a resume command that can reach it, "
-                + "in Settings."
+            .unopened(
+                "\(name)'s Claude is still running where this Mac doesn't show it: set a resume command that can reach "
+                    + "it, in Settings."
+            )
         case .held:
-            "\(name)'s window has just stopped answering: try again in a moment."
+            .stoppedAnswering(name)
         }
     }
 }

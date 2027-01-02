@@ -27,8 +27,11 @@ public struct PanelBoard: Equatable, Sendable {
     public let asOf: String?
     /// The asks the asks panel answers, a yes, a single or multi-choice or a words ask, by their Needs you rows'
     /// sessions: each row's asks waiting on Lee, in its lines' order, the newest first, each timed as its line is. A
-    /// row of Claude Code's own prompts alone, or of briefings, has none, and so no arrow.
+    /// row of Claude Code's own prompts alone, or of briefings, has none.
     public let asks: [String: [PanelAsk]]
+    /// The briefings it answers, by their rows' sessions, a row's in Needs you, of asks, of stops or of briefings
+    /// alone: each waiting on Lee, the newest opened first. A row with neither has no arrow.
+    public let briefings: [String: [PanelBriefing]]
 
     /// Until `watch` prints its first line.
     static let looking = Head(title: "Looking for sessions…", count: "")
@@ -81,25 +84,29 @@ public struct PanelBoard: Equatable, Sendable {
             newTurns: isCurrent ? last.newTurns : [],
             pulses: pulses,
             asOf: asOf,
-            asks: Self.answerable(board)
+            asks: Self.answerable(board), briefings: board.panelBriefings
         )
     }
 
     /// A board of these rows, none in Snoozed, as a picture of the edge shows one, in the panel's order: its head from
-    /// their counts, the rows new on it by their sessions, which pulse the notch, and the asks the asks panel answers,
-    /// by their sessions.
-    public init(rows: [Session], new: Set<String> = [], asks: [String: [PanelAsk]] = [:]) {
+    /// their counts, the rows new on it by their sessions, which pulse the notch, and the asks and the briefings the
+    /// asks panel answers, by their sessions.
+    public init(
+        rows: [Session], new: Set<String> = [], asks: [String: [PanelAsk]] = [:],
+        briefings: [String: [PanelBriefing]] = [:]
+    ) {
         let waiting = [Eyebrow.Count].waiting(in: rows.filter { $0.section == .needsYou })
 
         self.init(
             sessions: rows.inPanelOrder(), snoozed: [], head: Head(needYou: waiting.total, sessions: rows.count),
-            need: waiting.lit, new: new, asks: asks
+            need: waiting.lit, new: new, asks: asks, briefings: briefings
         )
     }
 
     private init(
         sessions: [Session], snoozed: [Session], head: Head, need: Need? = nil, new: Set<String> = [],
-        newTurns: Set<String> = [], pulses: Set<Announced> = [.ask], asOf: String? = nil, asks: [String: [PanelAsk]] = [:]
+        newTurns: Set<String> = [], pulses: Set<Announced> = [.ask], asOf: String? = nil,
+        asks: [String: [PanelAsk]] = [:], briefings: [String: [PanelBriefing]] = [:]
     ) {
         self.sessions = sessions
         self.snoozed = snoozed
@@ -110,6 +117,12 @@ public struct PanelBoard: Equatable, Sendable {
         self.pulses = pulses
         self.asOf = asOf
         self.asks = asks
+        self.briefings = briefings
+    }
+
+    /// What the asks panel shows of a session, a page each: its asks, then its briefings.
+    func items(of session: String) -> [PanelItem] {
+        (asks[session] ?? []).map(PanelItem.ask) + (briefings[session] ?? []).map(PanelItem.briefing)
     }
 
     /// The asks each Needs you row's lines show that the board lists, waiting on Lee, by the rows' sessions: none for a
@@ -148,7 +161,7 @@ public struct PanelBoard: Equatable, Sendable {
     public var retold: PanelBoard {
         PanelBoard(
             sessions: sessions, snoozed: snoozed, head: head, need: need, pulses: pulses, asOf: asOf,
-            asks: asks
+            asks: asks, briefings: briefings
         )
     }
 
@@ -186,7 +199,7 @@ extension Session {
     }
 }
 
-private extension Session.Line {
+extension Session.Line {
     /// A line as the panel draws it: its lead, then after a space its subject, in mono or plain, or the wake it counts
     /// down to, and a question's "+2"; its time from `since`.
     init(_ line: Board.Row.Line) {
