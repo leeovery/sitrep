@@ -57,7 +57,7 @@ const ANSWERS = [
 ]
 const WAKES = ['tomorrow 09:00', 'until it moves', 'Sat 09:00', '14:00']
 /** A row's first line: a mark at the margin. */
-const MARKED = /^ [●○✻◌◉]/u
+const MARKED = /^ [●○◆◇✻◌◉]/u
 
 type Random = ReturnType<typeof randomFrom>
 
@@ -74,7 +74,8 @@ const rowsOf = (random: Random, count: number, marks: readonly PanelRow['mark'][
       isSnoozed,
       isNew: !isSnoozed && mark === 'ask' && random(5) === 0,
       name: pick(random, NAMES),
-      ...(random(3) === 0 ? { count: 2 + random(30) } : {}),
+      ...(mark !== 'briefing' && random(3) === 0 ? { count: 2 + random(30) } : {}),
+      ...((mark === 'ask' || mark === 'briefing') && random(3) === 0 ? { briefings: 1 + random(12) } : {}),
       project: pick(random, PROJECTS),
       status: { text: pick(random, STATUSES), ...more },
       time: isSnoozed ? pick(random, WAKES) : pick(random, ['now', '12m', '3d']),
@@ -88,7 +89,7 @@ const boardOf = (random: Random, id: { next: number }): PanelView => {
   const [needs, working, snoozed] = [random(6), random(7), random(4)]
 
   if (needs > 0) {
-    sections.push({ kind: 'needsYou', rows: rowsOf(random, needs, ['ask', 'turn'], false, id), counts: [{ value: needs, need: 'ask' }], isOpen: true })
+    sections.push({ kind: 'needsYou', rows: rowsOf(random, needs, ['ask', 'briefing', 'turn'], false, id), counts: [{ value: needs, need: 'ask' }, { value: 1 + random(12), need: 'briefing' }], isOpen: true })
   }
 
   if (working > 0) {
@@ -96,7 +97,7 @@ const boardOf = (random: Random, id: { next: number }): PanelView => {
   }
 
   if (snoozed > 0) {
-    sections.push({ kind: 'snoozed', rows: rowsOf(random, snoozed, ['ask', 'turn'], true, id), counts: [{ value: snoozed }], isOpen: random(2) === 0 })
+    sections.push({ kind: 'snoozed', rows: rowsOf(random, snoozed, ['ask', 'briefing', 'turn'], true, id), counts: [{ value: snoozed }], isOpen: random(2) === 0 })
   }
 
   const answer = pick(random, ANSWERS)
@@ -177,6 +178,12 @@ const brokenIn = (view: PanelView, size: Size, layout: Layout, lines: string[]):
   return broken
 }
 
+/** Whether a briefing's mark is `◆`, or `◇` away, on its rows without colour, and neither is drawn anywhere in colour. */
+const marksBriefings = (layout: Layout, lines: string[], { level }: Paint) =>
+  level === 'none'
+    ? layout.placed.every(each => each.kind !== 'row' || (each.row.mark === 'briefing') === lines[each.y]?.startsWith(each.row.isAway && !each.row.isSnoozed ? ' ◇' : ' ◆'))
+    : !lines.some(line => /[◆◇]/u.test(line))
+
 /** Each row a `top` from `topFor` can't show whole, from the first and the last `top`. */
 const unreachedIn = (view: PanelView, size: Size, layout: Layout) =>
   keysOf(view).flatMap(key =>
@@ -214,7 +221,9 @@ const firstsBroken = (seed: number) => {
         for (const paint of top === 0 ? paints : paints.slice(0, 1)) {
           const lines = text(draw(view, size, paint)).split('\n').slice(0, -1)
 
-          for (const rule of brokenIn(view, size, layout, lines)) {
+          const marked = marksBriefings(layout, lines, paint) ? [] : ["a briefing's mark its own without colour, and the dot in any"]
+
+          for (const rule of [...brokenIn(view, size, layout, lines), ...marked]) {
             firsts.set(rule, firsts.get(rule) ?? named(top))
           }
         }

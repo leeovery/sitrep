@@ -5,6 +5,7 @@
 import type {
   Ask,
   AskBody,
+  Briefing,
   Feed,
   FeedProject,
   FolderKey,
@@ -298,8 +299,24 @@ export const boardAsk = (id: string, title: string, wanting: Wanting, at = T0): 
   replies: [],
 })
 
-/** A project of its own holding the session `session`, and its open asks, as the feed lists them. */
-const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => ({
+/** A board briefing waiting on Lee, posted at `at`. */
+export const boardBriefing = (id: string, title: string, at = T0, ref = 'docs/load-test.md'): Briefing => ({
+  type: 'briefing',
+  id,
+  by: W1,
+  at,
+  openedAt: at,
+  title,
+  ref,
+  state: 'waiting',
+  replies: [],
+})
+
+/** What a session holds on the board, as the tests give it. */
+type Holding = { asks?: readonly Ask[]; briefings?: readonly Briefing[] }
+
+/** A project of its own holding the session `session`, and its open asks and briefings, as the feed lists them. */
+const projectHolding = (session: string, { asks = [], briefings = [] }: Holding): FeedProject => ({
   key: `of-${session}`,
   name: 'Northwind',
   sessions: [
@@ -314,8 +331,8 @@ const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => (
       waiting: asks.length,
       snoozed: 0,
       asked: asks.length,
-      briefings: 0,
-      unbriefed: 0,
+      briefings: briefings.length,
+      unbriefed: briefings.length,
       parked: 0,
       created: T0,
       updatedAt: T0,
@@ -323,7 +340,7 @@ const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => (
       since: T0,
       doing: { is: 'away', line: { lead: session }, since: T0 },
       asks: [...asks],
-      briefingItems: [],
+      briefingItems: [...briefings],
       parkedItems: [],
     },
   ],
@@ -331,17 +348,24 @@ const projectHolding = (session: string, asks: readonly Ask[]): FeedProject => (
   waiting: asks.length,
   snoozed: 0,
   asked: asks.length,
-  briefings: 0,
-  unbriefed: 0,
+  briefings: briefings.length,
+  unbriefed: briefings.length,
   parked: 0,
   updatedAt: T0,
 })
 
-/** A feed of these rows and Snoozed rows, in the order given, as core would give them, and each session's open asks on the board, by its id. */
-export const feedOfRows = (rows: Row[], snoozed: SnoozedRow[] = [], asks: Readonly<Record<string, readonly Ask[]>> = {}): Feed => ({
+/** A feed of these rows and Snoozed rows, in the order given, as core would give them, and each session's open asks and briefings on the board, by its id. */
+export const feedOfRows = (
+  rows: Row[],
+  snoozed: SnoozedRow[] = [],
+  asks: Readonly<Record<string, readonly Ask[]>> = {},
+  briefings: Readonly<Record<string, readonly Briefing[]>> = {},
+): Feed => ({
   head: { needYou: 0, briefings: 0, sessions: rows.length },
   rows,
   snoozed,
-  projects: Object.entries(asks).map(([session, held]) => projectHolding(session, held)),
+  projects: [...new Set([...Object.keys(asks), ...Object.keys(briefings)])].map(session =>
+    projectHolding(session, { asks: asks[session], briefings: briefings[session] }),
+  ),
   windows: [],
 })

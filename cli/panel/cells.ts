@@ -107,8 +107,11 @@ const pieces = (word: string, cellsAt: (piece: number) => number): string[] => {
   return [...out, piece]
 }
 
-/** A word with what it is, which says how it is drawn. */
-export type Tagged<T> = { text: string; tag: T }
+/** A word with what it is, which says how it is drawn, and the cells kept before it for a mark drawn there, if any. */
+export type Tagged<T> = { text: string; tag: T; lead?: number }
+
+/** The cells a word takes, its mark's with it. */
+export const cellsOfWord = ({ text, lead = 0 }: Tagged<unknown>) => lead + widthOf(text)
 
 /** A wrapped line's words, and whether it ends inside a word too wide for a line, its next piece on the line after. */
 type Wrapped<T> = { words: Tagged<T>[]; isBroken: boolean }
@@ -116,7 +119,8 @@ type Wrapped<T> = { words: Tagged<T>[]; isBroken: boolean }
 /**
  * Words in lines, each as wide as `cellsAt` gives for it at most, a space
  * between each two, broken between words, and a word wider than its line in
- * pieces, each the width of the line it stands on, its tag kept on each.
+ * pieces, each the width of the line it stands on, its tag kept on each,
+ * the cells before it on its first.
  */
 const wrappedOver = <T>(words: readonly Tagged<T>[], cellsAt: (line: number) => number): Wrapped<T>[] => {
   const lines: Wrapped<T>[] = []
@@ -124,7 +128,7 @@ const wrappedOver = <T>(words: readonly Tagged<T>[], cellsAt: (line: number) => 
   let width = 0
 
   for (const word of words) {
-    const joined = width + (line.length === 0 ? 0 : 1) + widthOf(word.text)
+    const joined = width + (line.length === 0 ? 0 : 1) + cellsOfWord(word)
 
     if (joined <= cellsAt(lines.length)) {
       line.push(word)
@@ -137,14 +141,12 @@ const wrappedOver = <T>(words: readonly Tagged<T>[], cellsAt: (line: number) => 
     }
 
     const from = lines.length
-    const parts = pieces(word.text, piece => cellsAt(from + piece))
+    const { lead = 0, tag } = word
+    const parts = pieces(word.text, piece => cellsAt(from + piece) - (piece === 0 ? lead : 0)).map((text, at) => (at === 0 ? { ...word, text } : { text, tag }))
 
-    lines.push(...parts.slice(0, -1).map(piece => ({ words: [{ text: piece, tag: word.tag }], isBroken: true })))
-
-    const last = parts.at(-1) ?? ''
-
-    line = [{ text: last, tag: word.tag }]
-    width = widthOf(last)
+    lines.push(...parts.slice(0, -1).map(piece => ({ words: [piece], isBroken: true })))
+    line = parts.slice(-1)
+    width = line.reduce((sum, last) => sum + cellsOfWord(last), 0)
   }
 
   return line.length === 0 ? lines : [...lines, { words: line, isBroken: false }]

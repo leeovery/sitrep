@@ -17,11 +17,11 @@
  * - `esc` drops the band, and any key a pick's answer, the loop's own among
  *   them. A pick done sets its answer, or none, the band kept whole in
  *   sight above it.
- * - ⏎ looks closer at the band's row: on a row with asks the view answers,
- *   it opens them under it, at the first, and closes them again; on any
- *   other, it expands the row, and folds it again: one row at most, the
- *   band's, folded as the band moves to another row, kept whole in sight.
- *   `o` opens the band's session; nothing else does.
+ * - ⏎ looks closer at the band's row: on a row with asks or briefings the
+ *   view answers, it opens them under it, at the first, and closes them
+ *   again; on any other, it expands the row, and folds it again: one row at
+ *   most, the band's, folded as the band moves to another row, kept whole
+ *   in sight. `o` opens the band's session; nothing else does.
  * - A tap puts the band on the row under it as drawn, a pick's answer
  *   still showing, and looks closer at the band's own row, as ⏎ does; the
  *   wheel scrolls a row a notch, the band staying on its session, in sight
@@ -90,17 +90,26 @@
  *   `e` starts from it, so a tap on the asks or a menu, and a digit, `x` or
  *   `e` on the asks, wait a beat on what it first shows; a menu's digits
  *   wait on none, as ever.
+ * - A row's briefings follow its asks among what opens under it, a page
+ *   each, and all said of the asks open holds of them, but for this. `1`,
+ *   or a tap on Brief me, asks to write it at once, with no hold, and to
+ *   open its session, as `e` does an explain; the briefing leaves its row's
+ *   pages as an answer's ask does, since it waits on Lee no more, and a
+ *   refusal brings it back. `2`, or a tap on Seen it, and `x` are held, as
+ *   an answer and an ignore are. `e` and `z` do nothing: a briefing takes
+ *   no Explain and no snooze of its own.
  * - `z` on the asks, or a tap on Snooze, opens the ask shown's snooze menu
  *   in the foot's place, while Snooze offers a time, a line of the ask is
  *   drawn, and the ask isn't the one sending: its times, and no Until it
  *   moves. A choice asks to snooze that ask alone; the menu closes as the
  *   ask shown changes.
- * - `z` on a row that needs Lee opens the snooze menu under it, its
- *   choices worked out at that moment (menu.ts), row and menu kept whole in
- *   sight; on a Snoozed row it asks to wake its session; on any other row
- *   it answers why not, and a wake already asked for, until a board shows
- *   it, writes nothing more. The menu belongs to the band's row, and closes
- *   as the band moves to another, or as the row can no longer be snoozed.
+ * - `z` on a row that needs Lee, one of briefings alone among them, opens
+ *   the snooze menu under it, its choices worked out at that moment
+ *   (menu.ts), row and menu kept whole in sight; on a Snoozed row it asks
+ *   to wake its session; on any other row it answers why not, and a wake
+ *   already asked for, until a board shows it, writes nothing more. The
+ *   menu belongs to the band's row, and closes as the band moves to
+ *   another, or as the row can no longer be snoozed.
  * - In the menu `↑↓` pick a choice, every one reachable, the menu scrolled
  *   the least that keeps the pick drawn where it has no room for all; ⏎,
  *   a tap on a drawn choice, or the digit of a choice, asks to snooze the
@@ -123,23 +132,31 @@
  * - A pick done with nothing to say leaves the answer as it stands, so a
  *   refusal that came while Claude had the terminal still says why.
  */
-import { answerableAsks, SNOOZE_DEFAULTS, type Feed, type SnoozeSettings, type Wants } from '../../core'
+import { answerableAsks, answerableBriefings, SNOOZE_DEFAULTS, type BriefingAnswer, type Feed, type SnoozeSettings, type Wants } from '../../core'
 import type { Size } from './cells'
 import type { Key, Press } from './keys'
-import { askingIn, asksLinesOf, isAnswerDrawn, isHeadLine, stopsDrawn, tapOn, tapsOn, type Asking, type AsksLine, type AsksTap } from './asks'
+import { stopsDrawn } from './asks'
 import { layoutOf, topFor } from './layout'
 import { snoozeOptions, snoozeTimes, type Menu } from './menu'
+import { openedIn, openedLines } from './opened'
+import { isAnswerDrawn, isHeadLine, tapOn, tapsOn, type Opened, type PageLine, type PageTap } from './page'
 import {
   askKey,
   NEW_MS,
   rowKey,
   SEND_MS,
   focusOn,
+  isBlocked,
+  isBriefing,
+  pagesOf,
   viewOf,
   type Focus,
   type HeldAnswer,
   type HeldWords,
+  type Holding,
   type PanelAsk,
+  type PanelBriefing,
+  type PanelPage,
   type PanelRow,
   type Ticking,
   type ViewState,
@@ -212,7 +229,8 @@ export type PanelEvent =
  * writes it: a session snoozed, naming the asks its row showed, until a
  * time or until it moves; or woken; an ask answered in the words the
  * command takes, its options ticked, ignored or explained, each with what
- * it wanted as shown; or one ask snoozed alone, until a time.
+ * it wanted as shown; one ask snoozed alone, until a time; or a briefing
+ * given one of its answers.
  */
 export type Write =
   | { command: 'snooze'; session: string; asks: readonly string[]; until?: number }
@@ -222,8 +240,9 @@ export type Write =
   | { command: 'ignore'; session: string; ask: string; wants: Wants }
   | { command: 'explain'; session: string; ask: string; wants: Wants }
   | { command: 'snoozeAsk'; session: string; ask: string; until: number }
+  | { command: 'answerBriefing'; session: string; briefing: string; answer: BriefingAnswer }
 
-/** A step's state; the session to open, where `o` or `e` asks for one; and the line to write, where the snooze menu, `z`, `e` or an answer going asks for one, written before the session opens. */
+/** A step's state; the session to open, where `o`, `e` or Brief me asks for one; and the line to write, where the snooze menu, `z`, `e`, Brief me or an answer going asks for one, written before the session opens. */
 export type Stepped = { state: PanelState; open?: string; write?: Write }
 
 type Tap = Extract<Key, { kind: 'tap' }>
@@ -330,8 +349,11 @@ const stillSnoozable = (state: PanelState): PanelState => {
   return state.menu === undefined || (row?.asks !== undefined && !row.isSnoozed) ? state : withField(state, 'menu', undefined)
 }
 
-/** The ids of the asks the view answers on the row `key`. */
-const askIdsOn = (state: PanelState, key: string) => rowIn(state, key)?.answerable?.map(ask => ask.id) ?? []
+/** The pages the view opens under a row, an ask or a briefing each; none with no row. */
+const pagesOn = (row: PanelRow | undefined) => (row === undefined ? [] : pagesOf(row))
+
+/** The ids of the asks and the briefings the view answers on the row `key`. */
+const pageIdsOn = (state: PanelState, key: string) => pagesOn(rowIn(state, key)).map(page => page.id)
 
 /**
  * The asks open on `after`'s row, as the board changed from `before`: the
@@ -346,8 +368,8 @@ const stillAsking = (before: PanelState, after: PanelState): PanelState => {
     return after
   }
 
-  const now = askIdsOn(after, asking.row)
-  const was = askIdsOn(before, asking.row)
+  const now = pageIdsOn(after, asking.row)
+  const was = pageIdsOn(before, asking.row)
   const at = Math.max(was.indexOf(asking.ask), 0)
   const ask = now.includes(asking.ask)
     ? asking.ask
@@ -367,19 +389,19 @@ const stillOnItsAsk = (state: PanelState): PanelState =>
 const reflowed = (state: PanelState, next: PanelState) =>
   settled(keepingSight(state, stillOnItsAsk(stillAsking(state, stillSnoozable(withBand(next, followed(state, next)))))))
 
-/** The ask shown, the asks open, as the view words it. */
-const shownAsk = (state: PanelState): PanelAsk | undefined => {
+/** The page shown, the row's pages open, as the view words it. */
+const shownPage = (state: PanelState): PanelPage | undefined => {
   const { asking } = state
 
-  return asking === undefined ? undefined : rowIn(state, asking.row)?.answerable?.find(ask => ask.id === asking.ask)
+  return asking === undefined ? undefined : pagesOn(rowIn(state, asking.row)).find(page => page.id === asking.ask)
 }
 
-/** What an ask reads as, its age aside: another ask, or the same reworded, reads otherwise. */
-const readingOf = ({ id, title, wants, answers, sends, picks }: PanelAsk) => JSON.stringify([id, title, wants, answers, sends, picks])
+/** What a page reads as, its age aside: another ask or briefing, or the same reworded, reads otherwise. */
+const readingOf = ({ age: _, ...reading }: PanelPage) => JSON.stringify(reading)
 
 /** `after`, the beat started at `now` where the ask shown reads otherwise than it did `before`; as it was, where either shows none. */
 const beaten = (before: PanelState, after: PanelState, now: number): PanelState => {
-  const [was, is] = [shownAsk(before), shownAsk(after)]
+  const [was, is] = [shownPage(before), shownPage(after)]
 
   return was === undefined || is === undefined || readingOf(was) === readingOf(is) ? after : { ...after, changedAt: now }
 }
@@ -391,9 +413,12 @@ const hasAskStood = (state: PanelState, at: number) => state.changedAt === undef
 const arrived = (arrivals: ViewState['arrivals'], news: readonly string[], now: number) =>
   new Map([...arrivals, ...news.map(key => [key, now] as const)].filter(([, at]) => now - at < NEW_MS))
 
-/** The asks whose answers have gone that the board still lists among those the view answers: the others have left it, and need leaving out no more. */
+/** The asks and the briefings whose answers have gone that the board still lists among those the view answers: the others have left it, and need leaving out no more. */
 const stillListed = (sent: ReadonlySet<string> | undefined, board: Feed) => {
-  const listed = new Set([...answerableAsks(board)].flatMap(([session, asks]) => asks.map(each => askKey(session, each.ask.id))))
+  const listed = new Set([
+    ...[...answerableAsks(board)].flatMap(([session, asks]) => asks.map(each => askKey(session, each.ask.id))),
+    ...[...answerableBriefings(board)].flatMap(([session, briefings]) => briefings.map(each => askKey(session, each.id))),
+  ])
   const kept = [...(sent ?? [])].filter(key => listed.has(key))
 
   return kept.length === 0 ? undefined : new Set(kept)
@@ -492,19 +517,19 @@ const expanded = (state: PanelState): PanelState => {
   return settled(kept(withField(state, 'expanded', state.expanded === state.band ? undefined : state.band)))
 }
 
-/** The first ask the view answers on the band's row, if any. */
-const firstAskOn = (state: PanelState) => rowIn(state, state.band)?.answerable?.[0]
+/** The first of the pages the view opens on the band's row, if any: its first ask, else its first briefing. */
+const firstPageOn = (state: PanelState) => pagesOn(rowIn(state, state.band))[0]
 
 /** The ticks of the multi-choice shown, as the view words them; none on any other ask, or with the asks closed. */
 const tickingIn = (state: PanelState): Ticking | undefined => viewIn(state).asking?.ticking
 
-/** The asks open on the row `row` at `ask`: the focus on a multi-choice's first stop drawn, as none given says; with `isLast`, on its last, Send where it is one (`focusLanded`). */
-const askingAt = (row: string, ask: PanelAsk, isLast: boolean): AskShown =>
-  isLast && ask.wants === 'multi' ? { row, ask: ask.id, focus: 'send' } : { row, ask: ask.id }
+/** The pages open on the row `row` at `page`: the focus on a multi-choice's first stop drawn, as none given says; with `isLast`, on its last, Send where it is one (`focusLanded`). */
+const askingAt = (row: string, page: PanelPage, isLast: boolean): AskShown =>
+  isLast && !isBriefing(page) && page.wants === 'multi' ? { row, ask: page.id, focus: 'send' } : { row, ask: page.id }
 
-/** ⏎ on the band's row: its asks opened under it at the first, where the view answers one, the row folded, the two kept whole in sight; else the row expanded or folded. With `isLast`, a multi-choice's focus starts on its last stop. */
+/** ⏎ on the band's row: its pages opened under it at the first, where the view answers an ask or a briefing of it, the row folded, the two kept whole in sight; else the row expanded or folded. With `isLast`, a multi-choice's focus starts on its last stop. */
 const lookedCloser = (state: PanelState, isLast = false): PanelState => {
-  const first = firstAskOn(state)
+  const first = firstPageOn(state)
 
   if (state.band === undefined || first === undefined) {
     return expanded(state)
@@ -536,7 +561,7 @@ const answered = (state: PanelState, answer: string | undefined) => settled(kept
 
 /** Why `z` snoozes nothing on a row the notch offers no Snooze, in words naming it: a window's prompt is its own, and a working row needs nothing. */
 const unsnoozable = (row: PanelRow) =>
-  row.mark === 'ask'
+  isBlocked(row)
     ? `${row.name} waits on a prompt in its window, and a prompt can't be snoozed.`
     : `${row.name} needs nothing of you: there is nothing to snooze.`
 
@@ -662,8 +687,16 @@ const ON_KEY: { [K in ModeKey['kind']]: (state: PanelState, key: Extract<Key, { 
 /** The asks open, as the state holds them: the row's key and the ask shown, by its id. */
 type AskShown = NonNullable<PanelState['asking']>
 
-/** The answer sending, as `sitrep answer` writes it: its words, its options ticked, or its ignore, with what its ask wanted as shown. */
-const answerWrite = ({ session, ask, wants, answer }: HeldAnswer): Write => {
+/** The answer sending, as `sitrep answer` writes it: its words, its options ticked, or its ignore, with what its ask wanted as shown; or a briefing's Seen it or Ignore, the two of its answers that are held. */
+const answerWrite = (held: HeldAnswer): Write => {
+  const { session, ask } = held
+
+  if (held.putAway !== undefined) {
+    return { command: 'answerBriefing', session, briefing: ask, answer: held.putAway }
+  }
+
+  const { wants, answer } = held
+
   if (answer === undefined) {
     return { command: 'ignore', session, ask, wants }
   }
@@ -672,21 +705,20 @@ const answerWrite = ({ session, ask, wants, answer }: HeldAnswer): Write => {
 }
 
 /**
- * The answer sending gone at `now`: its write, its ask left out of its
- * row's asks at once, the asks open on it stepping on as they would were
- * the board to drop it, and the beat started where the ask shown changed.
+ * The ask or briefing `key`, its answer gone at `now`, left out of its
+ * row's pages at once, the pages open on it stepping on as they would were
+ * the board to drop it, and the beat started where the page shown changed.
  */
+const leftOut = (state: PanelState, key: string, now: number) =>
+  beaten(state, reflowed(state, { ...state, sent: new Set([...(state.sent ?? []), key]) }), now)
+
+/** The answer sending gone at `now`: its write, and its ask or briefing left out. */
 const goes = (state: PanelState, now: number): Stepped => {
   const { sending } = state
 
-  if (sending === undefined) {
-    return only(state)
-  }
-
-  const held = undone(state)
-  const gone = { ...held, sent: new Set([...(state.sent ?? []), askKey(sending.session, sending.ask)]) }
-
-  return { state: beaten(held, reflowed(held, gone), now), write: answerWrite(sending) }
+  return sending === undefined
+    ? only(state)
+    : { state: leftOut(undone(state), askKey(sending.session, sending.ask), now), write: answerWrite(sending) }
 }
 
 /** What the keys that act in every mode do, as pressed at `at`: `q`, Ctrl-C and Ctrl-Z send the answer held at once, the loop leaving or suspending once it is written; `u` takes it back. */
@@ -705,9 +737,19 @@ const ticked = (state: PanelState, now: number): Stepped => {
   return state.sending !== undefined && now - state.sending.at >= SEND_MS ? goes(moved, now) : only(moved)
 }
 
-/** The ask an answer, its ticks or an ignore names, by `askKey`; none for any other write. */
-const answeredBy = (write: Write | undefined) =>
-  write?.command === 'answer' || write?.command === 'tick' || write?.command === 'ignore' ? askKey(write.session, write.ask) : undefined
+/** The ask an answer, its ticks or an ignore names, or the briefing one of its answers does, by `askKey`: each left out as its write is asked for. None for any other write. */
+const answeredBy = (write: Write | undefined) => {
+  switch (write?.command) {
+    case 'answer':
+    case 'tick':
+    case 'ignore':
+      return askKey(write.session, write.ask)
+    case 'answerBriefing':
+      return askKey(write.session, write.briefing)
+    default:
+      return undefined
+  }
+}
 
 /** The ticks with those of the ask `key` dropped; none where none are left. */
 const ticksWithout = (ticks: PanelState['ticks'], key: string) => {
@@ -716,7 +758,7 @@ const ticksWithout = (ticks: PanelState['ticks'], key: string) => {
   return kept.length === 0 ? undefined : new Map(kept)
 }
 
-/** A write done: where it failed, why, said, and an answer's ask back in its row's asks, where it was left out as the answer went. */
+/** A write done: where it failed, why, said, and an answer's ask or briefing back in its row's pages, where it was left out as the answer went. */
 const writeDone = (state: PanelState, { written: why, write }: { written: string | undefined; write?: Write }): PanelState => {
   const back = why === undefined ? undefined : answeredBy(write)
   const sent = [...(state.sent ?? [])].filter(each => each !== back)
@@ -727,64 +769,72 @@ const writeDone = (state: PanelState, { written: why, write }: { written: string
 /** Whether the ask shown is the one sending, whose foot is the sending line. */
 const isSendingShown = ({ sending }: PanelState, shown: AskShown) => sending?.row === shown.row && sending.ask === shown.ask
 
-/** What an ask sends, worked out from it as shown; none where there is nothing to send. */
-type Sends = (ask: PanelAsk) => HeldWords | undefined
+/** What an answer to a page holds, worked out from it as shown; none where there is nothing to send. */
+type Holds = (page: PanelPage) => Holding | undefined
 
-/** The ask's answer at `index`, its words as shown and as it sends them; none past its answers. */
+/** The page's answer at `index`, its words as shown and as it sends them; none past its answers. */
 const wordsAt = (ask: PanelAsk, index: number) => {
   const [words, sends] = [ask.answers[index], ask.sends[index]]
 
   return words === undefined || sends === undefined ? undefined : { words, sends }
 }
 
+/** The ask answered in the words given; none with none. */
+const answering = ({ wants }: PanelAsk, answer: HeldWords | undefined): Holding | undefined => (answer === undefined ? undefined : { wants, answer })
+
+/** The briefing put away as its answer at `index` does; none by Brief me, which is never held, nor past the answers. */
+const puttingAway = ({ sends }: PanelBriefing, index: number): Holding | undefined => {
+  const answer = sends[index]
+
+  return answer === undefined || answer === 'brief' ? undefined : { putAway: answer }
+}
+
+/** The page's ignore. */
+const ignoring: Holds = page => (isBriefing(page) ? { putAway: 'ignore' } : { wants: page.wants })
+
 /** The answer at `index`; none past the answers. */
 const answerAt =
-  (index: number): Sends =>
-  ask =>
-    wordsAt(ask, index)
+  (index: number): Holds =>
+  page =>
+    isBriefing(page) ? puttingAway(page, index) : answering(page, wordsAt(page, index))
 
-/** The options at the places `ticked`, joined by `, ` as shown, and each as it ticks; none with none ticked. */
+/** The options of a multi-choice at the places `ticked`, joined by `, ` as shown, and each as it ticks; none with none ticked. */
 const ticksAt =
-  (ticked: readonly number[]): Sends =>
-  ask => {
-    const options = ticked.flatMap(index => wordsAt(ask, index) ?? [])
+  (ticked: readonly number[]): Holds =>
+  page => {
+    if (isBriefing(page)) {
+      return undefined
+    }
 
-    return options.length === 0 ? undefined : { words: options.map(each => each.words).join(', '), ticks: options.map(each => each.sends) }
+    const options = ticked.flatMap(index => wordsAt(page, index) ?? [])
+    const words = options.map(each => each.words).join(', ')
+
+    return answering(page, options.length === 0 ? undefined : { words, ticks: options.map(each => each.sends) })
   }
 
-/** The ask shown, and its row's session, while both are on the board. */
-const askOn = (state: PanelState, shown: AskShown): { session: string; ask: PanelAsk } | undefined => {
+/** The page shown, and its row's session, while both are on the board. */
+const pageOn = (state: PanelState, shown: AskShown): { session: string; page: PanelPage } | undefined => {
   const row = rowIn(state, shown.row)
-  const ask = row?.answerable?.find(each => each.id === shown.ask)
+  const page = pagesOn(row).find(each => each.id === shown.ask)
 
-  return row === undefined || ask === undefined ? undefined : { session: row.session, ask }
+  return row === undefined || page === undefined ? undefined : { session: row.session, page }
 }
 
-/** What the ask shown sends, as `sends` works it out, or, with none given, its ignore, as held from `at`; none where `sends` finds nothing. */
-const sendingFrom = (state: PanelState, shown: AskShown, at: number, sends?: Sends): HeldAnswer | undefined => {
-  const on = askOn(state, shown)
+/** The ask shown, and its row's session, while both are on the board; none with a briefing shown. */
+const askOn = (state: PanelState, shown: AskShown): { session: string; ask: PanelAsk } | undefined => {
+  const on = pageOn(state, shown)
 
-  if (on === undefined) {
-    return undefined
-  }
-
-  const { session, ask } = on
-  const held = { row: shown.row, session, ask: ask.id, wants: ask.wants, at }
-
-  if (sends === undefined) {
-    return held
-  }
-
-  const answer = sends(ask)
-
-  return answer === undefined ? undefined : { ...held, answer }
+  return on === undefined || isBriefing(on.page) ? undefined : { session: on.session, ask: on.page }
 }
 
-/** What the ask shown sends held from `at`, or, with none given, its ignore: only while no other is sending. */
-const holding = (state: PanelState, shown: AskShown, at: number, sends?: Sends): PanelState => {
-  const sending = state.sending === undefined ? sendingFrom(state, shown, at, sends) : undefined
+/** What `holds` works out of the page shown held from `at`: nothing where it finds nothing, nor while another is sending. */
+const holding = (state: PanelState, shown: AskShown, at: number, holds: Holds): PanelState => {
+  const on = state.sending === undefined ? pageOn(state, shown) : undefined
+  const held = on === undefined ? undefined : holds(on.page)
 
-  return sending === undefined ? state : { ...state, sending }
+  return on === undefined || held === undefined
+    ? state
+    : { ...state, sending: { row: shown.row, session: on.session, ask: on.page.id, at, ...held } }
 }
 
 /** The option at `index` of the multi-choice shown ticked, or unticked, the focus taken there; nothing while an answer is held. */
@@ -810,13 +860,13 @@ const sendingTicks = (state: PanelState, shown: AskShown, at: number): PanelStat
 
 /** Space or ⏎ on the multi-choice shown: the option with the focus ticked or unticked, or Send pressed, where `drawn` draws it. */
 const focusPressed = (state: PanelState, shown: AskShown, { focus }: Ticking, drawn: PanelState, at: number): PanelState => {
-  const asks = drawnAsks(drawn, shown.row)
+  const page = drawnPage(drawn, shown.row)
 
-  if (asks === undefined || !stopsDrawn(asks.lines).includes(focus)) {
+  if (page === undefined || !stopsDrawn(page.lines).includes(focus)) {
     return state
   }
 
-  return focus < asks.asking.ask.answers.length ? tickToggled(state, shown, focus) : sendingTicks(state, shown, at)
+  return focus < page.opened.page.answers.length ? tickToggled(state, shown, focus) : sendingTicks(state, shown, at)
 }
 
 /** Space or ⏎ on the asks: on a multi-choice, the stop with the focus pressed; on any other ask, as `otherwise` says. */
@@ -828,16 +878,16 @@ const pressingFocus =
     return only(ticking === undefined ? otherwise(state) : focusPressed(state, shown, ticking, drawn, at))
   }
 
-/** `z` on the asks: the ask shown's snooze menu in the foot's place, its times worked out on the clock the frame showed the foot by, the two kept whole in sight; nothing where Snooze offers no time, nor on the ask sending. */
+/** `z` on the asks: the ask shown's snooze menu in the foot's place, its times worked out on the clock the frame showed the foot by, the two kept whole in sight; nothing where Snooze offers no time, on a briefing, which takes none of its own, nor on the ask sending. */
 const snoozingAsk = (state: PanelState, shown: AskShown): Stepped => {
-  const row = rowIn(state, shown.row)
+  const on = askOn(state, shown)
   const options = snoozeTimes(state.now, state.snoozeSettings)
 
-  if (row === undefined || options.length === 0 || isSendingShown(state, shown)) {
+  if (on === undefined || options.length === 0 || isSendingShown(state, shown)) {
     return only(state)
   }
 
-  const menu: Menu = { row: shown.row, session: row.session, ask: shown.ask, options, at: 0, top: 0 }
+  const menu: Menu = { row: shown.row, session: on.session, ask: shown.ask, options, at: 0, top: 0 }
 
   return only(settled(kept(withField(state, 'menu', menu))))
 }
@@ -847,7 +897,7 @@ const closedAsks = (state: PanelState) => settled(withField(state, 'asking', und
 
 /** The ask at `index` among the row's shown, within its first and its last, the asks kept whole in sight. */
 const shownAt = (state: PanelState, shown: AskShown, index: number): PanelState => {
-  const asks = askIdsOn(state, shown.row)
+  const asks = pageIdsOn(state, shown.row)
   const ask = asks[Math.min(Math.max(index, 0), asks.length - 1)]
 
   return ask === undefined ? state : settled(kept({ ...state, asking: onAsk(shown, ask) }))
@@ -855,13 +905,13 @@ const shownAt = (state: PanelState, shown: AskShown, index: number): PanelState 
 
 /** The ask before or after the one shown, `by` -1 or 1. */
 const pagedBy = (state: PanelState, shown: AskShown, by: number) =>
-  shownAt(state, shown, askIdsOn(state, shown.row).indexOf(shown.ask) + by)
+  shownAt(state, shown, pageIdsOn(state, shown.row).indexOf(shown.ask) + by)
 
-/** The opened row as a frame lays it out: its asks, its lines, the terminal row of its first, and the layout's width. */
-type DrawnAsks = { asking: Asking; y: number; lines: AsksLine[]; width: number }
+/** The opened row as a frame lays it out: its page shown, its lines, the terminal row of its first, and the layout's width. */
+type DrawnPage = { opened: Opened; y: number; lines: PageLine[]; width: number }
 
 /** The opened row as `drawn` lays it out; none where it isn't in view. */
-const drawnAsks = (drawn: PanelState, row: string): DrawnAsks | undefined => {
+const drawnPage = (drawn: PanelState, row: string): DrawnPage | undefined => {
   const layout = layoutIn(drawn)
   const placed = layout.placed.find(each => each.kind === 'row' && each.key === row)
 
@@ -869,34 +919,59 @@ const drawnAsks = (drawn: PanelState, row: string): DrawnAsks | undefined => {
     return undefined
   }
 
-  const asking = askingIn(viewIn(drawn), placed.row)
+  const opened = openedIn(viewIn(drawn), placed.row)
 
-  return asking === undefined
+  return opened === undefined
     ? undefined
-    : { asking, y: placed.y, lines: asksLinesOf(asking, layout.width, placed.lane, placed.height), width: layout.width }
+    : { opened, y: placed.y, lines: openedLines(opened, layout.width, placed.lane, placed.height), width: layout.width }
 }
 
-/** Whether `drawn` draws a line of the ask shown in view, past the row's head. */
-const isAskInView = (drawn: PanelState, shown: AskShown) => drawnAsks(drawn, shown.row)?.lines.some(line => !isHeadLine(line)) ?? false
+/** Whether `drawn` draws a line of the page shown in view, past the row's head. */
+const isPageInView = (drawn: PanelState, shown: AskShown) => drawnPage(drawn, shown.row)?.lines.some(line => !isHeadLine(line)) ?? false
 
 /** `e` on the asks: the ask shown's explain to write, and its session to open; nothing while an answer is held, or with no line of the ask drawn. */
 const explaining = (state: PanelState, shown: AskShown, drawn: PanelState): Stepped => {
-  const on = state.sending === undefined && isAskInView(drawn, shown) ? askOn(state, shown) : undefined
+  const on = state.sending === undefined && isPageInView(drawn, shown) ? askOn(state, shown) : undefined
 
   return on === undefined
     ? only(state)
     : { state, open: on.session, write: { command: 'explain', session: on.session, ask: on.ask.id, wants: on.ask.wants } }
 }
 
-/** The answer at `index`, as a digit or a tap takes it: a multi-choice's ticked or unticked, as `drawn` shows the ask; any other's held from `at`. */
-const answeredAt = (state: PanelState, shown: AskShown, index: number, drawn: PanelState, at: number): PanelState =>
-  tickingIn(drawn) === undefined ? holding(state, shown, at, answerAt(index)) : tickToggled(state, shown, index)
+/** Brief me on the briefing shown, pressed at `at`: its write, its session to open, as `e`'s explain opens it, and the briefing left out, since it waits on Lee no more; nothing while an answer is held. */
+const briefed = (state: PanelState, shown: AskShown, at: number): Stepped => {
+  const on = state.sending === undefined ? pageOn(state, shown) : undefined
+
+  return on === undefined
+    ? only(state)
+    : {
+        state: leftOut(state, askKey(on.session, on.page.id), at),
+        open: on.session,
+        write: { command: 'answerBriefing', session: on.session, briefing: on.page.id, answer: 'brief' },
+      }
+}
+
+/** Whether the answer at `index` of the page shown is a briefing's Brief me, which goes at once. */
+const isBriefMe = (state: PanelState, shown: AskShown, index: number) => {
+  const page = pageOn(state, shown)?.page
+
+  return page !== undefined && isBriefing(page) && page.sends[index] === 'brief'
+}
+
+/** The answer at `index`, as a digit or a tap takes it: a briefing's Brief me gone at once; a multi-choice's ticked or unticked, as `drawn` shows the ask; any other's held from `at`. */
+const answeredAt = (state: PanelState, shown: AskShown, index: number, drawn: PanelState, at: number): Stepped => {
+  if (isBriefMe(state, shown, index)) {
+    return briefed(state, shown, at)
+  }
+
+  return only(tickingIn(drawn) === undefined ? holding(state, shown, at, answerAt(index)) : tickToggled(state, shown, index))
+}
 
 /** A digit on the asks: the answer of its number taken, where `drawn` draws it. */
-const numbered = (state: PanelState, shown: AskShown, n: number, drawn: PanelState, at: number): PanelState => {
-  const asks = drawnAsks(drawn, shown.row)
+const numbered = (state: PanelState, shown: AskShown, n: number, drawn: PanelState, at: number): Stepped => {
+  const page = drawnPage(drawn, shown.row)
 
-  return asks !== undefined && isAnswerDrawn(asks.lines, n - 1) ? answeredAt(state, shown, n - 1, drawn, at) : state
+  return page !== undefined && isAnswerDrawn(page.lines, n - 1) ? answeredAt(state, shown, n - 1, drawn, at) : only(state)
 }
 
 /** The key each of the foot's hints, and the sending line's `undo`, stands for: a tap on one acts as its key. */
@@ -913,13 +988,13 @@ const onAsks = (state: PanelState, shown: AskShown, key: ModeKey, drawn: PanelSt
 }
 
 /** A tap landed on the ask: a page dot shows its ask; an answer is taken as its digit; Send is pressed; a hint acts as its key. */
-const landed = (state: PanelState, shown: AskShown, tap: AsksTap, drawn: PanelState, at: number): Stepped => {
+const landed = (state: PanelState, shown: AskShown, tap: PageTap, drawn: PanelState, at: number): Stepped => {
   if ('dot' in tap) {
     return only(shownAt(state, shown, tap.dot))
   }
 
   if ('answer' in tap) {
-    return only(answeredAt(state, shown, tap.answer, drawn, at))
+    return answeredAt(state, shown, tap.answer, drawn, at)
   }
 
   if ('send' in tap) {
@@ -933,8 +1008,8 @@ const landed = (state: PanelState, shown: AskShown, tap: AsksTap, drawn: PanelSt
 
 /** A tap with a row's asks open, found where they stood as `drawn`: on the ask, where it lands (`landed`), on its other lines nothing; anywhere else, the asks closed and nothing more. */
 const tappedAsks = (state: PanelState, shown: AskShown, { x, y }: Tap, drawn: PanelState, at: number): Stepped => {
-  const asks = drawnAsks(drawn, shown.row)
-  const line = asks === undefined || x >= asks.width ? undefined : asks.lines[y - asks.y]
+  const page = drawnPage(drawn, shown.row)
+  const line = page === undefined || x >= page.width ? undefined : page.lines[y - page.y]
 
   if (line === undefined || isHeadLine(line)) {
     return only(closedAsks(state))
@@ -959,22 +1034,22 @@ const steppedBy = (state: PanelState, by: number): PanelState => {
     return settled(kept(state))
   }
 
-  return firstAskOn(moved) === undefined ? moved : lookedCloser(moved, by < 0)
+  return firstPageOn(moved) === undefined ? moved : lookedCloser(moved, by < 0)
 }
 
 /** ↑ ↓ with the asks open: on a multi-choice, the focus moved to the next stop `drawn` draws, before or after, `by` -1 or 1; past the last drawn either way, and on any other ask, the band moved as `steppedBy` moves it. */
 const walked = (state: PanelState, shown: AskShown, by: number, drawn: PanelState): PanelState => {
-  const asks = drawnAsks(drawn, shown.row)
-  const focus = asks?.asking.ticking?.focus
+  const page = drawnPage(drawn, shown.row)
+  const focus = page?.opened.ticking?.focus
 
-  if (asks === undefined || focus === undefined) {
+  if (page === undefined || focus === undefined) {
     return steppedBy(state, by)
   }
 
-  const stops = stopsDrawn(asks.lines)
+  const stops = stopsDrawn(page.lines)
   const to = by > 0 ? stops.find(stop => stop > focus) : stops.findLast(stop => stop < focus)
 
-  return to === undefined ? steppedBy(state, by) : settled(kept({ ...state, asking: { ...shown, focus: focusOn(asks.asking.ask, to) } }))
+  return to === undefined ? steppedBy(state, by) : settled(kept({ ...state, asking: { ...shown, focus: focusOn(page.opened.page, to) } }))
 }
 
 /** What each key does with a row's asks open, its answer already dropped; any other does nothing, those that act in every mode aside. */
@@ -990,9 +1065,9 @@ const ASKS_KEY: { [K in ModeKey['kind']]?: OnAsks<K> } = {
   esc: state => only(closedAsks(state)),
   left: (state, shown) => only(pagedBy(state, shown, -1)),
   right: (state, shown) => only(pagedBy(state, shown, 1)),
-  digit: (state, shown, { n }, drawn, at) => only(numbered(state, shown, n, drawn, at)),
-  ignore: (state, shown, _, drawn, at) => only(isAskInView(drawn, shown) ? holding(state, shown, at) : state),
-  snooze: (state, shown, _, drawn) => (isAskInView(drawn, shown) ? snoozingAsk(state, shown) : only(state)),
+  digit: (state, shown, { n }, drawn, at) => numbered(state, shown, n, drawn, at),
+  ignore: (state, shown, _, drawn, at) => only(isPageInView(drawn, shown) ? holding(state, shown, at, ignoring) : state),
+  snooze: (state, shown, _, drawn) => (isPageInView(drawn, shown) ? snoozingAsk(state, shown) : only(state)),
   explain: (state, shown, _, drawn) => explaining(state, shown, drawn),
   tap: tappedAsks,
   open: opened,
@@ -1021,18 +1096,18 @@ const keyed = (state: PanelState, key: Key, drawn: PanelState, at: number): Step
 }
 
 /** Whether a tap lands on the sending line's `undo`, which waits on no beat, so an undo is never lost. */
-const isUndo = (tap: AsksTap) => 'key' in tap && HINTED[tap.key] === 'undo'
+const isUndo = (tap: PageTap) => 'key' in tap && HINTED[tap.key] === 'undo'
 
 /**
  * The parts of the opened asks' lines a tap lands on, by terminal row, all
  * but `undo`: a dot by the ask it shows, so paging leaves it standing; any
  * other part by the ask it is of, as the ask reads, worked out once.
  */
-const askParts = ({ asking, y, lines, width }: DrawnAsks): [number, Part[]][] => {
-  const row = rowKey(asking.row)
-  const reading = readingOf(asking.ask)
-  const partOf = (tap: AsksTap) => JSON.stringify('dot' in tap ? [row, asking.asks[tap.dot]?.id] : [row, reading, tap])
-  const partsOn = (line: AsksLine) =>
+const pageParts = ({ opened, y, lines, width }: DrawnPage): [number, Part[]][] => {
+  const row = rowKey(opened.row)
+  const reading = readingOf(opened.page)
+  const partOf = (tap: PageTap) => JSON.stringify('dot' in tap ? [row, opened.pages[tap.dot]?.id] : [row, reading, tap])
+  const partsOn = (line: PageLine) =>
     tapsOn(line)
       .filter(span => !isUndo(span.tap))
       .map((span): Part => ({ from: span.from, to: Math.min(span.to, width), part: partOf(span.tap) }))
@@ -1062,9 +1137,9 @@ const partsDrawn = (state: PanelState): ReadonlyMap<number, readonly Part[]> => 
     return new Map(menuParts(state, state.menu))
   }
 
-  const asks = state.asking === undefined ? undefined : drawnAsks(state, state.asking.row)
+  const page = state.asking === undefined ? undefined : drawnPage(state, state.asking.row)
 
-  return new Map(asks === undefined ? [] : askParts(asks))
+  return new Map(page === undefined ? [] : pageParts(page))
 }
 
 /** A part drawn at `at`, in runs: each stretch of it the frame before drew the same part on keeps the time it stood from, `was` holding its line's runs in order; the rest stands from `at`. */
@@ -1157,17 +1232,17 @@ const focusLanded = (stepped: Stepped): Stepped => {
     return stepped
   }
 
-  const asks = drawnAsks(state, asking.row)
-  const ticking = asks?.asking.ticking
+  const page = drawnPage(state, asking.row)
+  const ticking = page?.opened.ticking
 
-  if (asks === undefined || ticking === undefined || !isLanding(asking.focus, ticking)) {
+  if (page === undefined || ticking === undefined || !isLanding(asking.focus, ticking)) {
     return stepped
   }
 
-  const stops = stopsDrawn(asks.lines)
+  const stops = stopsDrawn(page.lines)
   const stop = asking.focus === undefined ? stops[0] : stops.at(-1)
 
-  return stop === undefined ? stepped : { ...stepped, state: { ...state, asking: { ...asking, focus: focusOn(asks.asking.ask, stop) } } }
+  return stop === undefined ? stepped : { ...stepped, state: { ...state, asking: { ...asking, focus: focusOn(page.opened.page, stop) } } }
 }
 
 /** The panel's state after the event, and the session it asks to open or the line it asks to write, if any. */

@@ -43,7 +43,7 @@ const ON_PURPOSE: readonly { screen: string; rule: Rule; why: string }[] = [
   },
 ]
 
-const MARKS = /[●○✻◌◉]/u
+const MARKS = /[●○◆◇✻◌◉]/u
 
 const OUT_OF_VIEW = /▼ \d+ more/u
 
