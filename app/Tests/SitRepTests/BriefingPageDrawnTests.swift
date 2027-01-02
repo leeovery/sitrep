@@ -34,7 +34,7 @@ struct BriefingPageDrawnTests {
     private static func drawn(_ item: PanelItem, page: Int = 1) throws -> (Drawn, AsksShown) {
         let layout = AsksLayout(item, measure: .drawn), panel = AsksPanelLayer(), picture = CALayer()
         let asks = AsksShown(
-            row: "needs:sr-nw0001", session: session, item: item, page: page, pages: 2, briefings: 1, layout: layout,
+            row: "needs:sr-nw0001", session: session, item: item, page: page, needs: [.ask, .briefing], layout: layout,
             frame: CGRect(origin: .zero, size: layout.size), sending: nil, hover: nil
         )
 
@@ -88,20 +88,36 @@ struct BriefingPageDrawnTests {
         }
     }
 
-    /// Every word, over as many lines as it takes, and a question's count after it; a command of 200 characters, the
-    /// longest the board keeps, whole in the room it has.
+    /// Every word, over as many lines as it takes, each broken at a space, never in a flag, and a question's count
+    /// after it; a command of 200 characters, the longest the board keeps, whole in the room it has, though its words
+    /// leave each line half empty.
     @Test func noWordOfWhatItsSessionIsStoppedOnIsCut() {
         let lines = { BriefingPage.lines(ofStop: $0, most: BriefingLayout.stopMost).map(\.string) }
-        let longest = Session.Line(title: "Allow ", code: String(repeating: "export W", count: 25), since: 0)
+        let longest = Session.Line(
+            title: "Allow ", code: Array(repeating: "exports/nightly/daily", count: 9).joined(separator: " "), since: 0
+        )
         let width = AsksLayout.inner - 2 * AsksLayout.textSide - BriefingLayout.stopIndent
 
         #expect(lines(Self.stops[0]).count > 1)
-        #expect(lines(Self.stops[0]).joined(separator: " ").replacing("-- ", with: "--") == "Allow \(Self.command)")
+        #expect(lines(Self.stops[0]).joined(separator: " ") == "Allow \(Self.command)")
         #expect(lines(Self.stops[1]).joined(separator: " ") == "Which release should the crash fix go out in? +2")
         #expect(BriefingPage.lines(ofStop: longest, most: BriefingLayout.stopMost).allSatisfy {
             TextLine.width($0) <= width
         })
+        #expect(lines(longest).joined(separator: " ") == longest.title + (longest.code ?? ""))
         #expect(AsksMeasure.drawn.stopLines(Self.stops[0]) == lines(Self.stops[0]).count)
+    }
+
+    /// A word wider than a line breaks where it must, in itself; and where a briefing's detail is, anywhere, its path
+    /// starting after its "see".
+    @Test func aWordWiderThanALineAndADetailsPathBreakInThemselves() {
+        let path = "research/mobile/crash-reports/2026-11-comparison-of-three-releases.md"
+        let stop = BriefingPage.lines(ofStop: Session.Line(title: "Allow ", code: path, since: 0), most: 10)
+            .map(\.string)
+        let see = BriefingPage.lines(ofRef: path, most: 3).map(\.string)
+
+        #expect(stop.count == 3 && stop[0] == "Allow" && stop[1...].joined() == path)
+        #expect(see.count == 2 && see.joined() == "see \(path)")
     }
 
     /// The dot shown is its page's: a briefing's in the briefings' colour, and an ask's orange beside a briefing.
@@ -122,5 +138,42 @@ struct BriefingPageDrawnTests {
 
         #expect(try !Self.has(EdgeStyle.ink2, in: between, of: drawn))
         #expect(try Self.has(EdgeStyle.ink2, in: layout.ignore, of: drawn))
+    }
+
+    // MARK: Sliding
+
+    /// Halfway from an ask to a briefing, or back, only what the briefing's foot lacks fades: Ignore and Open in Claude
+    /// stand at full strength, as between two asks, and Snooze ▾ and Explain at half.
+    @Test(arguments: [true, false])
+    func halfwayFromAnAskOnlySnoozeAndExplainFade(toBriefing: Bool) throws {
+        let (from, to) = toBriefing ? (Self.ask, Self.item()) : (Self.item(), Self.ask)
+        let asked = AsksLayout(Self.ask, measure: .drawn)
+        let layout = AsksLayout(from, measure: .drawn), panel = AsksPanelLayer(), picture = CALayer()
+        var asks = AsksShown(
+            row: "needs:sr-nw0001", session: Self.session, item: from, page: toBriefing ? 0 : 1,
+            needs: [.ask, .briefing], layout: layout, frame: .zero, sending: nil, hover: nil,
+            slid: (toBriefing ? 1 : -1) * AsksLayout.width / 2,
+            beside: AsksShown.Beside(
+                page: toBriefing ? 1 : 0, item: to, layout: AsksLayout(to, measure: .drawn), sending: nil
+            )
+        )
+
+        asks.stand(besideRowAt: 200, front: AsksLayout.overlap, within: 0 ... 1000)
+        picture.frame = CGRect(x: 0, y: 0, width: asks.frame.width, height: asks.frame.maxY)
+        panel.show(asks, mirror: .identity, now: 240_000)
+        picture.addSublayer(panel.layer)
+
+        let drawn = try Drawn(picture), down = asks.frame.maxY - asked.height
+        let placed = { (box: CGRect) in box.offsetBy(dx: asks.frame.minX, dy: down) }
+        let open = placed(asked.open), snooze = placed(try #require(asked.snooze))
+
+        #expect(try Self.has(EdgeStyle.ink2, in: placed(asked.ignore), of: drawn))
+        #expect(try Self.has(EdgeStyle.ink, in: open, of: drawn))
+        for middle in [snooze, placed(try #require(asked.explain))] {
+            #expect(try !Self.has(EdgeStyle.ink2, in: middle, of: drawn))
+            #expect(try Self.has(
+                CGColor(srgbRed: 0x4C / 255, green: 0x4C / 255, blue: 0x50 / 255, alpha: 1), in: middle, of: drawn
+            ))
+        }
     }
 }

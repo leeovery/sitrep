@@ -25,8 +25,8 @@ final class AsksPanelLayer {
 
     /// What moves as its asks slide: its shadows, its black and its hairline, as tall as it is; its page dots; its
     /// asks' pages across, clipped to its shape, the ask shown's and the one beside it; and its foot at its bottom,
-    /// over a band of its black the pages pass under, the foot of the ask beside cross-fading with it where the two
-    /// differ (`AsksShown.footDiffers`).
+    /// over a band of its black the pages pass under, what differs of the foot of the ask beside cross-fading with it
+    /// (`AsksShown.footChange`), and what the two share, its ends, standing as it is.
     private struct Sliding {
         let shadows: [CALayer]
         let grounds: [CALayer]
@@ -35,6 +35,7 @@ final class AsksPanelLayer {
         let page: CALayer
         let beside: CALayer?
         let band: CALayer
+        let footEnds: CALayer?
         let foot: CALayer
         let besideFoot: CALayer?
     }
@@ -87,6 +88,7 @@ final class AsksPanelLayer {
         sliding.page.frame.origin.x = asks.pageX
         sliding.beside?.frame.origin.x = asks.besideX
         sliding.band.frame = CGRect(x: 0, y: height - band, width: bounds.width, height: band)
+        sliding.footEnds?.frame.origin.y = height - asks.layout.height
         sliding.foot.frame.origin.y = height - asks.layout.height
         sliding.foot.opacity = sliding.besideFoot == nil ? 1 : Float(1 - asks.share)
         sliding.besideFoot?.frame.origin.y = height - (asks.beside?.layout.height ?? 0)
@@ -101,22 +103,25 @@ final class AsksPanelLayer {
 
     /// Everything it draws, from the back: its shadows, its black, its top line and its dots, its asks' pages and its
     /// foot over them, and its hairline over all, so a page sliding past its edge never covers it; and what of them
-    /// moves as its asks slide. The ask beside has a foot of its own only where it differs.
+    /// moves as its asks slide. The ask beside has a foot of its own only where it differs, and only as far as it does.
     private static func parts(
         of asks: AsksShown, pointsLeft: Bool, now: Double
     ) -> (layers: [CALayer], sliding: Sliding) {
         let shadows = Self.shadows(pointsLeft: pointsLeft), body = Self.body(), rim = Self.rim()
         let dots = CALayer(), clip = CALayer()
         let beside = asks.shownBeside, band = rounded(.zero, 0, fill: EdgeStyle.black)
+        let change = asks.footChange, fading = change == .middle ? footMiddle : { foot($0, at: now) }
         let sliding = Sliding(
             shadows: shadows, grounds: shadows + [body, rim], dots: dots, clip: clip, page: page(asks, at: now),
-            beside: beside.map { page($0, at: now) }, band: band, foot: footLayer(asks, at: now),
-            besideFoot: asks.footDiffers ? beside.map { footLayer($0, at: now) } : nil
+            beside: beside.map { page($0, at: now) }, band: band,
+            footEnds: change == .middle ? footLayer(asks, footEnds) : nil, foot: footLayer(asks, fading),
+            besideFoot: change == .none ? nil : beside.map { footLayer($0, fading) }
         )
 
         clip.cornerRadius = AsksLayout.radius
         clip.masksToBounds = true
-        clip.sublayers = [sliding.page] + [sliding.beside, band, sliding.besideFoot, sliding.foot].compactMap { $0 }
+        clip.sublayers = [sliding.page] + [sliding.beside, band, sliding.besideFoot, sliding.foot, sliding.footEnds]
+            .compactMap { $0 }
         return (shadows + [body] + top(asks) + [dots, clip, rim], sliding)
     }
 
@@ -131,12 +136,13 @@ final class AsksPanelLayer {
         return page
     }
 
-    /// An ask's foot, in a layer as big as its ask, for its foot to stand at its bottom however tall it is.
-    private static func footLayer(_ asks: AsksShown, at now: Double) -> CALayer {
+    /// An ask's foot, or a part of it, in a layer as big as its ask, for its foot to stand at its bottom however tall
+    /// it is.
+    private static func footLayer(_ asks: AsksShown, _ drawn: (AsksShown) -> [CALayer]) -> CALayer {
         let foot = CALayer()
 
         foot.frame = CGRect(origin: .zero, size: asks.layout.size)
-        foot.sublayers = Self.foot(asks, at: now)
+        foot.sublayers = drawn(asks)
         return foot
     }
 
@@ -350,26 +356,33 @@ final class AsksPanelLayer {
         return cap
     }
 
-    /// The foot: Ignore, Snooze ▾, Explain and Open in Claude, a briefing's without the middle two; while its ask's
-    /// answer is held, the sending line in its place.
+    /// The foot: Ignore, Snooze ▾, Explain and Open in Claude; while its ask's answer is held, the sending line in its
+    /// place.
     private static func foot(_ asks: AsksShown, at now: Double) -> [CALayer] {
-        if let sending = asks.sending {
-            return sendingLine(sending, asks, at: now)
-        }
+        asks.sending.map { sendingLine($0, asks, at: now) } ?? footEnds(asks) + footMiddle(asks)
+    }
 
-        let layout = asks.layout
-        let ignore = footWords(AsksLayout.ignoreWords, in: layout.ignore, lit: asks.hover == .ignore)
-        let snooze = layout.snooze.map { box in
+    /// The foot's ends, every page's: Ignore and Open in Claude.
+    private static func footEnds(_ asks: AsksShown) -> [CALayer] {
+        [
+            footWords(AsksLayout.ignoreWords, in: asks.layout.ignore, lit: asks.hover == .ignore),
+            openPill(asks.layout.open, lit: asks.hover == .open),
+        ]
+    }
+
+    /// The foot's middle, an ask's alone: Snooze ▾, while it offers a time, and Explain.
+    private static func footMiddle(_ asks: AsksShown) -> [CALayer] {
+        let snooze = asks.layout.snooze.map { box in
             [
                 footWords(AsksLayout.snoozeWords, in: box, lit: asks.hover == .snooze),
                 snoozeChevron(in: box, lit: asks.hover == .snooze),
             ]
         } ?? []
-        let explain = layout.explain.map {
+        let explain = asks.layout.explain.map {
             [footWords(AsksLayout.explainWords, in: $0, lit: asks.hover == .explain)]
         } ?? []
 
-        return [ignore] + snooze + explain + [openPill(layout.open, lit: asks.hover == .open)]
+        return snooze + explain
     }
 
     /// A foot button's words, soft, white under the pointer.

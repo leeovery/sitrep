@@ -39,7 +39,7 @@ enum AsksPanelParts {
     /// its asks have slid, lying as its asks lie: their run as long throughout, so the words before them never move.
     static func dots(_ asks: AsksShown) -> [Dot] {
         asks.dots.enumerated().map { index, box in
-            Dot(box: box, current: AsksLayout.nearness(of: index, to: asks.progress), need: asks.need(ofPage: index))
+            Dot(box: box, current: AsksLayout.nearness(of: index, to: asks.progress), need: asks.needs[index])
         }
     }
 

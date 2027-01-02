@@ -151,24 +151,18 @@ extension JumpAnswer {
     public var banner: Banner? {
         switch self {
         case .jumped, .openable, .opened, .opening, .stopped: nil
-        case let .jumpedSaying(why): .startedNothing(why)
-        case let .refused(why): .unjumped(why)
-        case let .unopened(why): .unopened(why)
-        case let .stoppedAnswering(name): .unopened("\(Self.stopped(name)): try again in a moment.")
+        case let .jumpedSaying(why): .startedNothing(why.words)
+        case let .refused(why): .unjumped(why.words)
+        case let .unopened(why): .unopened(why.words)
         case .unanswered: .tooBusy
         }
-    }
-
-    /// What a window stopped answering is said as, of the session named.
-    static func stopped(_ name: String) -> String {
-        "\(name)'s window has just stopped answering"
     }
 
     /// Whether the front goes back to the app in front before the click: nothing came forward, as for a refusal, or a
     /// window is still opening.
     public var handsBack: Bool {
         switch self {
-        case .refused, .unopened, .stoppedAnswering, .unanswered, .opening: true
+        case .refused, .unopened, .unanswered, .opening: true
         case .jumped, .jumpedSaying, .openable, .opened, .stopped: false
         }
     }

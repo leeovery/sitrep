@@ -45,7 +45,7 @@ enum BriefingPage {
     private static let stopWidth = textWidth - BriefingLayout.stopIndent
 
     /// A stop's words, its command in mono or its subject plain after them, and a question's "+2", on `most` lines at
-    /// most.
+    /// most, broken at their spaces: a flag cut in two reads as another command.
     static func lines(ofStop stop: Session.Line, most: Int) -> [NSAttributedString] {
         let font = EdgeStyle.lineMedium
         let words = TextLine.text(stop.title, font, EdgeStyle.ink, kern: EdgeStyle.tightKern(font))
@@ -56,7 +56,7 @@ enum BriefingPage {
             words.append(after)
         }
         stop.more.map { words.append(TextLine.text(" \($0)", EdgeStyle.count, EdgeStyle.ink2)) }
-        return TextLine.wrapped(words, width: stopWidth, most: most)
+        return TextLine.wrapped(words, width: stopWidth, most: most, atSpaces: true)
     }
 
     /// The space a stop's words end with before what follows them as wide as a row sets it (`LineTitle.gap`), still a

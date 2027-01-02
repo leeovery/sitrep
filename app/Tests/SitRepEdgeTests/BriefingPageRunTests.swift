@@ -141,7 +141,7 @@ struct BriefingPageRunTests {
             let asks = try #require(run.asksShown)
 
             #expect(asks.page == page && asks.pages == 4 && asks.dots.count == 4)
-            #expect(asks.need(ofPage: page) == asks.item.need)
+            #expect(asks.needs[page] == asks.item.need)
             ids.append(asks.item.id)
             needs.append(asks.item.need)
             run.key(outward, Self.at(run, pointer, setting))
@@ -187,11 +187,11 @@ struct BriefingPageRunTests {
         Self.frames(run, for: 1500, pointer, setting)
         run.key(.right, Self.at(run, pointer, setting))
         run.step(Self.at(run, pointer, setting))
-        #expect(run.asksShown?.beside?.item.id == "k2" && run.asksShown?.footDiffers == true)
+        #expect(run.asksShown?.beside?.item.id == "k2" && run.asksShown?.footChange == .middle)
         Self.frames(run, for: 1500, pointer, setting)
         run.key(.right, Self.at(run, pointer, setting))
         run.step(Self.at(run, pointer, setting))
-        #expect(run.asksShown?.beside?.item.id == "b2" && run.asksShown?.footDiffers == false)
+        #expect(run.asksShown?.beside?.item.id == "b2" && run.asksShown?.footChange == AsksShown.FootChange.none)
     }
 
     // MARK: What it turns to
@@ -206,9 +206,9 @@ struct BriefingPageRunTests {
         #expect(run.asksShown?.item.id == "k1" && run.asksShown?.pages == 3)
         Self.heard(.went(ask("Flat", "k1", .single)), run, pointer)
         #expect(run.asksShown?.item.id == "b2" && run.asksShown?.page == 0 && run.asksShown?.pages == 2)
-        Self.heard(.went(Self.answer(.seen, "b2", of: Briefings.helpDesk)), run, pointer)
+        Self.heard(.went(Self.answer(.putAway(.seen), "b2", of: Briefings.helpDesk)), run, pointer)
         #expect(run.asksShown?.item.id == "b1" && run.asksShown?.pages == 1)
-        Self.heard(.went(Self.answer(.ignore, "b1", of: Briefings.helpDesk)), run, pointer)
+        Self.heard(.went(Self.answer(.putAway(.ignore), "b1", of: Briefings.helpDesk)), run, pointer)
         #expect(run.asksShown == nil)
     }
 
@@ -220,6 +220,94 @@ struct BriefingPageRunTests {
         #expect(run.asksShown?.row == Self.helpDesk && run.asksShown?.item.id == "b2")
         _ = run.show(Briefings.board(without: Self.gone("k1", "k2", "b2", "b1")), Self.at(run, pointer, setting))
         #expect(run.asksShown == nil)
+    }
+
+    // MARK: The board changing under it
+
+    /// An ask landing goes before the briefings: the one shown stays, at the page it moved to, sliding nowhere.
+    @Test func anAskLandingLeavesItOnItsBriefingItsPageMovedOn() throws {
+        let setting = Self.setting(), before = Briefings.board(without: Self.gone("k2"))
+        let (run, pointer) = try Self.asksOpen(Self.helpDesk, page: 2, setting, before)
+
+        try #require(run.asksShown?.item.id == "b1" && run.asksShown?.pages == 3)
+        Self.frames(run, for: 1500, pointer, setting)
+        _ = run.show(Briefings.board(), Self.at(run, pointer, setting))
+
+        let asks = try #require(run.asksShown)
+
+        #expect(asks.item.id == "b1" && asks.page == 3 && asks.needs == [.ask, .ask, .briefing, .briefing])
+        #expect(asks.slid == 0 && asks.beside == nil)
+    }
+
+    /// Its briefing leaving, the one that took its page is shown, or the last; with no briefing left, the last ask, as
+    /// it waits still.
+    @Test func itsBriefingLeavingWithAsksBeforeItShowsTheNextBriefingThenTheLastAsk() throws {
+        let setting = Self.setting()
+        let after = { (page: Int, left: [String]) in
+            let (run, pointer) = try Self.asksOpen(Self.helpDesk, page: page, setting)
+            let without = Set(left.map { AskOf(session: Briefings.helpDesk, ask: $0) })
+
+            _ = run.show(Briefings.board(without: without), Self.at(run, pointer, setting))
+            return try #require(run.asksShown.map { [$0.item.id, "\($0.page)", "\($0.pages)"] })
+        }
+
+        #expect(try after(2, ["b2"]) == ["b1", "2", "3"])
+        #expect(try after(3, ["b1"]) == ["b2", "2", "3"])
+        #expect(try after(3, ["b1", "b2"]) == ["k2", "1", "2"])
+    }
+
+    /// An ask landing as the briefing shown leaves never takes its place while another briefing waits.
+    @Test func itsBriefingLeavingAsAnAskLandsShowsTheBriefingLeftNotTheAsk() throws {
+        let setting = Self.setting(), before = Briefings.board(without: Self.gone("k1", "k2"))
+        let (run, pointer) = try Self.asksOpen(Self.helpDesk, setting, before)
+
+        try #require(run.asksShown?.item.id == "b2" && run.asksShown?.page == 0)
+        _ = run.show(Briefings.board(without: Self.gone("b2")), Self.at(run, pointer, setting))
+        #expect(run.asksShown?.item.id == "b1" && run.asksShown?.page == 2)
+    }
+
+    enum Change: CaseIterable {
+        /// The prompt and the question it is stopped on ended, its page drawing up.
+        case stopEnding
+        case rewording
+
+        var board: PanelBoard {
+            switch self {
+            case .stopEnding: Briefings.board(isStopped: false)
+            case .rewording: Briefings.board(audit: "The audit is done, with two rows to check")
+            }
+        }
+    }
+
+    /// Changed under the pointer, its page takes no click nor `1` for the beat of 300ms, as an ask's doesn't, so a
+    /// Brief me never goes for words Lee hadn't read; then it takes them.
+    @Test(arguments: Change.allCases, [false, true])
+    func itChangingHoldsAClickAndItsDigitForTheBeat(_ change: Change, byKey: Bool) throws {
+        let setting = Self.setting()
+        let press = { (run: NotchRun, pointer: CGPoint) in
+            byKey
+                ? run.key(.digit(1), ending: run.hold.number, Self.at(run, pointer, setting))
+                : try Self.click(.answer(0), run)
+        }
+
+        for (wait, isTaken) in [(0, false), (AsksPanel.settle - 2 * Self.frameMS, false), (AsksPanel.settle, true)] {
+            let (run, pointer) = try Self.asksOpen(Self.ledger)
+            let was = try #require(run.asksShown?.item)
+
+            Self.frames(run, for: 1500, pointer, setting)
+            _ = run.show(change.board, Self.at(run, pointer, setting))
+            try #require(run.asksShown?.item != was && run.asksShown?.item.id == "b1")
+            Self.frames(run, for: wait, pointer, setting)
+
+            let came = try press(run, pointer)
+
+            if case .brief? = came {
+                #expect(isTaken, "after \(wait)ms")
+            } else {
+                #expect(came == nil && !isTaken, "after \(wait)ms")
+            }
+        }
+        #expect(AsksPanel.settle == 300)
     }
 
     // MARK: What its page says
@@ -315,15 +403,15 @@ struct BriefingPageRunTests {
             byKey ? run.key(key, Self.at(run, pointer, setting)) : try Self.click(part, run)
         }
 
-        #expect(try press(.answer(1), .digit(2)) == .answer(Self.answer(.seen)))
-        #expect(try press(.ignore, .ignore) == .answer(Self.answer(.ignore)))
+        #expect(try press(.answer(1), .digit(2)) == .answer(Self.answer(.putAway(.seen))))
+        #expect(try press(.ignore, .ignore) == .answer(Self.answer(.putAway(.ignore))))
         #expect(run.asksShown?.item.id == "b1" && run.holdsKeys)
     }
 
     /// The sending line says which, in the terminal view's words; while it shows nothing of the page is pressed, Brief
     /// me by its digit neither; and Undo, or `⌘Z`, takes it back.
     @Test(arguments: [
-        (BriefingAnswer.seen, [1], "Marking", "seen" as String?), (.ignore, [], "Ignoring", nil),
+        (BriefingAnswer.putAway(.seen), [1], "Marking", "seen" as String?), (.putAway(.ignore), [], "Ignoring", nil),
     ])
     func heldItSaysWhichUntilUndoTakesItBack(
         _ answer: BriefingAnswer, rows: [Int], lead: String, words: String?

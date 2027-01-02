@@ -61,7 +61,7 @@ struct BriefingLayoutTests {
     @Test func aStopsWordsAndWhereItsDetailIsTakeTheirLinesToAMost() throws {
         let layout = Self.layout(stops: Self.stops, stopLines: 20, seeLines: 9), own = try #require(layout.briefing)
 
-        #expect(own.stops.map(\.lines) == [7, 7])
+        #expect(own.stops.map(\.lines) == [10, 10])
         #expect(own.seeLines == 3 && own.see.height == 48)
     }
 

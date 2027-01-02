@@ -80,7 +80,7 @@ public struct SitRepCLI: Sendable {
         case .ignore:
             await sitrep(flags + ["--ignore", "--", answering.ask], limit: Self.sessionLimit)
         case let .briefing(answer):
-            await sitrep(flags + ["--\(answer.rawValue)", "--", answering.ask], limit: Self.sessionLimit)
+            await sitrep(flags + [answer.flag, "--", answering.ask], limit: Self.sessionLimit)
         }
 
         return written(ended, by: "answer")

@@ -12,8 +12,11 @@ enum BriefingsBoard {
     static let dataImport = AsksBoard.dataImport
 
     /// The board with those named in `without`, a session and its item's id each, gone from it, and every row but Help
-    /// desk redesign's where it is `alone`.
-    static func line(without: Set<AskOf> = [], alone: Bool = false) -> WatchLine {
+    /// desk redesign's where it is `alone`; Invoice ledger stopped at neither unless it `isStopped`, its briefing
+    /// titled `audit`.
+    static func line(
+        without: Set<AskOf> = [], alone: Bool = false, isStopped: Bool = true, audit: String = "The audit is done"
+    ) -> WatchLine {
         let choice = AsksBoard.choice, yes = AsksBoard.yes
         let sessions = [
             item(helpDesk, "Help desk redesign", asks: [choice, yes], briefings: [
@@ -25,7 +28,7 @@ enum BriefingsBoard {
                 ),
             ]),
             item(ledger, "Invoice ledger", briefings: [
-                WatchLine.Briefing(title: "The audit is done", ref: "docs/audit.md", at: AsksBoard.ago(6)),
+                WatchLine.Briefing(title: audit, ref: "docs/audit.md", at: AsksBoard.ago(6)),
             ]),
             item(dataImport, "Data import"),
             item(shifts, "Shift schedules", briefings: [
@@ -39,17 +42,19 @@ enum BriefingsBoard {
             left.briefingItems.removeAll { without.contains(AskOf(session: session.id, ask: $0.id)) }
             return left
         }.filter { !alone || $0.id == helpDesk }
-        let rows = sessions.compactMap { row(of: $0, stops: stops[$0.id] ?? []) }
+        let rows = sessions.compactMap { row(of: $0, stops: isStopped || $0.id != ledger ? stops[$0.id] ?? [] : []) }
 
         return WatchLine(at: AsksBoard.at, rows: rows, projects: [WatchLine.Project(sessions: sessions)])
     }
 
     /// The board as the panel has it.
-    static func board(without: Set<AskOf> = [], alone: Bool = false) -> PanelBoard {
+    static func board(
+        without: Set<AskOf> = [], alone: Bool = false, isStopped: Bool = true, audit: String = "The audit is done"
+    ) -> PanelBoard {
         var last = LastBoard()
 
         _ = last.hear(
-            .line(line(without: without, alone: alone).text),
+            .line(line(without: without, alone: alone, isStopped: isStopped, audit: audit).text),
             at: Date(timeIntervalSince1970: Double(AsksBoard.at) / 1000)
         )
         return PanelBoard(last)

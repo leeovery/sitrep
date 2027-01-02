@@ -40,9 +40,9 @@ public struct BriefingLayout: Equatable, Sendable {
     /// the title this far under the last.
     public static let stopLine = 18.0, stopIndent = 14.0, stopDot = 7.0
     static let stopGap = 4.0, titleGap = 12.0
-    /// The lines a stop's words wrap to at most, which a command or a question as long as the board keeps one, 200
-    /// characters, all fits in.
-    public static let stopMost = 7
+    /// The lines a stop's words wrap to at most, which a command as long as the board keeps one, 200 characters, all
+    /// fits in, its lines broken at its spaces.
+    public static let stopMost = 10
     /// Where its detail is: on lines of 16, this far under its age, at most three.
     public static let seeLine = 16.0, seeMost = 3
     static let seeGap = 8.0

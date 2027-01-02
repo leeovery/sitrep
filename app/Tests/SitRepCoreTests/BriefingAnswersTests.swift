@@ -45,7 +45,7 @@ struct BriefingAnswersTests {
     }
 
     @Test(arguments: [
-        (BriefingAnswer.brief, "Not briefed"), (.seen, "Not marked seen"), (.ignore, "Not ignored"),
+        (BriefingAnswer.brief, "Not briefed"), (.putAway(.seen), "Not marked seen"), (.putAway(.ignore), "Not ignored"),
     ])
     func anAnswerRefusedSaysWhichNamingTheBriefingAndJumpsToItsSession(
         _ answer: BriefingAnswer, title: String
@@ -71,7 +71,7 @@ struct BriefingAnswersTests {
 
     // MARK: Seen it, and Ignore
 
-    @Test(arguments: [BriefingAnswer.seen, .ignore])
+    @Test(arguments: [BriefingAnswer.putAway(.seen), .putAway(.ignore)])
     func seenItAndIgnoreAreHeldTwoSecondsForUndo(_ answer: BriefingAnswer) async {
         let world = World()
 
@@ -86,41 +86,39 @@ struct BriefingAnswersTests {
 
     // MARK: Brief me's jump opening nothing
 
-    private nonisolated static let inChat = "Claude will brief you in that session's chat."
-    private nonisolated static let carriedOn = "Claude will brief you once that session is carried on."
+    private static let inChat = "Claude will brief you in that session's chat."
+    private static let carriedOn = "Claude will brief you once that session is carried on."
+    private nonisolated static let why: JumpReason = "Mobile app is not on screen."
 
-    /// That it was sent and what becomes of it, then why nothing opened, for each jump that opens nothing: in the
-    /// session's chat where a live window holds it, else once it is carried on.
-    @Test(arguments: [true, false])
-    func aBriefMeWhoseJumpOpenedNothingSaysItWasSentAndWhatHappensThenWhy(isHeld: Bool) {
-        let why = "Mobile app is not on screen.", becomes = isHeld ? Self.inChat : Self.carriedOn
-
-        for (answer, reason) in [
-            (JumpAnswer.refused(why), why), (.unopened(why), why), (.unanswered, "The Mac is too busy to jump."),
-        ] {
-            #expect(answer.banner(briefMeTo: Self.place, isHeld: isHeld) == Banner(
-                title: "Brief me sent", subtitle: Self.place, body: "\(becomes) \(reason)", work: nil
-            ))
-        }
+    private static func body(_ answer: JumpAnswer, isHeld: Bool) -> String? {
+        answer.banner(briefMeTo: place, isHeld: isHeld)?.body
     }
 
-    /// A window that stopped answering, or a Claude suspended in its own, briefs no one until the session is carried
-    /// on, though the board still has its window live; and the Brief me sent, nothing says to try again.
-    @Test func aBriefMeToAWindowWithNoClaudeAnsweringSaysItWaitsAndNeverToTryAgain() {
-        let suspended = "Mobile app is suspended in this window: type fg to bring it back."
-
-        #expect(JumpAnswer.stoppedAnswering("Mobile app").banner(briefMeTo: nil, isHeld: true)?.body
-            == "\(Self.carriedOn) Mobile app's window has just stopped answering.")
-        #expect(JumpAnswer.jumpedSaying(suspended).banner(briefMeTo: nil, isHeld: true)?.body
-            == "\(Self.carriedOn) \(suspended)")
+    /// That it was sent and what becomes of it, then why nothing opened, for each jump that opens nothing. Whether its
+    /// Claude is there is what the jump found, whatever the board says.
+    @Test(arguments: [JumpAnswer.refused(why), .unopened(why), .jumpedSaying(why)], [true, false])
+    func aBriefMeWhoseJumpOpenedNothingSaysWhatHappensByTheClaudeTheJumpFound(_ answer: JumpAnswer, isHeld: Bool) {
+        #expect(answer.finding(claude: true).banner(briefMeTo: Self.place, isHeld: isHeld) == Banner(
+            title: "Brief me sent", subtitle: Self.place, body: "\(Self.inChat) \(Self.why.words)", work: nil
+        ))
+        #expect(Self.body(answer.finding(claude: false), isHeld: isHeld) == "\(Self.carriedOn) \(Self.why.words)")
     }
 
-    /// Pressed on its own, the same jump says to try again, as it did.
-    @Test func aJumpToAWindowThatStoppedAnsweringSaysToTryAgainAndHandsTheFrontBack() {
-        let stopped = JumpAnswer.stoppedAnswering("Mobile app")
+    /// Where the jump didn't look, or couldn't tell, as one the Mac was too busy for, a live window says so.
+    @Test(arguments: [(JumpAnswer.refused(why), why.words), (.unanswered, "The Mac is too busy to jump.")])
+    func whereTheJumpDidNotFindOutTheBoardSaysWhetherItsClaudeIsThere(_ answer: JumpAnswer, reason: String) {
+        #expect(Self.body(answer, isHeld: true) == "\(Self.inChat) \(reason)")
+        #expect(Self.body(answer, isHeld: false) == "\(Self.carriedOn) \(reason)")
+    }
 
-        #expect(stopped.banner == .unopened("Mobile app's window has just stopped answering: try again in a moment."))
-        #expect(stopped.handsBack)
+    /// A reason asking for the click again is given without that, as a Brief me is not to be pressed again; a click's
+    /// own banner says it in full, whatever the jump found.
+    @Test func onlyAClicksBannerAsksForTheClickAgain() {
+        let again = JumpAnswer.unopened(JumpReason("It stopped: try again in a moment.", once: "It stopped."))
+            .finding(claude: false)
+
+        #expect(Self.body(again, isHeld: true) == "\(Self.carriedOn) It stopped.")
+        #expect(again.banner == .unopened("It stopped: try again in a moment."))
     }
 
     @Test func aBriefMeWhoseJumpLandedPostsNoBanner() {

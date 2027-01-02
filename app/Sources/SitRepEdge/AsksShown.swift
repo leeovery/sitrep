@@ -11,11 +11,10 @@ public struct AsksShown: Equatable, Sendable {
     public let session: Session
     /// The ask or the briefing its page is of.
     public let item: PanelItem
-    /// Its page's place among the session's, its asks then its briefings, and how many it has: its page dots.
+    /// Its page's place among the session's, its asks then its briefings.
     public let page: Int
-    public let pages: Int
-    /// How many of its pages are briefings', the last of them.
-    public internal(set) var briefings = 0
+    /// What each of the session's pages waits for, which its dot's colour says as it is the one shown.
+    public let needs: [Need]
     public let layout: AsksLayout
     /// Where it stands on the stage.
     public private(set) var frame: CGRect
@@ -53,6 +52,9 @@ public struct AsksShown: Equatable, Sendable {
         public var ticked: [Int] = []
     }
 
+    /// How many pages the session has: its page dots.
+    public var pages: Int { needs.count }
+
     /// How far its ask has slid of the way to the ask beside, from 0 at rest to 1 as the ask beside takes its place.
     public var share: Double { beside == nil ? 0 : min(1, abs(slid) / AsksLayout.width) }
 
@@ -65,13 +67,18 @@ public struct AsksShown: Equatable, Sendable {
     /// Its page dots in its own frame, by their asks' places, as far as its asks have slid, lying as its asks lie.
     public var dots: [CGRect] { layout.dots(at: progress, of: pages, pointsLeft: pointsLeft) }
 
-    /// What a page waits for, which its dot's colour says as it is the one shown.
-    public func need(ofPage page: Int) -> Need { page < pages - briefings ? .ask : .briefing }
+    /// What of a foot differs from that of the page beside it, for the two to cross-fade as they slide: nothing; its
+    /// middle, Snooze ▾ and Explain, which an ask's has and a briefing's hasn't; or the whole, a sending line's.
+    public enum FootChange: Equatable, Sendable {
+        case none, middle, whole
+    }
 
-    /// Whether the foot of the page beside its own differs from it, for the two to cross-fade as they slide: an ask's
-    /// from a briefing's, or a sending line from either.
-    public var footDiffers: Bool {
-        beside.map { $0.item.need != item.need || sending != nil || $0.sending != nil } ?? false
+    public var footChange: FootChange {
+        guard let beside else {
+            return .none
+        }
+
+        return sending != nil || beside.sending != nil ? .whole : beside.item.need == item.need ? .none : .middle
     }
 
     /// How far across its own frame its ask's page stands as its asks slide: back toward the notch as it slides toward
@@ -90,7 +97,7 @@ public struct AsksShown: Equatable, Sendable {
     public var shownBeside: AsksShown? {
         beside.map { beside in
             AsksShown(
-                row: row, session: session, item: beside.item, page: beside.page, pages: pages, briefings: briefings,
+                row: row, session: session, item: beside.item, page: beside.page, needs: needs,
                 layout: beside.layout, frame: CGRect(origin: .zero, size: beside.layout.size), sending: beside.sending,
                 hover: nil, ticked: beside.ticked, keycaps: keycaps, pointsLeft: pointsLeft
             )
@@ -177,18 +184,26 @@ public struct Sending: Equatable, Sendable {
 
     static let ignoring = "Ignoring"
 
-    /// The answer held, where it is one to this ask or this briefing.
+    /// The answer held, where it is one to this ask or this briefing; none for a Brief me, which goes at once.
     init?(_ held: HeldAnswer, to item: PanelItem, of session: String) {
         guard held.answering.ask == item.id, held.answering.session == session else {
             return nil
         }
 
-        let (rows, lead, words): ([Int], String?, String?) = switch held.answering.answer {
-        case let .words(words): (item.answers.firstIndex(of: words).map { [$0] } ?? [], nil, words)
+        let (rows, lead, words): ([Int], String?, String?)
+
+        switch held.answering.answer {
+        case let .words(answer):
+            (rows, lead, words) = (item.answers.firstIndex(of: answer).map { [$0] } ?? [], nil, answer)
         case let .ticked(options):
-            (item.answers.indices.filter { options.contains(item.answers[$0]) }, nil, options.joined(separator: ", "))
-        case .ignore: ([], nil, nil)
-        case let .briefing(answer): (answer.rows, answer.putting.lead, answer.putting.words)
+            (rows, lead) = (item.answers.indices.filter { options.contains(item.answers[$0]) }, nil)
+            words = options.joined(separator: ", ")
+        case .ignore:
+            (rows, lead, words) = ([], nil, nil)
+        case let .briefing(.putAway(answer)):
+            (rows, lead, words) = (answer.rows, answer.putting.lead, answer.putting.words)
+        case .briefing(.brief):
+            return nil
         }
 
         self.init(

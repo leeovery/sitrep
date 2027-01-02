@@ -36,12 +36,12 @@ extension AsksPanel {
     /// What a press on a part of a briefing's own page comes to: Brief me sent at once, its row jumping; Seen it, or
     /// Ignore, held as an ask's answer is. Nil for any other part, as its page has none.
     func pressed(_ part: AsksPart, of briefing: PanelBriefing, on asks: AsksShown) -> AsksPress? {
-        let answer = { Answering($0, briefing: briefing.id, of: asks.session.id) }
+        let answer = { (answer: BriefingAnswer) in Answering(answer, briefing: briefing.id, of: asks.session.id) }
 
         switch part {
         case .answer(PanelBriefing.briefMe): return .brief(answer(.brief), row: asks.row)
-        case .answer: return .answer(answer(.seen))
-        case .ignore: return .answer(answer(.ignore))
+        case .answer: return .answer(answer(.putAway(.seen)))
+        case .ignore: return .answer(answer(.putAway(.ignore)))
         case .page, .snooze, .explain, .open, .undo, .send: return nil
         }
     }
@@ -52,21 +52,15 @@ extension PanelKey {
     static let briefMe = PanelKey.digit(PanelBriefing.briefMeDigit)
 }
 
-extension BriefingAnswer {
+extension BriefingAnswer.PutAway {
     /// Its row on a briefing's page; none for Ignore, which is in the foot.
-    var rows: [Int] {
-        switch self {
-        case .brief: [PanelBriefing.briefMe]
-        case .seen: [PanelBriefing.seenIt]
-        case .ignore: []
-        }
-    }
+    var rows: [Int] { self == .seen ? [PanelBriefing.seenIt] : [] }
 
-    /// What the sending line says it does while it is held, in the terminal view's words: nothing of either is sent to
-    /// Claude. Brief me never is held.
+    /// What the sending line says it does while it is held, in the terminal view's words, as nothing of either is sent
+    /// to Claude.
     var putting: (lead: String, words: String?) {
         switch self {
-        case .brief, .seen: ("Marking", "seen")
+        case .seen: ("Marking", "seen")
         case .ignore: (Sending.ignoring, nil)
         }
     }

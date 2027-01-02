@@ -201,7 +201,7 @@ struct SitRepCLITests {
     }
 
     /// A briefing's answer is its flag alone, before `--` and the briefing, with no `--wants`, which it takes none of.
-    @Test(arguments: [(BriefingAnswer.brief, "--brief"), (.seen, "--seen"), (.ignore, "--ignore")])
+    @Test(arguments: [(BriefingAnswer.brief, "--brief"), (.putAway(.seen), "--seen"), (.putAway(.ignore), "--ignore")])
     func aBriefingsAnswerRunsAnswerWithItsFlagAndNoWants(_ answer: BriefingAnswer, flag: String) async {
         let (cli, programs) = Self.cli(Self.exited(0))
 

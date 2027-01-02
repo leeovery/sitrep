@@ -103,7 +103,7 @@ struct JumpLimitTests {
 
         try await until(within: .seconds(10)) { never.clock.sleeps.contains(Jump.limit) }
         never.clock.pass(Jump.limit)
-        #expect(try await value(of: refused, within: .seconds(10)) == .refused(GivenBoard.missing))
+        #expect(try await value(of: refused, within: .seconds(10)) == .refused(JumpReason(GivenBoard.missing)))
     }
 
     /// The jump is made once the board is in hand, Lee's PATH asked for as it is, so that wait is within the limit,

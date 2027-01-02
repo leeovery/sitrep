@@ -93,7 +93,7 @@ public struct Jump: Sendable {
         let answered = await answer(within: limit, on: clock) { () async -> JumpOutcome in
             switch await board.current() {
             case let .unread(why):
-                return .answered(.refused(why))
+                return .answered(.refused(JumpReason(why)))
             case let .board(read):
                 isBoardRead.withLock { $0 = true }
                 return await made().click(session, on: read)
@@ -106,13 +106,13 @@ public struct Jump: Sendable {
         if Task.isCancelled {
             return .answered(.stopped)
         }
-        return .answered(isBoardRead.withLock { $0 } ? .unanswered : .refused(await board.missing()))
+        return .answered(isBoardRead.withLock { $0 } ? .unanswered : .refused(JumpReason(await board.missing())))
     }
 
     /// A click on a session on the board, a refusal naming it as the board does.
     private func click(_ session: String, on board: Board) async -> JumpOutcome {
         guard let name = board.name(of: session) else {
-            return .answered(.refused(Self.noSuchSession))
+            return .answered(.refused(JumpReason(Self.noSuchSession)))
         }
 
         return await click(
@@ -167,12 +167,19 @@ public struct Jump: Sendable {
     /// answer refuses. Otherwise the resume command; the default refused while the session's Claude may still be alive:
     /// a window holds it, or a Claude is suspended on its device, whoever was seen there after, or runs there, unless a
     /// later conversation was. A stopped Claude is never resumed beside, as a later conversation started in the shell
-    /// it was suspended in leaves it there.
+    /// it was suspended in leaves it there. What comes of it says whether the session's Claude was found running there.
     private func carryOn(
         _ session: String, named name: String, from window: Board.LastWindow, isHeld: Bool
     ) async throws -> JumpOutcome {
         let there = claude(on: window.where?.device)
 
+        return try await carryOn(session, named: name, from: window, where: there, isHeld: isHeld)
+            .finding(claude: there.isTheSessions(ownsDevice: window.ownsDevice))
+    }
+
+    private func carryOn(
+        _ session: String, named name: String, from window: Board.LastWindow, where there: ClaudeThere, isHeld: Bool
+    ) async throws -> JumpOutcome {
         switch there {
         case .unknown:
             return .answered(.unopened(
@@ -281,7 +288,7 @@ public struct Jump: Sendable {
             ))
         } catch {
             try Task.checkCancellation()
-            return .answered(.unopened(String(describing: error)))
+            return .answered(.unopened("\(error)"))
         }
     }
 
@@ -416,12 +423,14 @@ enum Alive: Equatable {
     func refusal(named name: String) -> JumpAnswer {
         switch self {
         case .seen:
-            .unopened(
+            return .unopened(JumpReason(
                 "\(name)'s Claude is still running where this Mac doesn't show it: set a resume command that can reach "
                     + "it, in Settings."
-            )
+            ))
         case .held:
-            .stoppedAnswering(name)
+            let why = "\(name)'s window has just stopped answering"
+
+            return .unopened(JumpReason("\(why): try again in a moment.", once: "\(why)."))
         }
     }
 }
@@ -430,6 +439,17 @@ enum Alive: Equatable {
 /// unknown, the table giving no answer.
 enum ClaudeThere: Equatable {
     case stopped, running, none, unknown
+
+    /// Whether the session's own Claude runs there, as the terminal view tells it (`cli/panel/reach.ts`,
+    /// `isClaudeThere`): never a stopped one, nor a later conversation's; nil where the table gave no answer, or one
+    /// runs there and whose is not said.
+    func isTheSessions(ownsDevice: Bool?) -> Bool? {
+        switch self {
+        case .stopped, .none: false
+        case .running: ownsDevice
+        case .unknown: nil
+        }
+    }
 }
 
 /// Why a place brought nothing forward: its window not answering; tmux not making its select, in its words; or its
@@ -490,7 +510,7 @@ enum Jumped: Equatable {
         case let .unselected(said):
             .refused("\(name) is in a tmux window no terminal shows, and \(Self.whyUnselected(said))")
         case let .failed(words):
-            .refused(words)
+            .refused(JumpReason(words))
         }
     }
 

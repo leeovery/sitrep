@@ -53,7 +53,8 @@ struct BriefingPageStillsTests {
         let run = try Asks.opened(Asks.setting, on: Self.briefings)
         let at = Date(timeIntervalSince1970: Asks.now / 1000 - 0.8)
         let held = HeldAnswer(
-            answering: Answering(.seen, briefing: "b1", of: "sr-ct0002"), heldAt: at, goesAt: at.addingTimeInterval(2)
+            answering: Answering(.putAway(.seen), briefing: "b1", of: "sr-ct0002"), heldAt: at,
+            goesAt: at.addingTimeInterval(2)
         )
 
         try Asks.open(Self.shifts, run)

@@ -16,8 +16,8 @@ struct AsksPanel {
         var ask: String
         var page: Int
         var asks: [String]
-        /// Whether it is at a briefing.
-        var isBriefing: Bool
+        /// What its page waits for, an ask or a briefing.
+        let need: Need
 
         /// Open beside the row at this page of its session's.
         init(_ row: String, at page: Int, of items: [PanelItem]) {
@@ -25,15 +25,20 @@ struct AsksPanel {
             self.page = page
             ask = items[page].id
             asks = items.map(\.id)
-            isBriefing = items[page].briefing != nil
+            need = items[page].need
         }
 
-        /// The page to go to as the one shown has left these: of an ask, the ask that took its page, or the last, while
-        /// an ask is left, else the first briefing; of a briefing, the one that took its page, or the last.
+        /// The page to go to as the one shown has left these: the ask, or the briefing, of its own kind that took its
+        /// page, or the nearest of them; with none left, from an ask the first briefing, and from a briefing the last
+        /// ask.
         func next(in items: [PanelItem]) -> Int {
-            let asks = items.count { $0.ask != nil }
+            let alike = items.indices.filter { items[$0].need == need }
 
-            return isBriefing ? min(page, items.count - 1) : asks > 0 ? min(page, asks - 1) : 0
+            guard let first = alike.first, let last = alike.last else {
+                return need == .ask ? 0 : items.count - 1
+            }
+
+            return min(max(page, first), last)
         }
     }
 
@@ -385,7 +390,7 @@ struct AsksPanel {
     var showsMulti: Bool { open != nil && shown?.item.isMulti == true }
 
     /// Whether it shows an ask, which Explain explains, as it does no briefing.
-    var explains: Bool { open.map { !$0.isBriefing } ?? false }
+    var explains: Bool { open?.need == .ask }
 
     /// The option of the ask shown, or its Send, the keys act on: a multi-choice's, while no answer is held.
     var focus: AsksPart? {
@@ -557,8 +562,8 @@ struct AsksPanel {
         let item = page.items[open.page], session = page.session.id
         let ticked = { (item: PanelItem) in item.ask.map { choosing.rows(of: $0, of: session) } ?? [] }
         var shown = AsksShown(
-            row: open.row, session: page.session, item: item, page: open.page, pages: page.items.count,
-            briefings: page.items.count { $0.briefing != nil }, layout: layout(item), frame: .zero,
+            row: open.row, session: page.session, item: item, page: open.page, needs: page.items.map(\.need),
+            layout: layout(item), frame: .zero,
             sending: held.flatMap { Sending($0, to: item, of: session) }, hover: nil, ticked: ticked(item),
             slid: slide.offset, pointsLeft: ground.mirror.a < 0
         )

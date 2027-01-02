@@ -1,7 +1,21 @@
-/// Lee's answer to a briefing (`.ledger/specs/briefings.md`, "The three answers"), by the flag `sitrep answer` takes it
-/// by: Brief me, which has Claude give it in the chat; Seen it; or Ignore.
-public enum BriefingAnswer: String, Sendable, Hashable {
-    case brief, seen, ignore
+/// Lee's answer to a briefing (`.ledger/specs/briefings.md`, "The three answers"): Brief me, which has Claude give it
+/// in the chat, and goes at once; or one putting it away, Seen it or Ignore, which are held for Undo.
+public enum BriefingAnswer: Sendable, Hashable {
+    case brief
+    case putAway(PutAway)
+
+    public enum PutAway: Sendable, Hashable {
+        case seen, ignore
+    }
+
+    /// The flag `sitrep answer` takes it by.
+    var flag: String {
+        switch self {
+        case .brief: "--brief"
+        case .putAway(.seen): "--seen"
+        case .putAway(.ignore): "--ignore"
+        }
+    }
 }
 
 extension Answering {
@@ -23,39 +37,29 @@ extension BriefingAnswer {
     var refused: String {
         switch self {
         case .brief: "Not briefed"
-        case .seen: "Not marked seen"
-        case .ignore: "Not ignored"
+        case .putAway(.seen): "Not marked seen"
+        case .putAway(.ignore): "Not ignored"
         }
     }
 }
 
 extension JumpAnswer {
     /// The banner a Brief me's jump that came to this posts, its Brief me taken: that it was sent and what becomes of
-    /// it, since Claude gets it all the same, then why nothing opened (`cli/panel/reach.ts`, `briefMeSent`); none where
-    /// a jump posts none. Claude briefs Lee in the chat its window holds, or, with no Claude there, once the session is
-    /// carried on: `isHeld` says whether a live window holds it, but for a window that just stopped answering, or a
-    /// Claude suspended in its own, where none will. `place` names the session, as the words do not.
+    /// it, since Claude gets it all the same, then why nothing opened, never asking for the press again
+    /// (`cli/panel/reach.ts`, `briefMeSent`); none where a jump posts none. Claude briefs Lee in the chat its window
+    /// holds, or, with no Claude there, once the session is carried on. Whether one is there is what the jump found,
+    /// since a window just gone still reads as live; where it didn't look, or couldn't tell, `isHeld`, whether a live
+    /// window holds it, says so. `place` names the session, as the words do not.
     public func banner(briefMeTo place: String?, isHeld: Bool) -> Banner? {
-        guard let why else {
+        guard let banner else {
             return nil
         }
 
-        let hasClaude = switch self {
-        case .stoppedAnswering, .jumpedSaying: false
-        default: isHeld
-        }
-        let becomes = hasClaude
+        let becomes = reason?.hasClaude ?? isHeld
             ? "Claude will brief you in that session's chat." : "Claude will brief you once that session is carried on."
 
-        return Banner(title: "Brief me sent", subtitle: place, body: "\(becomes) \(why)", work: nil)
-    }
-
-    /// Why nothing opened, where its banner says; never to try again, as the Brief me is not to be pressed again.
-    private var why: String? {
-        if case let .stoppedAnswering(name) = self {
-            return "\(Self.stopped(name))."
-        }
-
-        return banner?.body
+        return Banner(
+            title: "Brief me sent", subtitle: place, body: "\(becomes) \(reason?.once ?? banner.body)", work: nil
+        )
     }
 }
